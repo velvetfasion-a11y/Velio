@@ -1,14 +1,14 @@
 import type { MetadataRoute } from "next";
+import { absolute, sitemapPaths } from "@/lib/velio/seo";
 
 export const dynamic = "force-static";
 
-const paths = ["/", "/krediter/", "/admin/", "/checkout/", "/samtal/"];
-
+/** Public pages only. Internal routes (/admin, /checkout, /samtal) are never listed. */
 export default function sitemap(): MetadataRoute.Sitemap {
-  const origin = (process.env.NEXT_PUBLIC_SITE_URL || "https://velio.nu").replace(/\/$/, "");
-  const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/$/, "");
-  return paths.map((path) => ({
-    url: `${origin}${basePath}${path}`,
-    lastModified: new Date("2026-11-26"),
+  return sitemapPaths().map((path) => ({
+    url: absolute(path),
+    lastModified: new Date("2026-12-11"),
+    changeFrequency: path === "/" ? "weekly" : "monthly",
+    priority: path === "/" ? 1 : 0.7,
   }));
 }

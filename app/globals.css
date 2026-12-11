@@ -314,3 +314,64 @@
   .velio-tap:active:not(:disabled) { transform: none; }
   .velio-tap, .velio-progress, .velio-lift { transition: none; }
 }
+
+/* Public landing vs app boot. app/page.tsx flags returning visitors before first paint. */
+#velio-boot {
+  display: none;
+}
+html[data-velio="app"] #velio-landing {
+  display: none;
+}
+html[data-velio="app"] #velio-boot {
+  display: block;
+}
+
+/* Long-form public pages (privacy, terms, about). */
+.velio-prose h2 {
+  margin-top: 2.25rem;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.velio-prose p,
+.velio-prose li {
+  margin-top: 0.75rem;
+  font-size: 16px;
+  line-height: 1.7;
+  color: #33373d;
+}
+.velio-prose ul {
+  margin-top: 0.5rem;
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.velio-prose a {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.velio-prose a.velio-cta {
+  display: inline-flex;
+  margin-top: 1rem;
+  height: 3rem;
+  align-items: center;
+  border-radius: 9999px;
+  background: var(--color-ink);
+  padding: 0 1.5rem;
+  font-weight: 600;
+  color: #fff;
+  text-decoration: none;
+}
+
+/*
+  Pinch-zoom is allowed (WCAG 1.4.4). iOS Safari zooms into inputs under 16px on focus,
+  so form fields on iOS touch devices use at least 16px.
+*/
+@supports (-webkit-touch-callout: none) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
+}

@@ -5,6 +5,35 @@ import { Phone } from "lucide-react";
 import { CallActionSheet, CallOverlay, MissedCallCard, useCall } from "@/components/velio/call-screen";
 import { callEngine } from "@/lib/calls/engine";
 import { bridgeSignaling, demoCallId, firestoreSignaling, localBridge } from "@/lib/calls/signal";
+import { asset } from "@/lib/velio/asset";
+
+/**
+ * Real calls start from a confirmed booking inside the app (CallHost). The two-sided demo room is a
+ * local development tool only: the GitHub Pages build (NEXT_PUBLIC_STATIC=1) never ships it.
+ */
+const demoAllowed = process.env.NEXT_PUBLIC_STATIC !== "1";
+
+export default function SamtalPage() {
+  if (!demoAllowed) return <CallsLiveInApp />;
+  return <DemoRoom />;
+}
+
+function CallsLiveInApp() {
+  return (
+    <main className="grid min-h-dvh place-items-center bg-white px-6 text-center text-ink">
+      <div className="max-w-sm">
+        <p className="font-serif text-2xl tracking-[0.22em]">VELIO</p>
+        <h1 className="mt-4 text-[26px] font-semibold tracking-[-0.02em]">Samtal startas i appen</h1>
+        <p className="mt-2 text-[15px] leading-relaxed text-muted">
+          Du kan ringa din kund eller hjälpare från en bekräftad bokning när du är inloggad. Öppna Velio och gå till ditt uppdrag.
+        </p>
+        <a href={asset("/?app=1")} className="mt-6 inline-flex h-11 items-center rounded-full bg-ink px-5 text-[14px] font-semibold text-white">
+          Öppna Velio
+        </a>
+      </div>
+    </main>
+  );
+}
 
 type Role = "kund" | "utforare";
 
@@ -19,7 +48,7 @@ function roomFromLocation() {
   return /^[A-Za-z0-9]{4,24}$/.test(value) ? value : "";
 }
 
-export default function SamtalPage() {
+function DemoRoom() {
   const view = useCall();
   const [role, setRole] = useState<Role>("kund");
   const [room, setRoom] = useState("");

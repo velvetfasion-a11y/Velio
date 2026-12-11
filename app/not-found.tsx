@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Sidan hittades inte · VELIO",
+  title: { absolute: "Sidan hittades inte · VELIO" },
   robots: { index: false },
 };
 

@@ -161,7 +161,7 @@ export function Home() {
     <div className="bg-cream">
       <section className="relative">
         <div className={cn("relative overflow-hidden text-paper", loggedIn && firstName ? "h-52" : "h-64")}>
-          <img src={asset("/velio/hero.jpg")} alt="" className="absolute inset-0 h-full w-full object-cover object-[center_20%]" />
+          <img src={asset("/velio/hero.webp")} alt="" className="absolute inset-0 h-full w-full object-cover object-[center_20%]" />
           <div className="absolute inset-0 bg-gradient-to-b from-ink/55 via-ink/25 to-ink/60" />
           <div className="relative">
             <AppHeader tone="glass" />

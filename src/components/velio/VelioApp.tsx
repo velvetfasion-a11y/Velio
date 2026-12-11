@@ -32,6 +32,19 @@ import { PaymentSheet } from "@/components/velio/payment-sheet";
 import { paymentsConnected } from "@/lib/stripe/config";
 import { CallHost } from "@/components/velio/call-host";
 import { SupportHost } from "@/components/velio/support-sheet";
+import { SERVICE_IDS, type ServiceId } from "@/lib/velio/data";
+
+/** Public landing pages link to /?tjanst=<id> (open a category) or /?app=1. Read once, then strip from the URL. */
+function takeDeepLink(): ServiceId | null {
+  if (typeof window === "undefined") return null;
+  const url = new URL(window.location.href);
+  const raw = url.searchParams.get("tjanst");
+  if (!raw && !url.searchParams.has("app")) return null;
+  url.searchParams.delete("tjanst");
+  url.searchParams.delete("app");
+  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  return raw && (SERVICE_IDS as readonly string[]).includes(raw) ? (raw as ServiceId) : null;
+}
 
 /** Screens and sheets a visitor may open without an account. Everything else asks them to sign in. */
 const guestScreens: Screen[] = ["home", "search", "service"];
@@ -67,10 +80,12 @@ export function VelioApp() {
   }, [screen]);
 
   useEffect(() => {
+    const deepLink = takeDeepLink();
     void Promise.resolve(useVelio.persist.rehydrate())
       .then(async () => {
         useVelio.getState().reconcileNotifications();
         await bootstrapAuth();
+        if (deepLink) useVelio.getState().openService(deepLink);
       })
       .finally(() => setReady(true));
   }, [bootstrapAuth]);

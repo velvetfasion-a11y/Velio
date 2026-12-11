@@ -2,7 +2,8 @@
 
 import { FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Elements, ExpressCheckoutElement, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
-import { loadStripe, type Appearance } from "@stripe/stripe-js";
+import { loadStripe } from "@stripe/stripe-js/pure";
+import type { Appearance } from "@stripe/stripe-js";
 import { Check, ChevronRight } from "lucide-react";
 import { createPaymentIntent } from "@/lib/stripe/api";
 import { downloadInvoicePdf } from "@/lib/invoices";
@@ -591,57 +592,6 @@ function Success({
       <button type="button" onClick={onClose} className="mt-3 h-11 text-[15px] text-[#5C534C]">
         Stäng
       </button>
-    </div>
-  );
-}
-
-export function DemoJob({ initialOpen = false }: { initialOpen?: boolean }) {
-  const [open, setOpen] = useState(initialOpen);
-  const [paid, setPaid] = useState(false);
-  const [returned, setReturned] = useState<string | null>(null);
-  useEffect(() => {
-    const status = new URLSearchParams(window.location.search).get("redirect_status");
-    setReturned(status);
-    if (status === "succeeded") {
-      setPaid(true);
-      setOpen(true);
-    } else if (status === "failed") setOpen(true);
-  }, []);
-  const order: CheckoutOrder = {
-    offerId: "demo",
-    jobId: "demo",
-    jobTitle: "Hemstäd",
-    workerName: "Lind Städ AB",
-    whenLabel: "Idag",
-    priceSek: 500,
-  };
-  return (
-    <div className="relative flex min-h-dvh justify-center bg-[#E8E2DA] md:items-center md:p-8">
-      <div className="relative flex min-h-dvh w-full max-w-[420px] flex-col bg-[#FAF8F5] md:min-h-[760px] md:rounded-[2rem] md:shadow-2xl">
-        <p className="pt-8 text-center font-serif text-[1.4rem] tracking-[0.28em]">VELIO</p>
-        <div className="px-5 pt-8">
-          <p className="text-[13px] text-[#8A8178]">Uppdrag</p>
-          <h1 className="mt-1 text-[28px] font-semibold tracking-[-0.03em]">Hemstäd</h1>
-          <p className="mt-1 text-[15px] text-[#5C534C]">Lind Städ AB · Idag</p>
-          <p className="mt-6 text-[40px] leading-none font-semibold tracking-[-0.03em]">500 kr</p>
-          {paid ? (
-            <p className="mt-6 inline-flex items-center gap-2 text-[15px] text-[#1A1A1A]">
-              <Check className="size-4" /> Betald
-            </p>
-          ) : (
-            <button type="button" onClick={() => setOpen(true)} className="mt-8 h-[52px] w-full rounded-[14px] bg-[#1A1A1A] text-[16px] font-semibold text-white active:scale-[0.98]">
-              Betala
-            </button>
-          )}
-        </div>
-        <PaymentSheet
-          open={open}
-          order={order}
-          initialPhase={returned === "succeeded" ? "success" : returned === "failed" ? "failed" : "form"}
-          onClose={() => setOpen(false)}
-          onPaid={() => setPaid(true)}
-        />
-      </div>
     </div>
   );
 }

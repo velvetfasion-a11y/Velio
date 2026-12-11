@@ -1,28 +1,35 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://velio.nu";
+import { BASE_PATH, DEFAULT_DESCRIPTION, DEFAULT_TITLE, OG_IMAGE, SITE_NAME, SITE_URL } from "@/lib/velio/seo";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
-  title: "VELIO",
-  description: "VELIO — boka elektriker, städning och andra tjänster nära dig.",
+  metadataBase: new URL(SITE_URL),
+  title: { default: DEFAULT_TITLE, template: "%s | Velio" },
+  description: DEFAULT_DESCRIPTION,
+  applicationName: SITE_NAME,
   alternates: { canonical: "/" },
   openGraph: {
-    title: "VELIO",
-    description: "VELIO — boka elektriker, städning och andra tjänster nära dig.",
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
     url: "/",
-    siteName: "VELIO",
+    siteName: SITE_NAME,
     locale: "sv_SE",
     type: "website",
+    images: [OG_IMAGE],
   },
-  icons: { icon: "/favicon.svg" },
+  twitter: {
+    card: "summary_large_image",
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+    images: [OG_IMAGE.url],
+  },
+  robots: { index: true, follow: true },
+  icons: { icon: `${BASE_PATH}/favicon.svg` },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
   themeColor: "#FFFFFF",
   viewportFit: "cover",
   interactiveWidget: "resizes-content",
@@ -30,7 +37,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="sv">
+    <html lang="sv" suppressHydrationWarning>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
