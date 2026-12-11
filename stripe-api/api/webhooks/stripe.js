@@ -3,7 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { upsertAlert } from "../../lib/alerts.js";
 import { adminDb } from "../../lib/firebase.js";
 import { handleChargeRefunded, handleDisputeEvent } from "../../lib/stripe-events.js";
-import { stripeClient } from "../../lib/stripe.js";
+import { stripeClient, webhookSecrets } from "../../lib/stripe.js";
 
 export const config = { api: { bodyParser: false } };
 
@@ -27,7 +27,7 @@ export default async function handler(req, res) {
   const body = await rawBody(req);
   // Platform events and connected-account (Connect) events use two endpoints
   // with separate signing secrets.
-  const secrets = [process.env.STRIPE_WEBHOOK_SECRET, process.env.STRIPE_CONNECT_WEBHOOK_SECRET].filter(Boolean);
+  const secrets = webhookSecrets();
   let lastError;
   for (const secret of secrets) {
     try {
