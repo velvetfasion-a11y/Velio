@@ -3,7 +3,9 @@ import {
   ArrowLeft,
   BadgeCheck,
   Calculator,
+  Calendar,
   Check,
+  ChevronRight,
   ClipboardList,
   Clock,
   CircleEllipsis,
@@ -589,7 +591,7 @@ function MenuSheet() {
   );
 }
 
-type WhenMode = "day" | "range" | "deadline" | "flex";
+type WhenMode = "asap" | "day";
 type TimeWindow = "" | "morning" | "afternoon" | "evening";
 
 const monthNames = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"];
@@ -614,14 +616,19 @@ function timeSuffix(timeWindow: TimeWindow, clock: string) {
   return clock;
 }
 
-function whenSummary(mode: WhenMode, start: Date | null, end: Date | null, timeWindow: TimeWindow, clock: string) {
+function whenSummary(mode: WhenMode, start: Date | null, timeWindow: TimeWindow, clock: string) {
   const time = timeSuffix(timeWindow, clock);
   const withTime = (base: string) => (time ? `${base}, ${time}` : base);
-  if (mode === "flex") return "Flexibel";
-  if (mode === "deadline" && start) return withTime(`Senast ${stamp(start)}`);
-  if (mode === "range" && start && end) return withTime(`${stamp(start)} – ${stamp(end)}`);
-  if ((mode === "day" || mode === "range") && start) return withTime(stamp(start));
+  if (mode === "asap") return "Så snart som möjligt";
+  if (mode === "day" && start) return withTime(stamp(start));
   return "";
+}
+
+/** Short card label for a picked day, e.g. "12 dec · Eftermiddag". */
+function pickedDayLabel(start: Date | null, timeWindow: TimeWindow) {
+  if (!start) return "";
+  const time = timeSuffix(timeWindow, "");
+  return time ? `${stamp(start)} · ${time.charAt(0).toUpperCase()}${time.slice(1)}` : stamp(start);
 }
 
 function currentJobAddress(): AddressHit | null {
@@ -641,7 +648,7 @@ function JobSheet() {
   const [subcategoryId, setSubcategoryId] = useState<string | null>(null);
   const [jobTitle, setJobTitle] = useState("");
   const [text, setText] = useState("");
-  const [whenMode, setWhenMode] = useState<WhenMode>("day");
+  const [whenMode, setWhenMode] = useState<WhenMode>("asap");
   const [startDate, setStartDate] = useState<Date | null>(null);
   const [endDate, setEndDate] = useState<Date | null>(null);
   const [timeWindow, setTimeWindow] = useState<TimeWindow>("");
@@ -659,7 +666,7 @@ function JobSheet() {
   const [step, setStep] = useState(0);
   const [done, setDone] = useState(false);
   const [keyboard, setKeyboard] = useState(0);
-  const chosenWhen = whenSummary(whenMode, startDate, endDate, timeWindow, clock);
+  const chosenWhen = whenSummary(whenMode, startDate, timeWindow, clock);
   useEffect(() => {
     if (step === 0 && text.trim().length < 3) return;
     saveJobDraft({
@@ -687,7 +694,7 @@ function JobSheet() {
     if (typeof draft.subcategoryId === "string") setSubcategoryId(draft.subcategoryId);
     if (typeof draft.jobTitle === "string") setJobTitle(draft.jobTitle);
     if (typeof draft.text === "string") setText(draft.text);
-    if (typeof draft.whenMode === "string") setWhenMode(draft.whenMode as WhenMode);
+    if (typeof draft.whenMode === "string") setWhenMode(draft.whenMode === "asap" ? "asap" : typeof draft.start === "string" ? "day" : "asap");
     if (typeof draft.start === "string") setStartDate(new Date(draft.start));
     if (typeof draft.end === "string") setEndDate(new Date(draft.end));
     if (typeof draft.timeWindow === "string") setTimeWindow(draft.timeWindow as TimeWindow);
@@ -700,7 +707,6 @@ function JobSheet() {
   const catCols = services.length % 2 === 0 ? 2 : 3;
   const catRows = Math.ceil(services.length / catCols);
   const stepNames = ["Tjänst", "Beskrivning", "Tid", "Plats", "Pris", "Granska"];
-  const hours = Array.from({ length: 14 }, (_, index) => `${String(index + 7).padStart(2, "0")}:00`);
 
   useEffect(() => {
     if (!done) return;
@@ -753,20 +759,6 @@ function JobSheet() {
 
   const pickDate = (date: Date) => {
     const day = startOfDay(date);
-    if (whenMode === "range") {
-      if (!startDate || endDate) {
-        setStartDate(day);
-        setEndDate(null);
-        return;
-      }
-      if (day.getTime() < startDate.getTime()) {
-        setEndDate(startDate);
-        setStartDate(day);
-        return;
-      }
-      setEndDate(day);
-      return;
-    }
     setStartDate(day);
     setEndDate(null);
   };
@@ -790,8 +782,7 @@ function JobSheet() {
     if (step === 1 && needsDetail && jobTitle.trim().length < 3) return showToast("Skriv en kort titel");
     if (step === 1 && text.trim().length < 8) return showToast(needsDetail ? "Beskriv vad du behöver hjälp med" : "Beskriv uppdraget lite till");
     if (step === 2) {
-      if (whenMode === "range" && startDate && !endDate) return showToast("Välj även ett slutdatum");
-      if (!chosenWhen) return showToast("Välj datum, intervall, senast-datum eller flexibel");
+      if (!chosenWhen) return showToast("Välj ett datum, eller Så snart som möjligt");
     }
     if (step === 3 && !pickedAddress) return showToast("Välj en adress i listan, eller använd din plats");
     if (step === 4 && priceMode !== "quote" && (!/^\d+$/.test(budget) || Number(budget) <= 0)) return showToast("Skriv ett pris i hela kronor");
@@ -843,7 +834,7 @@ function JobSheet() {
           <span className="size-10" />
         </div>
       </div>
-      <div className={cn("min-h-0 flex-1 px-4 pt-2", step === 0 ? "flex flex-col overflow-hidden pb-2" : "overflow-y-auto pb-4")}>
+      <div className={cn("min-h-0 flex-1 px-4 pt-2", step === 0 ? "flex flex-col overflow-hidden pb-2" : "overflow-y-auto pb-[calc(7rem+env(safe-area-inset-bottom))]")}>
         <div className={step === 0 ? "shrink-0" : undefined}>
         <StepProgress step={step + 1} total={6} label={stepNames[step]} />
         <h1 className={cn("ios-title", step === 0 ? "text-[1.35rem] leading-tight" : "text-[1.85rem]")}>
@@ -859,7 +850,9 @@ function JobSheet() {
             ? "Välj hur priset ska anges. Du betalar när jobbet är klart."
             : step === 0
               ? "Välj en tjänst."
-              : "Kort steg för steg. Du kan gå tillbaka och ändra innan du publicerar."}
+              : step === 2
+                ? "Välj hur snabbt du vill ha hjälp."
+                : "Kort steg för steg. Du kan gå tillbaka och ändra innan du publicerar."}
         </p>
         </div>
         <div className={cn(step === 0 ? "mt-2 min-h-0 flex-1" : "mt-4 space-y-3")}>
@@ -960,47 +953,55 @@ function JobSheet() {
         ) : null}
 
         {step === 2 ? (
-          <section className="rounded-[1.3rem] border border-line bg-paper p-3 shadow-soft">
-            <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-sand p-1">
-              {(
-                [
-                  ["day", "Specifikt datum"],
-                  ["range", "Datumintervall"],
-                  ["deadline", "Senast"],
-                  ["flex", "Flexibel"],
-                ] as const
-              ).map(([id, label]) => (
+          <section className="space-y-3">
+            {(
+              [
+                { id: "asap", label: "Så snart som möjligt", sub: "Snabbast tillgängliga hjälpare nära dig", Icon: Zap },
+                { id: "day", label: "Välj specifikt datum", sub: pickedDayLabel(startDate, timeWindow) || "Välj dag och ungefärlig tid", Icon: Calendar },
+              ] as const
+            ).map(({ id, label, sub, Icon }) => {
+              const active = whenMode === id;
+              return (
                 <button
                   key={id}
                   type="button"
-                  aria-pressed={whenMode === id}
+                  aria-pressed={active}
                   onClick={() => {
                     setWhenMode(id);
-                    if (id !== "range") setEndDate(null);
-                    if (id === "flex") {
+                    setEndDate(null);
+                    if (id === "asap") {
                       setStartDate(null);
-                      setEndDate(null);
+                      setTimeWindow("");
+                      setClock("");
                     }
                   }}
                   className={cn(
-                    "min-h-11 rounded-xl px-2 text-sm font-semibold",
-                    whenMode === id ? "bg-paper text-ink shadow-soft" : "text-muted",
+                    "flex min-h-[4.5rem] w-full items-center gap-3 rounded-2xl px-4 py-3 text-left transition-colors",
+                    active ? "bg-[#111111] text-white shadow-soft" : "border border-neutral-200 bg-white text-[#111111]",
                   )}
                 >
-                  {label}
+                  <span className={cn("grid size-10 shrink-0 place-items-center rounded-full", active ? "bg-white/10" : "bg-neutral-100")}>
+                    <Icon className="size-5" strokeWidth={2.2} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-base leading-tight font-bold">{label}</span>
+                    <span className={cn("mt-0.5 block text-sm leading-snug", active ? "text-white/70" : "text-neutral-500")}>{sub}</span>
+                  </span>
+                  {active ? (
+                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[#2563EB] text-white">
+                      <Check className="size-4" strokeWidth={3} />
+                    </span>
+                  ) : (
+                    <ChevronRight className="size-5 shrink-0 text-neutral-400" />
+                  )}
                 </button>
-              ))}
-            </div>
-            <p className="mt-3 rounded-2xl bg-sand px-3 py-2 text-sm font-medium">
-              {chosenWhen ? `Valt: ${chosenWhen}` : whenMode === "range" ? "Välj första och sista dagen." : "Välj ett datum, eller flexibel."}
-            </p>
-            {whenMode === "flex" ? null : (
-              <JobCalendar mode={whenMode} start={startDate} end={endDate} onPick={pickDate} />
-            )}
-            {whenMode === "flex" ? null : (
-              <div className="mt-3">
-                <p className="mb-2 flex items-center gap-2 text-sm font-semibold">
-                  <Clock className="size-4" /> Tid, valfritt
+              );
+            })}
+            {whenMode === "day" ? (
+              <div className="rounded-2xl border border-neutral-200 bg-white p-3">
+                <JobCalendar start={startDate} end={null} onPick={pickDate} />
+                <p className="mt-3 mb-2 flex items-center gap-2 text-sm font-semibold">
+                  <Clock className="size-4" /> Ungefärlig tid, valfritt
                 </p>
                 <div className="grid grid-cols-3 gap-2">
                   {(
@@ -1019,31 +1020,16 @@ function JobSheet() {
                         setClock("");
                       }}
                       className={cn(
-                        "min-h-11 rounded-2xl border text-sm font-semibold",
-                        timeWindow === id ? "border-brown bg-brown text-paper" : "border-line bg-paper",
+                        "min-h-11 rounded-full border text-sm font-semibold",
+                        timeWindow === id ? "border-[#111111] bg-[#111111] text-white" : "border-neutral-200 bg-white text-[#111111]",
                       )}
                     >
                       {label}
                     </button>
                   ))}
                 </div>
-                <div className="mt-2 grid grid-cols-4 gap-1.5">
-                  {hours.map((hour) => (
-                    <button
-                      key={hour}
-                      type="button"
-                      onClick={() => {
-                        setClock(clock === hour ? "" : hour);
-                        setTimeWindow("");
-                      }}
-                      className={cn("rounded-full py-2 text-sm", clock === hour ? "bg-brown text-paper" : "bg-sand")}
-                    >
-                      {hour}
-                    </button>
-                  ))}
-                </div>
               </div>
-            )}
+            ) : null}
           </section>
         ) : null}
 
@@ -1196,12 +1182,10 @@ function ReviewRow({ label, value }: { label: string; value: string }) {
 }
 
 function JobCalendar({
-  mode,
   start,
   end,
   onPick,
 }: {
-  mode: WhenMode;
   start: Date | null;
   end: Date | null;
   onPick: (date: Date) => void;
@@ -1213,11 +1197,9 @@ function JobCalendar({
   const lead = (new Date(year, month, 1).getDay() + 6) % 7;
   const count = new Date(year, month + 1, 0).getDate();
   const cells = [...Array(lead).fill(0), ...Array.from({ length: count }, (_, index) => index + 1)];
-  const rangeStart = start ? start.getTime() : 0;
-  const rangeEnd = end ? end.getTime() : 0;
 
   return (
-    <div className="mt-3 rounded-2xl bg-sand p-3">
+    <div className="rounded-2xl bg-neutral-50 p-2">
       <div className="mb-2 flex items-center justify-between text-sm font-semibold">
         <button type="button" onClick={() => setCursor(new Date(year, month - 1, 1))} aria-label="Föregående månad" className="grid size-9 place-items-center rounded-full">‹</button>
         <span className="capitalize">{monthNames[month]} {year}</span>
@@ -1235,7 +1217,6 @@ function JobCalendar({
           const past = date.getTime() < today.getTime();
           const isToday = sameDay(date, today);
           const selected = (start && sameDay(date, start)) || (end && sameDay(date, end));
-          const between = mode === "range" && rangeStart && rangeEnd && date.getTime() > Math.min(rangeStart, rangeEnd) && date.getTime() < Math.max(rangeStart, rangeEnd);
           return (
             <button
               key={date.toISOString()}
@@ -1245,12 +1226,11 @@ function JobCalendar({
               className={cn(
                 "mx-auto flex h-11 w-full flex-col items-center justify-center rounded-xl",
                 past && "text-muted/35",
-                between && "bg-wheat text-ink",
-                selected && "bg-brown text-paper",
+                selected && "bg-[#111111] text-white",
               )}
             >
               <span className="leading-none">{day}</span>
-              {isToday ? <span className={cn("text-[9px] leading-none font-semibold", selected ? "text-paper" : "text-brown")}>Idag</span> : null}
+              {isToday ? <span className={cn("text-[9px] leading-none font-semibold", selected ? "text-white" : "text-[#2563EB]")}>Idag</span> : null}
             </button>
           );
         })}
