@@ -330,6 +330,31 @@ export function stopCloudSession() {
   setPreferCustomer(false);
 }
 
+/** Logged-out browsing: only public, published helper profiles. No jobs, chats or personal data. */
+export function startGuestSession() {
+  stopCloudSession();
+  setProviders([]);
+  try {
+    const database = db();
+    const businesses = new Map<string, Provider>();
+    unsubs.push(
+      onSnapshot(
+        query(collection(database, "businesses"), where("published", "==", true)),
+        (snap) => {
+          businesses.clear();
+          for (const item of snap.docs) businesses.set(item.id, businessToProvider(item.id, item.data()));
+          emitDirectory([...businesses.values()]);
+        },
+        () => {
+          /* Public directory unavailable. The app keeps working with an empty list. */
+        },
+      ),
+    );
+  } catch {
+    /* Firebase not configured in this browser. Browsing still works without helpers. */
+  }
+}
+
 export function startCloudSession(uid: string) {
   stopCloudSession();
   void import("@/lib/analytics").then(({ logSessionStart }) => logSessionStart(uid));

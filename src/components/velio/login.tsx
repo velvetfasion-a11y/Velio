@@ -1,15 +1,15 @@
 import { useState, type ReactNode } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, X } from "lucide-react";
 import { authErrorSv, sendReset, signInWithEmail, signInWithGoogle, signUpWithEmail } from "@/lib/firebase/auth";
 import { useVelio } from "@/lib/velio/store";
 
 type Step = "methods" | "email" | "phone";
 
-export function LoginScreen() {
+export function LoginScreen({ start = "methods", onClose }: { start?: Step; onClose?: () => void } = {}) {
   const authError = useVelio((state) => state.authError);
   const setAuthError = useVelio((state) => state.setAuthError);
   const [busy, setBusy] = useState(false);
-  const [step, setStep] = useState<Step>("methods");
+  const [step, setStep] = useState<Step>(start);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -66,6 +66,11 @@ export function LoginScreen() {
       <div className="pointer-events-none absolute bottom-0 left-8 size-48 rounded-full bg-cream blur-3xl" />
 
       <div className="relative flex flex-1 flex-col justify-center overflow-y-auto px-6 py-8">
+        {onClose ? (
+          <button type="button" aria-label="Stäng" onClick={onClose} className="absolute top-3 right-3 z-10 grid size-10 place-items-center rounded-full text-ink">
+            <X className="size-5" />
+          </button>
+        ) : null}
         {step !== "methods" ? (
           <button type="button" aria-label="Tillbaka" onClick={back} className="mb-2 grid size-9 place-items-center self-start">
             <ArrowLeft className="size-5 text-ink" />
@@ -88,6 +93,11 @@ export function LoginScreen() {
                 <Method label="Fortsätt med mobilnummer" onClick={() => { setLocalError(null); setStep("phone"); }} icon={<PhoneMark />} disabled={busy} />
               </div>
             </div>
+            {onClose ? (
+              <button type="button" onClick={onClose} className="mt-5 w-full text-center text-sm font-semibold text-brown">
+                Fortsätt utforska
+              </button>
+            ) : null}
           </>
         ) : null}
 
@@ -112,6 +122,11 @@ export function LoginScreen() {
             <button type="button" disabled={busy} onClick={() => void onEmail("reset")} className="mt-3 w-full text-center text-sm font-semibold text-brown">
               Glömt lösenord
             </button>
+            {onClose ? (
+              <button type="button" onClick={onClose} className="mt-3 w-full text-center text-sm font-semibold text-muted">
+                Fortsätt utforska
+              </button>
+            ) : null}
           </>
         ) : null}
 

@@ -31,6 +31,10 @@ import { PaymentSheet } from "@/components/velio/payment-sheet";
 import { CallHost } from "@/components/velio/call-host";
 import { SupportHost } from "@/components/velio/support-sheet";
 
+/** Screens and sheets a visitor may open without an account. Everything else asks them to sign in. */
+const guestScreens: Screen[] = ["home", "search", "service"];
+const guestSheets = ["provider", "sort", "location", "menu", "filters", "notes"];
+
 const profileScreens: Screen[] = ["profile", "edit", "payments", "bookings", "posted", "business", "verify-id", "settings", "help", "favorites", "addresses", "wallet"];
 
 export function VelioApp() {
@@ -50,6 +54,9 @@ export function VelioApp() {
   const checkoutOpen = useVelio((state) => state.checkoutOpen);
   const closeCheckout = useVelio((state) => state.closeCheckout);
   const acceptOffer = useVelio((state) => state.acceptOffer);
+  const loginOpen = useVelio((state) => state.loginOpen);
+  const openLogin = useVelio((state) => state.openLogin);
+  const closeLogin = useVelio((state) => state.closeLogin);
 
   useLayoutEffect(() => {
     const el = mainRef.current;
@@ -73,6 +80,25 @@ export function VelioApp() {
     }, 4000);
     return () => window.clearInterval(timer);
   }, [loggedIn, refreshSync]);
+
+  // Visitors browse freely. Anything that needs an account opens the sign-in screen instead of failing.
+  useEffect(() => {
+    if (!ready) return;
+    if (loggedIn) {
+      if (loginOpen) closeLogin();
+      return;
+    }
+    const screenBlocked = !guestScreens.includes(screen);
+    const sheetBlocked = Boolean(sheet) && !guestSheets.includes(sheet as string);
+    if (screenBlocked || sheetBlocked || checkoutOpen) {
+      useVelio.setState({
+        ...(screenBlocked ? { screen: "home" as Screen, navStack: [] as Screen[], mapMode: false } : {}),
+        sheet: null,
+        checkoutOpen: false,
+        loginOpen: "methods",
+      });
+    }
+  }, [ready, loggedIn, screen, sheet, checkoutOpen, loginOpen, closeLogin]);
 
   const nav: { id: Screen; label: string; icon: typeof Home }[] =
     accountMode === "business"
@@ -114,8 +140,24 @@ export function VelioApp() {
   return (
     <div className="flex min-h-dvh justify-center bg-stage md:items-center md:p-4">
       <div className="relative flex h-dvh w-full max-w-phone flex-col overflow-hidden bg-cream md:h-[calc(100dvh-2rem)] md:rounded-[2rem] md:shadow-2xl">
-        {loggedIn ? (
+        {!loggedIn && loginOpen ? (
+          <LoginScreen key={loginOpen} start={loginOpen} onClose={closeLogin} />
+        ) : (
           <>
+            {!loggedIn ? (
+              <div className="z-30 flex items-center gap-2 border-b border-line bg-white px-3 py-2">
+                <p className="min-w-0 flex-1 text-[12px] leading-tight text-ink">
+                  <span className="font-semibold">Utforska VELIO</span>
+                  <span className="text-muted"> — logga in för att boka eller jobba</span>
+                </p>
+                <button type="button" onClick={() => openLogin("methods")} className="h-9 shrink-0 rounded-full bg-brown px-4 text-[13px] font-semibold text-white">
+                  Logga in
+                </button>
+                <button type="button" onClick={() => openLogin("email")} className="h-9 shrink-0 rounded-full border border-line px-3 text-[13px] font-semibold text-ink">
+                  Skapa konto
+                </button>
+              </div>
+            ) : null}
             {showChrome && sheet !== "onboard" && sheet !== "job" ? <AppHeader /> : null}
 
             <main
@@ -202,8 +244,6 @@ export function VelioApp() {
               />
             ) : null}
           </>
-        ) : (
-          <LoginScreen />
         )}
       </div>
     </div>

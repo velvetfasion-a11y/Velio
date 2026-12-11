@@ -445,6 +445,10 @@ type VelioState = {
   sheet: Sheet;
   loggedIn: boolean;
   loginIntro: boolean;
+  /** Guests browse freely. Set to a start step to show the sign-in screen on top. Never persisted. */
+  loginOpen: null | "methods" | "email";
+  openLogin: (start?: "methods" | "email") => void;
+  closeLogin: () => void;
   authReady: boolean;
   authError: string | null;
   accountId: string | null;
@@ -696,6 +700,9 @@ export const useVelio = create<VelioState>()(
       setBookOffer: (bookOffer) => set({ bookOffer, sheet: "book" }),
       loggedIn: false,
       loginIntro: false,
+      loginOpen: null,
+      openLogin: (start = "methods") => set({ loginOpen: start, sheet: null }),
+      closeLogin: () => set({ loginOpen: null, authError: null }),
       authReady: false,
       authError: null,
       accountId: null,
@@ -885,7 +892,7 @@ export const useVelio = create<VelioState>()(
       bootstrapAuth: async () => {
         try {
           const { authErrorSv, authReady, consumeRedirect, redirectMissMessage, takeRedirectMiss, watchAuth } = await import("@/lib/firebase/auth");
-          const { ensureAccount, startCloudSession, stopCloudSession } = await import("@/lib/firebase/cloud");
+          const { ensureAccount, startCloudSession, startGuestSession, stopCloudSession } = await import("@/lib/firebase/cloud");
           await authReady();
           try {
             await consumeRedirect();
@@ -918,6 +925,8 @@ export const useVelio = create<VelioState>()(
                       listing: null,
                       accountMode: "customer",
                     });
+                    // Visitors may browse published helpers without an account.
+                    startGuestSession();
                     return;
                   }
                   const displayName = await ensureAccount(user);
