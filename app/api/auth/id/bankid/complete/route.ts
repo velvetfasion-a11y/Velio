@@ -98,6 +98,14 @@ export async function POST(request: Request) {
     );
   }
 
+  const verifiedNumber = (collected.personalNumber || "").replace(/\D/g, "");
+  if (verifiedNumber.length !== 10 && verifiedNumber.length !== 12) {
+    return Response.json(
+      { status: "failed", verified: false, message: "BankID gav inget personnummer. Ingen identitet har verifierats." },
+      { status: 502, headers: noStore },
+    );
+  }
+
   await sql(`update auth_challenges set consumed_at = now() where id = $1`, [body.challengeId]);
 
   let updated = await markIdVerified(account.id, "bankid");
@@ -112,7 +120,6 @@ export async function POST(request: Request) {
       status: "complete",
       account: accountPublic(updated),
       verified: true,
-      personalNumber: collected.personalNumber || undefined,
     }),
     {
     status: 200,

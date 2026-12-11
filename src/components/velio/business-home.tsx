@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeftRight, Briefcase, Calendar, Check, ChevronLeft, ChevronRight, Clock, Coffee, MapPin, MessageCircle } from "lucide-react";
-import { areaCoords, greetingName, serviceById, SERVICE_IDS, type ServiceId } from "@/lib/velio/data";
+import { areaCoords, distanceKm, greetingName, serviceById, SERVICE_IDS, type ServiceId } from "@/lib/velio/data";
 import { jobPriceCard, jobPriceDetail } from "@/lib/velio/price";
 import { hoursOn, loadSchedule, sameLocalDay, saveSchedule, weekDates, withDateHours, type DayHours, type WorkSchedule } from "@/lib/velio/schedule";
 import { ownBusiness, useVelio, type PostedJob } from "@/lib/velio/store";
@@ -130,17 +130,26 @@ export function BusinessHome() {
   const tradeNames: string[] = tradeIds.map((id) => serviceById(id)?.name ?? "").filter((name) => name.length > 0);
   const otherTrade = own?.otherTrade || listing?.otherTrade;
   if (otherTrade) tradeNames.push(otherTrade);
-  const openJobs = posted.filter((job) => !skipped.includes(job.id) && job.ownerId !== accountId && tradeIds.includes(job.serviceId));
+  const workerLat = own?.lat;
+  const workerLng = own?.lng;
+  const radiusKm = own?.radiusKm ?? listing?.radiusKm ?? 0;
+  const canFilterDistance = typeof workerLat === "number" && typeof workerLng === "number" && radiusKm > 0;
+  const openJobs = posted.filter((job) => {
+    if (skipped.includes(job.id) || job.ownerId === accountId || !tradeIds.includes(job.serviceId)) return false;
+    if (!canFilterDistance || typeof job.lat !== "number" || typeof job.lng !== "number") return !canFilterDistance;
+    return distanceKm({ lat: workerLat, lng: workerLng }, { lat: job.lat, lng: job.lng }) <= radiusKm + 0.5;
+  });
+  const listedJobs = open ? openJobs : [];
   const first = greetingName(profile.name);
   const thisWeek = now ? weekDates(now, 0) : [];
 
-  const newCount = offers.filter((offer) => offer.status === "new").length + openJobs.length;
+  const newCount = offers.filter((offer) => offer.status === "new").length + listedJobs.length;
 
   if (offersOpen) {
     return (
       <OffersPage
         offers={offers}
-        posted={openJobs.map((job) => ({
+        posted={listedJobs.map((job) => ({
           id: job.id,
           title: job.text,
           place: job.address,
@@ -391,16 +400,16 @@ export function BusinessHome() {
             </button>
 
             {/* Neighbourhood job map preview */}
-            {openJobs.length ? (
+            {listedJobs.length ? (
               <section style={{ ["--stagger" as string]: 6 }} className="velio-card-in -mx-4 mt-6 sm:mx-0">
                 <div className="relative h-56 overflow-hidden sm:rounded-[1.5rem]">
                   <JobMap
-                    pins={openJobs.map((job) => ({ id: job.id, serviceId: job.serviceId, ...jobPoint({ id: job.id, place: job.address, lat: job.lat, lng: job.lng }) }))}
+                    pins={listedJobs.map((job) => ({ id: job.id, serviceId: job.serviceId, ...jobPoint({ id: job.id, place: job.address, lat: job.lat, lng: job.lng }) }))}
                     onSelect={() => setOffersOpen(true)}
                   />
                   <div className="pointer-events-none absolute inset-x-0 top-0 z-[500] flex items-center justify-between gap-2 p-3">
                     <span className="pointer-events-auto inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-3.5 text-[13px] font-bold text-[#111111] shadow-[0_4px_12px_rgba(0,0,0,0.12)]">
-                      <span className="velio-live text-[#2563EB]" /> {openJobs.length} uppdrag nära dig
+                      <span className="velio-live text-[#2563EB]" /> {listedJobs.length} uppdrag {canFilterDistance ? "nära dig" : "i dina kategorier"}
                     </span>
                   </div>
                   <button
@@ -424,13 +433,21 @@ export function BusinessHome() {
                     {open ? "Live · uppdateras automatiskt" : "Du är offline"}
                   </p>
                 </div>
-                {openJobs.length ? (
+                {listedJobs.length ? (
                   <button type="button" onClick={() => setOffersOpen(true)} className="velio-tap shrink-0 text-[13px] font-semibold text-[#2563EB]">
                     Visa alla
                   </button>
                 ) : null}
               </div>
-              {tradeNames.length === 0 || openJobs.length === 0 ? (
+              {!open ? (
+                <div className="velio-card-in rounded-[1.5rem] bg-[#F7F8FA] px-5 py-7 text-center">
+                  <p className="text-[17px] font-extrabold">Du är offline</p>
+                  <p className="mx-auto mt-1 max-w-[17rem] text-[14px] leading-relaxed text-[#6B7280]">Sätt dig online för att se uppdrag i dina kategorier.</p>
+                  <button type="button" onClick={() => { setOpen(true); showToast("Du är online för uppdrag"); }} className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[15px] font-bold text-white">
+                    Gå online
+                  </button>
+                </div>
+              ) : tradeNames.length === 0 || openJobs.length === 0 ? (
                 <div className="velio-card-in rounded-[1.5rem] bg-[#F7F8FA] px-5 py-7 text-center" style={{ ["--stagger" as string]: 6 }}>
                   <div className="mx-auto mb-4 flex w-fit gap-1.5" aria-hidden>
                     {emojiChips.map((id, index) => (
@@ -459,7 +476,7 @@ export function BusinessHome() {
                 </div>
               ) : (
                 <div className="space-y-4 pb-2 lg:grid lg:grid-cols-1 lg:gap-4 lg:space-y-0">
-                  {openJobs.slice(0, 5).map((job, index) => (
+                  {listedJobs.slice(0, 5).map((job, index) => (
                     <JobFeedCard key={job.id} job={job} index={index} onOpen={() => setOffersOpen(true)} />
                   ))}
                 </div>

@@ -25,7 +25,7 @@ npm start
 
 ## Betalningar
 
-Betalningen sker i appen. Ingen värdsida och ingen redirect till en betalkassa. API:t ligger i `stripe-api/` och deployas som ett eget Vercel-projekt med Root Directory `stripe-api`. Sätt inte igång en live-nyckel.
+Betalningen sker i appen. Ingen värdsida och ingen redirect till en betalkassa. API:t ligger i `stripe-api/` och deployas som ett eget Vercel-projekt med Root Directory `stripe-api`. Produktion använder live-nycklar (`pk_live_` / `sk_live_`). Byt inte tillbaka till testnycklar.
 
 Miljövariabler på Vercel:
 

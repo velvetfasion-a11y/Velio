@@ -66,7 +66,7 @@ export function accountPublic(account: Account) {
     name: account.name,
     email: account.email,
     phone: account.phone,
-    providerId: account.providerId,
+    providerId: account.providerId?.startsWith("pn-") ? null : account.providerId,
     accountMode: account.accountMode,
     emailVerified: account.emailVerified,
     phoneVerified: account.phoneVerified,
@@ -313,11 +313,13 @@ export async function loginOrCreateBankId(input: {
   personalNumber?: string;
 }): Promise<{ account: Account; token: string; created: boolean }> {
   const personal = (input.personalNumber || "").replace(/\D/g, "");
-  if (personal && personal.length !== 10 && personal.length !== 12) {
+  // Only a number that BankID collect actually returned may become an account.
+  // A missing number used to mint a fresh verified account with a random id.
+  if (personal.length !== 10 && personal.length !== 12) {
     throw new Error("invalid_personal_number");
   }
-  const providerId = personal ? `pn-${personal}` : `bid-${randomUUID().slice(0, 10)}`;
-  const existing = personal ? await getAccountByProviderId(providerId) : null;
+  const providerId = `pn-${personal}`;
+  const existing = await getAccountByProviderId(providerId);
   if (existing) {
     await sql(
       `update accounts set provider = 'bankid', id_verified = true, id_method = 'bankid',

@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
+import { iduraEnvironment } from "./idura-env.js";
 
 // Ported from origin/cursor/idura-bankid-login-5d5f src/lib/velio/personal-number.ts.
 // AES-256-GCM for the stored value, HMAC-SHA256 for lookups. Never log the input.
@@ -27,6 +28,8 @@ export function personalNumberSecret() {
   if (secret.length >= MIN_SECRET_LENGTH) return secret;
   if (secret) throw new PiiConfigError("VELIO_PN_SECRET är för kort (minst 32 tecken).");
   if (isProduction()) throw new PiiConfigError("BankID är inte färdigkonfigurerat (VELIO_PN_SECRET saknas).");
+  // The client secret is sent to Idura on every call. Only the test broker may borrow it as a key.
+  if (iduraEnvironment() !== "test") throw new PiiConfigError("BankID är inte färdigkonfigurerat (VELIO_PN_SECRET saknas).");
   const fallback = String(process.env.IDURA_CLIENT_SECRET || "");
   if (!fallback) throw new PiiConfigError("BankID är inte färdigkonfigurerat (VELIO_PN_SECRET saknas).");
   return `velio-nonprod:${fallback}`;

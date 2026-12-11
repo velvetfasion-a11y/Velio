@@ -582,6 +582,20 @@ service cloud.firestore {
         (!('workerEtaMin' in data) || (data.workerEtaMin is number && data.workerEtaMin >= 0 && data.workerEtaMin <= 240));
     }
 
+    function offerStatusChangeOk() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status']) ||
+        (
+          request.auth.uid == resource.data.ownerId &&
+          resource.data.status == 'pending' &&
+          request.resource.data.status == 'withdrawn'
+        ) ||
+        (
+          request.auth.uid == resource.data.jobOwnerId &&
+          resource.data.status == 'pending' &&
+          request.resource.data.status in ['accepted', 'declined']
+        );
+    }
+
     function isValidOffer(data) {
       return hasRequiredFields(['ownerId', 'jobId', 'jobOwnerId', 'amount', 'status', 'createdAt', 'updatedAt']) &&
         hasOnlyAllowedFields(['ownerId', 'jobId', 'jobOwnerId', 'amount', 'message', 'status', 'paymentStatus', 'paymentIntentId', 'paidAt', 'createdAt', 'updatedAt']) &&
@@ -822,6 +836,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // When the customer releases a payout. Written only by the payments API.
+    match /payoutHolds/{jobId} {
+      allow read, write: if false;
+    }
+
     match /profiles/{userId} {
       allow read: if (resource.data.published == true) || isOwner(userId) || isAdmin();
       allow create: if isOwner(userId) &&
@@ -1019,7 +1038,8 @@ service cloud.firestore {
         (request.auth.uid == resource.data.ownerId ||
          request.auth.uid == resource.data.jobOwnerId) &&
         isValidOffer(request.resource.data) &&
-        areImmutableFieldsUnchanged(['ownerId', 'jobId', 'jobOwnerId', 'amount', 'createdAt', 'paymentStatus', 'paymentIntentId', 'paidAt']);
+        offerStatusChangeOk() &&
+        areImmutableFieldsUnchanged(['ownerId', 'jobId', 'jobOwnerId', 'amount', 'message', 'createdAt', 'paymentStatus', 'paymentIntentId', 'paidAt']);
       allow delete: if isAuthenticated() &&
         request.auth.uid == resource.data.ownerId;
     }

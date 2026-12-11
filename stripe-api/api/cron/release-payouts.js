@@ -1,13 +1,12 @@
 import { scanStuckJobs } from "../../lib/alerts.js";
+import { cronAuthorized } from "../../lib/cron-auth.js";
 import { adminDb } from "../../lib/firebase.js";
 import { releaseDuePayouts } from "../../lib/payouts.js";
 
 export default async function handler(req, res) {
   if (req.method !== "GET" && req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
-  const secret = process.env.CRON_SECRET;
-  if (secret) {
-    const header = req.headers.authorization || "";
-    if (header !== `Bearer ${secret}`) return res.status(401).json({ error: "Unauthorized" });
+  if (!cronAuthorized(req.headers.authorization, process.env.CRON_SECRET)) {
+    return res.status(401).json({ error: "Unauthorized" });
   }
   try {
     const results = await releaseDuePayouts();

@@ -597,7 +597,7 @@ type VelioState = {
   finishOnboard: (listing: Listing) => void;
   saveBusinessForm: (form: BusinessForm) => void;
   setAccountMode: (mode: "customer" | "business") => void;
-  addPosted: (job: Omit<PostedJob, "id">) => void;
+  addPosted: (job: Omit<PostedJob, "id">) => Promise<boolean>;
   takePostedJob: (job: PostedJob) => void;
   answerTakeRequest: (peerKey: string, messageId: string, status: "accepted" | "declined") => void;
   submitReview: (rating: number, tip: number) => void;
@@ -1741,15 +1741,20 @@ export const useVelio = create<VelioState>()(
           void (async () => {
             try {
               const { sendCloudOffer, sendPeerMessage } = await import("@/lib/firebase/cloud");
-              const own = ownBusiness({ accountId: get().accountId, directory: get().directory, loggedIn: true });
-              const priced = job.priceType === "hourly" && job.estHours
+              const priced = job.priceType === "hourly" && job.estHours && job.price > 0
                 ? Math.round(job.price * job.estHours)
-                : job.priceType === "fixed" || job.priceType === "hourly"
+                : job.priceType === "fixed" && job.price > 0
                   ? job.price
-                  : 0;
-              const amount = priced > 0 ? priced : (own?.price ?? 0);
-              const message = "Jag kan ta uppdraget.";
-              await sendCloudOffer({ jobId: job.id, jobOwnerId: ownerId, amount, message });
+                  : job.priceType === "budget" && job.price > 0
+                    ? job.price
+                    : 0;
+              const amount = priced > 0 ? priced : 0;
+              const message = amount > 0
+                ? "Jag kan ta uppdraget."
+                : job.priceType === "hourly"
+                  ? "Jag kan ta uppdraget. Bekräfta antal timmar så vi kan sätta priset."
+                  : "Jag kan ta uppdraget. Föreslå ett pris i chatten så kunden kan betala.";
+              if (amount > 0) await sendCloudOffer({ jobId: job.id, jobOwnerId: ownerId, amount, message });
               await sendPeerMessage(ownerId, message, job.id);
               set({
                 providerId: ownerId,
@@ -1838,35 +1843,19 @@ export const useVelio = create<VelioState>()(
           activeBookingId: booking.id,
           sheet: "request",
         });
-        get().showToast(`${kr(price)} reserverat. Inget dras om arbetet inte utförs.`);
+        get().showToast("Förfrågan skickad. Inget dras förrän ni är överens och betalningen är gjord.");
         get().pushNotification({
           kind: "booking_requested",
           title: "Förfrågan skickad",
-          body: `Väntar på att ${provider.name.split(" ")[0]} accepterar.`,
+          body: `Väntar på att ${provider.name.split(" ")[0]} svarar.`,
           bookingId: booking.id,
         });
-        const first = provider.name.split(" ")[0];
-        window.setTimeout(() => {
-          const current = get().bookings.find((item) => item.id === booking.id);
-          if (!current || current.status !== "requested") return;
-          const accepted = { ...current, status: "accepted" as const };
-          set({
-            bookings: get().bookings.map((item) => (item.id === booking.id ? accepted : item)),
-            chats: {
-              ...get().chats,
-              [provider.id]: get().chats[provider.id]?.length
-                ? get().chats[provider.id]
-                : localThreadSeed(provider.id, accepted),
-            },
-          });
-          get().pushNotification({
-            kind: "booking_accepted",
-            title: "Bokning accepterad",
-            body: `${first} har accepterat din bokning. Nu kan ni chatta.`,
-            bookingId: booking.id,
-          });
-          get().showToast(`${first} har accepterat. Öppna Meddelanden för att chatta.`);
-        }, 2400);
+        const note = `Hej! Jag skulle vilja boka ${whenLabel}${booking.location ? ` på ${booking.location}` : ""}.`;
+        if (isCloudActive()) {
+          void import("@/lib/firebase/cloud").then(({ sendPeerMessage }) => sendPeerMessage(provider.id, note)).catch(() => undefined);
+        } else {
+          get().appendChat(provider.id, { id: uid(), from: "me", text: note, time: clock() });
+        }
       },
       openReceipt: (id) => set({ receiptId: id, sheet: "receipt" }),
       rebook: (bookingId) => {
@@ -2217,17 +2206,17 @@ export const useVelio = create<VelioState>()(
           }
         })();
       },
-      addPosted: (job) => {
-        void (async () => {
-          try {
-            const { createCloudJob } = await import("@/lib/firebase/cloud");
-            await createCloudJob(job);
-            get().showToast("Uppdraget är publicerat");
-          } catch (error) {
-            const { cloudErrorSv } = await import("@/lib/firebase/cloud");
-            get().showToast(cloudErrorSv(error));
-          }
-        })();
+      addPosted: async (job) => {
+        try {
+          const { createCloudJob } = await import("@/lib/firebase/cloud");
+          await createCloudJob(job);
+          get().showToast("Uppdraget är publicerat");
+          return true;
+        } catch (error) {
+          const { cloudErrorSv } = await import("@/lib/firebase/cloud");
+          get().showToast(cloudErrorSv(error));
+          return false;
+        }
       },
     }),
     {

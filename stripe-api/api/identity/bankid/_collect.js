@@ -19,9 +19,21 @@ async function collectLogin(req, res) {
   }
   const polled = await pollHeadless(reqId);
   if (polled.status === "complete") {
-    // Single use: drop the session before minting the token so a replayed poll gets "expired".
-    await session.ref.delete().catch(() => undefined);
+    const db = adminDb();
+    const ref = db.collection("identitySessions").doc(loginSessionKey(sessionId));
+    // One poll mints the token. A second overlapping poll sees consumed and stops.
+    const won = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const data = snap.exists ? snap.data() : null;
+      if (!data || data.mode !== "login" || data.consumed || !data.reqId) return false;
+      tx.set(ref, { consumed: true }, { merge: true });
+      return true;
+    });
+    if (!won) {
+      return res.status(200).json({ configured: true, mode: "login", status: "expired", message: "BankID-sessionen har gått ut. Starta igen." });
+    }
     const signedIn = await signInWithBankIdClaims(polled.claims);
+    await ref.delete().catch(() => undefined);
     return res.status(200).json({
       configured: true,
       mode: "login",

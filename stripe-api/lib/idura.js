@@ -113,14 +113,27 @@ function b64urlJson(part) {
   return JSON.parse(Buffer.from(padded, "base64").toString("utf8"));
 }
 
+/** Header and claims checks that do not need the network. Signature is verified separately. */
+export function assertIdTokenShape(header, payload, { issuer: expectedIss, audience, now = Date.now() } = {}) {
+  if (header?.alg !== "RS256") throw new Error("BankID-svaret har fel signaturmetod");
+  if (!header?.kid || typeof header.kid !== "string") throw new Error("BankID-nyckeln saknas");
+  if (!payload || payload.iss !== expectedIss) throw new Error("BankID-svaret kom från fel utfärdare");
+  const exp = Number(payload.exp);
+  if (!Number.isFinite(exp) || exp * 1000 < now - 60_000) throw new Error("BankID-svaret har gått ut");
+  const audiences = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+  if (!audience || !audiences.includes(audience)) throw new Error("BankID-svaret gäller inte VELIO");
+  const method = String(payload.acr || payload.authenticationtype || "");
+  if (!method.includes("se:bankid")) throw new Error("BankID-svaret är inte en BankID-inloggning");
+  return payload;
+}
+
 async function verifiedClaims(idToken) {
   const [headerPart, payloadPart, signaturePart] = String(idToken).split(".");
   if (!headerPart || !payloadPart || !signaturePart) throw new Error("Ogiltigt BankID-svar");
   const header = b64urlJson(headerPart);
   const payload = b64urlJson(payloadPart);
-  if (payload.iss !== issuer()) throw new Error("BankID-svaret kom från fel utfärdare");
-  if (Number(payload.exp) * 1000 < Date.now()) throw new Error("BankID-svaret har gått ut");
-  const jwk = (await jwks()).find((key) => key.kid === header.kid) || (await jwks())[0];
+  assertIdTokenShape(header, payload, { issuer: issuer(), audience: process.env.IDURA_CLIENT_ID || "" });
+  const jwk = (await jwks()).find((key) => key.kid === header.kid && (key.use === "sig" || !key.use));
   if (!jwk) throw new Error("BankID-nyckeln saknas");
   const key = createPublicKey({ key: jwk, format: "jwk" });
   const verify = createVerify("RSA-SHA256");
@@ -179,6 +192,12 @@ export async function saveVerifiedIdentity(uid, claims) {
     // Public badge only. No name, number or age on the public listing.
     if (businessSnap.exists) tx.update(businessRef, { idVerified: true });
     const otherUid = lookupSnap.exists ? lookupSnap.data()?.uid : null;
+    if (otherUid && otherUid !== uid) {
+      const error = new Error("Det här BankID är redan kopplat till ett annat VELIO-konto. Logga in med BankID i stället.");
+      error.status = 409;
+      error.code = "identity_in_use";
+      throw error;
+    }
     tx.set(
       privateRef,
       {
@@ -190,7 +209,6 @@ export async function saveVerifiedIdentity(uid, claims) {
         dob: birth.iso,
         ageBand,
         verifiedName: name,
-        ...(otherUid && otherUid !== uid ? { sharedWithUid: otherUid } : {}),
         verifiedAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       },

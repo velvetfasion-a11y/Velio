@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { handleChargeRefunded, handleDisputeEvent } from "../lib/stripe-events.js";
+import { handleChargeRefunded, handleDisputeEvent, shouldApplyPaymentUpdate, trustedSplit } from "../lib/stripe-events.js";
 import { fakeDb, fakeStripe } from "./fakes.mjs";
 
 const paidJob = (extra = {}) => ({
@@ -103,5 +103,24 @@ test("dispute closed won: payment back to succeeded, no reversal", async () => {
   const { db, stripe } = setup(paidJob({ transferId: "tr_1", payoutStatus: "paid" }), { transfers: { tr_1: { id: "tr_1", amount: 50000 } } });
   await handleDisputeEvent(db, stripe, disputeEvent("charge.dispute.closed", "won"));
   assert.equal(db.raw("jobs", "j1").paymentStatus, "succeeded");
+  assert.equal(db.raw("jobs", "j1").payoutStatus, "paid");
   assert.equal(stripe.calls.reversals.length, 0);
+});
+
+test("dispute closed won before payout: an on-hold job is scheduled again", async () => {
+  const { db, stripe } = setup(paidJob({ payoutStatus: "on_hold", disputeId: "dp_1", disputeStatus: "under_review" }));
+  await handleDisputeEvent(db, stripe, disputeEvent("charge.dispute.closed", "won"));
+  assert.equal(db.raw("jobs", "j1").paymentStatus, "succeeded");
+  assert.equal(db.raw("jobs", "j1").payoutStatus, "scheduled");
+});
+
+test("payment updates ignore a stale failure and a bad fee split", () => {
+  const settled = { paymentIntentId: "pi_new", paymentStatus: "succeeded" };
+  assert.equal(shouldApplyPaymentUpdate(settled, "pi_old", "failed"), false);
+  assert.equal(shouldApplyPaymentUpdate(settled, "pi_new", "failed"), false);
+  assert.equal(shouldApplyPaymentUpdate({ paymentIntentId: "pi_old", paymentStatus: "failed" }, "pi_new", "succeeded"), true);
+  const split = trustedSplit({ amount_received: 55000, metadata: { feeModel: "extra", workOre: "50000", feeOre: "5000" } });
+  assert.equal(split.workOre, 50000);
+  assert.equal(split.feeOre, 5000);
+  assert.equal(trustedSplit({ amount_received: 55000, metadata: { feeModel: "extra", workOre: "40000", feeOre: "5000" } }).workOre, null);
 });

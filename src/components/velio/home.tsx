@@ -661,7 +661,7 @@ export function InboxScreen() {
                 .slice(0, 2)
                 .toUpperCase();
             const card = [...messages].reverse().find((message) => message.card)?.card;
-            const active = (provider?.etaMin ?? 99) <= 20;
+            const active = (provider?.etaMin ?? 0) > 0 && (provider?.etaMin ?? 99) <= 20;
             const presence =
               card?.kind === "enroute"
                 ? "På väg"
@@ -834,13 +834,11 @@ function JobSheet() {
   const [addressBusy, setAddressBusy] = useState(false);
   const [placeError, setPlaceError] = useState("");
   const [locating, setLocating] = useState(false);
-  const [files, setFiles] = useState<string[]>([]);
   const [budget, setBudget] = useState("");
   const [priceMode, setPriceMode] = useState<"quote" | "budget" | "fixed" | "hourly">("quote");
   const [estHours, setEstHours] = useState("");
   const [step, setStep] = useState(0);
   const [done, setDone] = useState(false);
-  const [keyboard, setKeyboard] = useState(0);
   const chosenWhen = whenSummary(whenMode, startDate, timeWindow, clock);
   useEffect(() => {
     if (step === 0 && text.trim().length < 3) return;
@@ -888,22 +886,6 @@ function JobSheet() {
     const timer = window.setTimeout(closeSheet, 1200);
     return () => window.clearTimeout(timer);
   }, [done, closeSheet]);
-
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    if (!viewport) return;
-    const sync = () => {
-      const overlap = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
-      setKeyboard(overlap > 80 ? overlap : 0);
-    };
-    viewport.addEventListener("resize", sync);
-    viewport.addEventListener("scroll", sync);
-    sync();
-    return () => {
-      viewport.removeEventListener("resize", sync);
-      viewport.removeEventListener("scroll", sync);
-    };
-  }, []);
 
   useEffect(() => {
     if (pickedAddress || addressQuery.trim().length < 2) {
@@ -973,12 +955,11 @@ function JobSheet() {
     const priceType = priceMode ?? "quote";
     const price = priceType === "quote" ? 0 : Number(budget);
     const hours = priceType === "hourly" && estHours ? Number(estHours.replace(",", ".")) : undefined;
-    const attached = files.length ? `\n\nBifogat: ${files.join(", ")}` : "";
-    addPosted({
+    void addPosted({
       serviceId,
       subcategoryId: subcategoryId ?? undefined,
       title: needsDetail ? jobTitle.trim() : undefined,
-      text: `${text.trim()}${attached}`,
+      text: text.trim(),
       when: chosenWhen,
       address: pickedAddress.label,
       rate: priceType === "hourly" ? "hour" : "fixed",
@@ -986,9 +967,11 @@ function JobSheet() {
       priceType,
       ...(hours ? { estHours: hours } : {}),
       ...(typeof pickedAddress.lat === "number" && typeof pickedAddress.lng === "number" ? { lat: pickedAddress.lat, lng: pickedAddress.lng } : {}),
+    }).then((ok) => {
+      if (!ok) return;
+      setDone(true);
+      saveJobDraft(null);
     });
-    setDone(true);
-    saveJobDraft(null);
   };
 
   const serviceName = services.find((item) => item.id === serviceId)?.name ?? "Tjänst";
@@ -1216,26 +1199,13 @@ function JobSheet() {
         ) : null}
 
         {step === 1 ? (
-        <section className="flex items-center gap-2 rounded-[1.3rem] border border-line bg-paper/80 backdrop-blur-xl p-3">
+        <button type="button" onClick={() => showToast("Bilder kommer snart")} className="flex w-full items-center gap-2 rounded-[1.3rem] border border-line bg-paper/80 p-3 text-left backdrop-blur-xl">
           <Paperclip className="size-5 shrink-0" />
           <span className="min-w-0 flex-1">
-            <span className="block font-semibold">Bifoga (valfritt)</span>
-            <span className="block text-sm text-muted">{files.length ? files.join(", ") : "Lägg till bilder eller filer som hjälper."}</span>
+            <span className="block font-semibold">Bilder</span>
+            <span className="block text-sm text-muted">Uppladdning kommer snart.</span>
           </span>
-          <label className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-xl border border-line text-lg">
-            +
-            <input
-              type="file"
-              accept="image/*,.pdf"
-              className="hidden"
-              onChange={(event) => {
-                const name = event.target.files?.[0]?.name;
-                if (name) setFiles((current) => [...current, name]);
-                event.target.value = "";
-              }}
-            />
-          </label>
-        </section>
+        </button>
         ) : null}
 
         {step === 4 ? (
@@ -1315,14 +1285,12 @@ function JobSheet() {
             <ReviewRow label="När" value={chosenWhen || "—"} />
             <ReviewRow label="Plats" value={pickedAddress?.label || "—"} />
             <ReviewRow label="Pris" value={priceMode ? jobPriceDetail({ priceType: priceMode, price: priceMode === "quote" ? 0 : Number(budget) || 0, estHours: estHours ? Number(estHours.replace(",", ".")) : undefined }) : "Inte valt"} />
-            <ReviewRow label="Bilder" value={files.length ? files.join(", ") : "Inga"} />
           </section>
         ) : null}
         </div>
       </div>
       <div
         className="flex gap-2 border-t border-line bg-cream/95 px-4 py-3 backdrop-blur-xl"
-        style={keyboard ? { transform: `translateY(-${keyboard}px)` } : undefined}
       >
         {step < 5 ? (
           <button type="button" onClick={advance} className="velio-tap h-12 flex-1 rounded-full bg-brown text-base font-semibold text-paper">

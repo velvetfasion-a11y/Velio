@@ -228,7 +228,11 @@ export function PaymentSheet({
             onClose={onClose}
           />
         ) : phase === "processing" ? (
-          <p className="px-6 py-16 text-center text-[15px] text-[#6E6560]">Betalningen behandlas</p>
+          <div className="px-6 py-16 text-center">
+            <p className="text-[17px] font-semibold text-[#1A1A1A]">Betalningen behandlas</p>
+            <p className="mt-2 text-[15px] leading-relaxed text-[#6E6560]">Uppdraget markeras som betalt när pengarna har dragits. Du kan stänga den här vyn.</p>
+            <button type="button" onClick={onClose} className="mt-6 h-12 rounded-full bg-[#111111] px-6 text-[15px] font-semibold text-white">Stäng</button>
+          </div>
         ) : picker ? (
           <MethodPicker
             method={method}
@@ -241,6 +245,7 @@ export function PaymentSheet({
             }}
             onBack={() => setPicker(false)}
             onPaid={live && !clientSecret ? () => setError("Betalningen förbereds. Försök igen om ett ögonblick.") : succeed}
+            onProcessing={() => setPhase("processing")}
             onFail={(message) => {
               setError(message);
               setPhase("failed");
@@ -265,7 +270,7 @@ export function PaymentSheet({
             <div className="mt-6 grid grid-cols-2 gap-2.5">
               {live && clientSecret ? (
                 <div className="col-span-2">
-                  <LiveWallets clientSecret={clientSecret} onPaid={succeed} onFail={setError} />
+                  <LiveWallets clientSecret={clientSecret} onPaid={succeed} onProcessing={() => setPhase("processing")} onFail={setError} />
                 </div>
               ) : (
                 <>
@@ -312,6 +317,7 @@ function MethodPicker({
   onSelect,
   onBack,
   onPaid,
+  onProcessing,
   onFail,
 }: {
   method: Method;
@@ -321,6 +327,7 @@ function MethodPicker({
   onSelect: (method: Method) => void;
   onBack: () => void;
   onPaid: () => void;
+  onProcessing: () => void;
   onFail: (message: string) => void;
 }) {
   const options: Method[] = ["apple", "google", "card", "klarna"];
@@ -349,7 +356,7 @@ function MethodPicker({
       </div>
       {method === "card" || method === "klarna" ? (
         live && clientSecret ? (
-          <LiveCard clientSecret={clientSecret} total={total} onPaid={onPaid} onFail={onFail} />
+          <LiveCard clientSecret={clientSecret} total={total} onPaid={onPaid} onProcessing={onProcessing} onFail={onFail} />
         ) : (
           <DemoCard method={method} total={total} onPay={onPaid} />
         )
@@ -394,16 +401,16 @@ function Field({ label, placeholder }: { label: string; placeholder: string }) {
   );
 }
 
-function LiveWallets({ clientSecret, onPaid, onFail }: { clientSecret: string; onPaid: () => void; onFail: (message: string) => void }) {
+function LiveWallets({ clientSecret, onPaid, onProcessing, onFail }: { clientSecret: string; onPaid: () => void; onProcessing: () => void; onFail: (message: string) => void }) {
   const stripePromise = useMemo(() => loadStripe(stripePublishableKey()), []);
   return (
     <Elements stripe={stripePromise} options={{ clientSecret, appearance, locale: "sv" }}>
-      <WalletForm onPaid={onPaid} onFail={onFail} />
+      <WalletForm onPaid={onPaid} onProcessing={onProcessing} onFail={onFail} />
     </Elements>
   );
 }
 
-function WalletForm({ onPaid, onFail }: { onPaid: () => void; onFail: (message: string) => void }) {
+function WalletForm({ onPaid, onProcessing, onFail }: { onPaid: () => void; onProcessing: () => void; onFail: (message: string) => void }) {
   const stripe = useStripe();
   const elements = useElements();
   const confirm = async () => {
@@ -417,7 +424,8 @@ function WalletForm({ onPaid, onFail }: { onPaid: () => void; onFail: (message: 
       onFail(error.message || "Betalningen gick inte igenom");
       return;
     }
-    if (paymentIntent?.status === "succeeded" || paymentIntent?.status === "processing") onPaid();
+    if (paymentIntent?.status === "succeeded") onPaid();
+    else if (paymentIntent?.status === "processing") onProcessing();
   };
   return (
     <ExpressCheckoutElement
@@ -435,22 +443,24 @@ function LiveCard({
   clientSecret,
   total,
   onPaid,
+  onProcessing,
   onFail,
 }: {
   clientSecret: string;
   total: number;
   onPaid: () => void;
+  onProcessing: () => void;
   onFail: (message: string) => void;
 }) {
   const stripePromise = useMemo(() => loadStripe(stripePublishableKey()), []);
   return (
     <Elements stripe={stripePromise} options={{ clientSecret, appearance, locale: "sv" }}>
-      <CardForm total={total} onPaid={onPaid} onFail={onFail} />
+      <CardForm total={total} onPaid={onPaid} onProcessing={onProcessing} onFail={onFail} />
     </Elements>
   );
 }
 
-function CardForm({ total, onPaid, onFail }: { total: number; onPaid: () => void; onFail: (message: string) => void }) {
+function CardForm({ total, onPaid, onProcessing, onFail }: { total: number; onPaid: () => void; onProcessing: () => void; onFail: (message: string) => void }) {
   const stripe = useStripe();
   const elements = useElements();
   const submit = async (event: FormEvent) => {
@@ -465,7 +475,8 @@ function CardForm({ total, onPaid, onFail }: { total: number; onPaid: () => void
       onFail(error.message || "Betalningen gick inte igenom");
       return;
     }
-    if (paymentIntent?.status === "succeeded" || paymentIntent?.status === "processing") onPaid();
+    if (paymentIntent?.status === "succeeded") onPaid();
+    else if (paymentIntent?.status === "processing") onProcessing();
   };
   return (
     <form className="mt-4" onSubmit={(event) => void submit(event)}>

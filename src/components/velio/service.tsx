@@ -350,10 +350,10 @@ export function ServiceScreen() {
                       <button type="button" onClick={() => openProvider(person.id)} className="min-w-0 text-left">
                         <span className="flex items-center gap-1 text-sm font-semibold">
                           <span className="truncate">{person.name}</span>
-                          <BadgeCheck className="size-3.5 shrink-0 fill-gold text-paper" />
+                          {person.demo ? null : <BadgeCheck className="size-3.5 shrink-0 fill-gold text-paper" aria-label="Verifierad" />}
                         </span>
                         <span className="mt-0.5 flex items-center gap-1 text-[11px] text-muted">
-                          <RatingOrNew rating={person.rating} reviews={person.reviews} /> · {person.etaMin} min
+                          <RatingOrNew rating={person.rating} reviews={person.reviews} />{person.etaMin > 0 ? ` · ${person.etaMin} min` : ""}
                         </span>
                       </button>
                       <span className="shrink-0 text-xs font-semibold">från {kr(person.price)}</span>
@@ -467,7 +467,7 @@ export function ServiceScreen() {
                     <div className="mt-0.5 flex items-start justify-between gap-2">
                       <button type="button" onClick={() => openProvider(person.id)} className="min-w-0 text-left">
                         <span className="flex items-center gap-1 text-xs text-muted">
-                          <RatingOrNew rating={person.rating} reviews={person.reviews} /> · {person.etaMin} min
+                          <RatingOrNew rating={person.rating} reviews={person.reviews} />{person.etaMin > 0 ? ` · ${person.etaMin} min` : ""}
                         </span>
                         <span className="mt-0.5 flex items-center gap-1 text-xs text-muted">
                           <MapPin className="size-3.5" />

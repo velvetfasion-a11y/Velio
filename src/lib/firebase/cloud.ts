@@ -149,11 +149,7 @@ export function describeWorker(input: {
   const prices = (input.offers ?? [])
     .map((offer) => `${offer.name}: från ${offer.price} kr${offer.hours ? ` (${offer.hours})` : ""}`)
     .join("\n");
-  const privateNote =
-    input.sellerKind === "private"
-      ? "Kunden kan behöva hantera skatt och RUT på ett annat sätt än mot ett företag. Texten är en platshållare, inte juridisk vägledning."
-      : "";
-  return [input.desc.trim(), prices ? `Priser\n${prices}` : "", privateNote].filter(Boolean).join("\n\n").slice(0, 4000);
+  return [input.desc.trim(), prices ? `Priser\n${prices}` : ""].filter(Boolean).join("\n\n").slice(0, 4000);
 }
 
 function businessToProvider(id: string, data: DocumentData): Provider {

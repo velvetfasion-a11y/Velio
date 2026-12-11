@@ -85,9 +85,9 @@ export async function bankIdCollect(orderRef: string): Promise<BankIdCollect> {
   };
   if (data.status === "complete") {
     const user = data.completionData?.user;
-    const personalNumber = user?.personalNumber || "";
+    const personalNumber = (user?.personalNumber || "").replace(/\D/g, "");
     const name = user?.name || [user?.givenName, user?.surname].filter(Boolean).join(" ") || "Användare";
-    if (!personalNumber && !user?.name) {
+    if (personalNumber.length !== 10 && personalNumber.length !== 12) {
       throw new Error("BankID returnerade ingen användaridentitet.");
     }
     return {

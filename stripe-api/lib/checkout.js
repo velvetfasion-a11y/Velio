@@ -53,6 +53,15 @@ export async function preparePaymentIntent({ db, stripe, uid, offerId }) {
   const { totalOre, feeOre, workOre } = breakdownFromSek(offer.amount);
   if (!Number.isFinite(totalOre) || totalOre < 300) fail(400, "Beloppet är för lågt");
 
+  const jobSnap = await db.collection("jobs").doc(offer.jobId).get();
+  const job = jobSnap.exists ? jobSnap.data() : null;
+  if (job && ["succeeded", "processing", "partially_refunded", "disputed"].includes(job.paymentStatus)) {
+    fail(409, "Uppdraget är redan betalt eller behandlas", { code: "already_paid" });
+  }
+  if (job?.paymentIntentId && job.offerId && job.offerId !== offerId && ["requires_payment", "processing"].includes(job.paymentStatus)) {
+    fail(409, "En annan offert på uppdraget betalas redan", { code: "other_offer" });
+  }
+
   if (offer.paymentIntentId && offer.paymentStatus !== "failed" && offer.paymentStatus !== "canceled") {
     const existing = await stripe.paymentIntents.retrieve(offer.paymentIntentId);
     if (existing.status === "succeeded") fail(409, "Offerten är redan betald", { code: "already_paid" });
@@ -66,21 +75,24 @@ export async function preparePaymentIntent({ db, stripe, uid, offerId }) {
     }
   }
 
-  const intent = await stripe.paymentIntents.create({
-    amount: totalOre,
-    currency: "sek",
-    automatic_payment_methods: { enabled: true },
-    transfer_group: offer.jobId,
-    metadata: {
-      jobId: offer.jobId,
-      offerId,
-      workerId: offer.ownerId,
-      customerId: uid,
-      feeModel: "extra",
-      workOre: String(workOre),
-      feeOre: String(feeOre),
+  const intent = await stripe.paymentIntents.create(
+    {
+      amount: totalOre,
+      currency: "sek",
+      automatic_payment_methods: { enabled: true },
+      transfer_group: offer.jobId,
+      metadata: {
+        jobId: offer.jobId,
+        offerId,
+        workerId: offer.ownerId,
+        customerId: uid,
+        feeModel: "extra",
+        workOre: String(workOre),
+        feeOre: String(feeOre),
+      },
     },
-  });
+    { idempotencyKey: `pi:${offerId}:${totalOre}` },
+  );
   await db.collection("jobs").doc(offer.jobId).set(
     {
       paymentIntentId: intent.id,

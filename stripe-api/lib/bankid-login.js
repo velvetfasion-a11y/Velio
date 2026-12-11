@@ -44,6 +44,20 @@ async function liveUid(uid) {
 }
 
 /**
+ * Claims identityLookup for newUid. Returns "" when this caller won, or the uid that already owns it.
+ * The transaction is the only place the pointer is created, so two first logins cannot both win.
+ */
+export async function claimPersonnummerUid(db, lookupRef, newUid) {
+  return db.runTransaction(async (tx) => {
+    const current = await tx.get(lookupRef);
+    const owner = current.exists ? String(current.data()?.uid || "") : "";
+    if (owner && owner !== newUid) return owner;
+    tx.set(lookupRef, { uid: newUid, createdAt: FieldValue.serverTimestamp() });
+    return "";
+  });
+}
+
+/**
  * Finds the VELIO account already tied to this personnummer (identityLookup) or creates one,
  * stores the verified identity server-side, and returns a Firebase custom token for it.
  */
@@ -54,17 +68,30 @@ export async function signInWithBankIdClaims(claims) {
     error.status = 502;
     throw error;
   }
-  const lookupRef = adminDb().collection("identityLookup").doc(personalNumberLookupHash(pn, personalNumberSecret()));
+  const db = adminDb();
+  const lookupRef = db.collection("identityLookup").doc(personalNumberLookupHash(pn, personalNumberSecret()));
   const lookup = await lookupRef.get();
   let uid = await liveUid(lookup.data()?.uid);
   let created = false;
   if (!uid) {
     const name = String(claims.name || [claims.given_name, claims.family_name].filter(Boolean).join(" ")).slice(0, 80);
     const user = await adminAuth().createUser({ ...(name ? { displayName: name } : {}) });
-    uid = user.uid;
-    created = true;
-    // Point the lookup at the new account (also repairs a lookup left by a deleted account).
-    await lookupRef.set({ uid, createdAt: FieldValue.serverTimestamp() });
+    const other = await claimPersonnummerUid(db, lookupRef, user.uid);
+    if (!other) {
+      uid = user.uid;
+      created = true;
+    } else {
+      const live = await liveUid(other);
+      if (live) {
+        await adminAuth().deleteUser(user.uid).catch(() => undefined);
+        uid = live;
+      } else {
+        // The lookup pointed at a deleted account. Keep the user we just created.
+        await lookupRef.set({ uid: user.uid, createdAt: FieldValue.serverTimestamp() });
+        uid = user.uid;
+        created = true;
+      }
+    }
   }
   const { name, ageBand } = await saveVerifiedIdentity(uid, claims);
   const customToken = await adminAuth().createCustomToken(uid, { bankid: true });
