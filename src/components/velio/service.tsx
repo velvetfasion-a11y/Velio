@@ -10,7 +10,6 @@ import {
   MapPin,
   MessageCircle,
   SlidersHorizontal,
-  Star,
 } from "lucide-react";
 import {
   areaLayout,
@@ -18,7 +17,6 @@ import {
   isOpenAt,
   kr,
   providerById,
-  ratingLabel,
   priceDisclaimer,
   serviceById,
   sortLabels,
@@ -29,6 +27,7 @@ import {
 } from "@/lib/velio/data";
 import { useVelio } from "@/lib/velio/store";
 import { AppHeader } from "@/components/velio/header";
+import { RatingOrNew } from "@/components/velio/ui";
 import { cn } from "@/lib/cn";
 import { CityMap } from "@/components/velio/osm-map";
 
@@ -350,8 +349,7 @@ export function ServiceScreen() {
                           <BadgeCheck className="size-3.5 shrink-0 fill-gold text-paper" />
                         </span>
                         <span className="mt-0.5 flex items-center gap-1 text-[11px] text-muted">
-                          <Star className="size-3 fill-gold text-gold" />
-                          {ratingLabel(person.rating)} ({person.reviews}) · {person.etaMin} min
+                          <RatingOrNew rating={person.rating} reviews={person.reviews} /> · {person.etaMin} min
                         </span>
                       </button>
                       <span className="shrink-0 text-xs font-semibold">fr. {kr(person.price)}</span>
@@ -394,12 +392,43 @@ export function ServiceScreen() {
                   </button>
                 </>
               ) : (
-                <p>Ingen är ledig den dagen och tiden. Prova ett annat datum eller en annan tid.</p>
+                <div className="velio-card-in text-center">
+                  <div className="mx-auto mb-3 flex w-fit -space-x-2" aria-hidden>
+                    {["🧹", "🌿", "🛒", "🚗"].map((emoji, index) => (
+                      <span key={emoji} className="velio-float grid size-10 place-items-center rounded-full bg-soft text-lg ring-2 ring-white" style={{ ["--stagger" as string]: index }}>
+                        {emoji}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="text-[16px] font-bold text-ink">Ingen är ledig just den tiden</p>
+                  <p className="mt-1 leading-relaxed">Flera hjälpare i närheten har lediga tider andra dagar — eller låt dem komma till dig.</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuick(null);
+                      setPicked(null);
+                      setHour(null);
+                      setCustom(false);
+                      setTag(null);
+                    }}
+                    className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[15px] font-bold text-white"
+                  >
+                    Visa alla tider / flexibel tid
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSheet("job")}
+                    className="velio-tap mt-2 h-12 w-full rounded-full border border-line bg-white text-[15px] font-bold text-ink"
+                  >
+                    Skapa ett uppdrag så hör hjälpare av sig
+                  </button>
+                  <p className="mt-3 text-xs">Tips: hjälpare i närliggande områden kan också ta ditt jobb.</p>
+                </div>
               )}
             </div>
           ) : (
-            ordered.map((person) => (
-              <article key={person.id} className="rounded-[1.35rem] border border-line bg-paper p-3 shadow-soft">
+            ordered.map((person, index) => (
+              <article key={person.id} style={{ ["--stagger" as string]: Math.min(index, 8) }} className="velio-card-in velio-lift rounded-[1.35rem] border border-line bg-paper p-3 shadow-soft">
                 <div className="flex gap-3">
                   <button type="button" onClick={() => openProvider(person.id)} className="shrink-0">
                     {person.photo ? (
@@ -434,8 +463,7 @@ export function ServiceScreen() {
                     <div className="mt-0.5 flex items-start justify-between gap-2">
                       <button type="button" onClick={() => openProvider(person.id)} className="min-w-0 text-left">
                         <span className="flex items-center gap-1 text-xs text-muted">
-                          <Star className="size-3.5 fill-gold text-gold" />
-                          {ratingLabel(person.rating)} ({person.reviews}) · {person.etaMin} min
+                          <RatingOrNew rating={person.rating} reviews={person.reviews} /> · {person.etaMin} min
                         </span>
                         <span className="mt-0.5 flex items-center gap-1 text-xs text-muted">
                           <MapPin className="size-3.5" />

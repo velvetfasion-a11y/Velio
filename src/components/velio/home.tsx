@@ -33,14 +33,14 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { coordsForArea, distanceKm, greetingName, providerCoords, providerById, providerTradeNames, ratingLabel, resolveServiceId, serviceById, services, subcategoryById, type ServiceIcon, type ServiceId } from "@/lib/velio/data";
+import { coordsForArea, distanceKm, greetingName, providerCoords, providerById, providerTradeNames, resolveServiceId, serviceById, services, subcategoryById, type ServiceIcon, type ServiceId } from "@/lib/velio/data";
 import { runWithBankId } from "@/lib/velio/bankid-gate";
 import { useVelio } from "@/lib/velio/store";
 import { jobPriceDetail } from "@/lib/velio/price";
 import { AppHeader } from "@/components/velio/header";
 import { markThreadRead, unreadCount } from "@/components/velio/chat-chrome";
 import { cn } from "@/lib/cn";
-import { BottomSheet, Btn, StepProgress, TrustNote } from "@/components/velio/ui";
+import { BottomSheet, Btn, RatingOrNew, StepProgress, TrustNote } from "@/components/velio/ui";
 import { asset } from "@/lib/velio/asset";
 import { resolveCurrentLocation, searchAddresses, type AddressHit } from "@/lib/velio/geo";
 import { AddressSearch } from "@/components/velio/address-search";
@@ -126,6 +126,8 @@ export function Home() {
   const favorites = useVelio((state) => state.favorites);
   const toggleFavorite = useVelio((state) => state.toggleFavorite);
   const firstName = greetingName(profile.name);
+  const loggedIn = useVelio((state) => state.loggedIn);
+  const openAddressSheet = useVelio((state) => state.openAddressSheet);
   const [showAll, setShowAll] = useState(false);
   const query = search.trim().toLowerCase();
   const cards = popular.filter((item) => !query || matchesService(query, item.id));
@@ -164,18 +166,27 @@ export function Home() {
           <div className="relative">
             <AppHeader tone="glass" />
             <div className="px-5 pt-2 pb-8">
-              <h1 className="ios-title scrim-text text-[2.15rem] text-paper">
-                {firstName ? `Hej ${firstName}` : "Hej"}
-              </h1>
-              <p className="scrim-text mt-2 max-w-[18rem] text-[15px] leading-snug text-paper">
-                Hitta rätt person för jobbet – snabbt, säkert och enkelt.
-              </p>
+              {loggedIn && firstName ? (
+                <>
+                  <h1 className="velio-card-in ios-title scrim-text text-[2.15rem] text-paper">Hej {firstName}</h1>
+                  <p className="velio-card-in scrim-text mt-2 max-w-[18rem] text-[15px] leading-snug text-paper" style={{ ["--stagger" as string]: 1 }}>
+                    Hitta rätt person för jobbet – snabbt, säkert och enkelt.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h1 className="velio-card-in ios-title scrim-text max-w-[20rem] text-[1.95rem] text-paper">Hitta pålitlig hjälp nära dig</h1>
+                  <p className="velio-card-in scrim-text mt-2 max-w-[19rem] text-[14px] leading-snug text-paper" style={{ ["--stagger" as string]: 1 }}>
+                    Städning, trädgård, ärenden &amp; körning — boka på sekunder i VELIO
+                  </p>
+                </>
+              )}
             </div>
           </div>
         </div>
 
         <div className="relative z-10 -mt-6 px-4">
-          <label className="glass flex min-h-14 items-center gap-2 rounded-full px-4 text-ink">
+          <label className="velio-pop-in glass flex min-h-14 items-center gap-2 rounded-full px-4 text-ink">
             <Search className="size-5 shrink-0 text-brown" />
             <input
               value={search}
@@ -183,18 +194,41 @@ export function Home() {
               placeholder="Sök tjänst, t.ex. städning, elektriker..."
               className="w-full bg-transparent text-[15px] outline-none placeholder:text-muted"
             />
-            <button type="button" aria-label="Filter" onClick={() => setSheet("filters")} className="grid size-10 place-items-center rounded-full text-ink">
+            <button type="button" aria-label="Filter" onClick={() => setSheet("filters")} className="velio-tap grid size-10 place-items-center rounded-full text-ink active:bg-soft">
               <SlidersHorizontal className="size-5" />
             </button>
           </label>
           <button
             type="button"
             onClick={() => setSheet("job")}
-            className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-brown text-[15px] font-semibold text-paper shadow-soft"
+            className="velio-tap velio-nudge-parent mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-brown text-[15px] font-semibold text-paper shadow-soft"
           >
-            Skapa uppdrag
+            Skapa uppdrag <span aria-hidden className="velio-nudge inline-block">→</span>
           </button>
-          <div className="mt-3 grid grid-cols-3 gap-2 pb-1 text-[11px] text-ink">
+          {!loggedIn ? (
+            <div className="biz-scroll -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
+              <button type="button" onClick={() => openAddressSheet()} className="velio-tap flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#111111] px-4 text-[13px] font-semibold text-white">
+                <MapPin className="size-4" /> Välj område
+              </button>
+              {[
+                { id: "stad", label: "🧹 Städning" },
+                { id: "trad", label: "🌿 Trädgård" },
+                { id: "flytt", label: "📦 Flytt" },
+                { id: "el", label: "⚡ El" },
+              ].map((chip, index) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => openService(chip.id as ServiceId)}
+                  style={{ ["--stagger" as string]: index + 2 }}
+                  className="velio-card-in velio-tap h-9 shrink-0 rounded-full border border-line bg-white px-4 text-[13px] font-semibold whitespace-nowrap text-ink"
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <div className="mt-3 grid grid-cols-3 gap-2 pb-1 text-[11px] text-ink lg:max-w-2xl">
             <Trust icon={Zap} label="Snabbt & enkelt" />
             <Trust icon={ShieldCheck} label="Trygga tjänsteutövare" />
             <Trust icon={Star} label="Betyg & omdömen" />
@@ -205,14 +239,14 @@ export function Home() {
       <section className="px-4 pt-1">
         <div className="mb-3 flex items-end justify-between">
           <h2 className="ios-section text-[1.35rem]">Populära tjänster</h2>
-          <button type="button" onClick={() => setShowAll((value) => !value)} className="text-sm text-muted">
+          <button type="button" onClick={() => setShowAll((value) => !value)} className="velio-tap text-sm text-muted">
             {showAll ? "Visa färre" : "Visa alla →"}
           </button>
         </div>
         {cards.length ? (
-          <div className="grid grid-cols-4 gap-2.5">
-            {cards.map((item) => (
-              <PhotoTile key={item.id} label={item.label} image={item.image} icon={item.icon} onClick={() => openService(item.id)} />
+          <div className="grid grid-cols-4 gap-2.5 md:grid-cols-6 lg:grid-cols-8">
+            {cards.map((item, index) => (
+              <PhotoTile key={item.id} index={index} label={item.label} image={item.image} icon={item.icon} onClick={() => openService(item.id)} />
             ))}
             {showAll
               ? extra
@@ -245,7 +279,7 @@ export function Home() {
         <button
           type="button"
           onClick={() => setSheet("job")}
-          className="flex w-full items-center gap-3 rounded-[1.4rem] border border-line bg-paper p-3 text-left shadow-soft"
+          className="velio-tap velio-lift flex w-full items-center gap-3 rounded-[1.4rem] border border-line bg-paper p-3 text-left shadow-soft"
         >
           <img src={asset("/velio/notebook.jpg")} alt="" className="size-16 shrink-0 rounded-2xl object-cover" />
           <span className="min-w-0">
@@ -268,25 +302,26 @@ export function Home() {
           </button>
         </div>
         {people.length === 0 ? (
-          <div className="rounded-[1.4rem] border border-dashed border-line bg-paper/60 px-4 py-5">
+          <div className="velio-card-in rounded-[1.4rem] border border-line bg-paper px-4 py-5">
             <p className="font-semibold">Inga publicerade profiler ännu</p>
             <p className="mt-1 text-sm leading-relaxed text-muted">
               VELIO visar bara publicerade profiler. Det finns inga exempelkonton. Publicera din profil, eller posta ett uppdrag.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" onClick={() => go("profile")} className="rounded-full bg-ink px-4 py-2 text-sm font-semibold text-paper">
+              <button type="button" onClick={() => go("profile")} className="velio-tap rounded-full bg-ink px-4 py-2 text-sm font-semibold text-paper">
                 Skapa profil
               </button>
-              <button type="button" onClick={() => setSheet("job")} className="rounded-full border border-line px-4 py-2 text-sm font-semibold">
+              <button type="button" onClick={() => setSheet("job")} className="velio-tap rounded-full border border-line px-4 py-2 text-sm font-semibold">
                 Posta uppdrag
               </button>
             </div>
           </div>
         ) : (
           <div className="flex gap-3 overflow-x-auto pb-2">
-            {people.map((provider) => (
+            {people.map((provider, index) => (
               <ProviderCard
                 key={provider.id}
+                index={index}
                 name={provider.name}
                 rating={provider.rating}
                 reviews={provider.reviews}
@@ -317,15 +352,22 @@ function PhotoTile({
   image,
   icon: Icon,
   onClick,
+  index = 0,
 }: {
+  index?: number;
   label: string;
   image: string;
   icon: LucideIcon;
   onClick: () => void;
 }) {
   return (
-    <button type="button" onClick={onClick} className="relative aspect-[4/5] overflow-hidden rounded-2xl text-left">
-      <img src={image} alt="" className="absolute inset-0 h-full w-full object-cover" />
+    <button
+      type="button"
+      onClick={onClick}
+      style={{ ["--stagger" as string]: Math.min(index, 10) }}
+      className="velio-card-in velio-tap group relative aspect-[4/5] overflow-hidden rounded-2xl text-left"
+    >
+      <img src={image} alt="" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" />
       <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-ink/80 via-ink/35 to-transparent" />
       <span className="scrim-text absolute right-1.5 bottom-2 left-1.5 flex flex-col items-start gap-1 text-[13px] leading-tight font-semibold text-paper">
         <Icon className="size-5 shrink-0" />
@@ -336,6 +378,7 @@ function PhotoTile({
 }
 
 function ProviderCard({
+  index = 0,
   name,
   rating,
   reviews,
@@ -344,6 +387,7 @@ function ProviderCard({
   onSave,
   onOpen,
 }: {
+  index?: number;
   name: string;
   rating: number;
   reviews: number;
@@ -353,8 +397,8 @@ function ProviderCard({
   onOpen: () => void;
 }) {
   return (
-    <div className="relative w-[10.5rem] shrink-0 overflow-hidden rounded-[1.25rem] border border-line bg-paper shadow-soft">
-      <button type="button" onClick={onOpen} className="block w-full text-left">
+    <div style={{ ["--stagger" as string]: Math.min(index, 8) }} className="velio-card-in velio-lift relative w-[10.5rem] shrink-0 overflow-hidden rounded-[1.25rem] border border-line bg-paper shadow-soft">
+      <button type="button" onClick={onOpen} className="velio-tap block w-full text-left">
         {photo ? (
           <img src={photo} alt="" className="h-24 w-full object-cover object-[center_18%]" />
         ) : (
@@ -363,8 +407,7 @@ function ProviderCard({
         <div className="px-2.5 py-2.5">
           <div className="truncate text-sm font-semibold text-ink">{name}</div>
           <div className="mt-0.5 flex items-center gap-1 text-xs text-muted">
-            <Star className="size-3 fill-gold text-gold" />
-            {ratingLabel(rating)} ({reviews})
+            <RatingOrNew rating={rating} reviews={reviews} />
           </div>
         </div>
       </button>
@@ -372,7 +415,7 @@ function ProviderCard({
         type="button"
         aria-label={saved ? `Ta bort ${name}` : `Spara ${name}`}
         onClick={onSave}
-        className="absolute top-2 right-2 grid size-7 place-items-center rounded-full bg-paper/85 text-ink"
+        className="velio-tap absolute top-2 right-2 grid size-7 place-items-center rounded-full bg-paper/85 text-ink"
       >
         <Heart className={cn("size-3.5", saved && "fill-ink")} />
       </button>
@@ -402,9 +445,9 @@ export function SearchScreen() {
           className="w-full bg-transparent text-sm outline-none placeholder:text-muted"
         />
       </label>
-      <div className="grid grid-cols-4 gap-2.5">
-        {matched.map((item) => (
-          <PhotoTile key={item.id} label={item.label} image={item.image} icon={item.icon} onClick={() => openService(item.id)} />
+      <div className="grid grid-cols-4 gap-2.5 md:grid-cols-6 lg:grid-cols-8">
+        {matched.map((item, index) => (
+          <PhotoTile key={item.id} index={index} label={item.label} image={item.image} icon={item.icon} onClick={() => openService(item.id)} />
         ))}
       </div>
       <ProviderHits query={query} onOpen={openProvider} />
@@ -436,7 +479,7 @@ function ProviderHits({ query, onOpen }: { query: string; onOpen: (id: string) =
             <span className="block font-semibold">{provider.name}</span>
             <span className="text-sm text-muted">{providerTradeNames(provider).join(" · ")}</span>
           </span>
-          <span className="text-sm">{ratingLabel(provider.rating)}</span>
+          <RatingOrNew className="text-sm" rating={provider.rating} reviews={provider.reviews} showCount={false} />
         </button>
       ))}
     </div>
@@ -870,7 +913,7 @@ function JobSheet() {
           {step === 0 ? "Vad behöver du hjälp med?" : step === 1 ? "Beskriv uppdraget" : step === 2 ? "När ska det göras?" : step === 3 ? "Var ska det utföras?" : step === 4 ? "Vilket pris?" : "Granska och publicera"}
         </h1>
         {step === 0 && jobDraft ? (
-          <button type="button" onClick={resumeJob} className="mt-3 h-11 w-full rounded-full border border-line text-sm font-semibold">
+          <button type="button" onClick={resumeJob} className="velio-tap mt-3 h-11 w-full rounded-full border border-line text-sm font-semibold">
             Fortsätt där du slutade
           </button>
         ) : null}
@@ -884,7 +927,7 @@ function JobSheet() {
                 : "Kort steg för steg. Du kan gå tillbaka och ändra innan du publicerar."}
         </p>
         </div>
-        <div className={cn(step === 0 ? "mt-2 min-h-0 flex-1" : "mt-4 space-y-3")}>
+        <div key={step} className={cn("velio-screen-in", step === 0 ? "mt-2 min-h-0 flex-1" : "mt-4 space-y-3")}>
         {step === 0 ? (
           <div
             className="grid h-full min-h-0 gap-1.5"
@@ -893,7 +936,7 @@ function JobSheet() {
               gridTemplateRows: `repeat(${catRows}, minmax(0, 1fr))`,
             }}
           >
-            {services.map((service) => {
+            {services.map((service, index) => {
               const selected = serviceId === service.id;
               return (
                 <button
@@ -908,15 +951,16 @@ function JobSheet() {
                       setText("");
                     }
                   }}
+                  style={{ ["--stagger" as string]: Math.min(index, 14) }}
                   className={cn(
-                    "relative h-full min-h-0 overflow-hidden rounded-2xl border-2 text-left text-paper",
+                    "velio-card-in velio-tap relative h-full min-h-0 overflow-hidden rounded-2xl border-2 text-left text-paper",
                     selected ? "border-brown" : "border-transparent",
                   )}
                 >
                   <img src={service.image} alt="" className="absolute inset-0 h-full w-full object-cover" />
                   <span className={cn("absolute inset-0", selected ? "bg-brown/40" : "bg-gradient-to-t from-ink/80 via-ink/15 to-transparent")} />
                   {selected ? (
-                    <span className="absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-paper text-brown">
+                    <span className="velio-pop-in absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-paper text-brown">
                       <Check className="size-3" />
                     </span>
                   ) : null}
@@ -947,7 +991,7 @@ function JobSheet() {
                   }
                   if (text.trim().length < 8) setText(item.desc);
                 }}
-                className={cn("rounded-full border px-3 py-1.5 text-sm", subcategoryId === item.id ? "border-brown bg-brown text-paper" : "border-line bg-paper")}
+                className={cn("velio-tap rounded-full border px-3 py-1.5 text-sm", subcategoryId === item.id ? "border-brown bg-brown text-paper" : "border-line bg-paper")}
               >
                 {item.name}
               </button>
@@ -1005,7 +1049,7 @@ function JobSheet() {
                     }
                   }}
                   className={cn(
-                    "flex min-h-[4.5rem] w-full items-center gap-3 rounded-2xl px-4 py-3 text-left transition-colors",
+                    "velio-tap flex min-h-[4.5rem] w-full items-center gap-3 rounded-2xl px-4 py-3 text-left",
                     active ? "bg-[#111111] text-white shadow-soft" : "border border-neutral-200 bg-white text-[#111111]",
                   )}
                 >
@@ -1017,7 +1061,7 @@ function JobSheet() {
                     <span className={cn("mt-0.5 block text-sm leading-snug", active ? "text-white/70" : "text-neutral-500")}>{sub}</span>
                   </span>
                   {active ? (
-                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[#2563EB] text-white">
+                    <span className="velio-pop-in grid size-7 shrink-0 place-items-center rounded-full bg-[#2563EB] text-white">
                       <Check className="size-4" strokeWidth={3} />
                     </span>
                   ) : (
@@ -1178,11 +1222,11 @@ function JobSheet() {
         style={keyboard ? { transform: `translateY(-${keyboard}px)` } : undefined}
       >
         {step < 5 ? (
-          <button type="button" onClick={advance} className="h-12 flex-1 rounded-full bg-brown text-base font-semibold text-paper">
+          <button type="button" onClick={advance} className="velio-tap h-12 flex-1 rounded-full bg-brown text-base font-semibold text-paper">
             Nästa
           </button>
         ) : (
-          <button type="button" onClick={() => runWithBankId(publish)} className="h-12 flex-1 rounded-full bg-brown text-base font-semibold text-paper">
+          <button type="button" onClick={() => runWithBankId(publish)} className="velio-tap h-12 flex-1 rounded-full bg-brown text-base font-semibold text-paper">
             Publicera uppdrag
           </button>
         )}

@@ -149,7 +149,7 @@ export function VelioApp() {
 
   return (
     <div className="flex min-h-dvh justify-center bg-stage md:items-center md:p-4">
-      <div className={cn("relative flex h-dvh w-full max-w-phone flex-col overflow-hidden bg-cream md:h-[calc(100dvh-2rem)] md:rounded-[2rem] md:shadow-2xl", accountMode === "business" && "velio-biz")}>
+      <div className={cn("relative flex h-dvh w-full max-w-phone flex-col overflow-hidden bg-cream md:h-[calc(100dvh-2rem)] md:rounded-[2rem] md:shadow-2xl lg:max-w-5xl lg:rounded-[1.75rem] lg:shadow-[0_24px_60px_rgba(17,17,17,0.10)] xl:max-w-6xl", accountMode === "business" && "velio-biz")}>
         {!loggedIn && loginOpen ? (
           <LoginScreen key={loginOpen} start={loginOpen} onClose={closeLogin} />
         ) : (
@@ -171,9 +171,9 @@ export function VelioApp() {
             {showChrome && sheet !== "onboard" && sheet !== "job" ? <AppHeader /> : null}
 
             <main
-              key={screen}
+              key={`${screen}-${accountMode}`}
               ref={mainRef}
-              className={cn("rise-in min-h-0 flex-1", fullMap ? "flex flex-col overflow-hidden" : "overflow-y-auto pb-[calc(7rem+env(safe-area-inset-bottom))]")}
+              className={cn("velio-screen-in min-h-0 flex-1", fullMap ? "flex flex-col overflow-hidden" : "overflow-y-auto pb-[calc(7rem+env(safe-area-inset-bottom))]")}
             >
               {screen === "home" ? (accountMode === "business" ? <BusinessHome /> : <HomeScreen />) : null}
               {screen === "search" ? <SearchScreen /> : null}
@@ -186,7 +186,7 @@ export function VelioApp() {
             </main>
 
             {sheet ? null : (
-            <nav className="absolute inset-x-3 bottom-2 z-20 flex items-stretch justify-around rounded-[1.6rem] border border-[#ECEEF1] bg-white px-1 py-1 shadow-[0_8px_28px_rgba(17,17,17,0.08)]" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
+            <nav className="velio-card-in absolute inset-x-3 bottom-2 z-20 flex items-stretch justify-around rounded-[1.6rem] border border-[#ECEEF1] bg-white px-1 py-1 shadow-[0_8px_28px_rgba(17,17,17,0.08)] lg:inset-x-auto lg:bottom-4 lg:left-1/2 lg:w-[30rem] lg:-translate-x-1/2" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
               {nav.map((item) => {
                 const Icon = item.icon;
                 const active = navActive(item.id);
@@ -196,14 +196,16 @@ export function VelioApp() {
                     type="button"
                     onClick={() => go(item.id)}
                     className={cn(
-                      "flex min-h-14 min-w-16 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 text-[11px] font-medium text-[#8A9099]",
+                      "velio-tap flex min-h-14 min-w-16 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 text-[11px] font-medium text-[#8A9099] active:bg-[#F3F4F6]",
                       active && "font-bold text-[#111111]",
                     )}
                   >
-                    <span className="relative">
+                    <span className={cn("relative transition-transform duration-300 [transition-timing-function:var(--ease-pop)]", active ? "scale-105" : "scale-100")}>
                       <Icon className="size-6" strokeWidth={active ? 2.2 : 1.8} />
                       {item.id === "inbox" && unread ? (
-                        <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-[#2563EB] ring-2 ring-white" />
+                        <span className="absolute -top-0.5 -right-1 grid size-2.5 place-items-center rounded-full bg-white">
+                          <span className="velio-live size-2 text-[#2563EB]" />
+                        </span>
                       ) : null}
                     </span>
                     {item.label}

@@ -32,6 +32,7 @@ import { openSupportSheet } from "@/components/velio/support-sheet";
 import { ownBusiness, useVelio, type Booking, type SavedAddress } from "@/lib/velio/store";
 import { jobPriceDetail, overBudget, priceOrQuote } from "@/lib/velio/price";
 import { cn } from "@/lib/cn";
+import { badgeFor } from "@/lib/velio/category-badge";
 import { Btn, Field, ProfilePhoto, ScreenHeader, SecurePayNote } from "@/components/velio/ui";
 import { asset } from "@/lib/velio/asset";
 import type { AddressHit } from "@/lib/velio/geo";
@@ -111,7 +112,7 @@ function ProfileCompleteness({
   const done = checks.filter((item) => item.ok).length;
   const pct = Math.round((done / checks.length) * 100);
   return (
-    <section className="mt-3 rounded-2xl border border-[#ECEEF1] bg-white px-4 py-3">
+    <section style={{ ["--stagger" as string]: 2 }} className="velio-card-in mt-3 rounded-2xl border border-[#ECEEF1] bg-white px-4 py-3">
       <div className="flex items-center justify-between gap-3">
         <p className="font-semibold">Profilen är {pct}% klar</p>
         <span className={verified ? "rounded-full bg-[#E8F8EE] px-2 py-0.5 text-[11px] font-semibold text-[#16A34A]" : "rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]"}>
@@ -119,7 +120,7 @@ function ProfileCompleteness({
         </span>
       </div>
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line" aria-hidden="true">
-        <div className="h-full rounded-full bg-[#111111]" style={{ width: `${pct}%` }} />
+        <div className="velio-progress h-full rounded-full bg-[#111111]" style={{ width: `${pct}%` }} />
       </div>
       <ul className="mt-2.5 space-y-0.5 text-[13px]">
         {checks.map((item) => (
@@ -518,77 +519,82 @@ export function ProfileScreens() {
           ? "Verifierad\nmed BankID"
           : "Verifierad\nmed BankID";
     const points = [
-      { icon: ShieldCheck, label: verifyLabel },
-      { icon: Layers, label: "Få uppdrag\ndirekt i appen" },
-      { icon: TrendingUp, label: "Bygg ditt\nyrke & företag" },
+      { icon: ShieldCheck, title: verifyLabel.split("\n").join(" "), text: "Kunder ser att du är på riktigt.", emoji: "🛡️", bg: "#EFF6FF" },
+      { icon: Layers, title: "Få uppdrag direkt", text: "Nya jobb i ditt område landar i appen.", emoji: "⚡", bg: "#FEF9C3" },
+      { icon: TrendingUp, title: "Bygg ditt företag", text: "Betyg, stamkunder och säkra utbetalningar.", emoji: "📈", bg: "#E8F8EE" },
     ];
     return (
-      <div className="px-4 pt-4">
-        <ScreenHeader title="Velio Business" />
-        <div className="relative overflow-hidden rounded-[1.35rem]">
-          <img src={asset("/velio/business.jpg")} alt="" className="h-52 w-full object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-r from-black/55 via-black/25 to-transparent" />
-          <div className="absolute inset-0 flex flex-col justify-center px-5 text-white">
-            <p className="scrim-text text-[11px] tracking-[0.28em] text-wheat">VELIO BUSINESS</p>
-            <h3 className="ios-section scrim-text mt-2 text-[1.7rem] text-white">Arbeta med VELIO</h3>
-            <p className="scrim-text mt-2 max-w-[16rem] text-sm leading-snug text-white">
-              Bli utförare, ta emot uppdrag och bygg ditt professionella nätverk.
-            </p>
-          </div>
+      <div className="px-4 pt-4 pb-6">
+        <ScreenHeader title="VELIO Business" />
+        <section className="velio-card-in relative overflow-hidden rounded-[1.5rem] bg-[#111111] px-5 pt-6 pb-5 text-white">
+          <span aria-hidden className="absolute top-4 right-4 flex gap-1.5">
+            {["stad", "trad", "flytt", "el"].map((id, index) => (
+              <span key={id} style={{ background: badgeFor(id).bg, ["--stagger" as string]: index }} className="velio-float grid size-9 place-items-center rounded-full text-base ring-2 ring-[#111111]">
+                {badgeFor(id).emoji}
+              </span>
+            ))}
+          </span>
+          <p className="mt-10 text-[12px] font-bold tracking-[0.18em] text-white/55">FÖR UTFÖRARE</p>
+          <h3 className="mt-1.5 text-[1.85rem] leading-[1.05] font-extrabold tracking-[-0.03em]">Jobba när du vill. Få betalt säkert.</h3>
+          <p className="mt-2 max-w-[18rem] text-[14px] leading-snug text-white/70">Städning, trädgård, ärenden, körning och mer — ta uppdrag nära dig med ett tryck.</p>
+          <button
+            type="button"
+            onClick={() => setSheet("onboard")}
+            className="velio-tap velio-nudge-parent mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-[15px] font-bold text-[#111111]"
+          >
+            {activeListing ? "Uppdatera profil" : "Kom igång"} <span aria-hidden className="velio-nudge inline-block">→</span>
+          </button>
+        </section>
+        <div className="mt-4 space-y-2.5">
+          {points.map((item, index) => (
+            <div key={item.title} style={{ ["--stagger" as string]: index + 1 }} className="velio-card-in velio-lift flex items-center gap-3.5 rounded-[1.2rem] border border-[#ECEEF1] bg-white px-4 py-3.5">
+              <span className="grid size-11 shrink-0 place-items-center rounded-full text-xl" style={{ background: item.bg }} aria-hidden>
+                {item.emoji}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[15px] font-bold">{item.title}</span>
+                <span className="block text-[13px] leading-snug text-[#6B7280]">{item.text}</span>
+              </span>
+            </div>
+          ))}
         </div>
         {!own ? (
-          <div className="mt-5 rounded-[1.2rem] border border-line bg-soft p-4">
-            <p className="text-sm leading-relaxed text-muted">
-              Identiteten ingår i stegen. Utan BankID publiceras profilen som Demo, inte som verifierad.
-            </p>
-          </div>
+          <p className="velio-card-in mt-3 flex gap-2 rounded-[1.1rem] bg-[#F3F4F6] px-4 py-3 text-[13px] leading-relaxed text-[#5B6168]" style={{ ["--stagger" as string]: 4 }}>
+            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#2563EB]" />
+            Identiteten ingår i stegen. Utan BankID publiceras profilen som Demo, inte som verifierad.
+          </p>
         ) : null}
-        <div className="mt-6 grid grid-cols-3">
-          {points.map((item, index) => {
-            const Icon = item.icon;
-            return (
-              <div key={item.label} className={index === 0 ? "px-1 text-center" : "border-l border-line px-1 text-center"}>
-                <Icon className="mx-auto size-7 text-brown" strokeWidth={1.4} />
-                <p className="mt-2 text-xs leading-snug whitespace-pre-line">{item.label}</p>
-              </div>
-            );
-          })}
-        </div>
         {activeListing && listed ? (
-          <div className="mt-5 rounded-[1.2rem] border border-line bg-white p-4">
-            <p className="text-xs tracking-wide text-brown">PUBLICERAD</p>
-            <p className="mt-1 font-semibold">{own?.name || listed.name}</p>
-            <p className="mt-1 text-sm text-muted">fr. {kr(activeListing.price)} · syns på hemsidan</p>
-            <button
-              type="button"
-              onClick={() => {
-                if (own) useVelio.getState().openProvider(own.id);
-              }}
-              className="mt-3 h-11 w-full rounded-full bg-brown text-sm font-semibold text-white"
-            >
-              Öppna min profil
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAccountMode("business");
-                go("home");
-              }}
-              className="mt-2 h-11 w-full rounded-full border border-line text-sm font-semibold"
-            >
-              Gå till arbetsläget
-            </button>
+          <div className="velio-card-in mt-4 rounded-[1.3rem] border border-[#ECEEF1] bg-white p-4" style={{ ["--stagger" as string]: 4 }}>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8F8EE] px-2.5 py-1 text-[11px] font-bold text-[#15803D]">
+              <span className="velio-live size-1.5 text-[#16A34A]" /> PUBLICERAD
+            </span>
+            <p className="mt-2 text-[17px] font-bold">{own?.name || listed.name}</p>
+            <p className="mt-0.5 text-sm text-muted">fr. {kr(activeListing.price)} · syns på hemsidan</p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (own) useVelio.getState().openProvider(own.id);
+                }}
+                className="velio-tap h-11 rounded-full border border-[#E5E7EB] bg-white text-sm font-bold"
+              >
+                Min profil
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountMode("business");
+                  go("home");
+                }}
+                className="velio-tap h-11 rounded-full bg-[#111111] text-sm font-bold text-white"
+              >
+                Arbetsläget
+              </button>
+            </div>
           </div>
         ) : null}
         <GetPaidCard />
-        <button
-          type="button"
-          onClick={() => setSheet("onboard")}
-          className="mt-6 flex h-14 w-full items-center justify-center gap-3 rounded-full bg-ink text-base font-semibold text-white"
-        >
-          <Briefcase className="size-5" strokeWidth={1.6} />
-          {activeListing ? "Uppdatera profil" : "Kom igång"}
-        </button>
       </div>
     );
   }
@@ -953,7 +959,14 @@ export function ProfileScreens() {
 
   return (
     <div className="bg-cream px-4 pt-4 pb-4">
-      <div className="mb-4 grid grid-cols-2 rounded-full bg-[#F3F4F6] p-1" role="group" aria-label="Byt mellan kund och utförare">
+      <div className="relative mb-4 grid grid-cols-2 rounded-full bg-[#F3F4F6] p-1" role="group" aria-label="Byt mellan kund och utförare">
+        <span
+          aria-hidden
+          className={cn(
+            "absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-[#111111] shadow-sm transition-transform duration-300 [transition-timing-function:var(--ease-spring)]",
+            accountMode === "business" ? "translate-x-full" : "translate-x-0",
+          )}
+        />
         <button
           type="button"
           aria-pressed={accountMode === "customer"}
@@ -961,7 +974,7 @@ export function ProfileScreens() {
             setAccountMode("customer");
             go("home");
           }}
-          className={cn("h-11 rounded-full text-sm font-semibold", accountMode === "customer" ? "bg-[#111111] font-bold text-white shadow-sm" : "text-[#0B0B0C]")}
+          className={cn("velio-tap relative z-10 h-11 rounded-full text-sm font-semibold transition-colors duration-300", accountMode === "customer" ? "font-bold text-white" : "text-[#0B0B0C]")}
         >
           Kund
         </button>
@@ -972,7 +985,7 @@ export function ProfileScreens() {
             setAccountMode("business");
             go("home");
           }}
-          className={cn("h-11 rounded-full text-sm font-semibold", accountMode === "business" ? "bg-[#111111] font-bold text-white shadow-sm" : "text-[#0B0B0C]")}
+          className={cn("velio-tap relative z-10 h-11 rounded-full text-sm font-semibold transition-colors duration-300", accountMode === "business" ? "font-bold text-white" : "text-[#0B0B0C]")}
         >
           Utförare
         </button>
@@ -986,7 +999,7 @@ export function ProfileScreens() {
           onMode={setAccountMode}
         />
       ) : (
-      <section className="relative overflow-hidden rounded-2xl border border-[#ECEEF1] bg-white px-4 py-4">
+      <section style={{ ["--stagger" as string]: 1 }} className="velio-card-in relative overflow-hidden rounded-2xl border border-[#ECEEF1] bg-white px-4 py-4">
         <div className="relative flex items-center gap-4">
           <ProfilePhoto large />
           <div>
@@ -1040,37 +1053,33 @@ export function ProfileScreens() {
 
       <h3 className="ios-section mt-5 text-[1.3rem]">Snabbval</h3>
       <div className="mt-3 grid grid-cols-4 gap-1.5">
-        {quick.map((item) => {
+        {quick.map((item, index) => {
           const Icon = item.icon;
           return (
-            <button key={item.label} type="button" onClick={item.onClick} className="rounded-2xl border border-line bg-paper/80 backdrop-blur-xl px-0.5 py-3">
+            <button key={item.label} type="button" onClick={item.onClick} style={{ ["--stagger" as string]: index + 3 }} className="velio-card-in velio-tap velio-lift rounded-2xl border border-line bg-white px-0.5 py-3 active:bg-[#F3F4F6]">
               <span className="relative mx-auto grid size-8 place-items-center">
                 <Icon className="size-5" strokeWidth={1.6} />
                 {item.badge ? (
-                  <span className="absolute -top-1 -right-2 grid size-4 place-items-center rounded-full bg-wheat text-[10px] font-semibold">{item.badge}</span>
+                  <span className="velio-pop-in absolute -top-1 -right-2 grid size-4 place-items-center rounded-full bg-[#2563EB] text-[10px] font-bold text-white">{item.badge}</span>
                 ) : null}
               </span>
-              <span className="mt-1 block text-[10px] leading-tight whitespace-nowrap">{item.label}</span>
+              <span className="mt-1 block text-[11px] leading-tight font-medium whitespace-nowrap">{item.label}</span>
             </button>
           );
         })}
       </div>
 
-      <button type="button" onClick={() => go("business")} className="relative mt-4 block w-full overflow-hidden rounded-[1.4rem] text-left text-white">
-        <img src={asset("/velio/business-home.jpg")} alt="" className="absolute inset-0 h-full w-full object-cover object-[70%_center]" />
-        <div className="absolute inset-0 bg-gradient-to-r from-brown/92 via-brown/72 to-brown/10" />
-        <div className="relative max-w-[16.5rem] px-5 py-5">
-          <p className="font-serif text-[1.85rem] leading-none">VELIO Business</p>
-          <p className="mt-2 text-[15px] leading-snug">Erbjud dina tjänster och få jobb direkt från kunder.</p>
-          <ul className="mt-2.5 space-y-0.5 text-[13px]">
-            <li>✓ Välj dina arbetstider</li>
-            <li>✓ Ta emot uppdrag</li>
-            <li>✓ Få säkra utbetalningar</li>
-          </ul>
-          <span className="mt-4 inline-flex items-center gap-2 rounded-full bg-sand px-4 py-2.5 text-sm font-semibold text-ink">
-            Börja jobba med VELIO <span aria-hidden>→</span>
-          </span>
-        </div>
+      <button type="button" onClick={() => go("business")} style={{ ["--stagger" as string]: 7 }} className="velio-card-in velio-tap velio-nudge-parent relative mt-4 block w-full overflow-hidden rounded-[1.4rem] bg-[#111111] px-5 py-5 text-left text-white">
+        <span aria-hidden className="absolute -top-6 -right-4 flex gap-1.5 opacity-90">
+          {["🧹", "🌿", "🚚"].map((emoji, index) => (
+            <span key={emoji} style={{ ["--stagger" as string]: index }} className="velio-float grid size-11 place-items-center rounded-full bg-white/10 text-xl">{emoji}</span>
+          ))}
+        </span>
+        <p className="relative mt-4 text-[1.35rem] leading-tight font-extrabold tracking-[-0.02em]">VELIO Business</p>
+        <p className="relative mt-1 max-w-[17rem] text-[14px] leading-snug text-white/75">Erbjud dina tjänster och få jobb direkt från kunder.</p>
+        <span className="relative mt-4 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-bold text-[#111111]">
+          Börja jobba med VELIO <span aria-hidden className="velio-nudge inline-block">→</span>
+        </span>
       </button>
 
       <h3 className="ios-section mt-6 text-[1.45rem]">Konto och inställningar</h3>
@@ -1082,7 +1091,7 @@ export function ProfileScreens() {
               key={item.label}
               type="button"
               onClick={item.onClick}
-              className={index === 0 ? "flex w-full items-center gap-3 px-4 py-3.5 text-left" : "flex w-full items-center gap-3 border-t border-line px-4 py-3.5 text-left"}
+              className={index === 0 ? "flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors duration-150 active:bg-[#F3F4F6]" : "flex w-full items-center gap-3 border-t border-line px-4 py-3.5 text-left transition-colors duration-150 active:bg-[#F3F4F6]"}
             >
               <Icon className="size-5 shrink-0" strokeWidth={1.6} />
               <span className="min-w-0 flex-1">

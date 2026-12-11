@@ -215,3 +215,102 @@
 }
 .biz-scroll::-webkit-scrollbar { display: none; }
 .biz-scroll { scrollbar-width: none; }
+
+/* ───────────────────────── VELIO motion layer ─────────────────────────
+   Small, smooth, GPU-friendly (transform + opacity only). Respects
+   prefers-reduced-motion. */
+:root {
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes velio-fade-up {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes velio-scale-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes velio-sheet-up {
+  from { transform: translate3d(0, 100%, 0); }
+  to { transform: none; }
+}
+@keyframes velio-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes velio-pulse-ring {
+  0% { transform: scale(1); opacity: 0.55; }
+  80%, 100% { transform: scale(2.4); opacity: 0; }
+}
+@keyframes velio-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -4px, 0); }
+}
+@keyframes velio-nudge {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(4px); }
+}
+
+.velio-tap {
+  transition: transform 150ms ease-out, background-color 180ms ease, color 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.velio-tap:active:not(:disabled) { transform: scale(0.97); }
+
+.velio-card-in {
+  animation: velio-fade-up 280ms var(--ease-spring) backwards;
+  animation-delay: calc(var(--stagger, 0) * 45ms);
+}
+.velio-screen-in { animation: velio-fade-up 240ms var(--ease-spring) backwards; }
+.velio-scale-in { animation: velio-scale-in 220ms var(--ease-spring) backwards; }
+.velio-pop-in { animation: velio-scale-in 260ms var(--ease-pop) backwards; }
+.velio-sheet-up { animation: velio-sheet-up 300ms var(--ease-spring) backwards; }
+.velio-backdrop-in { animation: velio-fade-in 200ms ease-out backwards; }
+.velio-float { animation: velio-float 3.2s ease-in-out infinite; animation-delay: calc(var(--stagger, 0) * 180ms); }
+
+/* Live dot with expanding halo (online status, NY badges). */
+@layer components {
+.velio-live {
+  position: relative;
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: currentColor;
+}
+}
+.velio-live::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  animation: velio-pulse-ring 1.8s var(--ease-spring) infinite;
+}
+
+/* Arrow nudge on hover/press for primary CTAs. */
+.velio-nudge-parent:hover .velio-nudge,
+.velio-nudge-parent:active .velio-nudge { animation: velio-nudge 600ms var(--ease-spring) infinite; }
+
+.velio-progress { transition: width 300ms var(--ease-spring); }
+
+@media (hover: hover) {
+  .velio-lift { transition: transform 200ms var(--ease-spring), box-shadow 200ms ease; }
+  .velio-lift:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(17, 17, 17, 0.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .velio-card-in,
+  .velio-screen-in,
+  .velio-scale-in,
+  .velio-pop-in,
+  .velio-sheet-up,
+  .velio-backdrop-in,
+  .velio-float,
+  .velio-live::after,
+  .velio-nudge { animation: none !important; }
+  .velio-tap:active:not(:disabled) { transform: none; }
+  .velio-tap, .velio-progress, .velio-lift { transition: none; }
+}
