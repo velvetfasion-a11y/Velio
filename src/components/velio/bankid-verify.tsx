@@ -20,7 +20,7 @@ function TestLink({ href, children }: { href: string; children: ReactNode }) {
 }
 
 /** Shown only while velio-api uses Idura's test broker: the normal BankID app rejects test orders. */
-function BankIdTestModePanel({ brokerDomain }: { brokerDomain?: string }) {
+export function BankIdTestModePanel({ brokerDomain }: { brokerDomain?: string }) {
   return (
     <div data-testid="bankid-test-mode" className="rounded-2xl border border-[#F7C948]/70 bg-[#FFF8E1] p-4 text-[13px] leading-relaxed text-ink">
       <div className="flex items-center gap-2">
@@ -208,6 +208,141 @@ export function BankIdVerify({ onVerified, compact = false }: { onVerified?: (na
           Personnumret sparas krypterat på servern och visas aldrig för andra. Har du inte BankID? Verifiering med pass är inte tillgänglig.
         </p>
       )}
+    </div>
+  );
+}
+
+type LoginStart = Start & { sessionId?: string; mode?: string };
+type LoginCollect = Collect & { customToken?: string; created?: boolean };
+
+async function postLogin<T>(path: string, body: Record<string, string>): Promise<T> {
+  const base = paymentsApiBase();
+  if (!base) throw new Error("BankID kommer snart");
+  const response = await fetch(`${base}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mode: "login", ...body }),
+  });
+  const data = (await response.json().catch(() => ({}))) as T & { error?: string };
+  if (response.status === 404) throw new Error("BankID kommer snart");
+  if (!response.ok) throw new Error(data.error || "BankID kunde inte startas");
+  return data;
+}
+
+/**
+ * Standalone "Fortsätt med BankID": starts BankID straight away (no Google/e-post first),
+ * shows "Öppna BankID" + live QR, and signs in with the Firebase custom token velio-api returns.
+ */
+export function BankIdLogin({ onSignedIn }: { onSignedIn?: () => void }) {
+  const bankIdStatus = useBankIdStatus();
+  const testMode = bankIdStatus?.isTestMode === true;
+  const [phase, setPhase] = useState<"starting" | "wait" | "signing" | "failed" | "soon">("starting");
+  const [sessionId, setSessionId] = useState("");
+  const [autoStartUrl, setAutoStartUrl] = useState("");
+  const [qrImage, setQrImage] = useState("");
+  const [hint, setHint] = useState("");
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    setPhase("starting");
+    setError("");
+    void postLogin<LoginStart>("/api/identity/bankid/start", {})
+      .then((started) => {
+        if (!alive) return;
+        if (!started.configured) {
+          setPhase("soon");
+          return;
+        }
+        if (!started.sessionId) throw new Error(started.error || "BankID kunde inte startas");
+        setSessionId(started.sessionId);
+        setAutoStartUrl(started.autoStartUrl || "");
+        setQrImage(started.qrImage || "");
+        setHint(started.hint || "Starta BankID-appen.");
+        setPhase("wait");
+      })
+      .catch((reason: unknown) => {
+        if (!alive) return;
+        const message = reason instanceof Error ? reason.message : "BankID kunde inte startas";
+        setPhase(/kommer snart/i.test(message) ? "soon" : "failed");
+        setError(message);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [attempt]);
+
+  useEffect(() => {
+    if (phase !== "wait" || !sessionId) return;
+    let stopped = false;
+    let busy = false;
+    const tick = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const result = await postLogin<LoginCollect>("/api/identity/bankid/collect", { sessionId });
+        if (stopped) return;
+        if (result.qrImage) setQrImage(result.qrImage);
+        if (result.hint) setHint(result.hint);
+        if (result.status === "verified" && result.customToken) {
+          stopped = true;
+          setPhase("signing");
+          const { signInWithBankIdToken } = await import("@/lib/firebase/auth");
+          await signInWithBankIdToken(result.customToken);
+          onSignedIn?.();
+        } else if (result.status === "failed" || result.status === "expired" || result.status === "unavailable") {
+          stopped = true;
+          setPhase(result.status === "unavailable" ? "soon" : "failed");
+          setError(result.message || "BankID avbröts.");
+        }
+      } catch (reason) {
+        stopped = true;
+        setPhase("failed");
+        setError(reason instanceof Error ? reason.message : "BankID kunde inte kontrolleras");
+      } finally {
+        busy = false;
+      }
+    };
+    const timer = window.setInterval(() => void tick(), 2000);
+    void tick();
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [onSignedIn, phase, sessionId]);
+
+  return (
+    <div data-testid="bankid-login" className="mt-5 space-y-3">
+      {testMode && phase !== "soon" ? <BankIdTestModePanel brokerDomain={bankIdStatus?.brokerDomain} /> : null}
+      {phase === "starting" ? <p className="rounded-2xl bg-sand px-4 py-3 text-center text-sm">Startar BankID…</p> : null}
+      {phase === "signing" ? <p className="rounded-2xl bg-sand px-4 py-3 text-center text-sm font-semibold">BankID klart – loggar in…</p> : null}
+      {phase === "soon" ? (
+        <p className="rounded-2xl bg-sand px-4 py-3 text-center text-sm">BankID-inloggning aktiveras snart. Logga in med Google eller e-post så länge.</p>
+      ) : null}
+      {phase === "wait" ? (
+        <div className="rounded-2xl border border-line bg-paper p-4">
+          <p className="text-center text-sm">{hint || "Öppna BankID på den här enheten, eller skanna koden med en annan."}</p>
+          {autoStartUrl ? (
+            <a href={autoStartUrl} className="mt-3 flex h-12 items-center justify-center rounded-full bg-[#183E4F] text-[15px] font-semibold text-white">
+              Öppna BankID
+            </a>
+          ) : null}
+          {qrImage ? <img src={qrImage} alt="BankID QR-kod" className="mx-auto mt-4 size-52 rounded-xl bg-white p-2" /> : null}
+          <p className="mt-2 text-center text-xs text-muted">
+            Skanna QR-koden med BankID-appen på en annan enhet.{testMode ? " Testläge: använd BankID-appen som är inställd för test (CUST)." : ""}
+          </p>
+        </div>
+      ) : null}
+      {phase === "failed" ? (
+        <button type="button" onClick={() => setAttempt((value) => value + 1)} className="h-12 w-full rounded-full bg-[#183E4F] text-[15px] font-semibold text-white">
+          Försök igen
+        </button>
+      ) : null}
+      {error ? <p className="text-center text-sm text-red-700">{error}</p> : null}
+      <p className="text-center text-xs leading-snug text-muted">
+        BankID loggar in dig och verifierar kontot i ett steg. Personnumret sparas krypterat och visas aldrig för andra.
+      </p>
     </div>
   );
 }

@@ -3,8 +3,9 @@ import { ArrowLeft, X } from "lucide-react";
 import { authErrorSv, sendReset, signInWithEmail, signInWithGoogle, signUpWithEmail } from "@/lib/firebase/auth";
 import { useVelio } from "@/lib/velio/store";
 import { isProductionHost, useBankIdConfigured } from "@/lib/velio/bankid-gate";
+import { BankIdLogin } from "@/components/velio/bankid-verify";
 
-type Step = "methods" | "email" | "phone";
+type Step = "methods" | "email" | "phone" | "bankid";
 
 export function LoginScreen({ start = "methods", onClose }: { start?: Step; onClose?: () => void } = {}) {
   const authError = useVelio((state) => state.authError);
@@ -92,7 +93,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
             <p className="mx-auto mt-3 max-w-[18rem] text-center text-sm leading-snug text-muted">
               {showBankId ? "Logga in med Google eller e-post. BankID verifierar kontot direkt efter." : "Logga in med Google eller e-post."} Mobilnummer kommer snart.
             </p>
-            {bankIdAfterLogin ? (
+            {bankIdAfterLogin && bankIdConfigured !== true ? (
               <p className="mx-auto mt-3 max-w-[19rem] rounded-2xl bg-sand px-3 py-2.5 text-center text-sm leading-snug">
                 Välj Google eller e-post. BankID öppnas direkt när du är inloggad.
               </p>
@@ -105,6 +106,13 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
                     disabled={busy}
                     onClick={() => {
                       setLocalError(null);
+                      setAuthError(null);
+                      if (bankIdConfigured === true) {
+                        // Standalone BankID login: straight to QR / Öppna BankID, no Google/e-post first.
+                        useVelio.setState({ bankIdAfterLogin: false });
+                        setStep("bankid");
+                        return;
+                      }
                       useVelio.setState({ bankIdAfterLogin: true });
                     }}
                     className="flex h-[3.4rem] w-full items-center justify-center gap-3 rounded-full bg-[#183E4F] px-5 text-[15px] font-semibold text-white disabled:opacity-60"
@@ -153,6 +161,16 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
                 Fortsätt utforska
               </button>
             ) : null}
+          </>
+        ) : null}
+
+        {step === "bankid" ? (
+          <>
+            <h1 className="mt-4 text-center font-serif text-[2.2rem] leading-none font-medium text-ink">BankID</h1>
+            <p className="mx-auto mt-3 max-w-[18rem] text-center text-sm leading-snug text-muted">
+              Logga in med BankID. Nytt hos VELIO? Kontot skapas och verifieras direkt.
+            </p>
+            <BankIdLogin onSignedIn={onClose} />
           </>
         ) : null}
 

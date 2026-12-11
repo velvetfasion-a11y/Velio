@@ -2,11 +2,48 @@ import { applyCors } from "../../../lib/cors.js";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, userFromRequest } from "../../../lib/firebase.js";
 import { hintText, iduraConfigured, pollHeadless, qrImage, saveVerifiedIdentity } from "../../../lib/idura.js";
+import { loginSessionKey, readLoginSessionId, signInWithBankIdClaims, wantsLogin } from "../../../lib/bankid-login.js";
+
+/** Standalone BankID login poll: { sessionId } in, customToken out once BankID completes. */
+async function collectLogin(req, res) {
+  if (!iduraConfigured()) {
+    return res.status(200).json({ configured: false, status: "unavailable", message: "BankID kommer snart" });
+  }
+  const sessionId = readLoginSessionId(req);
+  if (!sessionId) return res.status(400).json({ error: "BankID-sessionen saknas. Starta igen." });
+  const session = await adminDb().collection("identitySessions").doc(loginSessionKey(sessionId)).get();
+  const reqId = session.data()?.mode === "login" ? session.data()?.reqId : "";
+  if (!reqId || Number(session.data()?.expiresAt || 0) < Date.now()) {
+    await session.ref.delete().catch(() => undefined);
+    return res.status(200).json({ configured: true, mode: "login", status: "expired", message: "BankID-sessionen har gått ut. Starta igen." });
+  }
+  const polled = await pollHeadless(reqId);
+  if (polled.status === "complete") {
+    // Single use: drop the session before minting the token so a replayed poll gets "expired".
+    await session.ref.delete().catch(() => undefined);
+    const signedIn = await signInWithBankIdClaims(polled.claims);
+    return res.status(200).json({
+      configured: true,
+      mode: "login",
+      status: "verified",
+      name: signedIn.name,
+      ageBand: signedIn.ageBand,
+      created: signedIn.created,
+      customToken: signedIn.customToken,
+    });
+  }
+  if (polled.status === "failed") {
+    await session.ref.delete().catch(() => undefined);
+    return res.status(200).json({ configured: true, mode: "login", status: "failed", message: polled.message || "BankID avbröts." });
+  }
+  return res.status(200).json({ configured: true, mode: "login", status: "pending", qrImage: await qrImage(polled.qrData), hint: hintText(polled.hintCode) });
+}
 
 export default async function handler(req, res) {
   if (applyCors(req, res)) return;
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
   try {
+    if (wantsLogin(req)) return await collectLogin(req, res);
     const user = await userFromRequest(req);
     if (!iduraConfigured()) {
       return res.status(200).json({ configured: false, status: "unavailable", message: "BankID kommer snart" });
