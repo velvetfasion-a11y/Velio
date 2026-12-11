@@ -80,7 +80,7 @@ export function ProfilePhoto({ large = false, prompt = false }: { large?: boolea
         aria-label={hasPhoto ? "Byt profilbild" : "Lägg upp profilbild"}
         onClick={() => inputRef.current?.click()}
         className={cn(
-          "grid place-items-center overflow-hidden rounded-full bg-sand font-serif text-ink",
+          "grid place-items-center overflow-hidden rounded-full bg-[#111111] font-sans font-bold text-white",
           large ? "size-[6.6rem] text-3xl ring-[3px] ring-white" : "size-14 text-lg",
         )}
       >

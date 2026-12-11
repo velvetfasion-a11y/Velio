@@ -173,7 +173,7 @@ export function VelioApp() {
             <main
               key={screen}
               ref={mainRef}
-              className={cn("rise-in min-h-0 flex-1", fullMap ? "flex flex-col overflow-hidden" : "overflow-y-auto pb-28")}
+              className={cn("rise-in min-h-0 flex-1", fullMap ? "flex flex-col overflow-hidden" : "overflow-y-auto pb-[calc(7rem+env(safe-area-inset-bottom))]")}
             >
               {screen === "home" ? (accountMode === "business" ? <BusinessHome /> : <HomeScreen />) : null}
               {screen === "search" ? <SearchScreen /> : null}
@@ -186,7 +186,7 @@ export function VelioApp() {
             </main>
 
             {sheet ? null : (
-            <nav className="glass absolute inset-x-3 bottom-2 z-20 flex items-stretch justify-around rounded-[1.6rem] px-1 py-1">
+            <nav className="absolute inset-x-3 bottom-2 z-20 flex items-stretch justify-around rounded-[1.6rem] border border-[#ECEEF1] bg-white px-1 py-1 shadow-[0_8px_28px_rgba(17,17,17,0.08)]" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
               {nav.map((item) => {
                 const Icon = item.icon;
                 const active = navActive(item.id);
@@ -196,14 +196,14 @@ export function VelioApp() {
                     type="button"
                     onClick={() => go(item.id)}
                     className={cn(
-                      "flex min-h-14 min-w-16 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 text-[11px] font-medium text-muted",
-                      active && "bg-brown/10 text-brown",
+                      "flex min-h-14 min-w-16 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 text-[11px] font-medium text-[#8A9099]",
+                      active && "font-bold text-[#111111]",
                     )}
                   >
                     <span className="relative">
                       <Icon className="size-6" strokeWidth={active ? 2.2 : 1.8} />
                       {item.id === "inbox" && unread ? (
-                        <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-gold" />
+                        <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-[#2563EB] ring-2 ring-white" />
                       ) : null}
                     </span>
                     {item.label}

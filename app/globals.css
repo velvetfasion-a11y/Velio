@@ -2,24 +2,24 @@
 
 /*
   VELIO design tokens.
-  Brand: near-black ink, dark brown, white surfaces, gold used only for stars and status dots.
-  Canvas is warm off-white so text never sits on a fading photograph.
+  Brand (Uber/Foodora reference): pure white canvas, jet-black primary actions,
+  light-gray hairlines, blue accent for prices/badges/verified, mint for confirmed.
 */
 @theme {
-  --color-ink: #1c1410;
-  --color-brown: #4a2c1d;
+  --color-ink: #0b0b0c;
+  --color-brown: #111111;
   --color-paper: #ffffff;
-  --color-muted: #5c4e46;
-  --color-line: #e7dfd6;
-  --color-soft: #f6f3ef;
-  --color-ok: #1b7a42;
+  --color-muted: #5b6168;
+  --color-line: #eceef1;
+  --color-soft: #f3f4f6;
+  --color-ok: #16a34a;
   --color-bank: #183e4f;
-  --color-stage: #e6e0d8;
-  --color-cream: #faf8f5;
-  --color-sand: #f3eee8;
-  --color-wheat: #eadccb;
-  --color-gold: #b8955a;
-  --color-bronze: #6b5344;
+  --color-stage: #f3f4f6;
+  --color-cream: #ffffff;
+  --color-sand: #f3f4f6;
+  --color-wheat: #e5e7eb;
+  --color-gold: #2563eb;
+  --color-bronze: #111111;
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;

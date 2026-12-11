@@ -23,7 +23,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
-  themeColor: "#FAF8F5",
+  themeColor: "#FFFFFF",
+  viewportFit: "cover",
   interactiveWidget: "resizes-content",
 };
 

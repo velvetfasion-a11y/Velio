@@ -15,9 +15,11 @@ import {
   LogOut,
   Mail,
   MapPin,
+  Phone,
   Settings,
   Shield,
   ShieldCheck,
+  ShieldAlert,
   TrendingUp,
   User,
   Wallet,
@@ -109,17 +111,17 @@ function ProfileCompleteness({
   const done = checks.filter((item) => item.ok).length;
   const pct = Math.round((done / checks.length) * 100);
   return (
-    <section className="mt-4 rounded-[1.3rem] border border-line bg-paper p-4 shadow-soft">
+    <section className="mt-3 rounded-2xl border border-[#ECEEF1] bg-white px-4 py-3">
       <div className="flex items-center justify-between gap-3">
         <p className="font-semibold">Profilen är {pct}% klar</p>
-        <span className={verified ? "rounded-full bg-ok/15 px-2 py-0.5 text-[11px] font-semibold text-ok" : "rounded-full bg-sand px-2 py-0.5 text-[11px] font-semibold text-brown"}>
+        <span className={verified ? "rounded-full bg-[#E8F8EE] px-2 py-0.5 text-[11px] font-semibold text-[#16A34A]" : "rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]"}>
           {verified ? "Verifierad" : pending ? "Granskas" : "Inte verifierad"}
         </span>
       </div>
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line" aria-hidden="true">
-        <div className="h-full rounded-full bg-brown" style={{ width: `${pct}%` }} />
+        <div className="h-full rounded-full bg-[#111111]" style={{ width: `${pct}%` }} />
       </div>
-      <ul className="mt-3 space-y-1 text-sm">
+      <ul className="mt-2.5 space-y-0.5 text-[13px]">
         {checks.map((item) => (
           <li key={item.label} className="flex items-center justify-between">
             <span>{item.label}</span>
@@ -128,7 +130,7 @@ function ProfileCompleteness({
         ))}
       </ul>
       {verified ? null : (
-        <button type="button" onClick={onVerify} className="mt-3 h-11 w-full rounded-full bg-brown text-sm font-semibold text-paper">
+        <button type="button" onClick={onVerify} className="mt-3 h-11 w-full rounded-full bg-[#111111] text-sm font-bold text-white">
           {pending ? "Visa identitet" : "Identifiera dig"}
         </button>
       )}
@@ -951,7 +953,7 @@ export function ProfileScreens() {
 
   return (
     <div className="bg-cream px-4 pt-4 pb-4">
-      <div className="mb-4 grid grid-cols-2 rounded-full bg-sand p-1" role="group" aria-label="Byt mellan kund och utförare">
+      <div className="mb-4 grid grid-cols-2 rounded-full bg-[#F3F4F6] p-1" role="group" aria-label="Byt mellan kund och utförare">
         <button
           type="button"
           aria-pressed={accountMode === "customer"}
@@ -959,7 +961,7 @@ export function ProfileScreens() {
             setAccountMode("customer");
             go("home");
           }}
-          className={cn("h-11 rounded-full text-sm font-semibold", accountMode === "customer" ? "bg-brown text-paper" : "text-ink")}
+          className={cn("h-11 rounded-full text-sm font-semibold", accountMode === "customer" ? "bg-[#111111] font-bold text-white shadow-sm" : "text-[#0B0B0C]")}
         >
           Kund
         </button>
@@ -970,7 +972,7 @@ export function ProfileScreens() {
             setAccountMode("business");
             go("home");
           }}
-          className={cn("h-11 rounded-full text-sm font-semibold", accountMode === "business" ? "bg-brown text-paper" : "text-ink")}
+          className={cn("h-11 rounded-full text-sm font-semibold", accountMode === "business" ? "bg-[#111111] font-bold text-white shadow-sm" : "text-[#0B0B0C]")}
         >
           Utförare
         </button>
@@ -984,19 +986,23 @@ export function ProfileScreens() {
           onMode={setAccountMode}
         />
       ) : (
-      <section className="relative overflow-hidden rounded-[1.4rem] border border-line bg-paper/80 backdrop-blur-xl px-4 py-4">
-        <svg viewBox="0 0 180 220" className="pointer-events-none absolute top-0 right-0 h-full w-36 text-sand" aria-hidden="true">
-          <path d="M70 0c-30 50 40 70-10 130-30 36 40 90 120 90V0H70Z" fill="currentColor" />
-        </svg>
+      <section className="relative overflow-hidden rounded-2xl border border-[#ECEEF1] bg-white px-4 py-4">
         <div className="relative flex items-center gap-4">
           <ProfilePhoto large />
           <div>
-            <h2 className="font-serif text-[1.7rem] leading-none font-medium">{publicDisplayName(profile.name) || "Din profil"}</h2>
-            <p className="mt-2 flex items-center gap-1 text-sm font-medium text-ok">
-              <span className="grid size-4 place-items-center rounded-full border border-[#3d8f4a] text-[10px]">✓</span>
-              {verifyLabel}
-            </p>
-            <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-sand px-3 py-1 text-xs font-medium">
+            <h2 className="font-sans text-[1.5rem] leading-tight font-bold tracking-[-0.02em]">{publicDisplayName(profile.name) || "Din profil"}</h2>
+            {idVerified ? (
+              <p className="mt-2 flex items-center gap-1 text-sm font-semibold text-[#2563EB]">
+                <ShieldCheck className="size-4" />
+                {verifyLabel}
+              </p>
+            ) : (
+              <p className="mt-2 flex items-center gap-1 text-sm font-medium text-[#5B6168]">
+                <ShieldAlert className="size-4 text-[#D97706]" />
+                {verifyLabel}
+              </p>
+            )}
+            <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#F3F4F6] px-3 py-1 text-xs font-semibold">
               <Crown className="size-3.5" />
               {roleLabel}
             </span>
@@ -1004,7 +1010,7 @@ export function ProfileScreens() {
         </div>
         <div className="relative mt-4 grid grid-cols-[1fr_auto_1fr] items-start gap-3 border-t border-line pt-3">
           <div className="flex gap-2">
-            <MapPin className="mt-0.5 size-4 shrink-0" />
+            <Phone className="mt-0.5 size-4 shrink-0" />
             <div>
               <p className="text-xs text-muted">Telefon</p>
               <p className="text-sm leading-snug">{profile.phone || "Ingen telefon"}</p>
@@ -1032,7 +1038,7 @@ export function ProfileScreens() {
         onVerify={() => go("verify-id")}
       />
 
-      <h3 className="ios-section mt-6 text-[1.45rem]">Snabbval</h3>
+      <h3 className="ios-section mt-5 text-[1.3rem]">Snabbval</h3>
       <div className="mt-3 grid grid-cols-4 gap-1.5">
         {quick.map((item) => {
           const Icon = item.icon;
@@ -1056,7 +1062,7 @@ export function ProfileScreens() {
         <div className="relative max-w-[16.5rem] px-5 py-5">
           <p className="font-serif text-[1.85rem] leading-none">VELIO Business</p>
           <p className="mt-2 text-[15px] leading-snug">Erbjud dina tjänster och få jobb direkt från kunder.</p>
-          <ul className="mt-3 space-y-1 text-sm">
+          <ul className="mt-2.5 space-y-0.5 text-[13px]">
             <li>✓ Välj dina arbetstider</li>
             <li>✓ Ta emot uppdrag</li>
             <li>✓ Få säkra utbetalningar</li>
