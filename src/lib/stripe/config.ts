@@ -7,7 +7,7 @@ export type CheckoutOrder = {
   priceSek: number;
 };
 
-/** In-app payments. A missing or live key stays in the local demo. */
+/** In-app payments. Live keys charge real cards, test keys use Stripe test mode, no key stays in the local demo. */
 
 export function stripePublishableKey() {
   return (process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || "").trim();
@@ -17,22 +17,28 @@ export function paymentsApiBase() {
   return (process.env.NEXT_PUBLIC_VELIO_API_BASE || "").replace(/\/$/, "");
 }
 
-export function paymentsMode(): "demo" | "test" {
+export function paymentsMode(): "live" | "test" | "demo" {
   const key = stripePublishableKey();
-  if (key.startsWith("pk_test_") && paymentsApiBase()) return "test";
+  if (!paymentsApiBase()) return "demo";
+  if (key.startsWith("pk_live_")) return "live";
+  if (key.startsWith("pk_test_")) return "test";
   return "demo";
 }
 
-export function showTestBadge() {
-  const key = stripePublishableKey();
-  return paymentsMode() === "demo" || key.startsWith("pk_test_");
+/** Stripe is wired (test or live): checkout must go through a real PaymentIntent. */
+export function paymentsConnected() {
+  return paymentsMode() !== "demo";
 }
 
-/** The 10% service fee is included in the offer the customer pays. */
+export function showTestBadge() {
+  return paymentsMode() !== "live";
+}
+
+/** The offer is what the worker is paid. The customer also pays a 10% VELIO fee. */
 export function quoteBreakdown(priceSek: number) {
-  const total = Math.max(0, Math.round(priceSek));
-  const fee = Math.round(total * 0.1);
-  const work = total - fee;
+  const work = Math.max(0, Math.round(priceSek));
+  const fee = Math.round(work * 0.1);
+  const total = work + fee;
   return { work, fee, total };
 }
 

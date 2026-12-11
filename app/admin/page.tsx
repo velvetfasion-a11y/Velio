@@ -51,12 +51,15 @@ const nav: { id: Tab; label: string }[] = [
   { id: "audit", label: "Logg" },
 ];
 
+/** Mock dashboard for local development only. The GitHub Pages build (NEXT_PUBLIC_STATIC=1) never offers it. */
+const demoAllowed = process.env.NEXT_PUBLIC_STATIC !== "1";
+
 export default function AdminPage() {
   const [gate, setGate] = useState<"check" | "denied" | "demo" | "live">("check");
   const [liveAlerts, setLiveAlerts] = useState<{ id: string; title: string; body: string }[]>([]);
   const [tab, setTab] = useState<Tab>("hem");
   useEffect(() => {
-    const demo = new URLSearchParams(window.location.search).get("demo") === "1";
+    const demo = demoAllowed && new URLSearchParams(window.location.search).get("demo") === "1";
     if (demo) {
       setGate("demo");
       return;
@@ -102,10 +105,16 @@ export default function AdminPage() {
         <div>
           <p className="font-serif text-2xl tracking-[0.22em]">VELIO</p>
           <h1 className="mt-4 text-[28px] font-semibold">Ingen behörighet</h1>
-          <p className="mt-2 text-[14px] text-[#8A8178]">Den här sidan är bara för VELIO.</p>
-          <button type="button" onClick={() => setGate("demo")} className="mt-6 h-11 rounded-full bg-[#1A1A1A] px-5 text-[14px] font-semibold text-white">
-            Visa demo
-          </button>
+          <p className="mt-2 text-[14px] text-[#8A8178]">Den här sidan är bara för VELIO-administratörer. Logga in med ett administratörskonto.</p>
+          {demoAllowed ? (
+            <button type="button" onClick={() => setGate("demo")} className="mt-6 h-11 rounded-full bg-[#1A1A1A] px-5 text-[14px] font-semibold text-white">
+              Visa demo
+            </button>
+          ) : (
+            <a href="/?app=1" className="mt-6 inline-flex h-11 items-center rounded-full bg-[#1A1A1A] px-5 text-[14px] font-semibold text-white">
+              Till Velio
+            </a>
+          )}
         </div>
       </div>
     );

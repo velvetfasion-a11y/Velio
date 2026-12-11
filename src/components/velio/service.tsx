@@ -10,7 +10,6 @@ import {
   MapPin,
   MessageCircle,
   SlidersHorizontal,
-  Star,
 } from "lucide-react";
 import {
   areaLayout,
@@ -18,54 +17,19 @@ import {
   isOpenAt,
   kr,
   providerById,
-  ratingLabel,
+  priceDisclaimer,
   serviceById,
   sortLabels,
+  taxReliefDisclaimer,
+  providerDistanceKm,
+  servesLocation,
   type Provider,
-  type ServiceId,
 } from "@/lib/velio/data";
 import { useVelio } from "@/lib/velio/store";
 import { AppHeader } from "@/components/velio/header";
+import { RatingOrNew } from "@/components/velio/ui";
 import { cn } from "@/lib/cn";
 import { CityMap } from "@/components/velio/osm-map";
-import { asset } from "@/lib/velio/asset";
-
-const intros: Record<ServiceId, string> = {
-  sak: "Larm, bevakning och trygghet – aktivera professionella utförare nära dig.",
-  el: "Installation, felsökning och belysning – boka en elektriker nära dig.",
-  stad: "Hemstäd och flyttstäd – boka en städare nära dig.",
-  trad: "Häck, plantering och skötsel – boka en trädgårdsmästare nära dig.",
-  rep: "Det som gått sönder hemma – boka en reparatör nära dig.",
-  ren: "Målning och mindre renovering – boka ett proffs nära dig.",
-  per: "Tillfällig personal till hem och event – boka nära dig.",
-  eko: "Bokföring och deklaration – boka en ekonom nära dig.",
-  ank: "Förbered hemmet inför ankomst – boka hjälp nära dig.",
-  til: "Tillsyn när du är borta – boka någon som tittar till bostaden.",
-};
-
-const heroes: Partial<Record<ServiceId, string>> = {
-  sak: asset("/velio/hero-sak.jpg"),
-  el: asset("/velio/el.jpg"),
-  stad: asset("/velio/stad.jpg"),
-  trad: asset("/velio/trad.jpg"),
-  rep: asset("/velio/rep.jpg"),
-  ren: asset("/velio/ren.jpg"),
-  per: asset("/velio/per.jpg"),
-  til: asset("/velio/til.jpg"),
-};
-
-const fallbackTags: Record<ServiceId, string[]> = {
-  el: ["Installation", "Felsökning", "Belysning"],
-  stad: ["Hemstäd", "Flyttstäd"],
-  trad: ["Skötsel", "Häck"],
-  rep: ["Reparation", "Montering"],
-  sak: ["Larm", "Bevakning"],
-  ren: ["Målning", "Renovering"],
-  per: ["Personal", "Event"],
-  eko: ["Bokföring", "Deklaration"],
-  ank: ["Ankomst", "Förberedelse"],
-  til: ["Tillsyn", "Växter"],
-};
 
 function shiftDate(offset: number) {
   const date = new Date();
@@ -80,7 +44,7 @@ function dayStamp(date: Date) {
 }
 
 function tagsOf(person: Provider) {
-  return person.tags?.length ? person.tags : fallbackTags[person.serviceId];
+  return person.tags?.length ? person.tags : serviceById(person.serviceId)?.subcategories.map((item) => item.name) ?? [];
 }
 
 export function ServiceScreen() {
@@ -101,10 +65,13 @@ export function ServiceScreen() {
   const toggleFavorite = useVelio((state) => state.toggleFavorite);
   const locationOn = useVelio((state) => state.locationOn);
   const userLocation = useVelio((state) => state.userLocation);
+  const addresses = useVelio((state) => state.addresses);
+  const activeAddressId = useVelio((state) => state.activeAddressId);
   const showToast = useVelio((state) => state.showToast);
   const service = serviceById(serviceId);
   const [menu, setMenu] = useState<"time" | "place" | "tags" | null>(null);
   const [tag, setTag] = useState<string | null>(null);
+  const [subId, setSubId] = useState<string | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [quick, setQuick] = useState<"today" | "tomorrow" | null>(null);
   const [picked, setPicked] = useState<Date | null>(null);
@@ -114,7 +81,19 @@ export function ServiceScreen() {
   const people = filterProviders({ serviceId, time, sort, area, list: directory }).filter((person) =>
     isOpenAt(person, chosenDate, hour),
   );
-  const visible = tag ? people.filter((person) => tagsOf(person).includes(tag)) : people;
+  // Real radius matching: the requester's saved address or shared location, against each helper's area.
+  const activeAddress = addresses.find((item) => item.id === activeAddressId) ?? null;
+  const origin =
+    activeAddress?.lat != null && activeAddress.lng != null
+      ? { lat: activeAddress.lat, lng: activeAddress.lng }
+      : locationOn && userLocation
+        ? { lat: userLocation.lat, lng: userLocation.lng }
+        : null;
+  const nearby = people.filter((person) => servesLocation(person, origin));
+  if (origin && sort === "best") {
+    nearby.sort((a, b) => (providerDistanceKm(a, origin) ?? 0) - (providerDistanceKm(b, origin) ?? 0));
+  }
+  const visible = tag ? nearby.filter((person) => tagsOf(person).includes(tag)) : nearby;
   const ordered = visible;
   const live = bookings.find(
     (item) => item.serviceId === serviceId && (item.status === "accepted" || item.status === "enroute" || item.status === "scheduled"),
@@ -124,7 +103,9 @@ export function ServiceScreen() {
   const areas = Object.keys(areaLayout);
 
   if (!service) return null;
-  const hero = heroes[service.id] ?? asset("/velio/hero.jpg");
+  const hero = service.image;
+  const chosen = service.subcategories.find((item) => item.id === subId) ?? null;
+  const relief = chosen?.taxRelief ?? service.taxRelief;
 
   const book = (id: string) => {
     useVelio.setState({ providerId: id, sheet: "book" });
@@ -139,20 +120,56 @@ export function ServiceScreen() {
           <AppHeader tone="glass" />
           <div className="px-5 pt-1 pb-6">
           <h1 className="ios-title scrim-text text-[2.35rem] text-paper">{service.name}</h1>
-          <p className="scrim-text mt-2 max-w-[18rem] text-sm leading-snug text-paper">{intros[service.id]}</p>
+          <p className="scrim-text mt-2 max-w-[18rem] text-sm leading-snug text-paper">{service.intro}</p>
           </div>
         </div>
       </section>
 
-      <div className="relative px-4 pt-3">
+      <div className="px-4 pt-5 sm:px-6">
+        <div className="biz-scroll -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6">
+          {service.subcategories.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={subId === item.id}
+              onClick={() => setSubId(subId === item.id ? null : item.id)}
+              className={cn(
+                "velio-tap h-10 shrink-0 rounded-full border px-4 text-[14px] font-semibold whitespace-nowrap transition-colors duration-200",
+                subId === item.id ? "border-[#111111] bg-[#111111] text-white shadow-[0_6px_16px_rgba(17,17,17,0.2)]" : "border-[#ECEEF1] bg-white text-[#111111]",
+              )}
+            >
+              {item.name}
+            </button>
+          ))}
+        </div>
+        {chosen ? (
+          <div className="velio-scale-in mt-4 rounded-[1.4rem] border border-[#ECEEF1] bg-white p-4">
+            <p className="font-semibold">{chosen.name}</p>
+            <p className="mt-1 text-sm text-muted">{chosen.desc}</p>
+            {chosen.priceEstimate ? (
+              <p className="mt-2 text-sm">
+                Uppskattning {chosen.priceEstimate.min}–{chosen.priceEstimate.max} {chosen.priceEstimate.unit}
+              </p>
+            ) : null}
+            <p className="mt-2 text-sm">
+              <span className="rounded-full bg-sand px-2 py-0.5 text-xs font-semibold">{relief.label}</span>
+            </p>
+            <p className="mt-2 text-xs leading-relaxed text-muted">{relief.note}</p>
+            <a href={relief.source} className="mt-1 inline-block text-xs text-brown underline">Skatteverket</a>
+            <p className="mt-2 text-[11px] leading-relaxed text-muted">{taxReliefDisclaimer}</p>
+            {chosen.priceEstimate ? <p className="mt-1 text-[11px] leading-relaxed text-muted">{priceDisclaimer}</p> : null}
+          </div>
+        ) : null}
+      </div>
+      <div className="relative px-4 pt-5 sm:px-6">
         <div className="flex items-center gap-3">
-            <div className="flex rounded-full bg-sand p-1">
+            <div className="flex rounded-full bg-[#F3F4F6] p-1">
               <button
                 type="button"
                 onClick={() => setMapMode(false)}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold",
-                  !mapMode && "bg-paper text-ink",
+                  "velio-tap flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-bold text-[#6B7280] transition-colors duration-200",
+                  !mapMode && "bg-[#111111] text-white",
                 )}
               >
                 <List className="size-4" /> Lista
@@ -164,8 +181,8 @@ export function ServiceScreen() {
                   setMenu(null);
                 }}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold",
-                  mapMode && "bg-paper text-ink",
+                  "velio-tap flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-bold text-[#6B7280] transition-colors duration-200",
+                  mapMode && "bg-[#111111] text-white",
                 )}
               >
                 <MapPin className="size-4" /> Karta
@@ -178,7 +195,7 @@ export function ServiceScreen() {
               </button>
             ) : null}
         </div>
-        <div className="mt-3 flex items-center gap-2">
+        <div className="mt-4 flex items-center gap-2">
           <Chip icon={Calendar} label="Datum & tid" open={menu === "time"} onClick={() => setMenu(menu === "time" ? null : "time")} />
           <Chip
             icon={MapPin}
@@ -190,8 +207,8 @@ export function ServiceScreen() {
             type="button"
             onClick={() => setMenu(menu === "tags" ? null : "tags")}
             className={cn(
-              "ml-auto flex items-center gap-1.5 rounded-full border border-line bg-paper px-3.5 py-2 text-sm font-medium",
-              tag && "border-bronze text-bronze",
+              "velio-tap ml-auto flex h-10 items-center gap-1.5 rounded-full border border-[#ECEEF1] bg-white px-4 text-sm font-semibold text-[#111111] transition-colors duration-200",
+              tag && "border-[#111111] bg-[#111111] text-white",
             )}
           >
             <SlidersHorizontal className="size-4" />
@@ -290,8 +307,9 @@ export function ServiceScreen() {
       ) : null}
 
       {mapMode ? (
-        <div className="relative mt-3 min-h-0 flex-1">
+        <div className="velio-card-in relative mt-4 min-h-[18rem] flex-1">
           <CityMap
+            fullBleed
             people={visible}
             locationOn={locationOn}
             userLocation={userLocation}
@@ -309,14 +327,14 @@ export function ServiceScreen() {
               document.getElementById(`map-card-${id}`)?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
             }}
           />
-          <div className="absolute inset-x-0 bottom-20 z-10 flex gap-3 overflow-x-auto px-3 pb-1">
+          <div className="biz-scroll absolute inset-x-0 bottom-24 z-[500] flex gap-3 overflow-x-auto px-4 pb-1">
             {visible.map((person) => (
               <article
                 key={person.id}
                 id={`map-card-${person.id}`}
                 className={cn(
-                  "w-[78%] shrink-0 rounded-2xl bg-paper p-2.5 shadow-md",
-                  focusId === person.id && "ring-1 ring-ink/15",
+                  "velio-tap w-[80%] max-w-[22rem] shrink-0 rounded-[1.3rem] bg-white p-3 shadow-[0_10px_28px_rgba(0,0,0,0.18)] transition-shadow duration-200",
+                  focusId === person.id && "ring-2 ring-[#111111]",
                 )}
               >
                 <div className="flex gap-2.5">
@@ -332,14 +350,13 @@ export function ServiceScreen() {
                       <button type="button" onClick={() => openProvider(person.id)} className="min-w-0 text-left">
                         <span className="flex items-center gap-1 text-sm font-semibold">
                           <span className="truncate">{person.name}</span>
-                          <BadgeCheck className="size-3.5 shrink-0 fill-gold text-paper" />
+                          {person.demo ? null : <BadgeCheck className="size-3.5 shrink-0 fill-gold text-paper" aria-label="Verifierad" />}
                         </span>
                         <span className="mt-0.5 flex items-center gap-1 text-[11px] text-muted">
-                          <Star className="size-3 fill-gold text-gold" />
-                          {ratingLabel(person.rating)} ({person.reviews}) · {person.etaMin} min
+                          <RatingOrNew rating={person.rating} reviews={person.reviews} />{person.etaMin > 0 ? ` · ${person.etaMin} min` : ""}
                         </span>
                       </button>
-                      <span className="shrink-0 text-xs font-semibold">fr. {kr(person.price)}</span>
+                      <span className="shrink-0 text-xs font-semibold">från {kr(person.price)}</span>
                     </div>
                     <div className="mt-1 flex items-center justify-between gap-2">
                       <span className="flex items-center gap-1 text-[11px] text-muted">
@@ -361,7 +378,7 @@ export function ServiceScreen() {
           </div>
         </div>
       ) : (
-        <div className="space-y-3 px-4 pt-3 pb-4">
+        <div className="space-y-4 px-4 pt-5 pb-8 sm:px-6">
           {visible.length === 0 ? (
             <div className="rounded-2xl bg-paper px-4 py-6 text-sm text-muted">
               {directory.length === 0 ? (
@@ -379,12 +396,43 @@ export function ServiceScreen() {
                   </button>
                 </>
               ) : (
-                <p>Ingen är ledig den dagen och tiden. Prova ett annat datum eller en annan tid.</p>
+                <div className="velio-card-in text-center">
+                  <div className="mx-auto mb-3 flex w-fit -space-x-2" aria-hidden>
+                    {["🧹", "🌿", "🛒", "🚗"].map((emoji, index) => (
+                      <span key={emoji} className="velio-float grid size-10 place-items-center rounded-full bg-soft text-lg ring-2 ring-white" style={{ ["--stagger" as string]: index }}>
+                        {emoji}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="text-[16px] font-bold text-ink">Ingen är ledig just den tiden</p>
+                  <p className="mt-1 leading-relaxed">Lägg upp ett uppdrag så hör första lediga hjälpare av sig.</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuick(null);
+                      setPicked(null);
+                      setHour(null);
+                      setCustom(false);
+                      setTag(null);
+                    }}
+                    className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[15px] font-bold text-white"
+                  >
+                    Visa alla tider / flexibel tid
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSheet("job")}
+                    className="velio-tap mt-2 h-12 w-full rounded-full border border-line bg-white text-[15px] font-bold text-ink"
+                  >
+                    Skapa ett uppdrag så hör hjälpare av sig
+                  </button>
+                  <p className="mt-3 text-xs">Tips: hjälpare i närliggande områden kan också ta ditt jobb.</p>
+                </div>
               )}
             </div>
           ) : (
-            ordered.map((person) => (
-              <article key={person.id} className="rounded-[1.35rem] border border-line bg-paper p-3 shadow-soft">
+            ordered.map((person, index) => (
+              <article key={person.id} style={{ ["--stagger" as string]: Math.min(index, 8) }} className="velio-card-in velio-lift rounded-[1.35rem] border border-line bg-paper p-3 shadow-soft">
                 <div className="flex gap-3">
                   <button type="button" onClick={() => openProvider(person.id)} className="shrink-0">
                     {person.photo ? (
@@ -419,15 +467,14 @@ export function ServiceScreen() {
                     <div className="mt-0.5 flex items-start justify-between gap-2">
                       <button type="button" onClick={() => openProvider(person.id)} className="min-w-0 text-left">
                         <span className="flex items-center gap-1 text-xs text-muted">
-                          <Star className="size-3.5 fill-gold text-gold" />
-                          {ratingLabel(person.rating)} ({person.reviews}) · {person.etaMin} min
+                          <RatingOrNew rating={person.rating} reviews={person.reviews} />{person.etaMin > 0 ? ` · ${person.etaMin} min` : ""}
                         </span>
                         <span className="mt-0.5 flex items-center gap-1 text-xs text-muted">
                           <MapPin className="size-3.5" />
                           {person.place ?? person.area}
                         </span>
                       </button>
-                      <span className="shrink-0 text-sm font-semibold">fr. {kr(person.price)}</span>
+                      <span className="shrink-0 text-sm font-semibold">från {kr(person.price)}</span>
                     </div>
                     <div className="mt-2 flex items-end justify-between gap-2">
                       <div className="flex min-w-0 flex-wrap gap-1">
@@ -752,8 +799,8 @@ function Chip({
       type="button"
       onClick={onClick}
       className={cn(
-        "flex max-w-[46%] items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-2 text-sm font-medium",
-        open && "border-ink",
+        "velio-tap flex h-10 max-w-[46%] items-center gap-1.5 rounded-full border border-[#ECEEF1] bg-white px-3.5 text-sm font-semibold text-[#111111] transition-colors duration-200",
+        open && "border-[#111111] bg-[#111111] text-white",
       )}
     >
       <Icon className="size-4 shrink-0" />

@@ -1,18 +1,144 @@
-export const services = [
-  { id: "el", name: "Elektriker", desc: "Elinstallationer och felsökning", icon: "zap" },
-  { id: "stad", name: "Städning", desc: "Hemstäd och flyttstäd", icon: "sparkles" },
-  { id: "trad", name: "Trädgård", desc: "Gräsklippning och skötsel", icon: "leaf" },
-  { id: "rep", name: "Reparationer", desc: "Allt som gått sönder", icon: "wrench" },
-  { id: "sak", name: "Säkerhet", desc: "Larm och lås", icon: "shield" },
-  { id: "ren", name: "Renovering", desc: "Målning och renovering", icon: "hammer" },
-  { id: "per", name: "Personal", desc: "Tillfällig personal", icon: "user" },
-  { id: "eko", name: "Ekonomi", desc: "Bokföring och deklaration", icon: "calculator" },
-  { id: "ank", name: "Ankomstservice", desc: "Förbered hemmet inför ankomst", icon: "key" },
-  { id: "til", name: "Tillsyn", desc: "Kolla bostaden när du är borta", icon: "eye" },
-] as const;
+import catalog from "./categories.json";
+import { asset } from "./asset";
+import type { CompanyFormId } from "@/lib/velio/company";
 
-export type ServiceId = (typeof services)[number]["id"];
-export type ServiceIcon = (typeof services)[number]["icon"];
+export type TaxStatus = "rut" | "rot" | "mixed" | "partial" | "none";
+export type ServiceIcon =
+  | "sparkles"
+  | "leaf"
+  | "truck"
+  | "drill"
+  | "wrench"
+  | "zap"
+  | "droplets"
+  | "hammer"
+  | "shield"
+  | "heart"
+  | "eye"
+  | "laptop"
+  | "users"
+  | "calculator"
+  | "key"
+  | "user"
+  | "ellipsis"
+  | "shopping-bag";
+
+export const SERVICE_IDS = ["handla", "stad", "trad", "flytt", "mon", "rep", "el", "vvs", "ren", "sak", "oms", "til", "it", "per", "eko", "annat"] as const;
+export type ServiceId = (typeof SERVICE_IDS)[number];
+
+export type TaxRelief = { status: TaxStatus; label: string; note: string; source: string };
+export type PriceEstimate = {
+  unit: string;
+  min: number;
+  max: number;
+  isEstimate: true;
+  note: string;
+  afterDeduction?: { kind: string; rate: number; min: number; max: number };
+};
+export type PhotoCredit = {
+  file: string;
+  thumb: string;
+  photographer: string;
+  sourceUrl: string;
+  license: string;
+  licenseUrl: string;
+  alt: string;
+};
+export type Subcategory = {
+  id: string;
+  name: string;
+  desc: string;
+  taxRelief: TaxRelief;
+  priceEstimate?: PriceEstimate;
+  image?: string;
+  imageThumb?: string;
+  credit?: PhotoCredit;
+};
+export type Service = {
+  id: ServiceId;
+  name: string;
+  desc: string;
+  intro: string;
+  icon: ServiceIcon;
+  popular: boolean;
+  image: string;
+  imageThumb: string;
+  credit: PhotoCredit;
+  taxRelief: TaxRelief;
+  priceEstimate?: PriceEstimate;
+  subcategories: Subcategory[];
+};
+
+function creditOf(image: { file: string; thumb: string; photographer: string; sourceUrl: string; license: string; licenseUrl: string; alt: string }): PhotoCredit {
+  return {
+    file: image.file,
+    thumb: image.thumb,
+    photographer: image.photographer,
+    sourceUrl: image.sourceUrl,
+    license: image.license,
+    licenseUrl: image.licenseUrl,
+    alt: image.alt,
+  };
+}
+
+const otherTax: TaxRelief = {
+  status: "none",
+  label: "Beror på uppdraget",
+  note: "RUT och ROT beror på vad som ska göras. Det här är ingen bedömning.",
+  source: "https://www.skatteverket.se/foretag/skatterochavdrag/rotochrut/gerarbetetratttillrutavdrag.4.2ef18e6a125660db8b080001531.html",
+};
+
+export const otherSubcategory: Subcategory = {
+  id: "annat",
+  name: "Annat",
+  desc: "Beskriv vad du behöver hjälp med",
+  taxRelief: otherTax,
+};
+
+function mapSub(raw: (typeof catalog.categories)[number]["subcategories"][number]): Subcategory {
+  const image = "image" in raw ? raw.image : undefined;
+  return {
+    id: raw.id,
+    name: raw.name,
+    desc: raw.desc,
+    taxRelief: raw.taxRelief as TaxRelief,
+    priceEstimate: "priceEstimate" in raw ? (raw.priceEstimate as PriceEstimate) : undefined,
+    image: image ? asset(`/velio/categories/${image.file}`) : undefined,
+    imageThumb: image ? asset(`/velio/categories/${image.thumb}`) : undefined,
+    credit: image ? creditOf(image) : undefined,
+  };
+}
+
+export const services: Service[] = catalog.categories.map((raw) => ({
+  id: raw.id as ServiceId,
+  name: raw.name,
+  desc: raw.desc,
+  intro: raw.intro,
+  icon: raw.icon as ServiceIcon,
+  popular: raw.popular,
+  image: asset(`/velio/categories/${raw.image.file}`),
+  imageThumb: asset(`/velio/categories/${raw.image.thumb}`),
+  credit: creditOf(raw.image),
+  taxRelief: raw.taxRelief as TaxRelief,
+  priceEstimate: raw.priceEstimate as PriceEstimate | undefined,
+  subcategories: [...raw.subcategories.map(mapSub).filter((item) => item.id !== "annat"), otherSubcategory],
+}));
+
+export const taxReliefDisclaimer = catalog.taxReliefDisclaimer;
+export const priceDisclaimer = catalog.priceDisclaimer;
+
+export const photoCredits: PhotoCredit[] = [
+  ...services.map((service) => service.credit),
+  ...services.flatMap((service) => service.subcategories.flatMap((item) => (item.credit ? [item.credit] : []))),
+].filter((credit) => credit.sourceUrl.startsWith("http"));
+
+export const deprecatedServiceMap: Record<string, { id: ServiceId; subcategoryId: string }> = {
+  ank: { id: "til", subcategoryId: "ankomst" },
+};
+
+export function categoryImage(id: string | null | undefined) {
+  return resolveServiceId(id)?.imageThumb ?? asset("/velio/categories/stad-thumb.webp");
+}
 export type Slot = "morning" | "afternoon" | "evening";
 export type SortKey = "best" | "rating" | "price-desc" | "price-asc";
 
@@ -47,20 +173,34 @@ export type Provider = {
   /** Self-reported company details. Not a verification. */
   companyName?: string;
   orgNumber?: string;
+  /** Aktiebolag, enskild firma, handelsbolag, kommanditbolag, or ekonomisk förening. */
+  companyForm?: CompanyFormId;
   fTax?: "yes" | "no" | "unsure";
   /** Private people have no company block on the public profile. */
   sellerKind?: "company" | "private";
   /** Shown instead of a verified badge. Not an identity check. */
   demo?: boolean;
+  /** Approximate public position (snapped to a ~500 m grid before it is saved). */
+  lat?: number;
+  lng?: number;
+  /** How far the helper travels from that position. */
+  radiusKm?: number;
 };
 
-/** Public “Om” text: the description the person wrote, without a leading account name. */
+/** Public “Om” text. Prices and F-skatt stay off the profile even if an older text still contains them. */
 export function providerDescription(provider: { name: string; about: string }) {
-  const raw = provider.about.trim();
+  let raw = provider.about.trim();
   const name = provider.name.trim();
   if (!raw) return "";
   if (name && raw === name) return "";
-  if (name && raw.startsWith(`${name}\n`)) return raw.slice(name.length).trim();
+  if (name && raw.startsWith(`${name}\n`)) raw = raw.slice(name.length).trim();
+  raw = raw.replace(/\n*Priser\n[\s\S]*$/i, "").trim();
+  raw = raw.replace(/\n*Kunden kan behöva hantera skatt och RUT[\s\S]*?juridisk vägledning\.?/gi, "").trim();
+  raw = raw
+    .split("\n")
+    .filter((line) => !/^f-skatt\b/i.test(line.trim()))
+    .join("\n")
+    .trim();
   return raw;
 }
 
@@ -100,6 +240,86 @@ export function coordsForArea(area: string | null | undefined) {
   return areaCoords[area] ?? areaCoords.Stockholm;
 }
 
+/** Snap a position to a ~500 m grid so a public pin never shows a home address. */
+export function fuzzCoords(point: { lat: number; lng: number }) {
+  const latStep = 0.0045; // ~500 m
+  const lngStep = 0.0045 / Math.max(0.2, Math.cos((point.lat * Math.PI) / 180));
+  return {
+    lat: Number((Math.round(point.lat / latStep) * latStep).toFixed(5)),
+    lng: Number((Math.round(point.lng / lngStep) * lngStep).toFixed(5)),
+  };
+}
+
+/** Public ~500 m circle for a job: grid-snapped centre + fixed radius. Never the exact point. */
+export const FUZZ_RADIUS_M = 500;
+export function fuzzCircle(point: { lat: number; lng: number }) {
+  const snapped = fuzzCoords(point);
+  return { fuzzLat: snapped.lat, fuzzLng: snapped.lng, fuzzRadiusM: FUZZ_RADIUS_M };
+}
+
+/**
+ * District or city only, safe for public documents: "Götgatan 12, 118 46 Stockholm" -> "Stockholm",
+ * detail "Södermalm · Stockholms län · Sverige" -> "Södermalm". Never returns a street or house number.
+ */
+export function publicAreaLabel(address: string | null | undefined, detail?: string | null) {
+  const district = (detail ?? "").split("·")[0]?.trim() ?? "";
+  if (district && !/\d/.test(district) && !/^sverige$/i.test(district) && !/län$/i.test(district)) return district.slice(0, 80);
+  const head = (address ?? "").split("·")[0]?.trim() ?? "";
+  const parts = head.split(",").map((part) => part.trim()).filter(Boolean);
+  const rest = parts.length > 1 ? parts.slice(1) : parts;
+  for (let index = rest.length - 1; index >= 0; index -= 1) {
+    const cleaned = rest[index].replace(/\d{3}\s?\d{2}/g, "").trim();
+    if (cleaned && !/\d/.test(cleaned) && !/^sverige$/i.test(cleaned) && !/län$/i.test(cleaned)) return cleaned.slice(0, 80);
+  }
+  return "";
+}
+
+/** "Södermalm · 15 km" from any address text. Strips the street and house number. */
+export function publicServiceArea(area: string | null | undefined, radiusKm?: number) {
+  const km = radiusKm ?? radiusFromText(area);
+  const label = publicAreaLabel(area) || "Sverige";
+  return (km ? `${label} · ${km} km` : label).slice(0, 120);
+}
+
+/** Radius from an old "Plats · 15 km" service-area text, for profiles saved before radiusKm existed. */
+export function radiusFromText(text: string | null | undefined) {
+  const match = (text ?? "").match(/(\d{1,3})\s*km/i);
+  const km = match ? Number(match[1]) : NaN;
+  return Number.isFinite(km) && km > 0 && km <= 500 ? km : undefined;
+}
+
+export function hasRealCoords(provider: Pick<Provider, "lat" | "lng">) {
+  return typeof provider.lat === "number" && typeof provider.lng === "number" && Number.isFinite(provider.lat) && Number.isFinite(provider.lng);
+}
+
+/** Where to draw a helper: their saved (already fuzzed) position, or the old district centre for legacy profiles. */
+export function providerCoords(provider: Pick<Provider, "lat" | "lng" | "place" | "area">) {
+  if (hasRealCoords(provider)) return fuzzCoords({ lat: provider.lat as number, lng: provider.lng as number });
+  return coordsForArea(provider.place || provider.area);
+}
+
+export function providerDistanceKm(provider: Provider, origin: { lat: number; lng: number } | null | undefined) {
+  if (!origin) return null;
+  return distanceKm(origin, providerCoords(provider));
+}
+
+/**
+ * Does this helper cover the requester's spot? Uses real coordinates and radius.
+ * Legacy profiles without coordinates are kept (true) so existing listings never disappear.
+ */
+export function servesLocation(provider: Provider, origin: { lat: number; lng: number } | null | undefined) {
+  if (!origin || !hasRealCoords(provider)) return true;
+  const radius = provider.radiusKm ?? 25;
+  // +0.5 km for the privacy snap.
+  return distanceKm(origin, providerCoords(provider)) <= radius + 0.5;
+}
+
+export function distanceLabel(km: number | null) {
+  if (km == null) return "";
+  if (km < 1) return "under 1 km bort";
+  return `ca ${km < 10 ? km.toFixed(1).replace(".", ",") : Math.round(km)} km bort`;
+}
+
 export function distanceKm(from: { lat: number; lng: number }, to: { lat: number; lng: number }) {
   const rad = Math.PI / 180;
   const dLat = (to.lat - from.lat) * rad;
@@ -121,7 +341,20 @@ export const sortLabels: Record<SortKey, string> = {
 };
 
 export function serviceById(id: string | null | undefined) {
+  if (!id) return undefined;
   return services.find((service) => service.id === id);
+}
+
+export function resolveServiceId(id: string | null | undefined) {
+  if (!id) return undefined;
+  const mapped = deprecatedServiceMap[id];
+  return serviceById(mapped ? mapped.id : id);
+}
+
+export function subcategoryById(serviceId: string | null | undefined, subcategoryId: string | null | undefined) {
+  const service = resolveServiceId(serviceId);
+  if (!service || !subcategoryId) return undefined;
+  return service.subcategories.find((item) => item.id === subcategoryId);
 }
 
 export function providerById(id: string | null | undefined) {
@@ -183,7 +416,8 @@ export function autoReply(text: string, provider: Provider) {
     return `Jag tar från ${kr(provider.price)}. RUT kan gälla på många jobb, och slutpriset bekräftar jag innan start.`;
   }
   if (message.includes("idag") || message.includes("komma") || message.includes("nu")) {
-    return `Jag kan vara hos dig i ${provider.area} om ungefär ${provider.etaMin} minuter.`;
+    if (provider.etaMin > 0) return `Jag kan vara hos dig i ${provider.area} om ungefär ${provider.etaMin} minuter.`;
+    return `Skriv i chatten när du vill att jag kommer, så bekräftar jag tiden.`;
   }
   if (message.includes("när") || message.includes("tid") || message.includes("tillgäng")) {
     const when = provider.slots.map((slot) => slotNames[slot]).join(" och ");

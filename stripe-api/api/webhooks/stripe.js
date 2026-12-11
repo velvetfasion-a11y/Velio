@@ -2,7 +2,9 @@ import { buffer } from "node:stream/consumers";
 import { FieldValue } from "firebase-admin/firestore";
 import { upsertAlert } from "../../lib/alerts.js";
 import { adminDb } from "../../lib/firebase.js";
-import { stripeClient } from "../../lib/stripe.js";
+import { connectStatusFromAccount } from "../../lib/connect-account.js";
+import { handleChargeRefunded, handleDisputeEvent, shouldApplyPaymentUpdate, trustedSplit } from "../../lib/stripe-events.js";
+import { stripeClient, stripeIsLive, webhookSecrets } from "../../lib/stripe.js";
 
 export const config = { api: { bodyParser: false } };
 
@@ -26,7 +28,7 @@ export default async function handler(req, res) {
   const body = await rawBody(req);
   // Platform events and connected-account (Connect) events use two endpoints
   // with separate signing secrets.
-  const secrets = [process.env.STRIPE_WEBHOOK_SECRET, process.env.STRIPE_CONNECT_WEBHOOK_SECRET].filter(Boolean);
+  const secrets = webhookSecrets();
   let lastError;
   for (const secret of secrets) {
     try {
@@ -37,74 +39,84 @@ export default async function handler(req, res) {
     }
   }
   if (!event) return res.status(400).json({ error: lastError?.message || "Invalid signature" });
+  // A test-mode event must not write live payment state, and the reverse.
+  if (Boolean(event.livemode) !== stripeIsLive()) {
+    return res.status(200).json({ received: true, ignored: "livemode" });
+  }
   const db = adminDb();
   try {
     if (event.type === "payment_intent.succeeded" || event.type === "payment_intent.payment_failed") {
       const intent = event.data.object;
       const status = event.type === "payment_intent.succeeded" ? "succeeded" : "failed";
-      const patch = {
-        paymentIntentId: intent.id,
-        paymentStatus: status,
-        updatedAt: FieldValue.serverTimestamp(),
-      };
-      if (status === "succeeded") {
-        patch.paidAt = FieldValue.serverTimestamp();
-        const totalOre = intent.amount_received || intent.amount || 0;
-        patch.amountOre = totalOre;
-        patch.feeOre = Math.round(totalOre * 0.1);
-        patch.workOre = totalOre - patch.feeOre;
-        patch.currency = "sek";
-      }
-      if (status === "failed" && intent.metadata?.jobId) {
-        await upsertAlert(db, {
-          key: `payment_failed:${intent.metadata.jobId}`,
-          type: "payment_failed",
-          severity: "critical",
-          title: "Betalning misslyckades",
-          body: intent.last_payment_error?.message || "Betalningen gick inte igenom",
-          jobId: intent.metadata.jobId,
-          userId: intent.metadata.customerId || "",
-          paymentIntentId: intent.id,
-        });
-      }
       const jobId = intent.metadata?.jobId;
       const offerId = intent.metadata?.offerId;
-      if (jobId) {
-        const jobPatch = { ...patch };
-        if (offerId) jobPatch.offerId = offerId;
-        if (intent.metadata?.workerId) jobPatch.workerId = intent.metadata.workerId;
-        await db.collection("jobs").doc(jobId).set(jobPatch, { merge: true });
-      }
-      if (offerId) await db.collection("offers").doc(offerId).set(patch, { merge: true });
-      if (status === "succeeded") {
-        const { createInvoiceForIntent } = await import("../../lib/invoice.js");
-        await createInvoiceForIntent(db, stripe, intent);
+      const jobSnap = jobId ? await db.collection("jobs").doc(jobId).get() : null;
+      const current = jobSnap?.exists ? jobSnap.data() : null;
+      const apply = !jobId || shouldApplyPaymentUpdate(current || {}, intent.id, status);
+      if (apply) {
+        const patch = {
+          paymentIntentId: intent.id,
+          paymentStatus: status,
+          updatedAt: FieldValue.serverTimestamp(),
+        };
+        if (status === "succeeded") {
+          patch.paidAt = FieldValue.serverTimestamp();
+          const split = trustedSplit(intent);
+          patch.amountOre = split.totalOre;
+          // Only trust the explicit split from create-payment-intent. Without a matching
+          // split we keep the job's stored workOre; payouts refuse rather than guess.
+          if (split.workOre != null) {
+            patch.workOre = split.workOre;
+            patch.feeOre = split.feeOre;
+          }
+          patch.currency = "sek";
+        }
+        if (status === "failed" && jobId) {
+          await upsertAlert(db, {
+            key: `payment_failed:${jobId}`,
+            type: "payment_failed",
+            severity: "critical",
+            title: "Betalning misslyckades",
+            body: intent.last_payment_error?.message || "Betalningen gick inte igenom",
+            jobId,
+            userId: intent.metadata.customerId || "",
+            paymentIntentId: intent.id,
+          });
+        }
+        if (jobId) {
+          const jobPatch = { ...patch };
+          if (offerId) jobPatch.offerId = offerId;
+          if (intent.metadata?.workerId) jobPatch.workerId = intent.metadata.workerId;
+          if (status === "succeeded" && (!current?.status || current.status === "open" || current.status === "assigned")) {
+            jobPatch.status = "assigned";
+          }
+          await db.collection("jobs").doc(jobId).set(jobPatch, { merge: true });
+        }
+        if (offerId) {
+          const offerPatch = { ...patch };
+          if (status === "succeeded") offerPatch.status = "accepted";
+          await db.collection("offers").doc(offerId).set(offerPatch, { merge: true });
+        }
+        if (status === "succeeded") {
+          const { createInvoiceForIntent } = await import("../../lib/invoice.js");
+          await createInvoiceForIntent(db, stripe, intent);
+        }
       }
     }
     if (event.type === "account.updated") {
       const account = event.data.object;
       const uid = account.metadata?.velioUid;
-      const transfers =
-        account.capabilities?.transfers === "active" ||
-        account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status === "active";
-      const status = transfers ? "complete" : "pending";
       if (uid) {
-        const due = account.requirements?.currently_due || [];
-        const state = account.requirements?.disabled_reason
-          ? "rejected"
-          : transfers
-            ? "enabled"
-            : due.length
-              ? "restricted"
-              : "pending";
-        await db.collection("users").doc(uid).set(
-          {
-            stripeAccountId: account.id,
-            stripeOnboardingStatus: status,
-            stripeAccountState: state,
-            stripeRequirements: due.slice(0, 20),
-            updatedAt: FieldValue.serverTimestamp(),
-          },
+        const userRef = db.collection("users").doc(uid);
+        const existing = await userRef.get();
+        const currentAccount = existing.data()?.stripeAccountId;
+        // An update for an abandoned Connect account must not replace the one the worker finished.
+        if (!currentAccount || currentAccount === account.id) {
+        const status = connectStatusFromAccount(account);
+        const state = status.stripeAccountState;
+        const due = status.stripeRequirements;
+        await userRef.set(
+          { stripeAccountId: account.id, ...status, updatedAt: FieldValue.serverTimestamp() },
           { merge: true },
         );
         if (state === "restricted" || state === "rejected") {
@@ -117,46 +129,30 @@ export default async function handler(req, res) {
             userId: uid,
           });
         }
-      }
-    }
-    if (event.type === "charge.dispute.created" || event.type === "charge.dispute.updated" || event.type === "charge.dispute.closed") {
-      const dispute = event.data.object;
-      const paymentIntentId = dispute.payment_intent;
-      if (paymentIntentId) {
-        const jobs = await db.collection("jobs").where("paymentIntentId", "==", paymentIntentId).limit(1).get();
-        const job = jobs.docs[0];
-        if (job) {
-          await job.ref.set(
-            {
-              paymentStatus: dispute.status === "won" ? "succeeded" : "disputed",
-              disputeId: dispute.id,
-              disputeStatus: dispute.status || "",
-              updatedAt: FieldValue.serverTimestamp(),
-            },
-            { merge: true },
-          );
-          if (event.type !== "charge.dispute.closed") {
-            await upsertAlert(db, {
-              key: `dispute_opened:${job.id}`,
-              type: "dispute_opened",
-              severity: "critical",
-              title: "Invändning mot en betalning",
-              body: dispute.reason || "En kund har bestridit betalningen",
-              jobId: job.id,
-              paymentIntentId,
-            });
-          }
         }
       }
     }
-    if (event.type === "transfer.created" || event.type === "transfer.updated") {
+    if (event.type === "charge.dispute.created" || event.type === "charge.dispute.updated" || event.type === "charge.dispute.closed") {
+      await handleDisputeEvent(db, stripe, event);
+    }
+    if (event.type === "charge.refunded") {
+      await handleChargeRefunded(db, stripe, event.data.object);
+    }
+    if (event.type === "transfer.created" || event.type === "transfer.updated" || event.type === "transfer.reversed") {
       const transfer = event.data.object;
-      const jobId = transfer.metadata?.jobId || transfer.transfer_group;
+      // transfer_group is also set on the PaymentIntent, so it is not a payout id.
+      const jobId = transfer.metadata?.jobId;
       if (jobId) {
+        const jobSnap = await db.collection("jobs").doc(jobId).get();
+        const job = jobSnap.exists ? jobSnap.data() : {};
+        const frozen = ["reversed", "canceled", "reversal_failed"].includes(job.payoutStatus)
+          || job.paymentStatus === "refunded"
+          || job.paymentStatus === "dispute_lost";
+        const markPaid = !transfer.reversed && !frozen;
         await db.collection("jobs").doc(jobId).set(
           {
             transferId: transfer.id,
-            payoutStatus: transfer.reversed ? "failed" : "paid",
+            ...(markPaid ? { payoutStatus: "paid" } : transfer.reversed ? { payoutStatus: "reversed" } : {}),
             updatedAt: FieldValue.serverTimestamp(),
           },
           { merge: true },
@@ -167,7 +163,7 @@ export default async function handler(req, res) {
             jobId,
             transferId: transfer.id,
             amount: transfer.amount || 0,
-            status: transfer.reversed ? "reversed" : "paid",
+            status: transfer.reversed ? "reversed" : markPaid ? "paid" : job.payoutStatus || "paid",
             createdAt: FieldValue.serverTimestamp(),
           },
           { merge: true },

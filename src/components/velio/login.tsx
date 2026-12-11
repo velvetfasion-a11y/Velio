@@ -1,15 +1,23 @@
 import { useState, type ReactNode } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, X } from "lucide-react";
 import { authErrorSv, sendReset, signInWithEmail, signInWithGoogle, signUpWithEmail } from "@/lib/firebase/auth";
 import { useVelio } from "@/lib/velio/store";
+import { isProductionHost, useBankIdConfigured } from "@/lib/velio/bankid-gate";
+import { BankIdLogin } from "@/components/velio/bankid-verify";
 
-type Step = "methods" | "email" | "phone";
+type Step = "methods" | "email" | "phone" | "bankid";
 
-export function LoginScreen() {
+export function LoginScreen({ start = "methods", onClose }: { start?: Step; onClose?: () => void } = {}) {
   const authError = useVelio((state) => state.authError);
   const setAuthError = useVelio((state) => state.setAuthError);
+  const bankIdAfterLogin = useVelio((state) => state.bankIdAfterLogin);
+  const bankIdConfigured = useBankIdConfigured();
+  // Real users never see a dead BankID button: hidden on velio.nu until the API reports BankID ready.
+  const sandboxHost = typeof window !== "undefined" && !isProductionHost();
+  const showBankId = bankIdConfigured === true || sandboxHost;
+  const bankIdSandbox = sandboxHost && bankIdConfigured !== true;
   const [busy, setBusy] = useState(false);
-  const [step, setStep] = useState<Step>("methods");
+  const [step, setStep] = useState<Step>(start);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -66,6 +74,11 @@ export function LoginScreen() {
       <div className="pointer-events-none absolute bottom-0 left-8 size-48 rounded-full bg-cream blur-3xl" />
 
       <div className="relative flex flex-1 flex-col justify-center overflow-y-auto px-6 py-8">
+        {onClose ? (
+          <button type="button" aria-label="Stäng" onClick={onClose} className="absolute top-3 right-3 z-10 grid size-10 place-items-center rounded-full text-ink">
+            <X className="size-5" />
+          </button>
+        ) : null}
         {step !== "methods" ? (
           <button type="button" aria-label="Tillbaka" onClick={back} className="mb-2 grid size-9 place-items-center self-start">
             <ArrowLeft className="size-5 text-ink" />
@@ -78,16 +91,47 @@ export function LoginScreen() {
           <>
             <h1 className="mt-8 text-center font-serif text-[2.7rem] leading-none font-medium text-ink">Logga in</h1>
             <p className="mx-auto mt-3 max-w-[18rem] text-center text-sm leading-snug text-muted">
-              E-post och Google är riktiga konton. BankID och mobilnummer är inte aktiverade ännu.
+              {showBankId ? "Logga in med Google eller e-post. BankID verifierar kontot direkt efter." : "Logga in med Google eller e-post."} Mobilnummer kommer snart.
             </p>
+            {bankIdAfterLogin && bankIdConfigured !== true ? (
+              <p className="mx-auto mt-3 max-w-[19rem] rounded-2xl bg-sand px-3 py-2.5 text-center text-sm leading-snug">
+                Välj Google eller e-post. BankID öppnas direkt när du är inloggad.
+              </p>
+            ) : null}
             <div className="mt-8 rounded-[1.7rem] border border-white/80 bg-paper/60 p-3 shadow-[0_18px_50px_rgba(70,50,20,0.08)] backdrop-blur-xl">
               <div className="space-y-2.5">
-                <Method label="Fortsätt med BankID" onClick={() => setLocalError("BankID är inte kopplat. Det är en platshållare tills BankID-avtalet finns.")} icon={<BankIdMark />} disabled={busy} />
+                {showBankId ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setLocalError(null);
+                      setAuthError(null);
+                      if (bankIdConfigured === true) {
+                        // Standalone BankID login: straight to QR / Öppna BankID, no Google/e-post first.
+                        useVelio.setState({ bankIdAfterLogin: false });
+                        setStep("bankid");
+                        return;
+                      }
+                      useVelio.setState({ bankIdAfterLogin: true });
+                    }}
+                    className="flex h-[3.4rem] w-full items-center justify-center gap-3 rounded-full bg-[#183E4F] px-5 text-[15px] font-semibold text-white disabled:opacity-60"
+                  >
+                    <BankIdMark />
+                    <span>Fortsätt med BankID</span>
+                    {bankIdSandbox ? <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-semibold">Sandbox</span> : null}
+                  </button>
+                ) : null}
                 <Method label="Fortsätt med Google" onClick={() => void onGoogle()} icon={<GoogleMark />} disabled={busy} />
                 <Method label="Fortsätt med e-post" onClick={() => { setLocalError(null); setStep("email"); }} icon={<MailMark />} disabled={busy} />
                 <Method label="Fortsätt med mobilnummer" onClick={() => { setLocalError(null); setStep("phone"); }} icon={<PhoneMark />} disabled={busy} />
               </div>
             </div>
+            {onClose ? (
+              <button type="button" onClick={onClose} className="mt-5 w-full text-center text-sm font-semibold text-brown">
+                Fortsätt utforska
+              </button>
+            ) : null}
           </>
         ) : null}
 
@@ -112,6 +156,21 @@ export function LoginScreen() {
             <button type="button" disabled={busy} onClick={() => void onEmail("reset")} className="mt-3 w-full text-center text-sm font-semibold text-brown">
               Glömt lösenord
             </button>
+            {onClose ? (
+              <button type="button" onClick={onClose} className="mt-3 w-full text-center text-sm font-semibold text-muted">
+                Fortsätt utforska
+              </button>
+            ) : null}
+          </>
+        ) : null}
+
+        {step === "bankid" ? (
+          <>
+            <h1 className="mt-4 text-center font-serif text-[2.2rem] leading-none font-medium text-ink">BankID</h1>
+            <p className="mx-auto mt-3 max-w-[18rem] text-center text-sm leading-snug text-muted">
+              Logga in med BankID. Nytt hos VELIO? Kontot skapas och verifieras direkt.
+            </p>
+            <BankIdLogin onSignedIn={onClose} />
           </>
         ) : null}
 

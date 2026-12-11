@@ -23,14 +23,23 @@ import { firebaseAuth, firebaseDb } from "@/lib/firebase/client";
 import { errorCode, takeSignupName } from "@/lib/firebase/auth";
 import { chooseDisplayName } from "@/lib/firebase/display-name";
 import { setCloudActive, setPreferCustomer, prefersCustomer } from "@/lib/firebase/session";
+import { isCompanyFormId, type CompanyFormId } from "@/lib/velio/company";
 import {
+  deprecatedServiceMap,
+  fuzzCircle,
+  fuzzCoords,
   initialsOf,
-  serviceById,
+  publicAreaLabel,
+  publicServiceArea,
+  radiusFromText,
+  resolveServiceId,
   services,
   setProviders,
   type Provider,
   type ServiceId,
 } from "@/lib/velio/data";
+import { messageFromFirestore } from "@/lib/velio/chat-codec";
+import { normalizeJobPrice } from "@/lib/velio/price";
 import { useVelio, type ChatMsg, type PostedJob, type SavedAddress, type VelioInvoice } from "@/lib/velio/store";
 
 export type CloudOffer = {
@@ -52,6 +61,7 @@ const jobBuffer = new Map<string, PostedJob>();
 let openJobsReady = false;
 let ownJobsReady = false;
 let ownOrgNumber = "";
+let ownCompanyForm: CompanyFormId | "" = "";
 
 function db() {
   return firebaseDb();
@@ -110,7 +120,7 @@ function whenStamp(value: unknown) {
 }
 
 function serviceIdOf(value: string): ServiceId {
-  return services.some((service) => service.id === value) ? (value as ServiceId) : services[0].id;
+  return resolveServiceId(value)?.id ?? "stad";
 }
 
 function parseOffers(text: string) {
@@ -141,13 +151,12 @@ export function describeWorker(input: {
   const prices = (input.offers ?? [])
     .map((offer) => `${offer.name}: från ${offer.price} kr${offer.hours ? ` (${offer.hours})` : ""}`)
     .join("\n");
-  const tax =
-    input.sellerKind === "private"
-      ? "Kunden kan behöva hantera skatt och RUT på ett annat sätt än mot ett företag. Texten är en platshållare, inte juridisk vägledning."
-      : input.fTax
-        ? `F-skatt: ${input.fTax === "yes" ? "ja, enligt dig" : input.fTax === "no" ? "nej" : "osäker"}. Inte kontrollerat mot Skatteverket.`
-        : "";
-  return [input.desc.trim(), prices ? `Priser\n${prices}` : "", tax].filter(Boolean).join("\n\n").slice(0, 4000);
+  return [input.desc.trim(), prices ? `Priser\n${prices}` : ""].filter(Boolean).join("\n\n").slice(0, 4000);
+}
+
+function companyFormOf(value: unknown): CompanyFormId | undefined {
+  const form = asString(value);
+  return isCompanyFormId(form) ? form : undefined;
 }
 
 function businessToProvider(id: string, data: DocumentData): Provider {
@@ -167,7 +176,7 @@ function businessToProvider(id: string, data: DocumentData): Provider {
     id,
     name: companyName,
     initials: initialsOf(companyName) || "V",
-    serviceId: serviceIds[0] ?? services[0].id,
+    serviceId: serviceIds[0] ?? "stad",
     serviceIds,
     title: sellerKind === "private" ? "Privatperson" : companyName,
     rating: 0,
@@ -185,13 +194,160 @@ function businessToProvider(id: string, data: DocumentData): Provider {
     areas: serviceArea ? [serviceArea] : [],
     companyName: sellerKind === "company" ? companyName : undefined,
     orgNumber: own && sellerKind === "company" ? ownOrgNumber || undefined : undefined,
+    companyForm: companyFormOf(data.companyForm) || (own ? ownCompanyForm || undefined : undefined),
     fTax: parseFtax(description),
     sellerKind,
-    demo: true,
+    // Verified only when the BankID API wrote businesses/{uid}.idVerified (clients cannot set it).
+    demo: data.idVerified !== true,
+    ...geoOf(data, serviceArea),
   };
 }
 
-function emitDirectory(list: Provider[]) {
+/** Saved public position + radius. Old profiles fall back to the "· 15 km" text and the district centre. */
+function geoOf(data: DocumentData, serviceArea: string): Pick<Provider, "lat" | "lng" | "radiusKm"> {
+  const lat = typeof data.lat === "number" && Number.isFinite(data.lat) ? data.lat : undefined;
+  const lng = typeof data.lng === "number" && Number.isFinite(data.lng) ? data.lng : undefined;
+  const radiusKm = typeof data.radiusKm === "number" && data.radiusKm > 0 ? data.radiusKm : radiusFromText(serviceArea);
+  return {
+    ...(lat != null && lng != null ? { lat, lng } : {}),
+    ...(radiusKm ? { radiusKm } : {}),
+  };
+}
+
+/* ---------- Photos and reviews kept in Firestore (public, no personal data) ---------- */
+
+type StoredPhotos = { avatar?: string; work?: string[] };
+const photoCache = new Map<string, StoredPhotos | null>();
+const photoLoading = new Set<string>();
+const reviewTotals = new Map<string, { sum: number; count: number; text: string; name: string }>();
+let lastDirectory: Provider[] = [];
+
+function photoData(value: unknown) {
+  return typeof value === "string" && value.startsWith("data:image/") ? value : undefined;
+}
+
+function enrich(list: Provider[]): Provider[] {
+  return list.map((item) => {
+    const photos = photoCache.get(item.id);
+    const review = reviewTotals.get(item.id);
+    return {
+      ...item,
+      ...(photos?.avatar ? { photo: photos.avatar } : {}),
+      ...(photos?.work?.length ? { photos: photos.work } : {}),
+      ...(review && review.count
+        ? {
+            rating: Math.round((review.sum / review.count) * 10) / 10,
+            reviews: review.count,
+            ...(review.text ? { quote: review.text, reviewer: review.name } : {}),
+          }
+        : {}),
+    };
+  });
+}
+
+function loadPhotos(ids: string[]) {
+  for (const id of ids) {
+    if (photoCache.has(id) || photoLoading.has(id)) continue;
+    photoLoading.add(id);
+    void getDoc(doc(db(), "photos", id))
+      .then((snap) => {
+        const data = snap.exists() ? snap.data() : null;
+        const work = Array.isArray(data?.work) ? (data.work as unknown[]).map(photoData).filter((src): src is string => Boolean(src)) : [];
+        photoCache.set(id, data ? { avatar: photoData(data.avatar), work } : null);
+        if (data) emitDirectory(lastDirectory);
+      })
+      .catch(() => photoCache.set(id, null))
+      .finally(() => photoLoading.delete(id));
+  }
+}
+
+function watchReviews() {
+  try {
+    unsubs.push(
+      onSnapshot(
+        collection(db(), "reviews"),
+        (snap) => {
+          reviewTotals.clear();
+          for (const item of snap.docs) {
+            const data = item.data();
+            const workerId = asString(data.workerId);
+            const rating = typeof data.rating === "number" ? data.rating : 0;
+            if (!workerId || rating < 1 || rating > 5) continue;
+            const prev = reviewTotals.get(workerId) ?? { sum: 0, count: 0, text: "", name: "" };
+            const text = asString(data.text);
+            reviewTotals.set(workerId, {
+              sum: prev.sum + rating,
+              count: prev.count + 1,
+              text: text || prev.text,
+              name: text ? asString(data.reviewerName) : prev.name,
+            });
+          }
+          emitDirectory(lastDirectory);
+        },
+        () => {
+          /* Reviews not readable yet (rules not deployed). Ratings stay at 0. */
+        },
+      ),
+    );
+  } catch {
+    /* Firestore unavailable. */
+  }
+}
+
+/** Save the signed-in person's profile photo and/or work photos (compressed data URLs). */
+export async function saveCloudPhotos(input: { avatar?: string | null; work?: string[] }) {
+  const uid = uidOrThrow();
+  const payload: Record<string, unknown> = { uid, updatedAt: serverTimestamp() };
+  if (input.avatar !== undefined) payload.avatar = input.avatar ?? deleteField();
+  if (input.work) payload.work = input.work.slice(0, 4);
+  await setDoc(doc(db(), "photos", uid), payload, { merge: true });
+  const prev = photoCache.get(uid) ?? {};
+  photoCache.set(uid, {
+    avatar: input.avatar === undefined ? prev?.avatar : input.avatar ?? undefined,
+    work: input.work ?? prev?.work,
+  });
+  if (lastDirectory.length) emitDirectory(lastDirectory);
+}
+
+export async function loadOwnPhotos(uid: string): Promise<StoredPhotos | null> {
+  try {
+    const snap = await getDoc(doc(db(), "photos", uid));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    const work = Array.isArray(data.work) ? (data.work as unknown[]).map(photoData).filter((src): src is string => Boolean(src)) : [];
+    const stored = { avatar: photoData(data.avatar), work };
+    photoCache.set(uid, stored);
+    return stored;
+  } catch {
+    return null;
+  }
+}
+
+/** One public review per customer and helper. Updating replaces the earlier stars. */
+export async function saveCloudReview(input: { workerId: string; rating: number; text?: string; reviewerName?: string; jobId?: string }) {
+  const uid = uidOrThrow();
+  if (input.workerId === uid) throw new Error("Du kan inte betygsätta dig själv.");
+  const ref = doc(db(), "reviews", `${uid}_${input.workerId}`);
+  const existing = await getDoc(ref).catch(() => null);
+  const payload: Record<string, unknown> = {
+    reviewerId: uid,
+    workerId: input.workerId,
+    rating: Math.min(5, Math.max(1, Math.round(input.rating))),
+    createdAt: existing?.exists() ? existing.data().createdAt : serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  const text = input.text?.trim().slice(0, 1000);
+  if (text) payload.text = text;
+  const name = input.reviewerName?.trim().split(/\s+/)[0]?.slice(0, 80);
+  if (name) payload.reviewerName = name;
+  if (input.jobId) payload.jobId = input.jobId.slice(0, 128);
+  await setDoc(ref, payload);
+}
+
+function emitDirectory(raw: Provider[]) {
+  lastDirectory = raw;
+  loadPhotos(raw.map((item) => item.id));
+  const list = enrich(raw);
   setProviders(list);
   const own = list.find((item) => item.id === firebaseAuth().currentUser?.uid);
   const state = useVelio.getState();
@@ -200,8 +356,6 @@ function emitDirectory(list: Provider[]) {
     ...(own && !prefersCustomer()
       ? {
           accountMode: "business" as const,
-          idVerified: false,
-          idMethod: "demo",
           providerId: state.providerId ?? own.id,
           listing: state.listing ?? {
             serviceId: own.serviceId,
@@ -213,7 +367,7 @@ function emitDirectory(list: Provider[]) {
             areas: own.areas,
             companyName: own.companyName,
             sellerKind: own.sellerKind,
-            demo: true,
+            demo: own.demo,
           },
         }
       : {}),
@@ -222,18 +376,113 @@ function emitDirectory(list: Provider[]) {
 
 function jobFromDoc(id: string, data: DocumentData): PostedJob {
   const schedule = data.schedule && typeof data.schedule === "object" ? (data.schedule as Record<string, unknown>) : {};
-  const serviceId = serviceIdOf(asString(schedule.serviceId));
+  const rawService = asString(schedule.serviceId);
+  const serviceId = serviceIdOf(rawService);
+  const storedSub = asString(schedule.subcategoryId);
+  const subcategoryId = storedSub || deprecatedServiceMap[rawService]?.subcategoryId || undefined;
+  const jobTitle = asString(schedule.jobTitle);
+  const budget = asNumber(data.price) || asNumber(data.budget);
+  const named = asString(data.priceType);
+  const normalized = normalizeJobPrice({
+    priceType: named === "fixed" || named === "hourly" || named === "quote" || named === "budget" ? named : null,
+    price: budget,
+    rate: schedule.rate === "hour" ? "hour" : null,
+    estHours: typeof data.estHours === "number" ? data.estHours : null,
+  });
   return {
     id,
     serviceId,
+    ...(subcategoryId ? { subcategoryId } : {}),
+    ...(jobTitle ? { title: jobTitle } : {}),
     text: asString(data.description) || asString(data.title),
     when: asString(schedule.when),
-    address: asString(data.locationLabel),
-    rate: schedule.rate === "hour" ? "hour" : "fixed",
-    price: asNumber(data.budget),
+    // Public docs carry only the district. The exact street comes from private/address (owner / booked worker).
+    address: privateAddress.get(id)?.formattedAddress || asString(data.areaLabel) || publicAreaLabel(asString(data.locationLabel)) || asString(data.locationLabel),
+    rate: normalized.priceType === "hourly" ? "hour" : "fixed",
+    price: normalized.price,
+    priceType: normalized.priceType,
+    ...(normalized.estHours ? { estHours: normalized.estHours } : {}),
     ownerId: asString(data.ownerId),
     status: asString(data.status) || "open",
+    ...(typeof data.fuzzLat === "number" && typeof data.fuzzLng === "number"
+      ? { lat: data.fuzzLat, lng: data.fuzzLng }
+      : typeof data.lat === "number" && typeof data.lng === "number"
+        ? fuzzCoords({ lat: data.lat, lng: data.lng })
+        : {}),
   };
+}
+
+/* ---------- Private job address (jobs/{id}/private/address) ---------- */
+
+type JobAddress = { formattedAddress: string; lat?: number; lng?: number };
+const privateAddress = new Map<string, JobAddress>();
+const privateAddressLoading = new Set<string>();
+
+function jobAddressRef(jobId: string) {
+  return doc(db(), "jobs", jobId, "private", "address");
+}
+
+/** Exact address, or null when the caller is not the owner / a booked worker (rules deny the read). */
+export async function readJobAddress(jobId: string): Promise<JobAddress | null> {
+  if (!jobId) return null;
+  const cached = privateAddress.get(jobId);
+  if (cached) return cached;
+  try {
+    const snap = await getDoc(jobAddressRef(jobId));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    const value: JobAddress = {
+      formattedAddress: asString(data.formattedAddress),
+      ...(typeof data.lat === "number" && typeof data.lng === "number" ? { lat: data.lat, lng: data.lng } : {}),
+    };
+    if (!value.formattedAddress) return null;
+    privateAddress.set(jobId, value);
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+/** Owner side: load exact addresses for own jobs, and move a legacy public street address into private/address. */
+async function loadOwnJobAddress(jobId: string, data: DocumentData) {
+  if (privateAddress.has(jobId) || privateAddressLoading.has(jobId)) return;
+  privateAddressLoading.add(jobId);
+  try {
+    const found = await readJobAddress(jobId);
+    const legacy = asString(data.locationLabel);
+    if (!found && legacy) {
+      await setDoc(jobAddressRef(jobId), {
+        ownerId: asString(data.ownerId),
+        formattedAddress: legacy.slice(0, 300),
+        updatedAt: serverTimestamp(),
+      });
+      privateAddress.set(jobId, { formattedAddress: legacy });
+    }
+    if (legacy || typeof data.workerLat === "number") {
+      const patch: Record<string, unknown> = {
+        locationLabel: deleteField(),
+        workerLat: deleteField(),
+        workerLng: deleteField(),
+        workerEtaMin: deleteField(),
+        updatedAt: serverTimestamp(),
+      };
+      const area = publicAreaLabel(legacy);
+      if (area && !asString(data.areaLabel)) patch.areaLabel = area;
+      if (typeof data.lat === "number" && typeof data.lng === "number" && typeof data.fuzzLat !== "number") {
+        Object.assign(patch, fuzzCircle({ lat: data.lat, lng: data.lng }));
+      }
+      await updateDoc(doc(db(), "jobs", jobId), patch).catch(() => undefined);
+    }
+    const current = jobBuffer.get(jobId);
+    const exact = privateAddress.get(jobId);
+    if (current && exact) {
+      jobBuffer.set(jobId, { ...current, address: exact.formattedAddress });
+      emitJobs();
+    }
+  } catch (error) {
+    console.warn("VELIO: private address not loaded", error);
+  }
+  // privateAddressLoading doubles as "already checked" so a snapshot does not refetch every time.
 }
 
 function emitJobs() {
@@ -310,9 +559,38 @@ export function stopCloudSession() {
   jobBuffer.clear();
   openJobsReady = false;
   ownJobsReady = false;
+  lastDirectory = [];
+  reviewTotals.clear();
   ownOrgNumber = "";
+  ownCompanyForm = "";
   setCloudActive(false);
   setPreferCustomer(false);
+}
+
+/** Logged-out browsing: only public, published helper profiles. No jobs, chats or personal data. */
+export function startGuestSession() {
+  stopCloudSession();
+  setProviders([]);
+  try {
+    const database = db();
+    const businesses = new Map<string, Provider>();
+    unsubs.push(
+      onSnapshot(
+        query(collection(database, "businesses"), where("published", "==", true)),
+        (snap) => {
+          businesses.clear();
+          for (const item of snap.docs) businesses.set(item.id, businessToProvider(item.id, item.data()));
+          emitDirectory([...businesses.values()]);
+        },
+        () => {
+          /* Public directory unavailable. The app keeps working with an empty list. */
+        },
+      ),
+    );
+    watchReviews();
+  } catch {
+    /* Firebase not configured in this browser. Browsing still works without helpers. */
+  }
 }
 
 export function startCloudSession(uid: string) {
@@ -337,6 +615,7 @@ export function startCloudSession(uid: string) {
       if (!snap.exists()) return;
       const data = snap.data();
       ownOrgNumber = asString(data.orgNumber);
+      ownCompanyForm = companyFormOf(data.companyForm) || "";
       const state = useVelio.getState();
       useVelio.setState({
         profile: {
@@ -345,6 +624,13 @@ export function startCloudSession(uid: string) {
           phone: asString(data.phone),
           avatar: state.profile.avatar,
         },
+        idVerified: data.idVerified === true,
+        idMethod: asString(data.idMethod) || null,
+        idStatus: asString(data.idStatus) || null,
+        verifiedName: asString(data.verifiedName) || null,
+        ageBand: ["adult", "youth_16_17", "minor_13_15", "under_13"].includes(asString(data.ageBand))
+          ? (asString(data.ageBand) as "adult" | "youth_16_17" | "minor_13_15" | "under_13")
+          : null,
       });
     }),
   );
@@ -366,10 +652,22 @@ export function startCloudSession(uid: string) {
         businesses.delete(uid);
       } else {
         businesses.set(uid, businessToProvider(uid, snap.data()));
+        const area = asString(snap.data().serviceArea);
+        const safe = area ? publicServiceArea(area, typeof snap.data().radiusKm === "number" ? snap.data().radiusKm : undefined) : "";
+        if (area && safe !== area && /\d/.test(area.split("·")[0] ?? "")) {
+          void updateDoc(doc(database, "businesses", uid), { serviceArea: safe, updatedAt: serverTimestamp() }).catch(() => undefined);
+        }
       }
       emitBusinesses();
     }),
   );
+
+  watchReviews();
+  void loadOwnPhotos(uid).then((stored) => {
+    if (stored?.avatar && firebaseAuth().currentUser?.uid === uid) {
+      useVelio.setState({ profile: { ...useVelio.getState().profile, avatar: stored.avatar } });
+    }
+  });
 
   unsubs.push(
     onSnapshot(query(collection(database, "jobs"), where("status", "==", "open")), (snap) => {
@@ -386,7 +684,10 @@ export function startCloudSession(uid: string) {
       for (const [id, job] of jobBuffer) {
         if (job.ownerId === uid) jobBuffer.delete(id);
       }
-      for (const item of snap.docs) jobBuffer.set(item.id, jobFromDoc(item.id, item.data()));
+      for (const item of snap.docs) {
+        jobBuffer.set(item.id, jobFromDoc(item.id, item.data()));
+        void loadOwnJobAddress(item.id, item.data());
+      }
       ownJobsReady = true;
       emitJobs();
     }),
@@ -470,12 +771,7 @@ export function startCloudSession(uid: string) {
             (messages) => {
               const thread: ChatMsg[] = messages.docs.map((message) => {
                 const body = message.data();
-                return {
-                  id: message.id,
-                  from: asString(body.senderId) === uid ? "me" : "them",
-                  text: asString(body.text),
-                  time: clock(body.createdAt),
-                };
+                return messageFromFirestore(message.id, body, asString(body.senderId) === uid, clock(body.createdAt));
               });
               const state = useVelio.getState();
               const known = state.directory.find((provider) => provider.id === peer);
@@ -557,18 +853,30 @@ export async function saveAccountProfile(input: { name: string; email: string; p
 export async function savePrivateIdentity(input: {
   accountType: "private" | "business";
   orgNumber?: string;
-  nationalId?: string;
   phone?: string;
+  fTax?: "yes" | "no" | "unsure";
+  companyForm?: CompanyFormId;
 }) {
   const uid = uidOrThrow();
   const patch: Record<string, unknown> = {
     accountType: input.accountType,
     updatedAt: serverTimestamp(),
     orgNumber: input.accountType === "business" && input.orgNumber ? input.orgNumber.trim().slice(0, 32) : deleteField(),
-    nationalId: input.accountType === "private" && input.nationalId ? input.nationalId.replace(/\D/g, "").slice(0, 32) : deleteField(),
+    companyForm: input.accountType === "business" && input.companyForm ? input.companyForm : deleteField(),
+    // Plaintext personnummer is never written from the browser. BankID stores it encrypted server-side.
+    // Deleting here also clears any legacy value. An enskild firma still stores that number as orgNumber.
+    nationalId: deleteField(),
+    fSkatt: input.fTax === "yes" ? true : input.fTax === "no" ? false : deleteField(),
   };
   if (input.phone) patch.phone = input.phone.trim().slice(0, 32);
-  await updateDoc(doc(db(), "users", uid), patch);
+  try {
+    await updateDoc(doc(db(), "users", uid), patch);
+  } catch {
+    const withoutOptional = { ...patch };
+    delete withoutOptional.fSkatt;
+    delete withoutOptional.companyForm;
+    await updateDoc(doc(db(), "users", uid), withoutOptional);
+  }
 }
 
 export async function publishWorkerProfile(input: {
@@ -580,15 +888,20 @@ export async function publishWorkerProfile(input: {
   city: string;
   sellerKind: "private" | "company";
   orgNumber?: string;
-  nationalId?: string;
+  companyForm?: CompanyFormId;
+  fTax?: "yes" | "no" | "unsure";
+  lat?: number;
+  lng?: number;
+  radiusKm?: number;
 }) {
   const uid = uidOrThrow();
   const displayName = cleanName(input.displayName, cleanName(input.companyName, "VELIO"));
   const companyName = cleanName(input.companyName, displayName, 120);
   const description = input.description.trim().slice(0, 4000);
   const serviceNames = input.services.map((item) => item.trim()).filter(Boolean).slice(0, 30);
-  const serviceArea = input.serviceArea.trim().slice(0, 120);
-  const city = cityLabel(input.city).slice(0, 80);
+  // Public and world-readable: district/city + radius only, never the street or house number.
+  const serviceArea = input.serviceArea.trim() ? publicServiceArea(input.serviceArea, input.radiusKm) : "";
+  const city = (publicAreaLabel(input.city) || cityLabel(input.city)).replace(/\d+/g, "").trim().slice(0, 80);
   const businessRef = doc(db(), "businesses", uid);
   const profileRef = doc(db(), "profiles", uid);
   const businessSnap = await getDoc(businessRef);
@@ -600,11 +913,10 @@ export async function publishWorkerProfile(input: {
   if (description) businessPatch.description = description;
   if (serviceNames.length) businessPatch.services = serviceNames;
   if (serviceArea) businessPatch.serviceArea = serviceArea;
-  if (!businessSnap.exists()) {
-    await setDoc(businessRef, { uid, ...businessPatch, createdAt: serverTimestamp() });
-  } else {
-    await updateDoc(businessRef, businessPatch);
-  }
+  if (input.sellerKind === "company" && input.companyForm) businessPatch.companyForm = input.companyForm;
+  else if (businessSnap.exists()) businessPatch.companyForm = deleteField();
+  await writeBusinessDoc(businessRef, businessSnap.exists(), uid, businessPatch);
+  await saveBusinessGeo(businessRef, input);
   const profilePatch: Record<string, unknown> = {
     displayName,
     published: true,
@@ -622,9 +934,41 @@ export async function publishWorkerProfile(input: {
   await savePrivateIdentity({
     accountType: input.sellerKind === "company" ? "business" : "private",
     orgNumber: input.orgNumber,
-    nationalId: input.nationalId,
+    companyForm: input.sellerKind === "company" ? input.companyForm : undefined,
+    fTax: input.fTax,
   });
   setPreferCustomer(false);
+}
+
+/** Retries without companyForm so publishing still works before the rules know that field. */
+async function writeBusinessDoc(ref: ReturnType<typeof doc>, exists: boolean, uid: string, patch: Record<string, unknown>) {
+  const write = async (body: Record<string, unknown>) => {
+    if (!exists) await setDoc(ref, { uid, ...body, createdAt: serverTimestamp() });
+    else await updateDoc(ref, body);
+  };
+  try {
+    await write(patch);
+  } catch (error) {
+    if (!("companyForm" in patch)) throw error;
+    const rest = { ...patch };
+    delete rest.companyForm;
+    await write(rest);
+  }
+}
+
+/** Separate write so publishing still works if the server rules do not know these fields yet. */
+async function saveBusinessGeo(ref: ReturnType<typeof doc>, input: { lat?: number; lng?: number; radiusKm?: number }) {
+  const geo: Record<string, unknown> = {};
+  if (typeof input.lat === "number" && typeof input.lng === "number" && Number.isFinite(input.lat) && Number.isFinite(input.lng)) {
+    Object.assign(geo, fuzzCoords({ lat: input.lat, lng: input.lng }));
+  }
+  if (typeof input.radiusKm === "number" && input.radiusKm > 0) geo.radiusKm = Math.min(500, Math.round(input.radiusKm));
+  if (!Object.keys(geo).length) return;
+  try {
+    await updateDoc(ref, { ...geo, updatedAt: serverTimestamp() });
+  } catch (error) {
+    console.warn("VELIO: position not saved", error);
+  }
 }
 
 export async function deleteWorkerProfile() {
@@ -641,33 +985,73 @@ export async function deleteWorkerProfile() {
 
 export async function createCloudJob(input: {
   serviceId: ServiceId;
+  subcategoryId?: string;
+  title?: string;
   text: string;
   when: string;
   address: string;
   rate: "hour" | "fixed";
   price: number;
+  priceType?: "quote" | "budget" | "fixed" | "hourly";
+  estHours?: number;
+  lat?: number;
+  lng?: number;
 }) {
   const uid = uidOrThrow();
-  const serviceName = serviceById(input.serviceId)?.name ?? "Uppdrag";
+  const service = resolveServiceId(input.serviceId);
+  const serviceName = service?.name ?? "Uppdrag";
+  const customTitle = input.title?.trim().slice(0, 120) ?? "";
   const payload: Record<string, unknown> = {
     ownerId: uid,
-    title: serviceName.slice(0, 120),
+    title: (customTitle || serviceName).slice(0, 120),
     category: serviceName.slice(0, 80),
     status: "open",
     schedule: {
       when: input.when.slice(0, 300),
-      serviceId: input.serviceId,
-      rate: input.rate,
+      serviceId: service?.id ?? input.serviceId,
+      ...(input.subcategoryId ? { subcategoryId: input.subcategoryId.slice(0, 40) } : {}),
+      ...(customTitle ? { jobTitle: customTitle } : {}),
+      rate: input.priceType === "hourly" || input.rate === "hour" ? "hour" : "fixed",
     },
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
   const description = input.text.trim().slice(0, 8000);
-  const locationLabel = input.address.trim().slice(0, 200);
+  const exactAddress = input.address.trim().slice(0, 300);
+  const areaLabel = publicAreaLabel(exactAddress);
+  const hasPoint = typeof input.lat === "number" && typeof input.lng === "number" && Number.isFinite(input.lat) && Number.isFinite(input.lng);
   if (description) payload.description = description;
-  if (locationLabel) payload.locationLabel = locationLabel;
-  if (input.price > 0) payload.budget = input.price;
+  // Public job: district + ~500 m circle only. Street and exact point go to private/address.
+  if (areaLabel) payload.areaLabel = areaLabel;
+  if (hasPoint) Object.assign(payload, fuzzCircle({ lat: input.lat as number, lng: input.lng as number }));
+  const kind = input.priceType ?? (input.price > 0 ? "fixed" : "quote");
+  payload.priceType = kind;
+  if (kind !== "quote" && input.price > 0) {
+    payload.price = input.price;
+    payload.budget = input.price;
+  }
+  if (kind === "hourly" && input.estHours && input.estHours > 0) payload.estHours = input.estHours;
   const ref = await addDoc(collection(db(), "jobs"), payload);
+  if (exactAddress || hasPoint) {
+    const address: Record<string, unknown> = {
+      ownerId: uid,
+      formattedAddress: exactAddress || areaLabel || "Adress saknas",
+      updatedAt: serverTimestamp(),
+    };
+    if (hasPoint) {
+      address.lat = input.lat;
+      address.lng = input.lng;
+    }
+    try {
+      await setDoc(doc(db(), "jobs", ref.id, "private", "address"), address);
+      privateAddress.set(ref.id, {
+        formattedAddress: String(address.formattedAddress),
+        ...(hasPoint ? { lat: input.lat as number, lng: input.lng as number } : {}),
+      });
+    } catch (error) {
+      console.warn("VELIO: private job address not saved", error);
+    }
+  }
   return ref.id;
 }
 
@@ -704,7 +1088,10 @@ export async function setCloudOfferStatus(id: string, status: CloudOffer["status
   const jobId = asString(offerSnap.data()?.jobId);
   const jobOwnerId = asString(offerSnap.data()?.jobOwnerId);
   if (!jobId || jobOwnerId !== uidOrThrow()) return;
-  await updateDoc(doc(db(), "jobs", jobId), { status: "assigned", updatedAt: serverTimestamp() });
+  const workerId = asString(offerSnap.data()?.ownerId);
+  const jobPatch: Record<string, unknown> = { status: "assigned", updatedAt: serverTimestamp() };
+  if (workerId && workerId !== jobOwnerId) jobPatch.workerId = workerId;
+  await updateDoc(doc(db(), "jobs", jobId), jobPatch);
 }
 
 export function chatForPeer(peerUid: string) {
@@ -721,6 +1108,189 @@ export async function sendMissedCall(peerUid: string, callId: string) {
     text: "Missat samtal",
     createdAt: serverTimestamp(),
   });
+}
+
+export type StructuredPayload =
+  | { type: "time_confirmation"; date: string; time: string; place: string; service: string }
+  | { type: "final_price"; service: string; amount: number; when: string; place: string; hours?: number; rate?: number }
+  | { type: "booking_change"; date: string; time: string; place: string; description?: string; service: string }
+  | {
+      type: "on_the_way";
+      place: string;
+      etaMin: number;
+      etaMax?: number;
+      distanceM?: number;
+      approximate: boolean;
+    };
+
+async function ensureChat(peerUid: string, jobId?: string) {
+  const uid = uidOrThrow();
+  let chatId = chatByPeer.get(peerUid)?.id;
+  if (!chatId) {
+    const existing = await getDocs(query(collection(db(), "chats"), where("participantIds", "array-contains", uid)));
+    const found = existing.docs.find((item) => stringList(item.data().participantIds).includes(peerUid));
+    if (found) {
+      chatId = found.id;
+      rememberChat(peerUid, found.id, asString(found.data().jobId) || undefined);
+    }
+  }
+  if (!chatId) {
+    const payload: Record<string, unknown> = {
+      participantIds: [uid, peerUid],
+      createdAt: serverTimestamp(),
+    };
+    if (jobId && jobId.length >= 1 && jobId.length <= 128) payload.jobId = jobId;
+    const created = await addDoc(collection(db(), "chats"), payload);
+    chatId = created.id;
+    rememberChat(peerUid, chatId, jobId);
+  }
+  return chatId;
+}
+
+export async function sendStructuredMessage(peerUid: string, message: StructuredPayload, jobId?: string) {
+  const uid = uidOrThrow();
+  if (!peerUid || peerUid === uid) return null;
+  const chatId = await ensureChat(peerUid, jobId);
+  const payload: Record<string, unknown> = {
+    senderId: uid,
+    type: message.type,
+    createdAt: serverTimestamp(),
+  };
+  if (message.type === "time_confirmation") {
+    payload.date = message.date.slice(0, 40);
+    payload.time = message.time;
+    payload.place = message.place.slice(0, 200);
+    payload.service = message.service.slice(0, 80);
+    payload.status = "waiting";
+  } else if (message.type === "final_price") {
+    payload.service = message.service.slice(0, 80);
+    payload.amount = Math.max(1, Math.round(message.amount));
+    payload.when = message.when.slice(0, 80);
+    payload.place = message.place.slice(0, 200);
+    payload.status = "waiting";
+    if (message.hours && message.hours > 0) payload.hours = message.hours;
+    if (message.rate && message.rate > 0) payload.rate = message.rate;
+  } else if (message.type === "booking_change") {
+    payload.date = message.date.slice(0, 40);
+    payload.time = message.time;
+    payload.place = message.place.slice(0, 200);
+    payload.service = message.service.slice(0, 80);
+    payload.status = "pending";
+    if (message.description?.trim()) payload.description = message.description.trim().slice(0, 2000);
+  } else {
+    payload.place = message.place.slice(0, 200);
+    payload.etaMin = Math.max(0, Math.round(message.etaMin));
+    payload.approximate = message.approximate;
+    payload.status = "enroute";
+    if (message.etaMax) payload.etaMax = Math.round(message.etaMax);
+    if (message.distanceM) payload.distanceM = Math.round(message.distanceM);
+  }
+  const ref = await addDoc(collection(db(), "chats", chatId, "messages"), payload);
+  try {
+    await updateDoc(doc(db(), "chats", chatId), { updatedAt: serverTimestamp() });
+  } catch {
+    /* The message is already saved. */
+  }
+  return ref.id;
+}
+
+export async function patchStructuredMessage(peerUid: string, messageId: string, patch: Record<string, unknown>) {
+  const meta = chatByPeer.get(peerUid);
+  if (!meta || !messageId) return;
+  const next: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(patch)) {
+    // Coordinates live in jobs/{id}/private/liveLocation, never on chat cards. Old values are removed.
+    if (key === "lat" || key === "lng" || key === "jobLat" || key === "jobLng") {
+      next[key] = deleteField();
+      continue;
+    }
+    next[key] = value === undefined ? deleteField() : value;
+  }
+  await updateDoc(doc(db(), "chats", meta.id, "messages", messageId), next);
+}
+
+/** Applies an accepted booking change. Address and description are written only when the proposal includes them. */
+export async function applyBookingOnJob(jobId: string, input: { when: string; place?: string; description?: string }) {
+  const ref = doc(db(), "jobs", jobId);
+  const snap = await getDoc(ref);
+  const current = snap.data()?.schedule;
+  const schedule = current && typeof current === "object" ? { ...(current as Record<string, unknown>) } : {};
+  schedule.when = input.when.slice(0, 300);
+  const patch: Record<string, unknown> = { schedule, updatedAt: serverTimestamp() };
+  const place = input.place?.trim().slice(0, 300) ?? "";
+  if (place) {
+    const area = publicAreaLabel(place);
+    if (area) patch.areaLabel = area;
+  }
+  if (input.description?.trim()) patch.description = input.description.trim().slice(0, 8000);
+  await updateDoc(ref, patch);
+  if (place) {
+    const ownerId = asString(snap.data()?.ownerId);
+    await setDoc(jobAddressRef(jobId), { ownerId, formattedAddress: place, updatedAt: serverTimestamp() }).catch((error) => {
+      console.warn("VELIO: private address not updated", error);
+    });
+    privateAddress.set(jobId, { formattedAddress: place });
+  }
+}
+
+/**
+ * Live worker position in jobs/{id}/private/liveLocation (owner + assigned worker only, while assigned).
+ * Pass null to clear it when the worker arrives. Never written to the public job or to chat cards.
+ */
+export async function shareJobPosition(
+  jobId: string,
+  position: { lat: number; lng: number; etaMin: number; jobLat?: number; jobLng?: number } | null,
+) {
+  if (!jobId) return;
+  const uid = uidOrThrow();
+  const ref = doc(db(), "jobs", jobId, "private", "liveLocation");
+  if (!position) {
+    await deleteDoc(ref).catch(() => undefined);
+  } else {
+    const live: Record<string, unknown> = {
+      workerId: uid,
+      lat: position.lat,
+      lng: position.lng,
+      etaMin: Math.max(0, Math.min(240, Math.round(position.etaMin))),
+      updatedAt: serverTimestamp(),
+    };
+    if (typeof position.jobLat === "number" && typeof position.jobLng === "number") {
+      live.jobLat = position.jobLat;
+      live.jobLng = position.jobLng;
+    }
+    await setDoc(ref, live);
+  }
+  // Remove any legacy public copy on the job (older builds wrote workerLat/workerLng there).
+  await updateDoc(doc(db(), "jobs", jobId), {
+    workerLat: deleteField(),
+    workerLng: deleteField(),
+    workerEtaMin: deleteField(),
+    updatedAt: serverTimestamp(),
+  }).catch(() => undefined);
+}
+
+export type LiveLocation = { lat: number; lng: number; etaMin?: number; jobLat?: number; jobLng?: number };
+
+/** Customer / worker view of the live position. Calls back with null when it is gone or not allowed. */
+export function watchJobLiveLocation(jobId: string, onChange: (value: LiveLocation | null) => void): Unsubscribe {
+  if (!jobId) {
+    onChange(null);
+    return () => undefined;
+  }
+  return onSnapshot(
+    doc(db(), "jobs", jobId, "private", "liveLocation"),
+    (snap) => {
+      const data = snap.exists() ? snap.data() : null;
+      if (!data || typeof data.lat !== "number" || typeof data.lng !== "number") return onChange(null);
+      onChange({
+        lat: data.lat,
+        lng: data.lng,
+        ...(typeof data.etaMin === "number" ? { etaMin: data.etaMin } : {}),
+        ...(typeof data.jobLat === "number" && typeof data.jobLng === "number" ? { jobLat: data.jobLat, jobLng: data.jobLng } : {}),
+      });
+    },
+    () => onChange(null),
+  );
 }
 
 export async function sendPeerMessage(peerUid: string, text: string, jobId?: string) {
@@ -838,7 +1408,18 @@ export async function deleteMyCloudData() {
   const offers = await getDocs(query(collection(database, "offers"), where("ownerId", "==", uid)));
   for (const item of offers.docs) await deleteDoc(item.ref);
   const jobs = await getDocs(query(collection(database, "jobs"), where("ownerId", "==", uid)));
-  for (const item of jobs.docs) await deleteDoc(item.ref);
+  for (const item of jobs.docs) {
+    try {
+      await deleteDoc(doc(database, "jobs", item.id, "private", "address"));
+    } catch {
+      /* Missing or already removed. */
+    }
+    try {
+      await deleteDoc(item.ref);
+    } catch {
+      /* Paid jobs are kept for receipts, disputes and DAC7 (firestore.rules). */
+    }
+  }
   const addresses = await getDocs(query(collection(database, "addresses"), where("ownerId", "==", uid)));
   for (const item of addresses.docs) await deleteDoc(item.ref);
   const businessRef = doc(database, "businesses", uid);

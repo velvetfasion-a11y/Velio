@@ -1,0 +1,92 @@
+import type { Metadata } from "next";
+import { PublicPage, Prose } from "@/components/public/chrome";
+import { href } from "@/lib/velio/seo";
+
+export const metadata: Metadata = {
+  title: "Användarvillkor",
+  description: "Villkor för att använda Velio: Velios roll som marknadsplats, bokning, betalning via Stripe, avbokning, hjälpares ansvar och regler för unga hjälpare.",
+  alternates: { canonical: href("/terms") },
+  openGraph: { title: "Användarvillkor | Velio", url: href("/terms") },
+};
+
+export default function TermsPage() {
+  return (
+    <PublicPage>
+      <Prose
+        title="Användarvillkor"
+        updated="11 december 2026"
+        lead="De här villkoren gäller när du använder velio.nu och Velio-appen, som kund eller som hjälpare. Genom att skapa ett konto godkänner du villkoren."
+      >
+        <h2>1. Velios roll</h2>
+        <p>
+          Velio är en digital marknadsplats som kopplar ihop personer som behöver hjälp i hemmet (kunder) med personer och företag som utför uppdrag (hjälpare). Avtalet om själva uppdraget ingås direkt mellan kund och hjälpare. Velio är inte arbetsgivare åt hjälparna och utför inte uppdragen, men tillhandahåller tjänsten, betalningslösningen och supporten.
+        </p>
+
+        <h2>2. Konto</h2>
+        <ul>
+          <li>Du ansvarar för att uppgifterna i ditt konto är korrekta och för att hålla dina inloggningsuppgifter hemliga.</li>
+          <li>Vissa funktioner, till exempel att boka eller publicera uppdrag, kan kräva att du verifierar dig med BankID.</li>
+          <li>Du kan radera ditt konto när du vill under Inställningar i appen.</li>
+        </ul>
+
+        <h2>3. Uppdrag, erbjudanden och bokning</h2>
+        <ul>
+          <li>Kunden beskriver uppdraget. Hjälpare kan svara med ett erbjudande med pris.</li>
+          <li>En bokning är bindande när kunden har godkänt ett erbjudande och betalningen är genomförd eller reserverad. Uppdraget gäller den tid och det pris som båda har bekräftat.</li>
+          <li>Priser som visas på velio.nu innan ett erbjudande är uppskattningar och inte offerter.</li>
+        </ul>
+
+        <h2>4. Betalning</h2>
+        <ul>
+          <li>Betalning sker i appen via vår betalpartner Stripe. Kunden ser totalbeloppet, inklusive Velios serviceavgift, innan betalningen.</li>
+          <li>Hjälparen får betalt för det överenskomna beloppet via Stripe när uppdraget är genomfört. Hjälpare som tar emot utbetalningar måste lämna de uppgifter Stripe och svensk lag kräver.</li>
+          <li>Betalning för uppdrag som förmedlats via Velio ska ske genom Velio och inte vid sidan av tjänsten.</li>
+        </ul>
+
+        <h2>5. Avbokning</h2>
+        <ul>
+          <li>Avbokning görs från uppdraget i appen, av kunden eller hjälparen.</li>
+          <li>Ett uppdrag kan avbokas så länge betalningen inte har genomförts och utbetalningen inte har startat. En reserverad betalning släpps då automatiskt.</li>
+          <li>Har betalningen redan genomförts, eller om du är missnöjd med ett utfört uppdrag, kontaktar du oss via Hjälp &amp; support så hjälper vi till.</li>
+        </ul>
+
+        <h2>6. Hjälparens ansvar</h2>
+        <ul>
+          <li>Hjälparen ansvarar för att utföra uppdraget fackmässigt och enligt överenskommelse, och för att ha de tillstånd, behörigheter och försäkringar som krävs för tjänsten, till exempel behörighet för elarbete.</li>
+          <li>Hjälparen ansvarar för sin egen skatt och, för företag oavsett bolagsform (aktiebolag, enskild firma, handelsbolag, kommanditbolag eller ekonomisk förening), för F-skatt och moms. Velio kan vara skyldigt att lämna uppgifter om hjälpares försäljning till Skatteverket.</li>
+          <li>RUT- och ROT-avdrag gäller bara när reglerna hos Skatteverket är uppfyllda. Uppgifter om avdrag på velio.nu är en vägledning, inte ett bindande besked.</li>
+        </ul>
+
+        <h2>7. Unga hjälpare</h2>
+        <ul>
+          <li>Hjälpare under 18 år får bara använda Velio efter att en vårdnadshavare har godkänt kontot med BankID.</li>
+          <li>Unga hjälpare får bara ta lätta uppdrag som är lämpliga för åldern, till exempel enklare trädgårdsarbete, djurpassning eller bärhjälp, och aldrig arbete som kräver behörighet eller innebär risker.</li>
+        </ul>
+
+        <h2>8. Uppförande</h2>
+        <p>
+          Var schysst och ärlig. Det är inte tillåtet att lämna falska uppgifter eller omdömen, trakassera andra användare, använda tjänsten för olagliga uppdrag eller försöka kringgå betalningen. Velio kan pausa eller stänga konton som bryter mot villkoren.
+        </p>
+
+        <h2>9. Ansvarsbegränsning</h2>
+        <p>
+          Velio ansvarar för att tjänsten fungerar med skälig omsorg. Velio ansvarar inte för hur ett uppdrag utförs av hjälparen, men hjälper till att lösa tvister via supporten. Ingenting i villkoren begränsar dina rättigheter som konsument enligt tvingande lag.
+        </p>
+
+        <h2>10. Personuppgifter</h2>
+        <p>
+          Hur vi behandlar personuppgifter beskrivs i vår <a href={href("/privacy")}>integritetspolicy</a>.
+        </p>
+
+        <h2>11. Ändringar och tvister</h2>
+        <p>
+          Vi kan uppdatera villkoren. Väsentliga ändringar meddelas i appen innan de börjar gälla. Svensk lag gäller. Som konsument kan du också vända dig till Allmänna reklamationsnämnden (ARN),{" "}
+          <a href="https://www.arn.se">arn.se</a>.
+        </p>
+
+        <h2>Kontakt</h2>
+        <p>Frågor om villkoren skickar du via Hjälp &amp; support i appen.</p>
+      </Prose>
+    </PublicPage>
+  );
+}

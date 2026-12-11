@@ -33,6 +33,7 @@ import { chatDtoToMsg, previewMessageText, resolveTakeRequestStatuses } from "@/
 import { isStaticHost, localSetAccountMode } from "@/lib/velio/local-auth";
 import { isCloudActive, setPreferCustomer } from "@/lib/firebase/session";
 import { emptyWallet, type PayoutSpeed, type WalletState } from "@/lib/velio/wallet";
+import { isPersonnummerShaped, type CompanyFormId } from "@/lib/velio/company";
 
 function mapSyncedMessages(
   messages: { id: string; from: "me" | "them"; text: string; time?: string }[],
@@ -117,8 +118,48 @@ export type ChatCard =
   | { kind: "done"; service: string; desc: string; price: number }
   | { kind: "slot"; when: string; place: string; service: string }
   | { kind: "quote"; amount: number; service: string; hours: string; when: string; place: string }
+  | {
+      kind: "time_confirmation";
+      date: string;
+      time: string;
+      place: string;
+      service: string;
+      status: "waiting" | "confirmed";
+    }
+  | {
+      kind: "final_price";
+      service: string;
+      amount: number;
+      when: string;
+      place: string;
+      status: "waiting" | "paid";
+      hours?: number;
+      rate?: number;
+    }
+  | {
+      kind: "on_the_way";
+      place: string;
+      etaMin: number;
+      etaMax?: number;
+      distanceM?: number;
+      approximate: boolean;
+      status: "enroute" | "arrived";
+      lat?: number;
+      lng?: number;
+      jobLat?: number;
+      jobLng?: number;
+    }
   | { kind: "paid"; amount: number }
   | { kind: "reschedule"; when: string; place: string; service: string }
+  | {
+      kind: "booking_change";
+      date: string;
+      time: string;
+      place: string;
+      description?: string;
+      service: string;
+      status: "pending" | "accepted" | "declined";
+    }
   | { kind: "cancelled" }
   | { kind: "rebook"; service: string; when: string; place: string; about: string; price: number; status: "pending" | "accepted" | "declined" };
 
@@ -174,12 +215,15 @@ export type Listing = {
   areas?: string[];
   companyName?: string;
   orgNumber?: string;
+  companyForm?: CompanyFormId;
   fTax?: "yes" | "no" | "unsure";
   sellerKind?: "company" | "private";
   /** Published without a real identity check. */
   demo?: boolean;
-  /** Private. Written only to users/{uid}.nationalId, never onto the public profile. */
-  nationalId?: string;
+  /** Centre of the service area and how far the helper travels. */
+  lat?: number;
+  lng?: number;
+  radiusKm?: number;
 };
 
 export type BusinessForm = {
@@ -207,6 +251,7 @@ export type BusinessForm = {
   terms: boolean;
   companyName?: string;
   orgNumber?: string;
+  companyForm?: CompanyFormId;
   fTax?: "yes" | "no" | "unsure";
 };
 
@@ -224,14 +269,21 @@ export type SavedAddress = {
 export type PostedJob = {
   id: string;
   serviceId: ServiceId;
+  subcategoryId?: string;
+  title?: string;
   text: string;
   when: string;
   address: string;
   rate: "hour" | "fixed";
   price: number;
+  priceType?: "quote" | "budget" | "fixed" | "hourly";
+  estHours?: number;
   ownerId?: string;
   ownerName?: string;
   status?: string;
+  /** Approximate job position (~500 m grid). */
+  lat?: number;
+  lng?: number;
 };
 
 export type CheckoutDraft = {
@@ -296,6 +348,7 @@ function listingToProvider(input: {
   areas?: string[];
   companyName?: string;
   orgNumber?: string;
+  companyForm?: CompanyFormId;
   fTax?: "yes" | "no" | "unsure";
   sellerKind?: "company" | "private";
   demo?: boolean;
@@ -328,7 +381,8 @@ function listingToProvider(input: {
     extras: input.extras,
     areas: input.areas,
     companyName: input.companyName,
-    orgNumber: input.orgNumber,
+    orgNumber: input.orgNumber && !isPersonnummerShaped(input.orgNumber) ? input.orgNumber : undefined,
+    companyForm: input.companyForm,
     fTax: input.fTax,
     sellerKind: input.sellerKind,
     demo: input.demo,
@@ -401,6 +455,12 @@ type VelioState = {
   sheet: Sheet;
   loggedIn: boolean;
   loginIntro: boolean;
+  /** Guests browse freely. Set to a start step to show the sign-in screen on top. Never persisted. */
+  loginOpen: null | "methods" | "email";
+  openLogin: (start?: "methods" | "email") => void;
+  /** Starts BankID verification: opens it now when signed in, otherwise after sign-in. */
+  startBankId: () => void;
+  closeLogin: () => void;
   authReady: boolean;
   authError: string | null;
   accountId: string | null;
@@ -417,6 +477,8 @@ type VelioState = {
   search: string;
   serviceId: ServiceId | null;
   providerId: string | null;
+  bookOffer: { name: string; price: number } | null;
+  setBookOffer: (offer: { name: string; price: number } | null) => void;
   receiptId: string | null;
   mapMode: boolean;
   sort: SortKey;
@@ -428,6 +490,14 @@ type VelioState = {
   accountMode: "customer" | "business";
   idVerified: boolean;
   idMethod: string | null;
+  idStatus: string | null;
+  verifiedName: string | null;
+  /** Server-derived from BankID (users/{uid}.ageBand). Never set by the client. */
+  ageBand: "adult" | "youth_16_17" | "minor_13_15" | "under_13" | null;
+  /** Open BankID right after the person signs in. Never persisted. */
+  bankIdAfterLogin: boolean;
+  /** BankID sheet shown over a pending booking or post (see runWithBankId). Never persisted. */
+  bankIdGate: boolean;
   /** Local placeholder only. Never contains image data. */
   kycPending: { document: "passport" | "national-id" | "driving-licence"; submittedAt: string; reference: string } | null;
   markKycPending: (input: { document: "passport" | "national-id" | "driving-licence"; reference: string }) => void;
@@ -452,6 +522,8 @@ type VelioState = {
   declineOffer: (id: string) => void;
   checkout: CheckoutDraft | null;
   checkoutOpen: boolean;
+  /** Runs after an in-app payment succeeds. Not persisted. */
+  checkoutAfter: (() => void) | null;
   openCheckout: (offerId: string) => void;
   closeCheckout: () => void;
   markJobDone: (jobId: string) => void;
@@ -530,7 +602,7 @@ type VelioState = {
   finishOnboard: (listing: Listing) => void;
   saveBusinessForm: (form: BusinessForm) => void;
   setAccountMode: (mode: "customer" | "business") => void;
-  addPosted: (job: Omit<PostedJob, "id">) => void;
+  addPosted: (job: Omit<PostedJob, "id">) => Promise<boolean>;
   takePostedJob: (job: PostedJob) => void;
   answerTakeRequest: (peerKey: string, messageId: string, status: "accepted" | "declined") => void;
   submitReview: (rating: number, tip: number) => void;
@@ -561,6 +633,8 @@ function jobsToPosted(jobs: JobDto[]): PostedJob[] {
     address: job.address,
     rate: job.rate,
     price: job.price,
+    priceType: job.priceType,
+    estHours: job.estHours,
     ownerId: job.ownerId,
     ownerName: job.ownerName,
   }));
@@ -640,8 +714,17 @@ export const useVelio = create<VelioState>()(
       screen: "home",
       navStack: [],
       sheet: null,
+      bookOffer: null,
+      setBookOffer: (bookOffer) => set({ bookOffer, sheet: "book" }),
       loggedIn: false,
       loginIntro: false,
+      loginOpen: null,
+      openLogin: (start = "methods") => set({ loginOpen: start, sheet: null }),
+      closeLogin: () => set({ loginOpen: null, authError: null }),
+      startBankId: () => {
+        if (get().loggedIn) set({ sheet: "bankid", bankIdAfterLogin: false });
+        else set({ bankIdAfterLogin: true, loginOpen: "methods", sheet: null });
+      },
       authReady: false,
       authError: null,
       accountId: null,
@@ -669,6 +752,11 @@ export const useVelio = create<VelioState>()(
       accountMode: "customer",
       idVerified: false,
       idMethod: null,
+      idStatus: null,
+      verifiedName: null,
+      ageBand: null,
+      bankIdAfterLogin: false,
+      bankIdGate: false,
       kycPending: null,
       wallet: emptyWallet(),
       bankIdPersonalNumber: null,
@@ -692,6 +780,7 @@ export const useVelio = create<VelioState>()(
       jobOffers: [],
       checkout: null,
       checkoutOpen: false,
+      checkoutAfter: null,
       activeBookingId: null,
       toast: null,
       go: (screen, opts) => {
@@ -828,7 +917,7 @@ export const useVelio = create<VelioState>()(
       bootstrapAuth: async () => {
         try {
           const { authErrorSv, authReady, consumeRedirect, redirectMissMessage, takeRedirectMiss, watchAuth } = await import("@/lib/firebase/auth");
-          const { ensureAccount, startCloudSession, stopCloudSession } = await import("@/lib/firebase/cloud");
+          const { ensureAccount, startCloudSession, startGuestSession, stopCloudSession } = await import("@/lib/firebase/cloud");
           await authReady();
           try {
             await consumeRedirect();
@@ -861,6 +950,8 @@ export const useVelio = create<VelioState>()(
                       listing: null,
                       accountMode: "customer",
                     });
+                    // Visitors may browse published helpers without an account.
+                    startGuestSession();
                     return;
                   }
                   const displayName = await ensureAccount(user);
@@ -1140,6 +1231,7 @@ export const useVelio = create<VelioState>()(
           businessForm: null,
           accountMode: "customer",
           idVerified: false,
+          ageBand: null,
           idMethod: null,
         });
       },
@@ -1203,6 +1295,7 @@ export const useVelio = create<VelioState>()(
           businessForm: null,
           accountMode: "customer",
           idVerified: false,
+          ageBand: null,
           idMethod: null,
           profile: { name: "", phone: "", email: "" },
           favorites: [],
@@ -1319,6 +1412,20 @@ export const useVelio = create<VelioState>()(
       },
       setAvatar: (avatar) => {
         set({ profile: { ...get().profile, avatar } });
+        if (get().loggedIn && isCloudActive() && avatar.startsWith("data:")) {
+          void (async () => {
+            try {
+              const { compressDataUrl } = await import("@/lib/velio/image");
+              const { saveCloudPhotos } = await import("@/lib/firebase/cloud");
+              const small = await compressDataUrl(avatar, 100_000, 480);
+              if (!small) throw new Error("too large");
+              await saveCloudPhotos({ avatar: small });
+              get().showToast("Profilbilden är sparad");
+            } catch {
+              get().showToast("Profilbilden visas här men kunde inte sparas på servern ännu");
+            }
+          })();
+        }
         const own = ownBusiness({ accountId: get().accountId, directory: get().directory, loggedIn: get().loggedIn });
         if (!own) return;
         const directory = get().directory.map((item) => (item.id === own.id ? { ...item, photo: avatar } : item));
@@ -1639,10 +1746,20 @@ export const useVelio = create<VelioState>()(
           void (async () => {
             try {
               const { sendCloudOffer, sendPeerMessage } = await import("@/lib/firebase/cloud");
-              const own = ownBusiness({ accountId: get().accountId, directory: get().directory, loggedIn: true });
-              const amount = job.price > 0 ? job.price : own?.price ?? 0;
-              const message = "Jag kan ta uppdraget.";
-              await sendCloudOffer({ jobId: job.id, jobOwnerId: ownerId, amount, message });
+              const priced = job.priceType === "hourly" && job.estHours && job.price > 0
+                ? Math.round(job.price * job.estHours)
+                : job.priceType === "fixed" && job.price > 0
+                  ? job.price
+                  : job.priceType === "budget" && job.price > 0
+                    ? job.price
+                    : 0;
+              const amount = priced > 0 ? priced : 0;
+              const message = amount > 0
+                ? "Jag kan ta uppdraget."
+                : job.priceType === "hourly"
+                  ? "Jag kan ta uppdraget. Bekräfta antal timmar så vi kan sätta priset."
+                  : "Jag kan ta uppdraget. Föreslå ett pris i chatten så kunden kan betala.";
+              if (amount > 0) await sendCloudOffer({ jobId: job.id, jobOwnerId: ownerId, amount, message });
               await sendPeerMessage(ownerId, message, job.id);
               set({
                 providerId: ownerId,
@@ -1712,13 +1829,15 @@ export const useVelio = create<VelioState>()(
         const provider = providerById(get().providerId);
         if (!provider) return;
         const primary = get().addresses.find((item) => item.primary) ?? get().addresses[0];
+        const chosen = get().bookOffer;
+        const price = chosen?.price || provider.price;
         const booking: Booking = {
           id: uid(),
           serviceId: provider.serviceId,
           providerId: provider.id,
-          whenLabel,
-          cost: provider.price,
-          holdKr: provider.price,
+          whenLabel: chosen ? `${chosen.name} · ${whenLabel}` : whenLabel,
+          cost: price,
+          holdKr: price,
           tip: null,
           location: location?.trim() || primary?.line || get().userLocation?.label || provider.area,
           rating: null,
@@ -1729,35 +1848,19 @@ export const useVelio = create<VelioState>()(
           activeBookingId: booking.id,
           sheet: "request",
         });
-        get().showToast(`${kr(provider.price)} reserverat. Inget dras om arbetet inte utförs.`);
+        get().showToast("Förfrågan skickad. Inget dras förrän ni är överens och betalningen är gjord.");
         get().pushNotification({
           kind: "booking_requested",
           title: "Förfrågan skickad",
-          body: `Väntar på att ${provider.name.split(" ")[0]} accepterar.`,
+          body: `Väntar på att ${provider.name.split(" ")[0]} svarar.`,
           bookingId: booking.id,
         });
-        const first = provider.name.split(" ")[0];
-        window.setTimeout(() => {
-          const current = get().bookings.find((item) => item.id === booking.id);
-          if (!current || current.status !== "requested") return;
-          const accepted = { ...current, status: "accepted" as const };
-          set({
-            bookings: get().bookings.map((item) => (item.id === booking.id ? accepted : item)),
-            chats: {
-              ...get().chats,
-              [provider.id]: get().chats[provider.id]?.length
-                ? get().chats[provider.id]
-                : localThreadSeed(provider.id, accepted),
-            },
-          });
-          get().pushNotification({
-            kind: "booking_accepted",
-            title: "Bokning accepterad",
-            body: `${first} har accepterat din bokning. Nu kan ni chatta.`,
-            bookingId: booking.id,
-          });
-          get().showToast(`${first} har accepterat. Öppna Meddelanden för att chatta.`);
-        }, 2400);
+        const note = `Hej! Jag skulle vilja boka ${whenLabel}${booking.location ? ` på ${booking.location}` : ""}.`;
+        if (isCloudActive()) {
+          void import("@/lib/firebase/cloud").then(({ sendPeerMessage }) => sendPeerMessage(provider.id, note)).catch(() => undefined);
+        } else {
+          get().appendChat(provider.id, { id: uid(), from: "me", text: note, time: clock() });
+        }
       },
       openReceipt: (id) => set({ receiptId: id, sheet: "receipt" }),
       rebook: (bookingId) => {
@@ -1820,6 +1923,16 @@ export const useVelio = create<VelioState>()(
             : get().bookings,
         });
         get().showToast(tip > 0 ? `Tack! ${kr(tip)} i dricks är skickat.` : "Tack för betyget");
+        if (providerId && get().loggedIn && isCloudActive()) {
+          void (async () => {
+            try {
+              const { saveCloudReview } = await import("@/lib/firebase/cloud");
+              await saveCloudReview({ workerId: providerId, rating, reviewerName: get().profile.name });
+            } catch {
+              get().showToast("Betyget sparades bara på den här enheten");
+            }
+          })();
+        }
       },
       finishOnboard: (listing) => {
         if (!get().idVerified) {
@@ -1854,6 +1967,7 @@ export const useVelio = create<VelioState>()(
           areas: listing.areas,
           companyName: listing.companyName,
           orgNumber: listing.orgNumber,
+          companyForm: listing.companyForm,
           fTax: listing.fTax,
         });
         published.rating = previous?.rating ?? published.rating;
@@ -1876,6 +1990,16 @@ export const useVelio = create<VelioState>()(
           if (saved) set({ accountMode: saved.accountMode, idVerified: Boolean(saved.idVerified) || true });
         });
         get().showToast("Din profil är publicerad. Öppna den under Profil → VELIO Business.");
+        if (get().loggedIn && isCloudActive() && (listing.companyForm || listing.orgNumber)) {
+          void import("@/lib/firebase/cloud").then(({ savePrivateIdentity }) =>
+            savePrivateIdentity({
+              accountType: "business",
+              orgNumber: listing.orgNumber,
+              fTax: listing.fTax,
+              companyForm: listing.companyForm,
+            }).catch(() => undefined),
+          );
+        }
       },
       saveBusinessForm: (businessForm) => {
         set({ businessForm });
@@ -1944,6 +2068,8 @@ export const useVelio = create<VelioState>()(
           get().showToast("Logga in innan du publicerar");
           return;
         }
+        // The public badge itself is written server-side (businesses/{uid}.idVerified) after BankID.
+        const verified = get().idVerified && get().idMethod === "bankid";
         void (async () => {
           try {
             const { describeWorker, publishWorkerProfile } = await import("@/lib/firebase/cloud");
@@ -1970,8 +2096,28 @@ export const useVelio = create<VelioState>()(
               city: serviceArea,
               sellerKind: listing.sellerKind === "company" ? "company" : "private",
               orgNumber: listing.orgNumber,
-              nationalId: listing.nationalId,
+              companyForm: listing.companyForm,
+              fTax: listing.fTax,
+              lat: listing.lat,
+              lng: listing.lng,
+              radiusKm: listing.radiusKm,
             });
+            if (verified) {
+              const { syncBankIdBadge } = await import("@/lib/velio/bankid-gate");
+              await syncBankIdBadge();
+            }
+            // Photos go to Firestore as small JPEG data URLs (Cloud Storage needs the Blaze plan).
+            try {
+              const { compressDataUrl } = await import("@/lib/velio/image");
+              const { saveCloudPhotos } = await import("@/lib/firebase/cloud");
+              const work = (
+                await Promise.all((listing.photos ?? []).filter((src) => src.startsWith("data:")).slice(0, 4).map((src) => compressDataUrl(src, 120_000)))
+              ).filter((src): src is string => Boolean(src));
+              const avatar = profile.avatar?.startsWith("data:") ? await compressDataUrl(profile.avatar, 100_000, 480) : null;
+              await saveCloudPhotos({ ...(avatar ? { avatar } : {}), work });
+            } catch (error) {
+              console.warn("VELIO: photos not saved", error);
+            }
             const where = areaSummary(listing.areas);
             const published = listingToProvider({
               id,
@@ -1986,8 +2132,9 @@ export const useVelio = create<VelioState>()(
               offers: listing.offers,
               areas: listing.areas,
               companyName: listing.sellerKind === "company" ? companyName : undefined,
+              companyForm: listing.sellerKind === "company" ? listing.companyForm : undefined,
               sellerKind: listing.sellerKind,
-              demo: true,
+              demo: !verified,
             });
             published.rating = 0;
             published.reviews = 0;
@@ -1995,17 +2142,17 @@ export const useVelio = create<VelioState>()(
             syncDirectory(directory);
             setPreferCustomer(false);
             set({
-              listing: { ...listing, demo: true },
+              listing: { ...listing, demo: !verified },
               directory,
               accountMode: "business",
-              idVerified: false,
-              idMethod: "demo",
+              idVerified: verified,
+              idMethod: verified ? get().idMethod : "demo",
               sheet: "provider",
               screen: "business",
               providerId: id,
               wallet: emptyWallet(),
             });
-            get().showToast("Profilen är publicerad som Demo. Den är inte verifierad.");
+            get().showToast(verified ? "Profilen är publicerad och verifierad med BankID." : "Profilen är publicerad som Demo. Den är inte verifierad.");
           } catch (error) {
             const { cloudErrorSv } = await import("@/lib/firebase/cloud");
             get().showToast(cloudErrorSv(error));
@@ -2034,7 +2181,7 @@ export const useVelio = create<VelioState>()(
           },
         });
       },
-      closeCheckout: () => set({ checkoutOpen: false }),
+      closeCheckout: () => set({ checkoutOpen: false, checkoutAfter: null }),
       markJobDone: (jobId) => {
         void (async () => {
           try {
@@ -2077,17 +2224,17 @@ export const useVelio = create<VelioState>()(
           }
         })();
       },
-      addPosted: (job) => {
-        void (async () => {
-          try {
-            const { createCloudJob } = await import("@/lib/firebase/cloud");
-            await createCloudJob(job);
-            get().showToast("Uppdraget är publicerat");
-          } catch (error) {
-            const { cloudErrorSv } = await import("@/lib/firebase/cloud");
-            get().showToast(cloudErrorSv(error));
-          }
-        })();
+      addPosted: async (job) => {
+        try {
+          const { createCloudJob } = await import("@/lib/firebase/cloud");
+          await createCloudJob(job);
+          get().showToast("Uppdraget är publicerat");
+          return true;
+        } catch (error) {
+          const { cloudErrorSv } = await import("@/lib/firebase/cloud");
+          get().showToast(cloudErrorSv(error));
+          return false;
+        }
       },
     }),
     {

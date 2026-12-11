@@ -2,7 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { applyCors } from "../../lib/cors.js";
 import { adminAuth, adminDb, requireAdmin } from "../../lib/firebase.js";
 import { writeAudit } from "../../lib/audit.js";
-import { workerShareOre } from "../../lib/money.js";
+import { workerPartOfRefundOre } from "../../lib/money.js";
 import { scheduleOrTransfer } from "../../lib/payouts.js";
 import { stripeClient } from "../../lib/stripe.js";
 
@@ -328,8 +328,13 @@ async function refundPayment(db, actorUid, paymentIntentId, body) {
     throw error;
   }
   if (job.transferId) {
-    const reverse = Math.min(workerShareOre(amount), workerShareOre(captured));
-    await stripe.transfers.createReversal(job.transferId, { amount: reverse });
+    // Reverse the worker's pro-rata part of this refund, capped at what is still on the transfer.
+    const transfer = await stripe.transfers.retrieve(job.transferId);
+    const left = Math.max(0, (transfer.amount || 0) - (transfer.amount_reversed || 0));
+    const reverse = Math.min(workerPartOfRefundOre(amount, { workOre: job.workOre, amountOre: captured }), left);
+    if (reverse > 0) {
+      await stripe.transfers.createReversal(job.transferId, { amount: reverse, metadata: { jobId, reason: "refund" } });
+    }
   }
   const refund = await stripe.refunds.create({ payment_intent: paymentIntentId, amount });
   const refundedOre = already + amount;

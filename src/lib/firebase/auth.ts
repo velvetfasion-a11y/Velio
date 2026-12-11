@@ -7,6 +7,7 @@ import {
   onAuthStateChanged,
   sendPasswordResetEmail,
   setPersistence,
+  signInWithCustomToken,
   signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
@@ -44,6 +45,13 @@ export async function signUpWithEmail(email: string, password: string, name: str
   const cred = await createUserWithEmailAndPassword(firebaseAuth(), email.trim(), password);
   const displayName = name.trim().slice(0, 80);
   if (displayName) await updateProfile(cred.user, { displayName });
+  return cred.user;
+}
+
+/** Standalone BankID login: velio-api mints a Firebase custom token once BankID completes. */
+export async function signInWithBankIdToken(customToken: string) {
+  await authReady();
+  const cred = await signInWithCustomToken(firebaseAuth(), customToken);
   return cred.user;
 }
 

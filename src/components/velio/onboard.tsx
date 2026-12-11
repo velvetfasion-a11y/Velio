@@ -22,6 +22,7 @@ import {
   Zap,
 } from "lucide-react";
 import { areaLayout, kr, services, type ServiceId } from "@/lib/velio/data";
+import { COMPANY_FORMS, isCompanyFormId, orgDigits as toOrgDigits, validOrg, type CompanyFormId } from "@/lib/velio/company";
 import { saveWeekTemplate } from "@/lib/velio/schedule";
 import { useVelio, type BusinessForm } from "@/lib/velio/store";
 import { AppHeader } from "@/components/velio/header";
@@ -37,7 +38,7 @@ const blurbs = [
   "Namn, yrke och bild visas för kunder. Vi frågar så att rätt person kan anlita dig.",
   "Tjänster och kvalifikationer syns på profilen. Inget publiceras förrän du själv trycker publicera.",
   "Plats och tider styr vilka uppdrag du ser. Platsen delas bara när du slår på den.",
-  "Pris, företagsuppgifter och identitet. F-skatt och organisationsnummer sparas som dina uppgifter — VELIO kontrollerar dem inte automatiskt.",
+  "Pris, företagsuppgifter och identitet. Aktiebolag, enskild firma och andra bolagsformer sparas som dina uppgifter — VELIO kontrollerar dem inte automatiskt.",
 ];
 
 type Offer = { id: string; name: string; hours: string; price: number; on: boolean };
@@ -60,14 +61,19 @@ export function OnboardSheet() {
     return null;
   };
   const initialServices = tradesOf(saved) ?? tradesOf(listing) ?? [];
+  const savedOther = saved?.otherTrade || listing?.otherTrade || "";
   const startedAtPlace = useRef(useVelio.getState().onboardFocus === "place").current;
   const [step, setStep] = useState(startedAtPlace ? 3 : 1);
   useEffect(() => {
     if (useVelio.getState().onboardFocus) useVelio.setState({ onboardFocus: null });
   }, []);
-  const [serviceIds, setServiceIds] = useState<ServiceId[]>(initialServices);
-  const [otherOn, setOtherOn] = useState(Boolean(saved?.otherTrade || listing?.otherTrade));
-  const [otherTrade, setOtherTrade] = useState(saved?.otherTrade || listing?.otherTrade || "");
+  const [serviceIds, setServiceIds] = useState<ServiceId[]>(() => {
+    const ids = [...initialServices];
+    if (savedOther && !ids.includes("annat") && ids.length < 3) ids.push("annat");
+    return ids;
+  });
+  const [otherTrade, setOtherTrade] = useState(savedOther);
+  const otherOn = serviceIds.includes("annat");
   const [title, setTitle] = useState(savedTitle);
   const [desc, setDesc] = useState(savedDesc.startsWith("\n") ? savedDesc.trim() : savedDesc);
   const [level, setLevel] = useState(saved?.level || listing?.experience || "");
@@ -108,6 +114,7 @@ export function OnboardSheet() {
   const [payout, setPayout] = useState(saved?.payout ?? true);
   const [terms, setTerms] = useState(saved?.terms ?? true);
   const [companyName, setCompanyName] = useState(saved?.companyName ?? "");
+  const [companyForm, setCompanyForm] = useState<CompanyFormId | "">(saved?.companyForm ?? "");
   const [orgNumber, setOrgNumber] = useState(saved?.orgNumber ?? "");
   const [fTax, setFTax] = useState<"yes" | "no" | "unsure">(saved?.fTax ?? "unsure");
 
@@ -163,10 +170,11 @@ export function OnboardSheet() {
       terms,
       companyName,
       orgNumber,
+      companyForm: companyForm || undefined,
       fTax,
     };
     saveBusinessForm(form);
-  }, [serviceIds, otherOn, otherTrade, title, desc, level, certs, minSum, photos, offers, includes, extras, areaMode, areas, km, days, from, to, offs, notice, payout, terms, companyName, orgNumber, fTax, saveBusinessForm]);
+  }, [serviceIds, otherOn, otherTrade, title, desc, level, certs, minSum, photos, offers, includes, extras, areaMode, areas, km, days, from, to, offs, notice, payout, terms, companyName, orgNumber, companyForm, fTax, saveBusinessForm]);
 
   const next = () => {
     if (step === 1) {
@@ -187,8 +195,13 @@ export function OnboardSheet() {
     if (!serviceIds.length && !(otherOn && otherTrade.trim())) return showToast("Välj minst ett yrke");
     if (!terms) return showToast("Godkänn villkoren för att publicera");
     if (!/^\d+$/.test(minSum) || minimum < 1) return showToast("Skriv minsta summa i hela kronor");
-    const orgDigits = orgNumber.replace(/\D/g, "");
-    if (orgDigits && orgDigits.length !== 10) return showToast("Organisationsnummer skrivs som 10 siffror");
+    const rawOrg = orgNumber.replace(/\D/g, "");
+    const orgDigits = toOrgDigits(orgNumber);
+    if (rawOrg && (rawOrg.length < 10 || (rawOrg.length !== 10 && rawOrg.length < 12) || !validOrg(orgDigits))) {
+      return showToast(companyForm === "enskild_firma"
+        ? "Enskild firma använder personnummer som 10 siffror (ÅÅMMDD-XXXX)."
+        : "Kontrollera organisationsnumret. Det ska vara 10 siffror och behöver inte börja med 55.");
+    }
     const primary = serviceIds[0] ?? "rep";
     saveWeekTemplate(days, from, to);
     finishOnboard({
@@ -207,6 +220,7 @@ export function OnboardSheet() {
       areas: areas[0]?.trim() ? [`${areas[0].trim()} · ${km} km`] : [],
       companyName: companyName.trim() || undefined,
       orgNumber: orgDigits ? `${orgDigits.slice(0, 6)}-${orgDigits.slice(6)}` : undefined,
+      companyForm: companyForm || undefined,
       fTax,
     });
   };
@@ -241,7 +255,6 @@ export function OnboardSheet() {
               level={level}
               photos={photos}
               onToggleService={toggleService}
-              onToggleOther={() => setOtherOn((value) => !value)}
               onOtherTrade={setOtherTrade}
               onTitle={setTitle}
               onDesc={setDesc}
@@ -344,9 +357,11 @@ export function OnboardSheet() {
               payout={payout}
               terms={terms}
               companyName={companyName}
+              companyForm={companyForm}
               orgNumber={orgNumber}
               fTax={fTax}
               onCompanyName={setCompanyName}
+              onCompanyForm={setCompanyForm}
               onOrgNumber={setOrgNumber}
               onFTax={setFTax}
               onPayout={setPayout}
@@ -453,7 +468,6 @@ function StepInfo(props: {
   level: string;
   photos: string[];
   onToggleService: (id: ServiceId) => void;
-  onToggleOther: () => void;
   onOtherTrade: (value: string) => void;
   onTitle: (value: string) => void;
   onDesc: (value: string) => void;
@@ -483,20 +497,12 @@ function StepInfo(props: {
               </button>
             );
           })}
-          <button
-            type="button"
-            aria-pressed={props.otherOn}
-            onClick={props.onToggleOther}
-            className={cn("rounded-full px-3 py-1.5 text-sm", props.otherOn ? "bg-bronze text-white" : "border border-line bg-white")}
-          >
-            Annat
-          </button>
         </div>
         {props.otherOn ? (
           <input
             value={props.otherTrade}
             onChange={(event) => props.onOtherTrade(event.target.value)}
-            placeholder="Beskriv vad annat betyder"
+            placeholder="Beskriv vilka Annat-uppdrag du kan ta"
             className="mt-2 w-full rounded-2xl border border-line bg-white px-4 py-3 text-sm outline-none"
           />
         ) : null}
@@ -616,7 +622,7 @@ function StepServices(props: {
                 />
               ) : (
                 <span className="flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1 text-sm">
-                  fr. {kr(offer.price)}
+                  från {kr(offer.price)}
                   <button type="button" aria-label="Ändra pris" onClick={() => props.onEdit(offer.id)}><Pencil className="size-3.5" /></button>
                 </span>
               )}
@@ -822,9 +828,11 @@ function StepPay(props: {
   payout: boolean;
   terms: boolean;
   companyName: string;
+  companyForm: CompanyFormId | "";
   orgNumber: string;
   fTax: "yes" | "no" | "unsure";
   onCompanyName: (value: string) => void;
+  onCompanyForm: (value: CompanyFormId | "") => void;
   onOrgNumber: (value: string) => void;
   onFTax: (value: "yes" | "no" | "unsure") => void;
   onPayout: (on: boolean) => void;
@@ -855,9 +863,26 @@ function StepPay(props: {
       </p>
       <div className="rounded-2xl border border-line bg-paper p-3">
         <Label icon={Landmark}>Företag</Label>
-        <p className="mb-2 text-sm text-muted">Behövs för utbetalning och för att kunden ska se vem som fakturerar. Uppgifterna verifieras inte automatiskt.</p>
-        <input value={props.companyName} onChange={(event) => props.onCompanyName(event.target.value)} placeholder="Företagsnamn" className="h-11 w-full rounded-full border border-line px-4 text-sm outline-none" />
-        <input value={props.orgNumber} onChange={(event) => props.onOrgNumber(event.target.value)} placeholder="Organisationsnummer" inputMode="numeric" className="mt-2 h-11 w-full rounded-full border border-line px-4 text-sm outline-none" />
+        <p className="mb-2 text-sm text-muted">Aktiebolag, enskild firma eller annan bolagsform. Enskild firma använder personnummer som organisationsnummer. Bolagsverket behöver inte ha en träff.</p>
+        <label className="mb-2 block">
+          <span className="mb-1 block text-sm font-medium">Bolagsform</span>
+          <select
+            value={props.companyForm}
+            aria-label="Bolagsform"
+            onChange={(event) => {
+              const value = event.target.value;
+              if (value === "" || isCompanyFormId(value)) props.onCompanyForm(value);
+            }}
+            className="h-11 w-full rounded-full border border-line bg-paper px-4 text-sm outline-none"
+          >
+            <option value="">Välj bolagsform</option>
+            {COMPANY_FORMS.map((form) => (
+              <option key={form.id} value={form.id}>{form.label}</option>
+            ))}
+          </select>
+        </label>
+        <input value={props.companyName} onChange={(event) => props.onCompanyName(event.target.value)} placeholder={props.companyForm === "enskild_firma" ? "Ditt namn eller firmanamn" : "Företagsnamn"} className="h-11 w-full rounded-full border border-line px-4 text-sm outline-none" />
+        <input value={props.orgNumber} onChange={(event) => props.onOrgNumber(event.target.value)} placeholder={props.companyForm === "enskild_firma" ? "Personnummer ÅÅMMDD-XXXX" : "Organisationsnummer"} inputMode="numeric" aria-label={props.companyForm === "enskild_firma" ? "Personnummer som organisationsnummer" : "Organisationsnummer"} className="mt-2 h-11 w-full rounded-full border border-line px-4 text-sm outline-none" />
         <p className="mt-3 text-sm font-medium">F-skatt</p>
         <div className="mt-2 grid grid-cols-3 gap-2">
           {(

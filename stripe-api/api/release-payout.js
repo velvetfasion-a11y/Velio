@@ -1,5 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { applyCors } from "../lib/cors.js";
+import { markWorkerCompleted } from "../lib/completion.js";
 import { adminDb, userFromRequest } from "../lib/firebase.js";
 import { scheduleOrTransfer } from "../lib/payouts.js";
 
@@ -10,21 +11,33 @@ export default async function handler(req, res) {
     const user = await userFromRequest(req);
     const jobId = String(req.body?.jobId || "");
     if (!jobId) return res.status(400).json({ error: "jobId saknas" });
-    const ref = adminDb().collection("jobs").doc(jobId);
+    const db = adminDb();
+    const ref = db.collection("jobs").doc(jobId);
     const snap = await ref.get();
     if (!snap.exists) return res.status(404).json({ error: "Uppdraget finns inte" });
-    if (snap.data().ownerId !== user.uid) return res.status(403).json({ error: "Bara kunden kan avsluta uppdraget" });
-    if (!snap.data().completedAt) {
-      await ref.set(
-        {
-          status: "completed",
-          completedAt: FieldValue.serverTimestamp(),
-          payoutStatus: snap.data().payoutStatus || "scheduled",
-          updatedAt: FieldValue.serverTimestamp(),
-        },
-        { merge: true },
-      );
+    const job = snap.data();
+    if (job.ownerId !== user.uid) {
+      // The assigned worker can mark the job as done; only the customer releases the money.
+      if ((job.workerId || job.assignedWorkerId) === user.uid) {
+        return res.status(200).json(await markWorkerCompleted(db, user.uid, jobId));
+      }
+      return res.status(403).json({ error: "Bara kunden kan avsluta uppdraget" });
     }
+    // The 3 hour hold starts when the customer releases, not from a client-written completedAt.
+    const holdRef = db.collection("payoutHolds").doc(jobId);
+    const hold = await holdRef.get();
+    if (!hold.exists) {
+      await holdRef.set({ jobId, startedAt: Date.now(), createdAt: FieldValue.serverTimestamp() });
+    }
+    await ref.set(
+      {
+        status: "completed",
+        completedAt: FieldValue.serverTimestamp(),
+        payoutStatus: job.payoutStatus && job.payoutStatus !== "awaiting_customer" && job.payoutStatus !== "none" ? job.payoutStatus : "scheduled",
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true },
+    );
     const result = await scheduleOrTransfer(jobId);
     return res.status(200).json(result);
   } catch (error) {

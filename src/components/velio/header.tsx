@@ -49,6 +49,8 @@ export function AppHeader({ tone = "cream", onBack }: { tone?: "cream" | "glass"
   const closeSheet = useVelio((state) => state.closeSheet);
   const sheet = useVelio((state) => state.sheet);
   const unread = useVelio((state) => state.appNotifications.some((item) => !item.read));
+  const screen = useVelio((state) => state.screen);
+  const atRoot = screen === "home" && !sheet && !onBack;
   const glass = tone === "glass";
 
   const back = () => {
@@ -70,9 +72,12 @@ export function AppHeader({ tone = "cream", onBack }: { tone?: "cream" | "glass"
         <button
           type="button"
           aria-label="Tillbaka"
+          aria-hidden={atRoot || undefined}
+          tabIndex={atRoot ? -1 : undefined}
           onClick={back}
           className={cn(
             "grid size-10 place-items-center justify-self-start rounded-full",
+            atRoot && "invisible",
             glass ? "glass-dark text-paper" : "text-ink",
           )}
         >

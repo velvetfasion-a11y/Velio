@@ -1,7 +1,7 @@
 import { useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 import { ArrowLeft, Camera, Lock, Pencil, Plus, ShieldCheck, Star } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { initialsOf, publicDisplayName } from "@/lib/velio/data";
+import { initialsOf, publicDisplayName, ratingLabel } from "@/lib/velio/data";
 import { useVelio } from "@/lib/velio/store";
 
 export function Btn({
@@ -14,7 +14,7 @@ export function Btn({
     <button
       type={type}
       className={cn(
-        "flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-4 py-3.5 text-base font-semibold transition active:scale-[0.98] disabled:opacity-40",
+        "velio-tap flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-4 py-3.5 text-base font-semibold disabled:opacity-40",
         variant === "primary" && "bg-brown text-paper shadow-soft",
         variant === "secondary" && "border border-line bg-paper text-ink",
         variant === "bank" && "bg-bank text-paper",
@@ -80,7 +80,7 @@ export function ProfilePhoto({ large = false, prompt = false }: { large?: boolea
         aria-label={hasPhoto ? "Byt profilbild" : "Lägg upp profilbild"}
         onClick={() => inputRef.current?.click()}
         className={cn(
-          "grid place-items-center overflow-hidden rounded-full bg-sand font-serif text-ink",
+          "grid place-items-center overflow-hidden rounded-full bg-[#111111] font-sans font-bold text-white",
           large ? "size-[6.6rem] text-3xl ring-[3px] ring-white" : "size-14 text-lg",
         )}
       >
@@ -101,7 +101,6 @@ export function ProfilePhoto({ large = false, prompt = false }: { large?: boolea
           void readAvatarFile(file)
             .then((avatar) => {
               setAvatar(avatar);
-              showToast("Förhandsvisning här. Uppladdning kommer snart.");
             })
             .catch(() => showToast("Bilden kunde inte läsas"));
         }}
@@ -146,7 +145,7 @@ export function BackButton({ onClick, label = "Tillbaka" }: { onClick: () => voi
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="grid size-10 place-items-center rounded-full text-ink"
+      className="velio-tap grid size-10 place-items-center rounded-full text-ink active:bg-soft"
     >
       <ArrowLeft className="size-5" />
     </button>
@@ -174,7 +173,7 @@ export function FullScreen({
   footer?: ReactNode;
 }) {
   return (
-    <div className="sheet-in absolute inset-0 z-30 flex flex-col bg-cream">
+    <div className="velio-screen-in absolute inset-0 z-30 flex flex-col bg-cream">
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <BackButton onClick={onBack} />
         {title ? <h2 className="font-display text-lg font-semibold">{title}</h2> : <span className="sr-only">Stäng</span>}
@@ -195,11 +194,11 @@ export function BottomSheet({
   children: ReactNode;
 }) {
   return (
-    <div className="absolute inset-0 z-40 flex flex-col justify-end bg-ink/35 backdrop-blur-[2px]" onClick={onClose}>
+    <div className="velio-backdrop-in absolute inset-0 z-40 flex flex-col justify-end bg-ink/35 backdrop-blur-[2px]" onClick={onClose}>
       <div
         role="dialog"
         aria-label={title}
-        className="sheet-in max-h-[86%] overflow-y-auto rounded-t-[1.75rem] bg-paper px-5 pt-3 pb-8 shadow-soft"
+        className="velio-sheet-up max-h-[86%] overflow-y-auto rounded-t-[1.75rem] bg-paper px-5 pt-3 pb-8 shadow-soft lg:mx-auto lg:mb-6 lg:w-full lg:max-w-lg lg:rounded-[1.75rem]"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mx-auto mb-4 h-1 w-9 rounded-full bg-line" />
@@ -255,7 +254,7 @@ export function StepProgress({ step, total, label }: { step: number; total: numb
         <span>{label}</span>
       </div>
       <div className="h-1 overflow-hidden rounded-full bg-line" aria-hidden="true">
-        <div className="h-full rounded-full bg-brown transition-[width] duration-300" style={{ width }} />
+        <div className="velio-progress h-full rounded-full bg-brown" style={{ width }} />
       </div>
     </div>
   );
@@ -279,7 +278,7 @@ export function MenuRow({
       type="button"
       onClick={onClick}
       className={cn(
-        "flex w-full items-center gap-3 border-b border-line px-1 py-4 text-left text-base last:border-b-0",
+        "velio-tap flex w-full items-center gap-3 border-b border-line px-1 py-4 text-left text-base last:border-b-0",
         danger && "text-ink",
       )}
     >
@@ -287,5 +286,19 @@ export function MenuRow({
       <span className="min-w-0 flex-1">{label}</span>
       {hint ?? <span className="text-sm text-muted">›</span>}
     </button>
+  );
+}
+
+/** Rating, or a clean "Ny" pill for helpers who have no reviews yet (never "0,0 (0)"). */
+export function RatingOrNew({ rating, reviews, className, showCount = true }: { rating: number; reviews: number; className?: string; showCount?: boolean }) {
+  if (!reviews || !rating) {
+    return <span className={cn("inline-flex items-center rounded-full bg-[#EFF6FF] px-2 py-0.5 text-[11px] font-bold text-[#2563EB]", className)}>Ny</span>;
+  }
+  return (
+    <span className={cn("inline-flex items-center gap-1", className)}>
+      <Star className="size-3.5 fill-gold text-gold" aria-hidden="true" />
+      {ratingLabel(rating)}
+      {showCount ? <span className="text-muted">({reviews})</span> : null}
+    </span>
   );
 }
