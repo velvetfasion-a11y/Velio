@@ -6,7 +6,9 @@ import "leaflet/dist/leaflet.css";
 function FitCircle({ lat, lng, km }: { lat: number; lng: number; km: number }) {
   const map = useMap();
   useEffect(() => {
-    const bounds = L.circle([lat, lng], { radius: Math.max(1, km) * 1000 }).getBounds();
+    // Circle#getBounds needs the layer on a map (this._map.layerPointToLatLng) and crashed the
+    // Business onboarding "area" step. LatLng#toBounds works without a map.
+    const bounds = L.latLng(lat, lng).toBounds(Math.max(1, km) * 2000);
     map.fitBounds(bounds, { padding: [18, 18], animate: false });
     map.invalidateSize();
   }, [km, lat, lng, map]);
