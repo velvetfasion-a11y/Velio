@@ -2,6 +2,9 @@
   "name": "velio-stripe-api",
   "private": true,
   "description": "VELIO payment API for Vercel. Test mode only. No hosted Checkout.",
+  "scripts": {
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/*.test.mjs\""
+  },
   "dependencies": {
     "firebase-admin": "^13.6.0",
     "pdfkit": "^0.15.2",

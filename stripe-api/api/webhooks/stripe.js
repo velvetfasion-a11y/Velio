@@ -2,6 +2,7 @@ import { buffer } from "node:stream/consumers";
 import { FieldValue } from "firebase-admin/firestore";
 import { upsertAlert } from "../../lib/alerts.js";
 import { adminDb } from "../../lib/firebase.js";
+import { handleChargeRefunded, handleDisputeEvent } from "../../lib/stripe-events.js";
 import { stripeClient } from "../../lib/stripe.js";
 
 export const config = { api: { bodyParser: false } };
@@ -51,12 +52,13 @@ export default async function handler(req, res) {
         patch.paidAt = FieldValue.serverTimestamp();
         const totalOre = intent.amount_received || intent.amount || 0;
         patch.amountOre = totalOre;
-        if (intent.metadata?.feeModel === "extra") {
-          patch.workOre = Number(intent.metadata.workOre) || 0;
-          patch.feeOre = Number(intent.metadata.feeOre) || 0;
-        } else {
-          patch.feeOre = Math.round(totalOre * 0.1);
-          patch.workOre = totalOre - patch.feeOre;
+        // Only trust the explicit split from create-payment-intent. Without it we keep the
+        // job's stored workOre; payouts refuse (and alert) rather than guess a percentage.
+        const metaWork = Number(intent.metadata?.workOre);
+        const metaFee = Number(intent.metadata?.feeOre);
+        if (intent.metadata?.feeModel === "extra" && Number.isInteger(metaWork) && metaWork > 0) {
+          patch.workOre = metaWork;
+          patch.feeOre = Number.isInteger(metaFee) && metaFee >= 0 ? metaFee : totalOre - metaWork;
         }
         patch.currency = "sek";
       }
@@ -125,34 +127,10 @@ export default async function handler(req, res) {
       }
     }
     if (event.type === "charge.dispute.created" || event.type === "charge.dispute.updated" || event.type === "charge.dispute.closed") {
-      const dispute = event.data.object;
-      const paymentIntentId = dispute.payment_intent;
-      if (paymentIntentId) {
-        const jobs = await db.collection("jobs").where("paymentIntentId", "==", paymentIntentId).limit(1).get();
-        const job = jobs.docs[0];
-        if (job) {
-          await job.ref.set(
-            {
-              paymentStatus: dispute.status === "won" ? "succeeded" : "disputed",
-              disputeId: dispute.id,
-              disputeStatus: dispute.status || "",
-              updatedAt: FieldValue.serverTimestamp(),
-            },
-            { merge: true },
-          );
-          if (event.type !== "charge.dispute.closed") {
-            await upsertAlert(db, {
-              key: `dispute_opened:${job.id}`,
-              type: "dispute_opened",
-              severity: "critical",
-              title: "Invändning mot en betalning",
-              body: dispute.reason || "En kund har bestridit betalningen",
-              jobId: job.id,
-              paymentIntentId,
-            });
-          }
-        }
-      }
+      await handleDisputeEvent(db, stripe, event);
+    }
+    if (event.type === "charge.refunded") {
+      await handleChargeRefunded(db, stripe, event.data.object);
     }
     if (event.type === "transfer.created" || event.type === "transfer.updated") {
       const transfer = event.data.object;
