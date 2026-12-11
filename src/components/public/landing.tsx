@@ -64,9 +64,11 @@ export function Landing() {
                 <a href={href(category.slug)} className="group block overflow-hidden rounded-2xl border border-line bg-white">
                   <img
                     src={`${BASE_PATH}${category.image.replace(/\.webp$/, "-thumb.webp")}`}
+                    srcSet={`${BASE_PATH}${category.image.replace(/\.webp$/, "-thumb-360.webp")} 360w, ${BASE_PATH}${category.image.replace(/\.webp$/, "-thumb.webp")} 600w`}
+                    sizes="(min-width: 1024px) 240px, (min-width: 640px) 30vw, 46vw"
                     alt={category.imageAlt}
-                    width={400}
-                    height={267}
+                    width={600}
+                    height={400}
                     loading="lazy"
                     decoding="async"
                     className="aspect-[3/2] w-full object-cover"
