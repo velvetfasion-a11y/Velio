@@ -521,7 +521,7 @@ export function BusinessSetup() {
                     <span className="block text-xs text-muted">{offer.hours}</span>
                   </span>
                   <label className="flex items-center gap-1 text-sm font-semibold">
-                    <span className="text-muted">fr.</span>
+                    <span className="text-muted">från</span>
                     <input
                       inputMode="numeric"
                       value={offer.price}
@@ -603,7 +603,7 @@ export function BusinessSetup() {
                     <p className="mt-1 text-sm text-muted">{seller === "private" ? "Privatperson" : company?.name || formatOrg(org) || profile.name}</p>
                   </div>
                 </div>
-                <p className="mt-3 text-sm">fr. {Math.min(...offers.filter((offer) => offer.on).map((offer) => offer.price))} kr</p>
+                <p className="mt-3 text-sm">från {Math.min(...offers.filter((offer) => offer.on).map((offer) => offer.price))} kr</p>
                 <p className="mt-1 text-sm text-muted">
                   {trades.map((id) => services.find((item) => item.id === id)?.name).filter(Boolean).join(" · ")} · {area?.label ?? "Ingen adress"} · {km} km
                 </p>
@@ -611,7 +611,7 @@ export function BusinessSetup() {
                   {offers.filter((offer) => offer.on).map((offer) => (
                     <li key={offer.name} className="flex justify-between">
                       <span>{offer.name}</span>
-                      <span>fr. {offer.price} kr</span>
+                      <span>från {offer.price} kr</span>
                     </li>
                   ))}
                 </ul>

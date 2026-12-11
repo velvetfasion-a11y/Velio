@@ -611,7 +611,7 @@ function StepServices(props: {
                 />
               ) : (
                 <span className="flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1 text-sm">
-                  fr. {kr(offer.price)}
+                  från {kr(offer.price)}
                   <button type="button" aria-label="Ändra pris" onClick={() => props.onEdit(offer.id)}><Pencil className="size-3.5" /></button>
                 </span>
               )}

@@ -356,7 +356,7 @@ export function ServiceScreen() {
                           <RatingOrNew rating={person.rating} reviews={person.reviews} /> · {person.etaMin} min
                         </span>
                       </button>
-                      <span className="shrink-0 text-xs font-semibold">fr. {kr(person.price)}</span>
+                      <span className="shrink-0 text-xs font-semibold">från {kr(person.price)}</span>
                     </div>
                     <div className="mt-1 flex items-center justify-between gap-2">
                       <span className="flex items-center gap-1 text-[11px] text-muted">
@@ -474,7 +474,7 @@ export function ServiceScreen() {
                           {person.place ?? person.area}
                         </span>
                       </button>
-                      <span className="shrink-0 text-sm font-semibold">fr. {kr(person.price)}</span>
+                      <span className="shrink-0 text-sm font-semibold">från {kr(person.price)}</span>
                     </div>
                     <div className="mt-2 flex items-end justify-between gap-2">
                       <div className="flex min-w-0 flex-wrap gap-1">

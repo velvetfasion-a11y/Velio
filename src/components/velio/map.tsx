@@ -144,7 +144,7 @@ export function CityMap({
                 <button type="button" className="text-left text-sm font-semibold" onClick={() => onSelect?.(person.id)}>
                   {person.name}
                   <span className="mt-0.5 block text-xs font-normal text-muted">
-                    {person.area} · fr. {person.price} kr{away ? ` · ${away}` : ""}
+                    {person.area} · från {person.price} kr{away ? ` · ${away}` : ""}
                   </span>
                   {person.radiusKm ? <span className="mt-0.5 block text-xs font-normal text-muted">Tar jobb inom {person.radiusKm} km</span> : null}
                 </button>

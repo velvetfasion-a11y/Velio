@@ -400,7 +400,7 @@ export function ProviderSheet() {
           <div className="flex shrink-0 items-start gap-3">
             <span className="mt-1 h-10 w-px bg-line" />
             <div className="text-right">
-              <div className="text-lg font-semibold">fr. {kr(provider.price)}</div>
+              <div className="text-lg font-semibold">från {kr(provider.price)}</div>
               <p className="text-[11px] text-muted">Minsta summa</p>
               <div className="mt-1 flex items-center justify-end gap-1.5 text-sm font-medium text-ok">
                 <span className="size-2 rounded-full bg-ok" />
@@ -458,7 +458,7 @@ export function ProviderSheet() {
                   className="rounded-2xl border border-line bg-paper px-3 py-3 text-left"
                 >
                   <span className="block font-semibold leading-tight">{offer.name}</span>
-                  <span className="mt-1 block text-sm text-muted">fr. {kr(offer.price)}</span>
+                  <span className="mt-1 block text-sm text-muted">från {kr(offer.price)}</span>
                 </button>
               ))}
             </div>
@@ -2621,7 +2621,7 @@ export function BookSheet() {
         <div className="mt-4 rounded-[1.15rem] bg-sand px-4 py-3.5">
           <div className="flex items-center justify-between">
             <span className="text-[15px] font-bold">{bookOffer ? "Från" : "Minimibelopp"}</span>
-            <span className="text-[17px] font-bold tracking-tight">fr. {kr(bookOffer?.price || provider.price)}</span>
+            <span className="text-[17px] font-bold tracking-tight">från {kr(bookOffer?.price || provider.price)}</span>
           </div>
           <p className="mt-2.5 text-[14.5px] leading-[1.45] text-ink">
             Beloppet reserveras på ditt kort. Inget dras om arbetet inte utförs — pengarna släpps automatiskt tillbaka. Förfrågan skickas till {first}, och ni kan chatta vidare om {subject(provider.name)} accepterar uppdraget.
@@ -2769,7 +2769,7 @@ export function CartSheet() {
                 <button type="button" onClick={() => openProvider(provider.id)} className="min-w-0 flex-1 text-left">
                   <span className="block font-semibold">{service.name}</span>
                   <span className="text-sm text-muted">
-                    {provider.name} · fr. {kr(provider.price)}
+                    {provider.name} · från {kr(provider.price)}
                   </span>
                 </button>
                 <button type="button" onClick={() => removeFromCart(item.id)} className="text-sm font-semibold">

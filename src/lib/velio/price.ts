@@ -35,7 +35,7 @@ export function overBudget(amount: number, job: JobPrice) {
 export function jobPriceCard(job: JobPrice) {
   const next = normalizeJobPrice(job);
   if (next.priceType === "hourly") return `${formatKr(next.price).replace(/ kr$/, "")} kr/tim`;
-  if (next.priceType === "fixed") return `Fr ${formatKr(next.price)}`;
+  if (next.priceType === "fixed") return `från ${formatKr(next.price)}`;
   if (next.priceType === "budget") return `Max ${formatKr(next.price)}`;
   return "Ge offert";
 }

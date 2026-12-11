@@ -396,7 +396,7 @@ export function ProfileScreens() {
                   <span className="min-w-0">
                     <span className="block truncate font-semibold">{person.name}</span>
                     <span className="mt-0.5 block truncate text-sm text-muted">{providerTradeNames(person).join(" · ") || serviceById(person.serviceId)?.name}</span>
-                    <span className="mt-0.5 block text-sm">fr. {kr(person.price)}</span>
+                    <span className="mt-0.5 block text-sm">från {kr(person.price)}</span>
                   </span>
                 </button>
                 <button type="button" aria-label={`Ta bort ${person.name}`} onClick={() => toggleFavorite(person.id)} className="grid size-10 shrink-0 place-items-center">
@@ -570,7 +570,7 @@ export function ProfileScreens() {
               <span className="velio-live size-1.5 text-[#16A34A]" /> PUBLICERAD
             </span>
             <p className="mt-2 text-[17px] font-bold">{own?.name || listed.name}</p>
-            <p className="mt-0.5 text-sm text-muted">fr. {kr(activeListing.price)} · syns på hemsidan</p>
+            <p className="mt-0.5 text-sm text-muted">från {kr(activeListing.price)} · syns på hemsidan</p>
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button
                 type="button"
