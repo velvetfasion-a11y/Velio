@@ -410,13 +410,22 @@ export function ProviderSheet() {
           </div>
         </div>
         <div className="mt-3 flex items-center gap-2">
-          <span className="inline-flex gap-0.5" aria-label={`${provider.rating} av 5`}>
-            {Array.from({ length: 5 }, (_, index) => (
-              <Star key={index} className={index < Math.round(provider.rating) ? "size-4 fill-ink text-ink" : "size-4 text-ink"} />
-            ))}
-          </span>
-          <span className="font-semibold">{ratingLabel(provider.rating)}</span>
-          <span className="text-muted">({provider.reviews} recensioner)</span>
+          {provider.reviews > 0 && provider.rating > 0 ? (
+            <>
+              <span className="inline-flex gap-0.5" aria-label={`${provider.rating} av 5`}>
+                {Array.from({ length: 5 }, (_, index) => (
+                  <Star key={index} className={index < Math.round(provider.rating) ? "size-4 fill-ink text-ink" : "size-4 text-ink"} />
+                ))}
+              </span>
+              <span className="font-semibold">{ratingLabel(provider.rating)}</span>
+              <span className="text-muted">({provider.reviews} recensioner)</span>
+            </>
+          ) : (
+            <>
+              <span className="inline-flex items-center rounded-full bg-[#EFF6FF] px-2.5 py-0.5 text-[12px] font-bold text-[#2563EB]">Ny</span>
+              <span className="text-sm text-muted">Inga omdömen än</span>
+            </>
+          )}
         </div>
 
         <div className="mt-4 border-t border-line pt-4">

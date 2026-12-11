@@ -160,7 +160,7 @@ export function Home() {
   return (
     <div className="bg-cream">
       <section className="relative">
-        <div className="relative h-52 overflow-hidden text-paper">
+        <div className={cn("relative overflow-hidden text-paper", loggedIn && firstName ? "h-52" : "h-64")}>
           <img src={asset("/velio/hero.jpg")} alt="" className="absolute inset-0 h-full w-full object-cover object-[center_20%]" />
           <div className="absolute inset-0 bg-gradient-to-b from-ink/55 via-ink/25 to-ink/60" />
           <div className="relative">
@@ -175,7 +175,7 @@ export function Home() {
                 </>
               ) : (
                 <>
-                  <h1 className="velio-card-in ios-title scrim-text max-w-[20rem] text-[1.95rem] text-paper">Hitta pålitlig hjälp nära dig</h1>
+                  <h1 className="velio-card-in ios-title scrim-text max-w-[20rem] text-[1.85rem] text-paper lg:max-w-none">Hitta pålitlig hjälp nära dig</h1>
                   <p className="velio-card-in scrim-text mt-2 max-w-[19rem] text-[14px] leading-snug text-paper" style={{ ["--stagger" as string]: 1 }}>
                     Städning, trädgård, ärenden &amp; körning — boka på sekunder i VELIO
                   </p>
