@@ -15,7 +15,9 @@ service cloud.firestore {
     //   - phone: string (optional)
     //   - displayName: string (optional, 1-80)
     //   - accountType: string (optional, 'private' | 'business')
-    //   - orgNumber: string (optional)
+    //   - orgNumber: string (optional). Enskild firma stores the owner's personnummer here.
+    //   - companyForm: string (optional, aktiebolag | enskild_firma | handelsbolag |
+    //     kommanditbolag | ekonomisk_forening)
     //   - nationalId: LEGACY plaintext personnummer. Clients may only delete it.
     //     BankID stores the number encrypted in identityPrivate/{uid} (server only).
     //   - idVerified, idMethod, idStatus, verifiedName, idVerifiedAt, ageBand, dob,
@@ -47,6 +49,7 @@ service cloud.firestore {
     // Fields:
     //   - uid: string (required, immutable, must equal document ID)
     //   - companyName: string (required, 1-120)
+    //   - companyForm: string (optional, same values as users.companyForm)
     //   - description: string (optional, <= 4000)
     //   - services: list (optional, <= 30 strings)
     //   - serviceArea: string (optional, <= 120)
@@ -150,7 +153,8 @@ service cloud.firestore {
     //
     // Collection: invoiceDrafts
     // Document ID: offer id. The buyer may store an optional company name and
-    // organisation number before paying. Personnummer is not a valid org nr.
+    // organisation number before paying. Enskild firma uses a personnummer-shaped
+    // org number (YYMMDD-XXXX). Issued receipts still omit that number.
     //
     // Collection: counters
     // Server only. Holds the invoice sequence.
@@ -383,7 +387,7 @@ service cloud.firestore {
 
     function isValidUser(data) {
       return hasRequiredFields(['uid', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'verifiedName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'guardian', 'youthApproval', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'companyForm', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'verifiedName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'guardian', 'youthApproval', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'createdAt', 'updatedAt']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         isValidTimestamp(data.createdAt) &&
@@ -394,6 +398,7 @@ service cloud.firestore {
         isValidOptionalString(data, 'displayName', 1, 80) &&
         (!('accountType' in data) || data.accountType in ['private', 'business']) &&
         isValidOptionalString(data, 'orgNumber', 0, 32) &&
+        (!('companyForm' in data) || data.companyForm in ['aktiebolag', 'enskild_firma', 'handelsbolag', 'kommanditbolag', 'ekonomisk_forening']) &&
         isValidOptionalString(data, 'nationalId', 0, 32) &&
         (!('fSkatt' in data) || data.fSkatt is bool) &&
         isValidOptionalString(data, 'stripeAccountId', 1, 64) &&
@@ -449,12 +454,13 @@ service cloud.firestore {
 
     function isValidBusiness(data) {
       return hasRequiredFields(['uid', 'companyName', 'published', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['uid', 'companyName', 'description', 'services', 'serviceArea', 'photoURL', 'published', 'createdAt', 'updatedAt', 'lat', 'lng', 'radiusKm', 'idVerified']) &&
+        hasOnlyAllowedFields(['uid', 'companyName', 'companyForm', 'description', 'services', 'serviceArea', 'photoURL', 'published', 'createdAt', 'updatedAt', 'lat', 'lng', 'radiusKm', 'idVerified']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         data.companyName is string &&
         data.companyName.size() >= 1 &&
         data.companyName.size() <= 120 &&
+        (!('companyForm' in data) || data.companyForm in ['aktiebolag', 'enskild_firma', 'handelsbolag', 'kommanditbolag', 'ekonomisk_forening']) &&
         data.published is bool &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt) &&
@@ -1122,8 +1128,10 @@ service cloud.firestore {
       );
     }
 
+    // 10-digit org number. Third digit 2-9 is a legal entity (often 55XXXX for aktiebolag).
+    // Third digit 0-1 is a personnummer, which is the organisationsnummer for enskild firma.
     function isSafeOrgNr(value) {
-      return value is string && value.matches('^[0-9]{2}[2-9][0-9]{3}-[0-9]{4}$');
+      return value is string && value.matches('^[0-9]{6}-[0-9]{4}$');
     }
 
     match /invoices/{invoiceId} {

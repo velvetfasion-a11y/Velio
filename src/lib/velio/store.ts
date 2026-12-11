@@ -33,6 +33,7 @@ import { chatDtoToMsg, previewMessageText, resolveTakeRequestStatuses } from "@/
 import { isStaticHost, localSetAccountMode } from "@/lib/velio/local-auth";
 import { isCloudActive, setPreferCustomer } from "@/lib/firebase/session";
 import { emptyWallet, type PayoutSpeed, type WalletState } from "@/lib/velio/wallet";
+import { isPersonnummerShaped, type CompanyFormId } from "@/lib/velio/company";
 
 function mapSyncedMessages(
   messages: { id: string; from: "me" | "them"; text: string; time?: string }[],
@@ -214,6 +215,7 @@ export type Listing = {
   areas?: string[];
   companyName?: string;
   orgNumber?: string;
+  companyForm?: CompanyFormId;
   fTax?: "yes" | "no" | "unsure";
   sellerKind?: "company" | "private";
   /** Published without a real identity check. */
@@ -249,6 +251,7 @@ export type BusinessForm = {
   terms: boolean;
   companyName?: string;
   orgNumber?: string;
+  companyForm?: CompanyFormId;
   fTax?: "yes" | "no" | "unsure";
 };
 
@@ -345,6 +348,7 @@ function listingToProvider(input: {
   areas?: string[];
   companyName?: string;
   orgNumber?: string;
+  companyForm?: CompanyFormId;
   fTax?: "yes" | "no" | "unsure";
   sellerKind?: "company" | "private";
   demo?: boolean;
@@ -377,7 +381,8 @@ function listingToProvider(input: {
     extras: input.extras,
     areas: input.areas,
     companyName: input.companyName,
-    orgNumber: input.orgNumber,
+    orgNumber: input.orgNumber && !isPersonnummerShaped(input.orgNumber) ? input.orgNumber : undefined,
+    companyForm: input.companyForm,
     fTax: input.fTax,
     sellerKind: input.sellerKind,
     demo: input.demo,
@@ -1962,6 +1967,7 @@ export const useVelio = create<VelioState>()(
           areas: listing.areas,
           companyName: listing.companyName,
           orgNumber: listing.orgNumber,
+          companyForm: listing.companyForm,
           fTax: listing.fTax,
         });
         published.rating = previous?.rating ?? published.rating;
@@ -1984,6 +1990,16 @@ export const useVelio = create<VelioState>()(
           if (saved) set({ accountMode: saved.accountMode, idVerified: Boolean(saved.idVerified) || true });
         });
         get().showToast("Din profil är publicerad. Öppna den under Profil → VELIO Business.");
+        if (get().loggedIn && isCloudActive() && (listing.companyForm || listing.orgNumber)) {
+          void import("@/lib/firebase/cloud").then(({ savePrivateIdentity }) =>
+            savePrivateIdentity({
+              accountType: "business",
+              orgNumber: listing.orgNumber,
+              fTax: listing.fTax,
+              companyForm: listing.companyForm,
+            }).catch(() => undefined),
+          );
+        }
       },
       saveBusinessForm: (businessForm) => {
         set({ businessForm });
@@ -2080,6 +2096,7 @@ export const useVelio = create<VelioState>()(
               city: serviceArea,
               sellerKind: listing.sellerKind === "company" ? "company" : "private",
               orgNumber: listing.orgNumber,
+              companyForm: listing.companyForm,
               fTax: listing.fTax,
               lat: listing.lat,
               lng: listing.lng,
@@ -2115,6 +2132,7 @@ export const useVelio = create<VelioState>()(
               offers: listing.offers,
               areas: listing.areas,
               companyName: listing.sellerKind === "company" ? companyName : undefined,
+              companyForm: listing.sellerKind === "company" ? listing.companyForm : undefined,
               sellerKind: listing.sellerKind,
               demo: !verified,
             });

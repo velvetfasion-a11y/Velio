@@ -97,6 +97,8 @@ test("entity_type: company sellers vs individuals", () => {
   assert.equal(entityTypeFor({ accountType: "company" }), "company");
   assert.equal(entityTypeFor({ accountType: "private", orgNumber: "559012-3456" }), "company");
   assert.equal(entityTypeFor({ accountType: "business", orgNumber: "900101-1234" }), "individual");
+  assert.equal(entityTypeFor({ accountType: "business", companyForm: "enskild_firma", orgNumber: "900101-1239" }), "individual");
+  assert.equal(entityTypeFor({ accountType: "business", companyForm: "aktiebolag", orgNumber: "556677-8899" }), "company");
   assert.equal(entityTypeFor({ accountType: "private", fSkatt: true }), "individual");
   assert.equal(entityTypeFor({}), "individual");
   assert.equal(entityTypeFor(undefined), "individual");

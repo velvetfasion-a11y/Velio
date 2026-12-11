@@ -1,7 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Building2, Check, Shield, UserRound, type LucideIcon } from "lucide-react";
 import { publicAreaLabel, services, type ServiceId } from "@/lib/velio/data";
-import { formatOrg, orgDigits, searchCompanies, validOrg, type CompanyRecord } from "@/lib/velio/company";
+import {
+  COMPANY_FORMS,
+  companyFormLabel,
+  formatOrg,
+  isCompanyFormId,
+  isPersonnummerShaped,
+  orgDigits,
+  searchCompanies,
+  validOrg,
+  type CompanyFormId,
+  type CompanyRecord,
+} from "@/lib/velio/company";
 import { searchAddresses, type AddressHit } from "@/lib/velio/geo";
 import { AddressSearch } from "@/components/velio/address-search";
 import { useVelio, type Listing } from "@/lib/velio/store";
@@ -101,6 +112,7 @@ export function BusinessSetup() {
   const [step, setStep] = useState<Step>("welcome");
   const [identityVia, setIdentityVia] = useState<"bankid" | "document" | null>(null);
   const [seller, setSeller] = useState<Seller>(null);
+  const [companyForm, setCompanyForm] = useState<CompanyFormId | "">("");
   const [org, setOrg] = useState("");
   const [companyBusy, setCompanyBusy] = useState(false);
   const [company, setCompany] = useState<CompanyRecord | null>(null);
@@ -156,6 +168,7 @@ export function BusinessSetup() {
       step,
       identityVia,
       seller,
+      companyForm,
       org,
       company,
       fTax,
@@ -167,7 +180,7 @@ export function BusinessSetup() {
       lng: area?.lng ?? null,
       km,
     });
-  }, [step, identityVia, seller, org, company, fTax, trades, offers, area, km, saveSetupDraft]);
+  }, [step, identityVia, seller, companyForm, org, company, fTax, trades, offers, area, km, saveSetupDraft]);
 
   const resumeSetup = () => {
     const draft = setupDraft;
@@ -175,6 +188,7 @@ export function BusinessSetup() {
     if (typeof draft.step === "string") setStep(draft.step === "company" ? "org" : (draft.step as Step));
     if (draft.identityVia === "bankid" || draft.identityVia === "document") setIdentityVia(draft.identityVia);
     if (draft.seller === "company" || draft.seller === "private") setSeller(draft.seller);
+    if (typeof draft.companyForm === "string" && isCompanyFormId(draft.companyForm)) setCompanyForm(draft.companyForm);
     if (typeof draft.org === "string") setOrg(draft.org);
     if (draft.company && typeof draft.company === "object") {
       const saved = draft.company as CompanyRecord;
@@ -280,6 +294,7 @@ export function BusinessSetup() {
         : {
             companyName: companyLabel,
             orgNumber: formatOrg(orgDigits(company?.orgNumber || org)),
+            ...(companyForm ? { companyForm } : {}),
             ...(fTax ? { fTax } : {}),
           }),
     };
@@ -304,7 +319,7 @@ export function BusinessSetup() {
           <ul className="mt-6 space-y-3">
             {[
               ["Identitet", "BankID i appen. Pass används inte."],
-              ["Företag eller privat", "Organisationsnummer, eller personnummer om du inte har bolag."],
+              ["Företag eller privat", "Aktiebolag, enskild firma eller annan bolagsform. Enskild firma använder personnummer."],
               ["Syns för kunder", "Tjänster, pris, område och en förhandsvisning."],
             ].map(([title, body]) => (
               <li key={title} className="rounded-[1.2rem] border border-line bg-paper/80 px-4 py-3 backdrop-blur-xl">
@@ -363,7 +378,7 @@ export function BusinessSetup() {
     step === "identity"
       ? "BankID öppnas här i appen. Har du inte BankID kan du inte verifiera dig i den här versionen."
         : step === "org"
-        ? "Skriv ditt organisationsnummer så hämtar vi resten."
+        ? "Välj bolagsform. Aktiebolag har organisationsnummer. Enskild firma använder ditt personnummer, även om Bolagsverket inte har firman."
         : step === "person"
           ? idVerified
             ? "BankID har redan bekräftat din identitet. Personnumret sparas krypterat och visas inte för kunder."
@@ -410,16 +425,18 @@ export function BusinessSetup() {
           {step === "org" ? (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
-                <ChoiceCard icon={Building2} title="Företag" subtitle="Organisationsnummer" selected={seller === "company"} onClick={() => setSeller("company")} />
-                <ChoiceCard icon={UserRound} title="Privatperson" subtitle="Inget företag" selected={seller === "private"} onClick={() => setSeller("private")} />
+                <ChoiceCard icon={Building2} title="Företag" subtitle="Aktiebolag eller enskild firma" selected={seller === "company"} onClick={() => setSeller("company")} />
+                <ChoiceCard icon={UserRound} title="Privatperson" subtitle="Inget företag" selected={seller === "private"} onClick={() => { setSeller("private"); setCompanyForm(""); }} />
               </div>
               {seller === "company" ? (
                 <OrgNumberFields
                   digits={org}
                   busy={companyBusy}
                   company={company?.source === "bolagsverket" ? company : null}
+                  companyForm={companyForm}
                   fTax={fTax}
                   onDigits={(value) => setOrg(orgDigits(value))}
+                  onForm={setCompanyForm}
                   onTax={setFtax}
                 />
               ) : null}
@@ -590,7 +607,12 @@ export function BusinessSetup() {
                   </p>
                 ) : (
                   <>
-                    <p className="mt-3 text-sm text-muted">Org.nr {formatOrg(orgDigits(company?.orgNumber || org))}</p>
+                    <p className="mt-3 text-sm font-semibold">{companyFormLabel(companyForm) || "Företag"}</p>
+                    {isPersonnummerShaped(org) ? (
+                      <p className="mt-1 text-sm text-muted">Personnumret sparas som organisationsnummer och visas inte på profilen.</p>
+                    ) : (
+                      <p className="mt-1 text-sm text-muted">Org.nr {formatOrg(orgDigits(company?.orgNumber || org))}</p>
+                    )}
                   </>
                 )}
                 <p className="mt-4 flex gap-2 rounded-2xl bg-sand px-3 py-3 text-sm leading-snug">
@@ -615,7 +637,10 @@ export function BusinessSetup() {
               if (step === "org") {
                 if (seller === "private") openPrivate();
                 else {
-                  if (!validOrg(org)) return showToast("Kontrollera organisationsnumret");
+                  if (!companyForm) return showToast("Välj bolagsform: aktiebolag, enskild firma eller annan form");
+                  if (!validOrg(org)) {
+                    return showToast(companyForm === "enskild_firma" ? "Enskild firma använder personnummer som 10 siffror." : "Kontrollera organisationsnumret");
+                  }
                   if (!fTax) return showToast("Välj F-skatt: ja, nej eller vet inte");
                   setStep("trades");
                 }
@@ -648,44 +673,77 @@ function OrgNumberFields({
   digits,
   busy,
   company,
+  companyForm,
   fTax,
   onDigits,
+  onForm,
   onTax,
 }: {
   digits: string;
   busy: boolean;
   company: CompanyRecord | null;
+  companyForm: CompanyFormId | "";
   fTax: "yes" | "no" | "unsure" | null;
   onDigits: (value: string) => void;
+  onForm: (value: CompanyFormId | "") => void;
   onTax: (value: "yes" | "no" | "unsure") => void;
 }) {
   const invalid = digits.length === 10 && !validOrg(digits);
+  const ready = validOrg(digits);
+  const enskild = companyForm === "enskild_firma";
   const address = [company?.street, company?.postalCode, company?.city].filter(Boolean).join(", ");
   return (
     <div className="space-y-3">
       <label className="block">
-        <span className="mb-2 block text-sm font-medium text-muted">Organisationsnummer</span>
+        <span className="mb-2 block text-sm font-medium text-muted">Bolagsform</span>
+        <select
+          value={companyForm}
+          aria-label="Bolagsform"
+          onChange={(event) => {
+            const value = event.target.value;
+            if (value === "" || isCompanyFormId(value)) onForm(value);
+          }}
+          className="h-14 w-full rounded-2xl border border-line bg-paper px-4 text-base text-ink outline-none"
+        >
+          <option value="">Välj bolagsform</option>
+          {COMPANY_FORMS.map((form) => (
+            <option key={form.id} value={form.id}>{form.label}</option>
+          ))}
+        </select>
+      </label>
+      <label className="block">
+        <span className="mb-2 block text-sm font-medium text-muted">{enskild ? "Personnummer (organisationsnummer)" : "Organisationsnummer"}</span>
         <input
           value={formatOrg(digits)}
           inputMode="numeric"
           autoComplete="off"
-          placeholder="556677-8899"
-          aria-label="Organisationsnummer"
+          placeholder={enskild ? "ÅÅMMDD-XXXX" : "556677-8899"}
+          aria-label={enskild ? "Personnummer som organisationsnummer" : "Organisationsnummer"}
           aria-invalid={invalid}
           onChange={(event) => onDigits(event.target.value)}
           className="h-14 w-full rounded-2xl border border-line bg-paper px-4 text-lg tracking-wide text-ink outline-none"
         />
       </label>
-      {invalid ? <p className="text-sm text-red-800">Kontrollera organisationsnumret.</p> : null}
+      {invalid ? <p className="text-sm text-red-800">Kontrollera numret. Det ska vara 10 siffror och kontrollsiffran ska stämma.</p> : null}
       {busy ? <p className="text-sm text-muted">Hämtar företagsuppgifter…</p> : null}
       {company?.name ? (
         <div className="rounded-2xl bg-sand px-3 py-3">
           <p className="font-semibold">{company.name}</p>
           {address ? <p className="mt-1 text-sm text-muted">{address}</p> : null}
-          <p className="mt-1 text-sm text-muted">{company.orgNumber}</p>
+          {isPersonnummerShaped(company.orgNumber) ? null : <p className="mt-1 text-sm text-muted">{company.orgNumber}</p>}
         </div>
+      ) : ready && !busy ? (
+        <p className="text-sm text-muted">
+          {enskild || isPersonnummerShaped(digits)
+            ? "Enskild firma använder personnummer som organisationsnummer. Bolagsverket listar inte alla enskilda firmor, så du kan gå vidare utan träff."
+            : "Vi hittade inget bolag i registret. Du kan ändå gå vidare."}
+        </p>
       ) : (
-        <p className="text-sm text-muted">Vi hämtar företagsuppgifterna automatiskt.</p>
+        <p className="text-sm text-muted">
+          {enskild
+            ? "Skriv personnumret med 10 siffror. Det behöver inte börja med 55."
+            : "Vi hämtar företagsuppgifterna automatiskt. Ett nummer behöver inte börja med 55."}
+        </p>
       )}
       <div>
         <p className="text-sm font-medium">F-skatt</p>

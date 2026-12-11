@@ -15,22 +15,4 @@ export function workerNotPayableReason(worker) {
   return "";
 }
 
-/**
- * Enskild firma has an org number equal to the owner's personnummer (third digit 0-1,
- * it is a birth month). Legal entities (AB, HB, KB, ekonomisk förening) have 2-9 there.
- */
-export function isLegalEntityOrgNumber(orgNumber) {
-  const digits = String(orgNumber || "").replace(/\D/g, "");
-  const core = digits.length === 12 ? digits.slice(2) : digits;
-  if (core.length !== 10) return false;
-  return Number(core[2]) >= 2;
-}
-
-/** Stripe identity.entity_type for a VELIO seller profile. */
-export function entityTypeFor(user) {
-  const type = String(user?.accountType || user?.sellerKind || "").toLowerCase();
-  const declaredCompany = type === "business" || type === "company";
-  if (isLegalEntityOrgNumber(user?.orgNumber)) return "company";
-  if (declaredCompany && !String(user?.orgNumber || "").trim()) return "company";
-  return "individual";
-}
+export { entityTypeFor, isLegalEntityOrgNumber } from "./company-form.js";

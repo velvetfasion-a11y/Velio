@@ -131,6 +131,33 @@ test("checkout re-checks Stripe when the stored worker status is stale (missed w
   assert.equal(stripe.calls.createOpts[0].idempotencyKey, "pi:o1:55000");
 });
 
+test("enskild firma opens an individual Connect account, aktiebolag opens a company", async () => {
+  const enskild = fakeDb({ users: { w1: { uid: "w1", accountType: "business", companyForm: "enskild_firma", orgNumber: "900101-1239" } } });
+  const enskildV2 = fakeV2();
+  const enskildOut = await ensureConnectAccount({
+    db: enskild,
+    stripe: connectStripe({}),
+    stripeV2: enskildV2,
+    user: { uid: "w1", email: "ada@example.se", name: "Ada" },
+  });
+  assert.equal(enskildOut.entityType, "individual");
+  assert.equal(enskildV2.calls[0].body.identity.entity_type, "individual");
+  assert.equal(enskildV2.calls[0].body.metadata.velioCompanyForm, "enskild_firma");
+  assert.equal("business_type" in enskildV2.calls[0].body, false);
+
+  const bolag = fakeDb({ users: { w1: { uid: "w1", accountType: "business", companyForm: "aktiebolag", orgNumber: "556677-8899" } } });
+  const bolagV2 = fakeV2();
+  const bolagOut = await ensureConnectAccount({
+    db: bolag,
+    stripe: connectStripe({}),
+    stripeV2: bolagV2,
+    user: { uid: "w1", email: "bolag@example.se", name: "Bolaget" },
+  });
+  assert.equal(bolagOut.entityType, "company");
+  assert.equal(bolagV2.calls[0].body.identity.entity_type, "company");
+  assert.equal(bolagV2.calls[0].body.metadata.velioCompanyForm, "aktiebolag");
+});
+
 test("checkout still refuses when the worker's account is missing in the active mode", async () => {
   const db = fakeDb({
     offers: { o1: { jobId: "j1", jobOwnerId: "cust", ownerId: "w1", status: "accepted", amount: 500 } },

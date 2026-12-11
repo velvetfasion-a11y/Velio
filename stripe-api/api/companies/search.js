@@ -1,5 +1,5 @@
 import { applyCors } from "../../lib/cors.js";
-import { bolagsverketConfigured, lookupOrganisation, orgDigits, validOrg } from "../../lib/bolagsverket.js";
+import { bolagsverketConfigured, emptyLookupMessage, lookupOrganisation, orgDigits, validOrg } from "../../lib/bolagsverket.js";
 
 export default async function handler(req, res) {
   if (applyCors(req, res)) return;
@@ -21,7 +21,7 @@ export default async function handler(req, res) {
         configured: true,
         nameSearch: false,
         results: company ? [company] : [],
-        message: company ? "" : "Inget verksamt bolag med det organisationsnumret.",
+        message: company ? "" : emptyLookupMessage(digits),
       });
     } catch (error) {
       return res.status(error.status || 502).json({

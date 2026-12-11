@@ -53,7 +53,7 @@ export default function TermsPage() {
         <h2>6. Hjälparens ansvar</h2>
         <ul>
           <li>Hjälparen ansvarar för att utföra uppdraget fackmässigt och enligt överenskommelse, och för att ha de tillstånd, behörigheter och försäkringar som krävs för tjänsten, till exempel behörighet för elarbete.</li>
-          <li>Hjälparen ansvarar för sin egen skatt och, för företag, för F-skatt och moms. Velio kan vara skyldigt att lämna uppgifter om hjälpares försäljning till Skatteverket.</li>
+          <li>Hjälparen ansvarar för sin egen skatt och, för företag oavsett bolagsform (aktiebolag, enskild firma, handelsbolag, kommanditbolag eller ekonomisk förening), för F-skatt och moms. Velio kan vara skyldigt att lämna uppgifter om hjälpares försäljning till Skatteverket.</li>
           <li>RUT- och ROT-avdrag gäller bara när reglerna hos Skatteverket är uppfyllda. Uppgifter om avdrag på velio.nu är en vägledning, inte ett bindande besked.</li>
         </ul>
 

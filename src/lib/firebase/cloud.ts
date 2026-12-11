@@ -23,6 +23,7 @@ import { firebaseAuth, firebaseDb } from "@/lib/firebase/client";
 import { errorCode, takeSignupName } from "@/lib/firebase/auth";
 import { chooseDisplayName } from "@/lib/firebase/display-name";
 import { setCloudActive, setPreferCustomer, prefersCustomer } from "@/lib/firebase/session";
+import { isCompanyFormId, type CompanyFormId } from "@/lib/velio/company";
 import {
   deprecatedServiceMap,
   fuzzCircle,
@@ -60,6 +61,7 @@ const jobBuffer = new Map<string, PostedJob>();
 let openJobsReady = false;
 let ownJobsReady = false;
 let ownOrgNumber = "";
+let ownCompanyForm: CompanyFormId | "" = "";
 
 function db() {
   return firebaseDb();
@@ -152,6 +154,11 @@ export function describeWorker(input: {
   return [input.desc.trim(), prices ? `Priser\n${prices}` : ""].filter(Boolean).join("\n\n").slice(0, 4000);
 }
 
+function companyFormOf(value: unknown): CompanyFormId | undefined {
+  const form = asString(value);
+  return isCompanyFormId(form) ? form : undefined;
+}
+
 function businessToProvider(id: string, data: DocumentData): Provider {
   const names = stringList(data.services);
   const serviceIds = names
@@ -187,6 +194,7 @@ function businessToProvider(id: string, data: DocumentData): Provider {
     areas: serviceArea ? [serviceArea] : [],
     companyName: sellerKind === "company" ? companyName : undefined,
     orgNumber: own && sellerKind === "company" ? ownOrgNumber || undefined : undefined,
+    companyForm: companyFormOf(data.companyForm) || (own ? ownCompanyForm || undefined : undefined),
     fTax: parseFtax(description),
     sellerKind,
     // Verified only when the BankID API wrote businesses/{uid}.idVerified (clients cannot set it).
@@ -554,6 +562,7 @@ export function stopCloudSession() {
   lastDirectory = [];
   reviewTotals.clear();
   ownOrgNumber = "";
+  ownCompanyForm = "";
   setCloudActive(false);
   setPreferCustomer(false);
 }
@@ -606,6 +615,7 @@ export function startCloudSession(uid: string) {
       if (!snap.exists()) return;
       const data = snap.data();
       ownOrgNumber = asString(data.orgNumber);
+      ownCompanyForm = companyFormOf(data.companyForm) || "";
       const state = useVelio.getState();
       useVelio.setState({
         profile: {
@@ -845,14 +855,16 @@ export async function savePrivateIdentity(input: {
   orgNumber?: string;
   phone?: string;
   fTax?: "yes" | "no" | "unsure";
+  companyForm?: CompanyFormId;
 }) {
   const uid = uidOrThrow();
   const patch: Record<string, unknown> = {
     accountType: input.accountType,
     updatedAt: serverTimestamp(),
     orgNumber: input.accountType === "business" && input.orgNumber ? input.orgNumber.trim().slice(0, 32) : deleteField(),
+    companyForm: input.accountType === "business" && input.companyForm ? input.companyForm : deleteField(),
     // Plaintext personnummer is never written from the browser. BankID stores it encrypted server-side.
-    // Deleting here also clears any legacy value.
+    // Deleting here also clears any legacy value. An enskild firma still stores that number as orgNumber.
     nationalId: deleteField(),
     fSkatt: input.fTax === "yes" ? true : input.fTax === "no" ? false : deleteField(),
   };
@@ -860,8 +872,10 @@ export async function savePrivateIdentity(input: {
   try {
     await updateDoc(doc(db(), "users", uid), patch);
   } catch {
-    const { fSkatt: _ignored, ...withoutTax } = patch;
-    await updateDoc(doc(db(), "users", uid), withoutTax);
+    const withoutOptional = { ...patch };
+    delete withoutOptional.fSkatt;
+    delete withoutOptional.companyForm;
+    await updateDoc(doc(db(), "users", uid), withoutOptional);
   }
 }
 
@@ -874,6 +888,7 @@ export async function publishWorkerProfile(input: {
   city: string;
   sellerKind: "private" | "company";
   orgNumber?: string;
+  companyForm?: CompanyFormId;
   fTax?: "yes" | "no" | "unsure";
   lat?: number;
   lng?: number;
@@ -898,11 +913,9 @@ export async function publishWorkerProfile(input: {
   if (description) businessPatch.description = description;
   if (serviceNames.length) businessPatch.services = serviceNames;
   if (serviceArea) businessPatch.serviceArea = serviceArea;
-  if (!businessSnap.exists()) {
-    await setDoc(businessRef, { uid, ...businessPatch, createdAt: serverTimestamp() });
-  } else {
-    await updateDoc(businessRef, businessPatch);
-  }
+  if (input.sellerKind === "company" && input.companyForm) businessPatch.companyForm = input.companyForm;
+  else if (businessSnap.exists()) businessPatch.companyForm = deleteField();
+  await writeBusinessDoc(businessRef, businessSnap.exists(), uid, businessPatch);
   await saveBusinessGeo(businessRef, input);
   const profilePatch: Record<string, unknown> = {
     displayName,
@@ -921,9 +934,26 @@ export async function publishWorkerProfile(input: {
   await savePrivateIdentity({
     accountType: input.sellerKind === "company" ? "business" : "private",
     orgNumber: input.orgNumber,
+    companyForm: input.sellerKind === "company" ? input.companyForm : undefined,
     fTax: input.fTax,
   });
   setPreferCustomer(false);
+}
+
+/** Retries without companyForm so publishing still works before the rules know that field. */
+async function writeBusinessDoc(ref: ReturnType<typeof doc>, exists: boolean, uid: string, patch: Record<string, unknown>) {
+  const write = async (body: Record<string, unknown>) => {
+    if (!exists) await setDoc(ref, { uid, ...body, createdAt: serverTimestamp() });
+    else await updateDoc(ref, body);
+  };
+  try {
+    await write(patch);
+  } catch (error) {
+    if (!("companyForm" in patch)) throw error;
+    const rest = { ...patch };
+    delete rest.companyForm;
+    await write(rest);
+  }
 }
 
 /** Separate write so publishing still works if the server rules do not know these fields yet. */
