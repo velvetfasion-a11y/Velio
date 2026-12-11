@@ -1,0 +1,8 @@
+User-Agent: *
+Allow: /
+Disallow: /admin
+Disallow: /checkout
+Disallow: /samtal
+Disallow: /api
+
+Sitemap: https://velio.nu/sitemap.xml
