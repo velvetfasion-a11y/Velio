@@ -2,6 +2,7 @@ import { applyCors } from "../../../lib/cors.js";
 import { userFromRequest, adminDb } from "../../../lib/firebase.js";
 import { FieldValue } from "firebase-admin/firestore";
 import { piiConfigured } from "../../../lib/personal-number.js";
+import { iduraEnvironment } from "../../../lib/idura-env.js";
 import { bankIdLaunchUrl, clientIp, iduraConfigured, qrImage, startHeadless, hintText } from "../../../lib/idura.js";
 
 export default async function handler(req, res) {
@@ -29,6 +30,7 @@ export default async function handler(req, res) {
     await adminDb().collection("users").doc(user.uid).set({ idStatus: "pending", updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     return res.status(200).json({
       configured: true,
+      environment: iduraEnvironment(),
       autoStartUrl: started.autoStartToken ? bankIdLaunchUrl(started.autoStartToken) : "",
       qrImage: await qrImage(started.qrData),
       hint: hintText(started.hintCode),

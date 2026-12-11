@@ -4,27 +4,43 @@ import { useEffect, useState } from "react";
 import { paymentsApiBase } from "@/lib/stripe/config";
 import { useVelio } from "@/lib/velio/store";
 
-/** null while unknown. true only when the BankID API reports Idura and the encryption key are both set. */
-let cached: boolean | null = null;
-let inflight: Promise<boolean> | null = null;
+export type BankIdStatus = {
+  configured: boolean;
+  /** Which BankID environment the Idura broker talks to. "test" = BankID test server (CUST app needed). */
+  environment: "test" | "production" | "unconfigured" | string;
+  isTestMode: boolean;
+  brokerDomain?: string;
+};
 
-export function fetchBankIdConfigured(): Promise<boolean> {
-  if (cached !== null) return Promise.resolve(cached);
+const unknownStatus: BankIdStatus = { configured: false, environment: "unconfigured", isTestMode: false };
+
+/** null while unknown. configured is true only when the BankID API reports Idura and the encryption key are both set. */
+let cachedStatus: BankIdStatus | null = null;
+let inflight: Promise<BankIdStatus> | null = null;
+
+export function fetchBankIdStatus(): Promise<BankIdStatus> {
+  if (cachedStatus !== null) return Promise.resolve(cachedStatus);
   if (inflight) return inflight;
   const base = paymentsApiBase();
   if (!base) {
-    cached = false;
-    return Promise.resolve(false);
+    cachedStatus = unknownStatus;
+    return Promise.resolve(cachedStatus);
   }
   inflight = fetch(`${base}/api/identity/bankid/status`)
     .then((response) => (response.ok ? response.json() : { configured: false }))
-    .then((data: { configured?: boolean }) => {
-      cached = data.configured === true;
-      return cached;
+    .then((data: { configured?: boolean; environment?: string; isTestMode?: boolean; brokerDomain?: string }) => {
+      const environment = typeof data.environment === "string" ? data.environment : "unconfigured";
+      cachedStatus = {
+        configured: data.configured === true,
+        environment,
+        isTestMode: data.isTestMode === true || environment === "test",
+        ...(typeof data.brokerDomain === "string" ? { brokerDomain: data.brokerDomain } : {}),
+      };
+      return cachedStatus;
     })
     .catch(() => {
-      cached = false;
-      return false;
+      cachedStatus = unknownStatus;
+      return cachedStatus;
     })
     .finally(() => {
       inflight = null;
@@ -32,18 +48,27 @@ export function fetchBankIdConfigured(): Promise<boolean> {
   return inflight;
 }
 
-export function useBankIdConfigured(): boolean | null {
-  const [configured, setConfigured] = useState<boolean | null>(cached);
+export function fetchBankIdConfigured(): Promise<boolean> {
+  return fetchBankIdStatus().then((status) => status.configured);
+}
+
+export function useBankIdStatus(): BankIdStatus | null {
+  const [status, setStatus] = useState<BankIdStatus | null>(cachedStatus);
   useEffect(() => {
     let alive = true;
-    void fetchBankIdConfigured().then((value) => {
-      if (alive) setConfigured(value);
+    void fetchBankIdStatus().then((value) => {
+      if (alive) setStatus(value);
     });
     return () => {
       alive = false;
     };
   }, []);
-  return configured;
+  return status;
+}
+
+export function useBankIdConfigured(): boolean | null {
+  const status = useBankIdStatus();
+  return status === null ? null : status.configured;
 }
 
 /** velio.nu and the GitHub Pages host are production. Anything else (localhost, previews) is sandbox. */

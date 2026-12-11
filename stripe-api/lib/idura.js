@@ -11,6 +11,9 @@ import {
 } from "./personal-number.js";
 
 import QRCode from "qrcode";
+import { iduraBrokerDomain, iduraEnvironment } from "./idura-env.js";
+
+export { iduraBrokerDomain, iduraEnvironment };
 
 const hintSv = {
   outstandingTransaction: "Starta BankID-appen.",
@@ -25,10 +28,7 @@ export function iduraConfigured() {
 }
 
 function issuer() {
-  const domain = String(process.env.IDURA_DOMAIN || "")
-    .replace(/^https?:\/\//, "")
-    .replace(/\/$/, "");
-  return `https://${domain}`;
+  return `https://${iduraBrokerDomain()}`;
 }
 
 function form(fields) {
