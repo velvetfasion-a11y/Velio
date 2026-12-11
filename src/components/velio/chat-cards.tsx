@@ -1,19 +1,83 @@
 "use client";
 
+import type { ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { Calendar, Check, CreditCard } from "lucide-react";
+import { Calendar, Car, Check, CreditCard, MapPin } from "lucide-react";
 import { quoteBreakdown, sek } from "@/lib/stripe/config";
 import { distanceLabel, etaPhrase } from "@/lib/velio/route-eta";
 import { overBudget } from "@/lib/velio/price";
 import { useVelio, type ChatCard } from "@/lib/velio/store";
+import { cn } from "@/lib/cn";
 
 const EnrouteMap = dynamic(() => import("@/components/velio/enroute-map").then((mod) => mod.EnrouteMap), {
   ssr: false,
-  loading: () => <div className="mt-3 h-32 rounded-2xl bg-sand" />,
+  loading: () => <div className="mt-2 h-28 rounded-xl bg-[#F3F4F6]" />,
 });
 
-function Stamp({ time }: { time?: string }) {
-  return time ? <p className="mt-1 text-right text-xs text-muted">{time}</p> : null;
+type Tone = "ok" | "pending" | "muted";
+
+/** Shared compact shell for every in-chat card. */
+export function CardShell({
+  icon,
+  title,
+  subtitle,
+  badge,
+  tone,
+  mine,
+  time,
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  subtitle?: string;
+  badge?: string;
+  tone: Tone;
+  mine?: boolean;
+  time?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className={cn("w-full max-w-[300px]", mine && "ml-auto")}>
+      <div className="overflow-hidden rounded-2xl border border-[#ECEEF1] bg-white shadow-sm">
+        <div className={cn("flex items-center gap-2 px-3.5 py-2", tone === "ok" ? "bg-[#E8F8EE]" : "bg-[#F8F9FA]")}>
+          <span className={cn("grid size-6 shrink-0 place-items-center rounded-full", tone === "ok" ? "bg-[#16A34A] text-white" : "bg-[#111111] text-white")}>{icon}</span>
+          <span className="min-w-0 flex-1">
+            <span className={cn("block truncate text-[14px] leading-tight font-semibold", tone === "ok" ? "text-[#15803D]" : "text-[#0B0B0C]")}>{title}</span>
+            {subtitle ? <span className="block truncate text-[12px] leading-tight text-[#5B6168]">{subtitle}</span> : null}
+          </span>
+          {badge ? (
+            <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold", tone === "ok" ? "bg-white text-[#16A34A]" : tone === "pending" ? "bg-[#111111] text-white" : "bg-[#ECEEF1] text-[#5B6168]")}>
+              {badge}
+            </span>
+          ) : null}
+        </div>
+        {children ? <div className="px-3.5 pt-2 pb-3">{children}</div> : null}
+      </div>
+      {time ? <p className={cn("mt-0.5 px-1 text-[11px] text-[#8E95A0]", mine ? "text-right" : "text-left")}>{time}</p> : null}
+    </div>
+  );
+}
+
+export function ChatMeta({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <p className="flex min-w-0 items-center gap-1.5 text-[13px] text-[#5B6168]">
+      <span className="shrink-0">{icon}</span>
+      <span className="truncate">{children}</span>
+    </p>
+  );
+}
+
+export function CardActions({ secondary, primary }: { secondary: { label: string; onClick: () => void }; primary: { label: string; onClick: () => void } }) {
+  return (
+    <div className="mt-2.5 grid grid-cols-2 gap-2">
+      <button type="button" onClick={secondary.onClick} className="rounded-xl border border-[#ECEEF1] bg-white py-2.5 text-[14px] font-semibold text-[#0B0B0C] active:bg-[#F3F4F6]">
+        {secondary.label}
+      </button>
+      <button type="button" onClick={primary.onClick} className="rounded-xl bg-[#111111] py-2.5 text-[14px] font-semibold text-white active:opacity-90">
+        {primary.label}
+      </button>
+    </div>
+  );
 }
 
 export function TimeConfirmationCard({
@@ -30,35 +94,25 @@ export function TimeConfirmationCard({
   onPropose?: () => void;
 }) {
   const confirmed = card.status === "confirmed";
+  const when = [card.date, card.time].filter(Boolean).join(", ");
   return (
-    <div>
-      <div className="rounded-[1.25rem] border border-line bg-white px-4 py-4">
-        <div className="mb-3 flex items-center gap-2">
-          <Calendar className="size-5" />
-          <h3 className="text-lg font-semibold">Tid</h3>
-          <span className={`ml-auto rounded-full px-2.5 py-1 text-xs font-semibold ${confirmed ? "bg-ok/15 text-ok" : "bg-sand text-muted"}`}>
-            {confirmed ? "Bekräftad" : "Väntar"}
-          </span>
-        </div>
-        <div className="space-y-1 text-[15px]">
-          {card.service ? <p><span className="font-semibold">Uppdrag:</span> {card.service}</p> : null}
-          {card.date ? <p><span className="font-semibold">Datum:</span> {card.date}</p> : null}
-          {card.time ? <p><span className="font-semibold">Tid:</span> {card.time}</p> : null}
-          {card.place ? <p><span className="font-semibold">Plats:</span> {card.place}</p> : null}
-        </div>
-        {!mine && !confirmed && onAccept && onPropose ? (
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            <button type="button" onClick={onPropose} className="rounded-full border border-line py-3 text-[15px] font-semibold">
-              Föreslå ny tid
-            </button>
-            <button type="button" onClick={onAccept} className="rounded-full bg-brown py-3 text-[15px] font-semibold text-white">
-              Godkänn
-            </button>
-          </div>
-        ) : null}
+    <CardShell
+      icon={confirmed ? <Check className="size-3.5" strokeWidth={3} /> : <Calendar className="size-3.5" />}
+      title={confirmed ? "Tid bekräftad" : "Föreslagen tid"}
+      subtitle={card.service}
+      badge={confirmed ? "Bekräftad" : "Väntar"}
+      tone={confirmed ? "ok" : "pending"}
+      mine={mine}
+      time={time}
+    >
+      <div className="space-y-1">
+        {when ? <p className="text-[15px] font-semibold text-[#0B0B0C]">{when}</p> : null}
+        {card.place ? <ChatMeta icon={<MapPin className="size-3.5" />}>{card.place}</ChatMeta> : null}
       </div>
-      <Stamp time={time} />
-    </div>
+      {!mine && !confirmed && onAccept && onPropose ? (
+        <CardActions secondary={{ label: "Ny tid", onClick: onPropose }} primary={{ label: "Godkänn", onClick: onAccept }} />
+      ) : null}
+    </CardShell>
   );
 }
 
@@ -79,43 +133,36 @@ export function FinalPriceMessage({
   const accountId = useVelio((state) => state.accountId);
   const budgetJob = posted.find((job) => (!accountId || job.ownerId === accountId) && overBudget(card.amount, job));
   return (
-    <div>
-      <div className="rounded-[1.25rem] border border-line bg-white px-4 py-4">
-        <div className="mb-3 flex items-center gap-2">
-          <CreditCard className="size-5" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-lg font-semibold leading-tight">Slutpris</span>
-            <span className="block text-sm text-muted">{card.service}</span>
-          </span>
-          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${paid ? "bg-ok/15 text-ok" : "bg-sand text-muted"}`}>
-            {paid ? "Betald" : mine ? "Väntar på betalning" : "Att betala"}
-          </span>
-        </div>
-        <div className="space-y-1.5 text-[15px]">
-          {card.hours && card.rate ? (
-            <p className="flex justify-between text-muted"><span>{String(card.hours).replace(".", ",")} tim × {sek(card.rate).replace(/ kr$/, "")} kr/tim</span><span>{sek(parts.work)}</span></p>
-          ) : (
-            <p className="flex justify-between"><span>Jobbpris</span><span>{sek(parts.work)}</span></p>
-          )}
-          <p className="flex justify-between text-muted"><span>Serviceavgift VELIO</span><span>{sek(parts.fee)}</span></p>
-          <p className="flex justify-between border-t border-line pt-2 font-semibold"><span>Totalt</span><span>{sek(parts.total)}</span></p>
-          {budgetJob ? <p className="text-xs text-brown">Över kundens budget</p> : null}
-        </div>
-        {card.when || card.place ? (
-          <p className="mt-3 text-sm text-muted">{[card.when, card.place].filter(Boolean).join(" · ")}</p>
-        ) : null}
-        {paid ? (
-          <p className="mt-4 flex items-center justify-center gap-2 text-[15px] font-semibold text-ok">
-            <Check className="size-4" /> Betald
-          </p>
-        ) : !mine && onPay ? (
-          <button type="button" onClick={onPay} className="mt-4 w-full rounded-full bg-brown py-3.5 text-base font-semibold text-white">
-            Betala
-          </button>
-        ) : null}
+    <CardShell
+      icon={paid ? <Check className="size-3.5" strokeWidth={3} /> : <CreditCard className="size-3.5" />}
+      title={paid ? "Betald" : "Slutpris"}
+      subtitle={card.service}
+      badge={paid ? "Betald" : mine ? "Väntar" : "Att betala"}
+      tone={paid ? "ok" : "pending"}
+      mine={mine}
+      time={time}
+    >
+      <div className="text-[13px]">
+        {card.hours && card.rate ? (
+          <p className="flex justify-between gap-2 py-1 text-[#5B6168]"><span>{String(card.hours).replace(".", ",")} tim × {sek(card.rate).replace(/ kr$/, "")} kr/tim</span><span className="text-[#0B0B0C]">{sek(parts.work)}</span></p>
+        ) : (
+          <p className="flex justify-between gap-2 py-1 text-[#5B6168]"><span>Jobbpris</span><span className="text-[#0B0B0C]">{sek(parts.work)}</span></p>
+        )}
+        <p className="flex justify-between gap-2 py-1 text-[#5B6168]"><span>Serviceavgift VELIO</span><span className="text-[#0B0B0C]">{sek(parts.fee)}</span></p>
+        <p className="mt-1 flex justify-between gap-2 border-t border-[#ECEEF1] pt-1.5 text-[15px] font-bold text-[#0B0B0C]"><span>Totalt</span><span>{sek(parts.total)}</span></p>
+        {budgetJob ? <p className="mt-1 text-[12px] font-medium text-[#B45309]">Över kundens budget</p> : null}
       </div>
-      <Stamp time={time} />
-    </div>
+      {card.when || card.place ? (
+        <div className="mt-1.5">
+          <ChatMeta icon={<Calendar className="size-3.5" />}>{[card.when, card.place].filter(Boolean).join(" · ")}</ChatMeta>
+        </div>
+      ) : null}
+      {!paid && !mine && onPay ? (
+        <button type="button" onClick={onPay} className="mt-2.5 w-full rounded-xl bg-[#111111] py-2.5 text-[15px] font-semibold text-white active:opacity-90">
+          Betala
+        </button>
+      ) : null}
+    </CardShell>
   );
 }
 
@@ -133,37 +180,27 @@ export function BookingChangeCard({
   onDecline?: () => void;
 }) {
   const pending = card.status === "pending";
-  const label = card.status === "accepted" ? "Godkänd" : card.status === "declined" ? "Avböjd" : mine ? "Väntar på svar" : "Väntar";
+  const accepted = card.status === "accepted";
+  const label = accepted ? "Godkänd" : card.status === "declined" ? "Avböjd" : mine ? "Väntar på svar" : "Väntar";
   return (
-    <div>
-      <div className="rounded-[1.25rem] border border-line bg-white px-4 py-4">
-        <div className="mb-3 flex items-center gap-2">
-          <Calendar className="size-5" />
-          <h3 className="text-lg font-semibold">Ny tid</h3>
-          <span className={`ml-auto rounded-full px-2.5 py-1 text-xs font-semibold ${card.status === "accepted" ? "bg-ok/15 text-ok" : "bg-sand text-muted"}`}>
-            {label}
-          </span>
-        </div>
-        <div className="space-y-1 text-[15px]">
-          {card.service ? <p><span className="font-semibold">Uppdrag:</span> {card.service}</p> : null}
-          <p><span className="font-semibold">Datum:</span> {card.date}</p>
-          <p><span className="font-semibold">Tid:</span> {card.time}</p>
-          {card.place ? <p><span className="font-semibold">Plats:</span> {card.place}</p> : null}
-          {card.description ? <p><span className="font-semibold">Beskrivning:</span> {card.description}</p> : null}
-        </div>
-        {!mine && pending && onAccept && onDecline ? (
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            <button type="button" onClick={onDecline} className="rounded-full border border-line py-3 text-[15px] font-semibold">
-              Avböj
-            </button>
-            <button type="button" onClick={onAccept} className="rounded-full bg-brown py-3 text-[15px] font-semibold text-white">
-              Godkänn
-            </button>
-          </div>
-        ) : null}
+    <CardShell
+      icon={accepted ? <Check className="size-3.5" strokeWidth={3} /> : <Calendar className="size-3.5" />}
+      title={accepted ? "Ny tid godkänd" : "Ändrad bokning"}
+      subtitle={card.service}
+      badge={label}
+      tone={accepted ? "ok" : pending ? "pending" : "muted"}
+      mine={mine}
+      time={time}
+    >
+      <div className="space-y-1">
+        <p className="text-[15px] font-semibold text-[#0B0B0C]">{[card.date, card.time].filter(Boolean).join(", ")}</p>
+        {card.place ? <ChatMeta icon={<MapPin className="size-3.5" />}>{card.place}</ChatMeta> : null}
+        {card.description ? <p className="text-[13px] leading-snug text-[#5B6168]">{card.description}</p> : null}
       </div>
-      <Stamp time={time} />
-    </div>
+      {!mine && pending && onAccept && onDecline ? (
+        <CardActions secondary={{ label: "Avböj", onClick: onDecline }} primary={{ label: "Godkänn", onClick: onAccept }} />
+      ) : null}
+    </CardShell>
   );
 }
 
@@ -179,18 +216,21 @@ export function OnTheWayCard({
   const showMap = !arrived && !card.approximate && card.lat != null && card.lng != null && card.jobLat != null && card.jobLng != null;
   const distance = distanceLabel(card.distanceM);
   return (
-    <div>
-      <div className="rounded-[1.25rem] border border-line bg-white px-4 py-4">
-        <div className="mb-1 flex items-center gap-2">
-          <h3 className="text-lg font-semibold">{arrived ? "Framme" : "På väg"}</h3>
-          {card.approximate && !arrived ? <span className="rounded-full bg-sand px-2.5 py-1 text-xs font-semibold text-muted">Ungefär</span> : null}
+    <CardShell
+      icon={arrived ? <Check className="size-3.5" strokeWidth={3} /> : <Car className="size-3.5" />}
+      title={arrived ? "Framme" : "På väg"}
+      subtitle={arrived ? "Utföraren är framme" : phrase}
+      badge={card.approximate && !arrived ? "Ungefär" : undefined}
+      tone={arrived ? "ok" : "pending"}
+      time={time}
+    >
+      {(distance && !arrived) || card.place ? (
+        <div className="space-y-0.5">
+          {distance && !arrived ? <p className="text-[13px] font-medium text-[#0B0B0C]">{distance}</p> : null}
+          {card.place ? <ChatMeta icon={<MapPin className="size-3.5" />}>{card.place}</ChatMeta> : null}
         </div>
-        <p className="text-[15px]">{arrived ? "Utföraren är framme." : `På väg – ${phrase}`}</p>
-        {distance && !arrived ? <p className="mt-1 text-sm text-muted">{distance}</p> : null}
-        {card.place ? <p className="mt-1 text-sm text-muted">{card.place}</p> : null}
-        {showMap ? <EnrouteMap worker={{ lat: card.lat!, lng: card.lng! }} job={{ lat: card.jobLat!, lng: card.jobLng! }} /> : null}
-      </div>
-      <Stamp time={time} />
-    </div>
+      ) : null}
+      {showMap ? <EnrouteMap worker={{ lat: card.lat!, lng: card.lng! }} job={{ lat: card.jobLat!, lng: card.jobLng! }} /> : null}
+    </CardShell>
   );
 }

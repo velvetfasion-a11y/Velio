@@ -27,12 +27,12 @@ export function EnrouteMap({
   const a: [number, number] = [worker.lat, worker.lng];
   const b: [number, number] = [job.lat, job.lng];
   return (
-    <div className="mt-3 h-32 overflow-hidden rounded-2xl">
+    <div className="mt-2 h-28 overflow-hidden rounded-xl">
       <MapContainer center={a} zoom={13} zoomControl={false} attributionControl={false} dragging={false} className="h-full w-full">
         <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
         <Fit worker={a} job={b} />
-        <CircleMarker center={b} radius={7} pathOptions={{ color: "#1A1A1A", fillColor: "#1A1A1A", fillOpacity: 1, weight: 2 }} />
-        <CircleMarker center={a} radius={7} pathOptions={{ color: "#4A2C1D", fillColor: "#6B4226", fillOpacity: 1, weight: 2 }} />
+        <CircleMarker center={b} radius={7} pathOptions={{ color: "#ffffff", fillColor: "#111111", fillOpacity: 1, weight: 3 }} />
+        <CircleMarker center={a} radius={7} pathOptions={{ color: "#ffffff", fillColor: "#2563EB", fillOpacity: 1, weight: 3 }} />
       </MapContainer>
     </div>
   );

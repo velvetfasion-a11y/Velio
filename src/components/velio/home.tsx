@@ -38,6 +38,7 @@ import { runWithBankId } from "@/lib/velio/bankid-gate";
 import { useVelio } from "@/lib/velio/store";
 import { jobPriceDetail } from "@/lib/velio/price";
 import { AppHeader } from "@/components/velio/header";
+import { markThreadRead, unreadCount } from "@/components/velio/chat-chrome";
 import { cn } from "@/lib/cn";
 import { BottomSheet, Btn, StepProgress, TrustNote } from "@/components/velio/ui";
 import { asset } from "@/lib/velio/asset";
@@ -450,9 +451,14 @@ export function InboxScreen() {
   const closeSheet = useVelio((state) => state.closeSheet);
   const go = useVelio((state) => state.go);
 
+  const [readyToCount, setReadyToCount] = useState(false);
+
   useEffect(() => {
     // Meddelanden is always the conversation list — never keep a chat sheet open here.
     closeSheet();
+    // Unread badges read device-local markers, so only count after mount.
+    const frame = window.requestAnimationFrame(() => setReadyToCount(true));
+    return () => window.cancelAnimationFrame(frame);
   }, [closeSheet]);
 
   // Include booked providers even if a thread was never seeded (e.g. older sessions).
@@ -479,20 +485,23 @@ export function InboxScreen() {
     });
 
   return (
-    <div className="bg-cream">
+    <div className="min-h-full bg-white">
       <AppHeader />
-      <div className="px-4 pt-5 pb-8">
-        <h1 className="ios-title mb-2 text-[2.15rem]">Meddelanden</h1>
-        <p className="mb-4 text-sm text-muted">Håll kontakten i VELIO. Dela inte personnummer och betala inte utanför appen.</p>
+      <div className="pt-4 pb-8">
+        <div className="px-4">
+          <h1 className="text-[28px] leading-tight font-bold tracking-tight text-[#0B0B0C]">Meddelanden</h1>
+          <p className="mt-1 mb-2 text-[12px] text-[#6B7280]">🛡️ Betala alltid i VELIO för fullt skydd</p>
+        </div>
         {threads.length === 0 ? (
-          <div>
-            <p className="text-sm text-muted">Inga meddelanden ännu.</p>
-            <button type="button" onClick={() => go("home")} className="mt-4 rounded-full bg-ink px-4 py-2.5 text-sm font-semibold text-paper">
+          <div className="mx-4 mt-6 rounded-2xl bg-[#F8F9FA] px-5 py-8 text-center">
+            <p className="text-[15px] font-semibold text-[#0B0B0C]">Inga meddelanden ännu</p>
+            <p className="mt-1 text-[13px] text-[#5B6168]">När du bokar eller tar ett uppdrag hamnar chatten här.</p>
+            <button type="button" onClick={() => go("home")} className="mt-4 rounded-full bg-[#111111] px-5 py-2.5 text-[14px] font-semibold text-white">
               Hitta uppdrag
             </button>
           </div>
         ) : null}
-        <div className="space-y-3">
+        <ul>
           {threads.map(({ providerId, messages, last, booking }) => {
             const provider = providerById(providerId);
             const peer = peers[providerId];
@@ -514,9 +523,7 @@ export function InboxScreen() {
                   ? "På plats"
                   : active
                     ? "Aktiv nu"
-                    : provider
-                      ? `Om ${provider.etaMin} min`
-                      : "Chatt";
+                    : null;
             const preview =
               last?.text ||
               (last?.card?.kind === "request"
@@ -528,41 +535,62 @@ export function InboxScreen() {
                       ? "Bokning accepterad — öppna chatten"
                       : "Bokningsförfrågan"
                     : "Öppna konversationen");
+            const unread = readyToCount ? unreadCount(providerId, messages) : 0;
+            const service = provider ? serviceById(provider.serviceId) : null;
             return (
-              <button
-                key={providerId}
-                type="button"
-                onClick={() => openThread(providerId, peer && !provider ? { accountId: peer.id } : undefined)}
-                className="flex w-full items-start gap-3 rounded-[1.4rem] border border-line bg-paper/50 px-3 py-3 text-left"
-              >
-                {provider?.photo ? (
-                  <img src={provider.photo} alt="" className="size-12 shrink-0 rounded-full object-cover" />
-                ) : (
-                  <span className="grid size-12 shrink-0 place-items-center rounded-full bg-sand text-sm font-semibold">
-                    {initials || "—"}
+              <li key={providerId}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    markThreadRead(providerId, messages.length);
+                    openThread(providerId, peer && !provider ? { accountId: peer.id } : undefined);
+                  }}
+                  className="flex w-full items-center gap-3 px-4 text-left active:bg-[#F8F9FA]"
+                >
+                  <span className="relative shrink-0 py-3">
+                    {provider?.photo ? (
+                      <img src={provider.photo} alt="" className="size-12 rounded-full object-cover" />
+                    ) : (
+                      <span className="grid size-12 place-items-center rounded-full bg-[#111111] text-[14px] font-semibold text-white">
+                        {initials || "—"}
+                      </span>
+                    )}
+                    {active ? <span className="absolute right-0 bottom-3 size-3.5 rounded-full border-2 border-white bg-[#16A34A]" /> : null}
                   </span>
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="flex min-w-0 items-center gap-1 font-semibold">
-                      <span className="truncate">{name}</span>
-                      {provider?.demo ? (
-                        <span className="rounded-full bg-brown px-1.5 py-0.5 text-[10px] font-semibold text-paper">Demo</span>
-                      ) : provider ? (
-                        <BadgeCheck className="size-4 shrink-0 fill-gold text-paper" />
+                  <span className="min-w-0 flex-1 border-b border-[#ECEEF1] py-3">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="flex min-w-0 items-center gap-1">
+                        <span className={cn("truncate text-[15px] text-[#0B0B0C]", unread ? "font-bold" : "font-semibold")}>{name}</span>
+                        {provider?.demo ? (
+                          <span className="shrink-0 rounded-full bg-[#F3F4F6] px-1.5 py-0.5 text-[10px] font-semibold text-[#5B6168]">Demo</span>
+                        ) : provider ? (
+                          <BadgeCheck aria-label="Verifierad" className="size-4 shrink-0 fill-[#2563EB] text-white" />
+                        ) : null}
+                      </span>
+                      <span className={cn("shrink-0 text-[12px]", unread ? "font-semibold text-[#2563EB]" : "text-[#8E95A0]")}>{last?.time ?? ""}</span>
+                    </span>
+                    <span className="mt-0.5 flex items-center gap-2">
+                      <span className={cn("min-w-0 flex-1 truncate text-[14px]", unread ? "font-medium text-[#0B0B0C]" : "text-[#5B6168]")}>
+                        {last?.from === "me" ? "Du: " : ""}
+                        {preview}
+                      </span>
+                      {unread ? (
+                        <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-[#2563EB] px-1.5 text-[11px] font-bold text-white">{unread > 9 ? "9+" : unread}</span>
                       ) : null}
                     </span>
-                    <span className={cn("flex shrink-0 items-center gap-1.5 text-sm font-medium", active ? "text-ok" : "text-muted")}>
-                      <span className={cn("size-2 rounded-full", active ? "bg-ok" : "bg-muted")} />
-                      {presence}
-                    </span>
+                    {service || presence ? (
+                      <span className="mt-0.5 block truncate text-[12px] text-[#8E95A0]">
+                        {service?.name}
+                        {service && presence ? " · " : ""}
+                        {presence ? <span className="font-medium text-[#16A34A]">{presence}</span> : null}
+                      </span>
+                    ) : null}
                   </span>
-                  <span className="mt-0.5 block truncate text-sm text-muted">{preview}</span>
-                </span>
-              </button>
+                </button>
+              </li>
             );
           })}
-        </div>
+        </ul>
       </div>
     </div>
   );
