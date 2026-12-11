@@ -253,7 +253,7 @@ service cloud.firestore {
     }
 
     function isPaymentStatus(value) {
-      return value in ['requires_payment', 'processing', 'succeeded', 'failed', 'canceled', 'refunded', 'partially_refunded', 'disputed'];
+      return value in ['requires_payment', 'processing', 'succeeded', 'failed', 'canceled', 'refunded', 'partially_refunded', 'disputed', 'dispute_lost'];
     }
 
     function isAdmin() {
@@ -269,7 +269,8 @@ service cloud.firestore {
     }
 
     function isPayoutStatus(value) {
-      return value in ['none', 'scheduled', 'paid', 'failed'];
+      // on_hold / awaiting_customer are written by the VE-4 payout + completion API (server only).
+      return value in ['none', 'scheduled', 'paid', 'failed', 'on_hold', 'awaiting_customer'];
     }
 
     function isCallStatus(status) {
@@ -545,7 +546,7 @@ service cloud.firestore {
         data.category is string &&
         data.category.size() >= 1 &&
         data.category.size() <= 80 &&
-        data.status in ['open', 'assigned', 'completed', 'cancelled'] &&
+        data.status in ['open', 'assigned', 'worker_completed', 'completed', 'cancelled'] &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt) &&
         isValidOptionalString(data, 'description', 0, 8000) &&
@@ -902,7 +903,7 @@ service cloud.firestore {
     // Booking confirmed: the owner accepted this worker (status assigned), the job is done,
     // or the server captured the payment.
     function jobIsBooked(jobId) {
-      return jobDoc(jobId).status in ['assigned', 'completed'] ||
+      return jobDoc(jobId).status in ['assigned', 'worker_completed', 'completed'] ||
         jobDoc(jobId).get('paymentStatus', '') in ['succeeded', 'partially_refunded', 'disputed'];
     }
 
@@ -960,6 +961,7 @@ service cloud.firestore {
       allow create: if isAuthenticated() && accountIsOpen() &&
         request.resource.data.ownerId == request.auth.uid &&
         isValidJob(request.resource.data) &&
+        request.resource.data.status == 'open' &&
         omitsServerPaymentFields() &&
         !request.resource.data.keys().hasAny(legacyPrivateFields());
       allow update: if isAuthenticated() && (
@@ -971,6 +973,8 @@ service cloud.firestore {
           request.resource.data.ownerId == resource.data.ownerId &&
           isValidJob(request.resource.data) &&
           addsNoPrivateJobFields() &&
+          // worker_completed starts the 48 h auto-release; only the payments API sets it.
+          !(resource.data.status != 'worker_completed' && request.resource.data.status == 'worker_completed') &&
           !(resource.data.status != 'cancelled' && request.resource.data.status == 'cancelled') &&
           !(request.resource.data.diff(resource.data).affectedKeys().hasAny(['schedule', 'description']) && !jobIsOpenForChange()) &&
           workerIdOk() &&
