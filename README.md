@@ -4,7 +4,7 @@ Boka elektriker, städning, trädgård och andra hemtjänster nära dig i Stockh
 
 ## Auth & database
 
-- **Inloggning:** Google OAuth, e-post med engångskod, eller BankID. BankID går via TIC Identitys REST-API i `stripe-api` (`TIC_API_KEY`, `TIC_ENV`). Business kräver BankID.
+- **Inloggning:** Google OAuth, e-post med engångskod, eller BankID. BankID går direkt mot BankID RP API v6.0 i `stripe-api` (`BANKID_ENV`, `BANKID_CERT_P12_BASE64`, `BANKID_CERT_PASSPHRASE`, `VELIO_PN_SECRET`). Business kräver BankID.
 - **Databas:** Postgres (`DATABASE_URL`) i produktion. Lokalt används PGlite i minnet.
 
 ## Development
@@ -33,6 +33,11 @@ Miljövariabler på Vercel:
 - `STRIPE_WEBHOOK_SECRET` — `whsec_...` från webhooken mot `/api/webhooks/stripe`
 - `FIREBASE_SERVICE_ACCOUNT` — tjänstekontots JSON på en rad
 - `CRON_SECRET` — valfritt. Vercel anropar `/api/cron/release-payouts` varje timme med den som Bearer-token
+- `BANKID_ENV` — `test` eller `production`. Saknas värdet är BankID av
+- `BANKID_CERT_P12_BASE64` — bankens RP-certifikat (`.p12`/`.pfx`) som base64
+- `BANKID_CERT_PASSPHRASE` — lösenord till certifikatet
+- `BANKID_RETURN_URL` — valfri https-adress som BankID öppnar på samma enhet
+- `VELIO_PN_SECRET` — minst 32 tecken. Krypterar personnumret och nyckeln för uppslag. Rotera inte utan att kryptera om `identityPrivate`
 
 Miljövariabler i GitHub Pages-bygget:
 

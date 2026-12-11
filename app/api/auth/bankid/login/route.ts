@@ -4,7 +4,7 @@ const noStore = { "cache-control": "private, no-store" };
 
 /**
  * Retired. This route used to mint a verified session from a personnummer in the JSON body,
- * without a BankID order. Login now happens only after TIC Identity poll returns complete
+ * without a BankID order. Login now happens only after BankID collect returns complete
  * (`stripe-api` `/api/identity/bankid/collect`).
  */
 export async function POST() {

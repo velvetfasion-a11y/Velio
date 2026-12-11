@@ -1,4 +1,4 @@
-// Not mounted. Login and verification go through TIC Identity in stripe-api.
+// Not mounted. Login and verification go through the direct BankID RP API in stripe-api (lib/bankid-rp.js).
 import { env } from "@/lib/velio/auth-config";
 
 export function bankIdConfigured(): boolean {
