@@ -29,14 +29,14 @@ Betalningen sker i appen. Ingen värdsida och ingen redirect till en betalkassa.
 
 Miljövariabler på Vercel:
 
-- `STRIPE_SECRET_KEY` — begränsad testnyckel (`rk_test_...`) eller `sk_test_...`
+- `STRIPE_SECRET_KEY` — `sk_test_`/`rk_test_` för testläge, `sk_live_`/`rk_live_` för riktiga betalningar
 - `STRIPE_WEBHOOK_SECRET` — `whsec_...` från webhooken mot `/api/webhooks/stripe`
 - `FIREBASE_SERVICE_ACCOUNT` — tjänstekontots JSON på en rad
 - `CRON_SECRET` — valfritt. Vercel anropar `/api/cron/release-payouts` varje timme med den som Bearer-token
 
 Miljövariabler i GitHub Pages-bygget:
 
-- `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` — `pk_test_...`. Saknas den visas testläget i appen
+- `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` — `pk_test_...` (testläge) eller `pk_live_...` (riktiga kort). Saknas den körs en lokal demo
 - `NEXT_PUBLIC_VELIO_API_BASE` — basadressen till Vercel-projektet, utan avslutande snedstreck
 - `NEXT_PUBLIC_TURN_URL` — valfri TURN-adress, flera separerade med komma. Behövs när en strikt brandvägg blockerar ljudet. Stun `stun:stun.l.google.com:19302` används alltid
 - `NEXT_PUBLIC_TURN_USERNAME` och `NEXT_PUBLIC_TURN_CREDENTIAL` — valfria. De syns i den publicerade sidan, så använd kortlivade uppgifter från Twilio, Metered eller Cloudflare

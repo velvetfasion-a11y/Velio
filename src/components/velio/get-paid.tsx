@@ -13,7 +13,7 @@ export function GetPaidCard() {
 
   const start = async () => {
     setError("");
-    if (mode !== "test") {
+    if (mode === "demo") {
       setOpen(true);
       return;
     }
@@ -73,12 +73,12 @@ export function GetPaidCard() {
         Få betalt
       </button>
       {error ? <p className="mt-2 text-sm text-[#9B2C2C]">{error}</p> : null}
-      {open && mode !== "test" ? (
+      {open && mode === "demo" ? (
         <p className="mt-3 rounded-2xl bg-sand px-3 py-3 text-sm leading-relaxed text-muted">
           Testläge. Kontokopplingen visas här i appen när testnyckeln och betaltjänsten är på plats. Ingen uppgift lämnar den här sidan.
         </p>
       ) : null}
-      {open && mode === "test" ? <div className="mt-4">{panel}</div> : null}
+      {open && mode !== "demo" ? <div className="mt-4">{panel}</div> : null}
     </section>
   );
 }

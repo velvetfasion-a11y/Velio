@@ -281,6 +281,8 @@ export function BusinessSetup() {
       photos,
       offers: active.map(({ name, hours, price }) => ({ name, hours, price })),
       areas: [`${where} · ${km} km`],
+      radiusKm: km,
+      ...(typeof area?.lat === "number" && typeof area?.lng === "number" ? { lat: area.lat, lng: area.lng } : {}),
       sellerKind: seller === "private" ? "private" : "company",
       demo: true,
       nationalId: seller === "private" ? pn : undefined,
@@ -566,7 +568,7 @@ export function BusinessSetup() {
                         if (!file) return;
                         void readPhoto(file).then((src) => {
                           setPhotos((current) => [...current, src].slice(0, 4));
-                          showToast("Förhandsvisning här. Uppladdning kommer snart.");
+                          showToast("Bilden sparas när du publicerar");
                         });
                       }}
                     />

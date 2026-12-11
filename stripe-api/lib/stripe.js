@@ -1,10 +1,22 @@
 import Stripe from "stripe";
 
+/** Accept Stripe test and live secret keys (standard or restricted). */
+const KEY_PREFIXES = ["sk_test_", "rk_test_", "sk_live_", "rk_live_"];
+
+function assertStripeKey(key) {
+  if (!KEY_PREFIXES.some((prefix) => key.startsWith(prefix))) {
+    throw new Error("STRIPE_SECRET_KEY must be a Stripe secret key (sk_/rk_, test or live)");
+  }
+}
+
+export function stripeIsLive() {
+  const key = process.env.STRIPE_SECRET_KEY || "";
+  return key.startsWith("sk_live_") || key.startsWith("rk_live_");
+}
+
 export function stripeClient() {
   const key = process.env.STRIPE_SECRET_KEY || "";
-  if (!key.startsWith("sk_test_") && !key.startsWith("rk_test_")) {
-    throw new Error("STRIPE_SECRET_KEY must be a test key");
-  }
+  assertStripeKey(key);
   return new Stripe(key, { apiVersion: "2024-12-18.acacia" });
 }
 
@@ -13,9 +25,7 @@ const V2_VERSION = "2026-11-18.preview";
 /** Accounts v2 (new Connect platforms can no longer create v1 accounts). */
 export async function stripeV2(method, path, body) {
   const key = process.env.STRIPE_SECRET_KEY || "";
-  if (!key.startsWith("sk_test_") && !key.startsWith("rk_test_")) {
-    throw new Error("STRIPE_SECRET_KEY must be a test key");
-  }
+  assertStripeKey(key);
   const response = await fetch(`https://api.stripe.com${path}`, {
     method,
     headers: {

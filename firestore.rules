@@ -415,7 +415,7 @@ service cloud.firestore {
 
     function isValidBusiness(data) {
       return hasRequiredFields(['uid', 'companyName', 'published', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['uid', 'companyName', 'description', 'services', 'serviceArea', 'photoURL', 'published', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(['uid', 'companyName', 'description', 'services', 'serviceArea', 'photoURL', 'published', 'createdAt', 'updatedAt', 'lat', 'lng', 'radiusKm']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         data.companyName is string &&
@@ -427,7 +427,53 @@ service cloud.firestore {
         isValidOptionalString(data, 'description', 0, 4000) &&
         isValidOptionalString(data, 'serviceArea', 0, 120) &&
         isValidOptionalUrl(data, 'photoURL') &&
-        (!('services' in data) || isStringList(data.services, 30, 80));
+        (!('services' in data) || isStringList(data.services, 30, 80)) &&
+        isValidPublicGeo(data);
+    }
+
+    // Approximate public position (the client snaps it to a ~500 m grid) and travel radius.
+    function isValidPublicGeo(data) {
+      return (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90)) &&
+        (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180)) &&
+        (!('radiusKm' in data) || (data.radiusKm is number && data.radiusKm > 0 && data.radiusKm <= 500));
+    }
+
+    // Compressed JPEG data URL kept inside Firestore while Cloud Storage is off (Spark plan).
+    function isPhotoData(value) {
+      return value is string && value.size() <= 150000 && value.matches('^data:image/(jpeg|png|webp);base64,.*');
+    }
+
+    function isValidPhotos(data) {
+      return hasRequiredFields(['uid', 'updatedAt']) &&
+        hasOnlyAllowedFields(['uid', 'avatar', 'work', 'updatedAt']) &&
+        data.uid == request.auth.uid &&
+        isValidTimestamp(data.updatedAt) &&
+        (!('avatar' in data) || data.avatar == null || isPhotoData(data.avatar)) &&
+        (!('work' in data) || (data.work is list && data.work.size() <= 4 &&
+          (data.work.size() < 1 || isPhotoData(data.work[0])) &&
+          (data.work.size() < 2 || isPhotoData(data.work[1])) &&
+          (data.work.size() < 3 || isPhotoData(data.work[2])) &&
+          (data.work.size() < 4 || isPhotoData(data.work[3]))));
+    }
+
+    // Public review: display name, stars and short text only. No email, phone or ID.
+    function isValidReview(data, reviewId) {
+      return hasRequiredFields(['reviewerId', 'workerId', 'rating', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(['reviewerId', 'workerId', 'rating', 'text', 'reviewerName', 'jobId', 'createdAt', 'updatedAt']) &&
+        data.reviewerId == request.auth.uid &&
+        data.workerId is string &&
+        data.workerId.size() >= 1 &&
+        data.workerId.size() <= 128 &&
+        data.workerId != request.auth.uid &&
+        reviewId == request.auth.uid + '_' + data.workerId &&
+        data.rating is int &&
+        data.rating >= 1 &&
+        data.rating <= 5 &&
+        isValidOptionalString(data, 'text', 0, 1000) &&
+        isValidOptionalString(data, 'reviewerName', 0, 80) &&
+        isValidOptionalString(data, 'jobId', 0, 128) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
     }
 
     function isValidBusinessUpdate(data) {
@@ -437,7 +483,7 @@ service cloud.firestore {
 
     function isValidJob(data) {
       return hasRequiredFields(['ownerId', 'title', 'category', 'status', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['ownerId', 'title', 'category', 'description', 'locationLabel', 'schedule', 'budget', 'price', 'priceType', 'estHours', 'status', 'completedAt', 'paymentStatus', 'paymentIntentId', 'paidAt', 'payoutStatus', 'transferId', 'offerId', 'workerId', 'amountOre', 'feeOre', 'workOre', 'currency', 'refundedOre', 'disputeId', 'disputeStatus', 'cancelledBy', 'cancelReason', 'cancelledAt', 'workerLat', 'workerLng', 'workerEtaMin', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(['ownerId', 'title', 'category', 'description', 'locationLabel', 'lat', 'lng', 'schedule', 'budget', 'price', 'priceType', 'estHours', 'status', 'completedAt', 'paymentStatus', 'paymentIntentId', 'paidAt', 'payoutStatus', 'transferId', 'offerId', 'workerId', 'amountOre', 'feeOre', 'workOre', 'currency', 'refundedOre', 'disputeId', 'disputeStatus', 'cancelledBy', 'cancelReason', 'cancelledAt', 'workerLat', 'workerLng', 'workerEtaMin', 'createdAt', 'updatedAt']) &&
         data.ownerId is string &&
         data.title is string &&
         data.title.size() >= 1 &&
@@ -450,6 +496,7 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt) &&
         isValidOptionalString(data, 'description', 0, 8000) &&
         isValidOptionalString(data, 'locationLabel', 0, 200) &&
+        isValidPublicGeo(data) &&
         (!('schedule' in data) || data.schedule is map) &&
         (!('budget' in data) || (data.budget is number && data.budget >= 0)) &&
         (!('priceType' in data) || data.priceType in ['quote', 'budget', 'fixed', 'hourly']) &&
@@ -993,6 +1040,21 @@ service cloud.firestore {
       allow create: if isAuthenticated() && isValidAnalyticsEvent(request.resource.data);
       allow read: if isAdmin();
       allow update, delete: if false;
+    }
+
+    match /photos/{userId} {
+      allow read: if true;
+      allow create, update: if isOwner(userId) && isValidPhotos(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if isAuthenticated() && isValidReview(request.resource.data, reviewId);
+      allow update: if isAuthenticated() && resource.data.reviewerId == request.auth.uid &&
+        isValidReview(request.resource.data, reviewId) &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAuthenticated() && resource.data.reviewerId == request.auth.uid;
     }
 
     match /payouts/{payoutId} {

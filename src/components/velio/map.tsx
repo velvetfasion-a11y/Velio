@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { Fragment, useEffect, useMemo } from "react";
 import { MapContainer, TileLayer, Marker, Popup, CircleMarker, Circle, useMap } from "react-leaflet";
 import L from "leaflet";
-import { coordsForArea, type Provider } from "@/lib/velio/data";
+import { distanceLabel, hasRealCoords, providerCoords, providerDistanceKm, type Provider } from "@/lib/velio/data";
 import type { UserLocation } from "@/lib/velio/geo";
 import "leaflet/dist/leaflet.css";
 
@@ -31,7 +31,7 @@ function FitView({
   const map = useMap();
   useEffect(() => {
     const points: [number, number][] = people.map((person) => {
-      const c = coordsForArea(person.area);
+      const c = providerCoords(person);
       return [c.lat, c.lng];
     });
     if (userLocation) points.push([userLocation.lat, userLocation.lng]);
@@ -72,7 +72,7 @@ export function CityMap({
     if (activeId) {
       const person = people.find((item) => item.id === activeId);
       if (person) {
-        const c = coordsForArea(person.area);
+        const c = providerCoords(person);
         return [c.lat, c.lng] as [number, number];
       }
     }
@@ -109,9 +109,18 @@ export function CityMap({
           </>
         ) : null}
         {people.map((person) => {
-          const c = coordsForArea(person.area);
+          const c = providerCoords(person);
           const active = person.id === activeId;
+          const away = distanceLabel(providerDistanceKm(person, you));
           return (
+            <Fragment key={person.id}>
+            {hasRealCoords(person) ? (
+              <Circle
+                center={[c.lat, c.lng]}
+                radius={500}
+                pathOptions={{ color: "#4A2C1D", weight: 1, fillColor: "#4A2C1D", fillOpacity: active ? 0.22 : 0.12 }}
+              />
+            ) : null}
             <Marker
               key={person.id}
               position={[c.lat, c.lng]}
@@ -126,11 +135,13 @@ export function CityMap({
                 <button type="button" className="text-left text-sm font-semibold" onClick={() => onSelect?.(person.id)}>
                   {person.name}
                   <span className="mt-0.5 block text-xs font-normal text-muted">
-                    {person.area} · fr. {person.price} kr
+                    {person.area} · fr. {person.price} kr{away ? ` · ${away}` : ""}
                   </span>
+                  {person.radiusKm ? <span className="mt-0.5 block text-xs font-normal text-muted">Tar jobb inom {person.radiusKm} km</span> : null}
                 </button>
               </Popup>
             </Marker>
+            </Fragment>
           );
         })}
       </MapContainer>

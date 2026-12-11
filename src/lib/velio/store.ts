@@ -220,6 +220,10 @@ export type Listing = {
   demo?: boolean;
   /** Private. Written only to users/{uid}.nationalId, never onto the public profile. */
   nationalId?: string;
+  /** Centre of the service area and how far the helper travels. */
+  lat?: number;
+  lng?: number;
+  radiusKm?: number;
 };
 
 export type BusinessForm = {
@@ -276,6 +280,9 @@ export type PostedJob = {
   ownerId?: string;
   ownerName?: string;
   status?: string;
+  /** Approximate job position (~500 m grid). */
+  lat?: number;
+  lng?: number;
 };
 
 export type CheckoutDraft = {
@@ -1385,6 +1392,20 @@ export const useVelio = create<VelioState>()(
       },
       setAvatar: (avatar) => {
         set({ profile: { ...get().profile, avatar } });
+        if (get().loggedIn && isCloudActive() && avatar.startsWith("data:")) {
+          void (async () => {
+            try {
+              const { compressDataUrl } = await import("@/lib/velio/image");
+              const { saveCloudPhotos } = await import("@/lib/firebase/cloud");
+              const small = await compressDataUrl(avatar, 100_000, 480);
+              if (!small) throw new Error("too large");
+              await saveCloudPhotos({ avatar: small });
+              get().showToast("Profilbilden är sparad");
+            } catch {
+              get().showToast("Profilbilden visas här men kunde inte sparas på servern ännu");
+            }
+          })();
+        }
         const own = ownBusiness({ accountId: get().accountId, directory: get().directory, loggedIn: get().loggedIn });
         if (!own) return;
         const directory = get().directory.map((item) => (item.id === own.id ? { ...item, photo: avatar } : item));
@@ -1893,6 +1914,16 @@ export const useVelio = create<VelioState>()(
             : get().bookings,
         });
         get().showToast(tip > 0 ? `Tack! ${kr(tip)} i dricks är skickat.` : "Tack för betyget");
+        if (providerId && get().loggedIn && isCloudActive()) {
+          void (async () => {
+            try {
+              const { saveCloudReview } = await import("@/lib/firebase/cloud");
+              await saveCloudReview({ workerId: providerId, rating, reviewerName: get().profile.name });
+            } catch {
+              get().showToast("Betyget sparades bara på den här enheten");
+            }
+          })();
+        }
       },
       finishOnboard: (listing) => {
         if (!get().idVerified) {
@@ -2045,7 +2076,22 @@ export const useVelio = create<VelioState>()(
               orgNumber: listing.orgNumber,
               nationalId: listing.nationalId,
               fTax: listing.fTax,
+              lat: listing.lat,
+              lng: listing.lng,
+              radiusKm: listing.radiusKm,
             });
+            // Photos go to Firestore as small JPEG data URLs (Cloud Storage needs the Blaze plan).
+            try {
+              const { compressDataUrl } = await import("@/lib/velio/image");
+              const { saveCloudPhotos } = await import("@/lib/firebase/cloud");
+              const work = (
+                await Promise.all((listing.photos ?? []).filter((src) => src.startsWith("data:")).slice(0, 4).map((src) => compressDataUrl(src, 120_000)))
+              ).filter((src): src is string => Boolean(src));
+              const avatar = profile.avatar?.startsWith("data:") ? await compressDataUrl(profile.avatar, 100_000, 480) : null;
+              await saveCloudPhotos({ ...(avatar ? { avatar } : {}), work });
+            } catch (error) {
+              console.warn("VELIO: photos not saved", error);
+            }
             const where = areaSummary(listing.areas);
             const published = listingToProvider({
               id,

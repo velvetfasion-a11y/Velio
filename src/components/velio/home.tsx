@@ -31,7 +31,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { coordsForArea, distanceKm, greetingName, providerById, providerTradeNames, ratingLabel, resolveServiceId, serviceById, services, subcategoryById, type ServiceIcon, type ServiceId } from "@/lib/velio/data";
+import { coordsForArea, distanceKm, greetingName, providerCoords, providerById, providerTradeNames, ratingLabel, resolveServiceId, serviceById, services, subcategoryById, type ServiceIcon, type ServiceId } from "@/lib/velio/data";
 import { useVelio } from "@/lib/velio/store";
 import { jobPriceDetail } from "@/lib/velio/price";
 import { AppHeader } from "@/components/velio/header";
@@ -146,8 +146,8 @@ export function Home() {
     )
     .sort((a, b) => {
       if (!origin) return 0;
-      const left = distanceKm(origin, coordsForArea(a.place || a.area));
-      const right = distanceKm(origin, coordsForArea(b.place || b.area));
+      const left = distanceKm(origin, providerCoords(a));
+      const right = distanceKm(origin, providerCoords(b));
       return left - right;
     });
 
@@ -819,6 +819,7 @@ function JobSheet() {
       price,
       priceType,
       ...(hours ? { estHours: hours } : {}),
+      ...(typeof pickedAddress.lat === "number" && typeof pickedAddress.lng === "number" ? { lat: pickedAddress.lat, lng: pickedAddress.lng } : {}),
     });
     setDone(true);
     saveJobDraft(null);

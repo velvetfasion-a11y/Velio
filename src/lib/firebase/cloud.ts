@@ -25,7 +25,9 @@ import { chooseDisplayName } from "@/lib/firebase/display-name";
 import { setCloudActive, setPreferCustomer, prefersCustomer } from "@/lib/firebase/session";
 import {
   deprecatedServiceMap,
+  fuzzCoords,
   initialsOf,
+  radiusFromText,
   resolveServiceId,
   services,
   setProviders,
@@ -189,10 +191,155 @@ function businessToProvider(id: string, data: DocumentData): Provider {
     fTax: parseFtax(description),
     sellerKind,
     demo: true,
+    ...geoOf(data, serviceArea),
   };
 }
 
-function emitDirectory(list: Provider[]) {
+/** Saved public position + radius. Old profiles fall back to the "· 15 km" text and the district centre. */
+function geoOf(data: DocumentData, serviceArea: string): Pick<Provider, "lat" | "lng" | "radiusKm"> {
+  const lat = typeof data.lat === "number" && Number.isFinite(data.lat) ? data.lat : undefined;
+  const lng = typeof data.lng === "number" && Number.isFinite(data.lng) ? data.lng : undefined;
+  const radiusKm = typeof data.radiusKm === "number" && data.radiusKm > 0 ? data.radiusKm : radiusFromText(serviceArea);
+  return {
+    ...(lat != null && lng != null ? { lat, lng } : {}),
+    ...(radiusKm ? { radiusKm } : {}),
+  };
+}
+
+/* ---------- Photos and reviews kept in Firestore (public, no personal data) ---------- */
+
+type StoredPhotos = { avatar?: string; work?: string[] };
+const photoCache = new Map<string, StoredPhotos | null>();
+const photoLoading = new Set<string>();
+const reviewTotals = new Map<string, { sum: number; count: number; text: string; name: string }>();
+let lastDirectory: Provider[] = [];
+
+function photoData(value: unknown) {
+  return typeof value === "string" && value.startsWith("data:image/") ? value : undefined;
+}
+
+function enrich(list: Provider[]): Provider[] {
+  return list.map((item) => {
+    const photos = photoCache.get(item.id);
+    const review = reviewTotals.get(item.id);
+    return {
+      ...item,
+      ...(photos?.avatar ? { photo: photos.avatar } : {}),
+      ...(photos?.work?.length ? { photos: photos.work } : {}),
+      ...(review && review.count
+        ? {
+            rating: Math.round((review.sum / review.count) * 10) / 10,
+            reviews: review.count,
+            ...(review.text ? { quote: review.text, reviewer: review.name } : {}),
+          }
+        : {}),
+    };
+  });
+}
+
+function loadPhotos(ids: string[]) {
+  for (const id of ids) {
+    if (photoCache.has(id) || photoLoading.has(id)) continue;
+    photoLoading.add(id);
+    void getDoc(doc(db(), "photos", id))
+      .then((snap) => {
+        const data = snap.exists() ? snap.data() : null;
+        const work = Array.isArray(data?.work) ? (data.work as unknown[]).map(photoData).filter((src): src is string => Boolean(src)) : [];
+        photoCache.set(id, data ? { avatar: photoData(data.avatar), work } : null);
+        if (data) emitDirectory(lastDirectory);
+      })
+      .catch(() => photoCache.set(id, null))
+      .finally(() => photoLoading.delete(id));
+  }
+}
+
+function watchReviews() {
+  try {
+    unsubs.push(
+      onSnapshot(
+        collection(db(), "reviews"),
+        (snap) => {
+          reviewTotals.clear();
+          for (const item of snap.docs) {
+            const data = item.data();
+            const workerId = asString(data.workerId);
+            const rating = typeof data.rating === "number" ? data.rating : 0;
+            if (!workerId || rating < 1 || rating > 5) continue;
+            const prev = reviewTotals.get(workerId) ?? { sum: 0, count: 0, text: "", name: "" };
+            const text = asString(data.text);
+            reviewTotals.set(workerId, {
+              sum: prev.sum + rating,
+              count: prev.count + 1,
+              text: text || prev.text,
+              name: text ? asString(data.reviewerName) : prev.name,
+            });
+          }
+          emitDirectory(lastDirectory);
+        },
+        () => {
+          /* Reviews not readable yet (rules not deployed). Ratings stay at 0. */
+        },
+      ),
+    );
+  } catch {
+    /* Firestore unavailable. */
+  }
+}
+
+/** Save the signed-in person's profile photo and/or work photos (compressed data URLs). */
+export async function saveCloudPhotos(input: { avatar?: string | null; work?: string[] }) {
+  const uid = uidOrThrow();
+  const payload: Record<string, unknown> = { uid, updatedAt: serverTimestamp() };
+  if (input.avatar !== undefined) payload.avatar = input.avatar ?? deleteField();
+  if (input.work) payload.work = input.work.slice(0, 4);
+  await setDoc(doc(db(), "photos", uid), payload, { merge: true });
+  const prev = photoCache.get(uid) ?? {};
+  photoCache.set(uid, {
+    avatar: input.avatar === undefined ? prev?.avatar : input.avatar ?? undefined,
+    work: input.work ?? prev?.work,
+  });
+  if (lastDirectory.length) emitDirectory(lastDirectory);
+}
+
+export async function loadOwnPhotos(uid: string): Promise<StoredPhotos | null> {
+  try {
+    const snap = await getDoc(doc(db(), "photos", uid));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    const work = Array.isArray(data.work) ? (data.work as unknown[]).map(photoData).filter((src): src is string => Boolean(src)) : [];
+    const stored = { avatar: photoData(data.avatar), work };
+    photoCache.set(uid, stored);
+    return stored;
+  } catch {
+    return null;
+  }
+}
+
+/** One public review per customer and helper. Updating replaces the earlier stars. */
+export async function saveCloudReview(input: { workerId: string; rating: number; text?: string; reviewerName?: string; jobId?: string }) {
+  const uid = uidOrThrow();
+  if (input.workerId === uid) throw new Error("Du kan inte betygsätta dig själv.");
+  const ref = doc(db(), "reviews", `${uid}_${input.workerId}`);
+  const existing = await getDoc(ref).catch(() => null);
+  const payload: Record<string, unknown> = {
+    reviewerId: uid,
+    workerId: input.workerId,
+    rating: Math.min(5, Math.max(1, Math.round(input.rating))),
+    createdAt: existing?.exists() ? existing.data().createdAt : serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  const text = input.text?.trim().slice(0, 1000);
+  if (text) payload.text = text;
+  const name = input.reviewerName?.trim().split(/\s+/)[0]?.slice(0, 80);
+  if (name) payload.reviewerName = name;
+  if (input.jobId) payload.jobId = input.jobId.slice(0, 128);
+  await setDoc(ref, payload);
+}
+
+function emitDirectory(raw: Provider[]) {
+  lastDirectory = raw;
+  loadPhotos(raw.map((item) => item.id));
+  const list = enrich(raw);
   setProviders(list);
   const own = list.find((item) => item.id === firebaseAuth().currentUser?.uid);
   const state = useVelio.getState();
@@ -248,6 +395,7 @@ function jobFromDoc(id: string, data: DocumentData): PostedJob {
     ...(normalized.estHours ? { estHours: normalized.estHours } : {}),
     ownerId: asString(data.ownerId),
     status: asString(data.status) || "open",
+    ...(typeof data.lat === "number" && typeof data.lng === "number" ? { lat: data.lat, lng: data.lng } : {}),
   };
 }
 
@@ -325,6 +473,8 @@ export function stopCloudSession() {
   jobBuffer.clear();
   openJobsReady = false;
   ownJobsReady = false;
+  lastDirectory = [];
+  reviewTotals.clear();
   ownOrgNumber = "";
   setCloudActive(false);
   setPreferCustomer(false);
@@ -350,6 +500,7 @@ export function startGuestSession() {
         },
       ),
     );
+    watchReviews();
   } catch {
     /* Firebase not configured in this browser. Browsing still works without helpers. */
   }
@@ -414,6 +565,13 @@ export function startCloudSession(uid: string) {
       emitBusinesses();
     }),
   );
+
+  watchReviews();
+  void loadOwnPhotos(uid).then((stored) => {
+    if (stored?.avatar && firebaseAuth().currentUser?.uid === uid) {
+      useVelio.setState({ profile: { ...useVelio.getState().profile, avatar: stored.avatar } });
+    }
+  });
 
   unsubs.push(
     onSnapshot(query(collection(database, "jobs"), where("status", "==", "open")), (snap) => {
@@ -628,6 +786,9 @@ export async function publishWorkerProfile(input: {
   orgNumber?: string;
   nationalId?: string;
   fTax?: "yes" | "no" | "unsure";
+  lat?: number;
+  lng?: number;
+  radiusKm?: number;
 }) {
   const uid = uidOrThrow();
   const displayName = cleanName(input.displayName, cleanName(input.companyName, "VELIO"));
@@ -652,6 +813,7 @@ export async function publishWorkerProfile(input: {
   } else {
     await updateDoc(businessRef, businessPatch);
   }
+  await saveBusinessGeo(businessRef, input);
   const profilePatch: Record<string, unknown> = {
     displayName,
     published: true,
@@ -673,6 +835,21 @@ export async function publishWorkerProfile(input: {
     fTax: input.fTax,
   });
   setPreferCustomer(false);
+}
+
+/** Separate write so publishing still works if the server rules do not know these fields yet. */
+async function saveBusinessGeo(ref: ReturnType<typeof doc>, input: { lat?: number; lng?: number; radiusKm?: number }) {
+  const geo: Record<string, unknown> = {};
+  if (typeof input.lat === "number" && typeof input.lng === "number" && Number.isFinite(input.lat) && Number.isFinite(input.lng)) {
+    Object.assign(geo, fuzzCoords({ lat: input.lat, lng: input.lng }));
+  }
+  if (typeof input.radiusKm === "number" && input.radiusKm > 0) geo.radiusKm = Math.min(500, Math.round(input.radiusKm));
+  if (!Object.keys(geo).length) return;
+  try {
+    await updateDoc(ref, { ...geo, updatedAt: serverTimestamp() });
+  } catch (error) {
+    console.warn("VELIO: position not saved", error);
+  }
 }
 
 export async function deleteWorkerProfile() {
@@ -698,6 +875,8 @@ export async function createCloudJob(input: {
   price: number;
   priceType?: "quote" | "budget" | "fixed" | "hourly";
   estHours?: number;
+  lat?: number;
+  lng?: number;
 }) {
   const uid = uidOrThrow();
   const service = resolveServiceId(input.serviceId);
@@ -730,6 +909,13 @@ export async function createCloudJob(input: {
   }
   if (kind === "hourly" && input.estHours && input.estHours > 0) payload.estHours = input.estHours;
   const ref = await addDoc(collection(db(), "jobs"), payload);
+  if (typeof input.lat === "number" && typeof input.lng === "number" && Number.isFinite(input.lat) && Number.isFinite(input.lng)) {
+    try {
+      await updateDoc(ref, { ...fuzzCoords({ lat: input.lat, lng: input.lng }), updatedAt: serverTimestamp() });
+    } catch (error) {
+      console.warn("VELIO: job position not saved", error);
+    }
+  }
   return ref.id;
 }
 

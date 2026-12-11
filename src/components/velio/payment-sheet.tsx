@@ -70,7 +70,7 @@ export function PaymentSheet({
   const [paymentIntentId, setPaymentIntentId] = useState("");
   const dragOrigin = useRef<number | null>(null);
   const mode = paymentsMode();
-  const live = mode === "test" && order.offerId !== "demo";
+  const live = (mode === "test" || mode === "live") && order.offerId !== "demo";
 
   useEffect(() => {
     if (!open) return;
@@ -150,7 +150,16 @@ export function PaymentSheet({
     setPhase("success");
   };
 
+  /** Local demo success only when Stripe is not connected. With Stripe on, nothing is marked paid without a real PaymentIntent. */
   const payDemo = () => {
+    if (live) {
+      if (!clientSecret) {
+        setError(error || "Betalningen förbereds. Försök igen om ett ögonblick.");
+        return;
+      }
+      setPicker(true);
+      return;
+    }
     setError("");
     setPhase("processing");
     window.setTimeout(() => succeed(), 650);
@@ -230,7 +239,7 @@ export function PaymentSheet({
               if (next === "apple" || next === "google") setPicker(false);
             }}
             onBack={() => setPicker(false)}
-            onPaid={succeed}
+            onPaid={live && !clientSecret ? () => setError("Betalningen förbereds. Försök igen om ett ögonblick.") : succeed}
             onFail={(message) => {
               setError(message);
               setPhase("failed");
@@ -243,7 +252,11 @@ export function PaymentSheet({
               <p id={titleId} className="text-[44px] leading-none font-semibold tracking-[-0.03em] text-[#1A1A1A]">
                 {sek(order.priceSek)}
               </p>
-              {showTestBadge() ? <span className="mt-2 text-[10px] tracking-wide text-[#A39890]">Testläge</span> : null}
+              {showTestBadge() ? (
+                <span className="mt-2 text-center text-[10px] tracking-wide text-[#A39890]">
+                  {mode === "test" ? "Testläge – inga riktiga kort debiteras ännu" : "Demoläge – ingen betalning görs"}
+                </span>
+              ) : null}
             </div>
             <p className="mt-3 text-[15px] text-[#5C534C]">{detail}</p>
             <p className="mt-1 text-[12px] text-[#8A8178]">Serviceavgift VELIO läggs till. Du får ett kvitto.</p>

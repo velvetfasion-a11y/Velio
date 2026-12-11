@@ -23,6 +23,8 @@ import {
   serviceById,
   sortLabels,
   taxReliefDisclaimer,
+  providerDistanceKm,
+  servesLocation,
   type Provider,
 } from "@/lib/velio/data";
 import { useVelio } from "@/lib/velio/store";
@@ -64,6 +66,8 @@ export function ServiceScreen() {
   const toggleFavorite = useVelio((state) => state.toggleFavorite);
   const locationOn = useVelio((state) => state.locationOn);
   const userLocation = useVelio((state) => state.userLocation);
+  const addresses = useVelio((state) => state.addresses);
+  const activeAddressId = useVelio((state) => state.activeAddressId);
   const showToast = useVelio((state) => state.showToast);
   const service = serviceById(serviceId);
   const [menu, setMenu] = useState<"time" | "place" | "tags" | null>(null);
@@ -78,7 +82,19 @@ export function ServiceScreen() {
   const people = filterProviders({ serviceId, time, sort, area, list: directory }).filter((person) =>
     isOpenAt(person, chosenDate, hour),
   );
-  const visible = tag ? people.filter((person) => tagsOf(person).includes(tag)) : people;
+  // Real radius matching: the requester's saved address or shared location, against each helper's area.
+  const activeAddress = addresses.find((item) => item.id === activeAddressId) ?? null;
+  const origin =
+    activeAddress?.lat != null && activeAddress.lng != null
+      ? { lat: activeAddress.lat, lng: activeAddress.lng }
+      : locationOn && userLocation
+        ? { lat: userLocation.lat, lng: userLocation.lng }
+        : null;
+  const nearby = people.filter((person) => servesLocation(person, origin));
+  if (origin && sort === "best") {
+    nearby.sort((a, b) => (providerDistanceKm(a, origin) ?? 0) - (providerDistanceKm(b, origin) ?? 0));
+  }
+  const visible = tag ? nearby.filter((person) => tagsOf(person).includes(tag)) : nearby;
   const ordered = visible;
   const live = bookings.find(
     (item) => item.serviceId === serviceId && (item.status === "accepted" || item.status === "enroute" || item.status === "scheduled"),

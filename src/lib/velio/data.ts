@@ -176,6 +176,11 @@ export type Provider = {
   sellerKind?: "company" | "private";
   /** Shown instead of a verified badge. Not an identity check. */
   demo?: boolean;
+  /** Approximate public position (snapped to a ~500 m grid before it is saved). */
+  lat?: number;
+  lng?: number;
+  /** How far the helper travels from that position. */
+  radiusKm?: number;
 };
 
 /** Public “Om” text. Prices and F-skatt stay off the profile even if an older text still contains them. */
@@ -228,6 +233,55 @@ export const areaCoords: Record<string, { lat: number; lng: number }> = {
 export function coordsForArea(area: string | null | undefined) {
   if (!area) return areaCoords.Stockholm;
   return areaCoords[area] ?? areaCoords.Stockholm;
+}
+
+/** Snap a position to a ~500 m grid so a public pin never shows a home address. */
+export function fuzzCoords(point: { lat: number; lng: number }) {
+  const latStep = 0.0045; // ~500 m
+  const lngStep = 0.0045 / Math.max(0.2, Math.cos((point.lat * Math.PI) / 180));
+  return {
+    lat: Number((Math.round(point.lat / latStep) * latStep).toFixed(5)),
+    lng: Number((Math.round(point.lng / lngStep) * lngStep).toFixed(5)),
+  };
+}
+
+/** Radius from an old "Plats · 15 km" service-area text, for profiles saved before radiusKm existed. */
+export function radiusFromText(text: string | null | undefined) {
+  const match = (text ?? "").match(/(\d{1,3})\s*km/i);
+  const km = match ? Number(match[1]) : NaN;
+  return Number.isFinite(km) && km > 0 && km <= 500 ? km : undefined;
+}
+
+export function hasRealCoords(provider: Pick<Provider, "lat" | "lng">) {
+  return typeof provider.lat === "number" && typeof provider.lng === "number" && Number.isFinite(provider.lat) && Number.isFinite(provider.lng);
+}
+
+/** Where to draw a helper: their saved (already fuzzed) position, or the old district centre for legacy profiles. */
+export function providerCoords(provider: Pick<Provider, "lat" | "lng" | "place" | "area">) {
+  if (hasRealCoords(provider)) return fuzzCoords({ lat: provider.lat as number, lng: provider.lng as number });
+  return coordsForArea(provider.place || provider.area);
+}
+
+export function providerDistanceKm(provider: Provider, origin: { lat: number; lng: number } | null | undefined) {
+  if (!origin) return null;
+  return distanceKm(origin, providerCoords(provider));
+}
+
+/**
+ * Does this helper cover the requester's spot? Uses real coordinates and radius.
+ * Legacy profiles without coordinates are kept (true) so existing listings never disappear.
+ */
+export function servesLocation(provider: Provider, origin: { lat: number; lng: number } | null | undefined) {
+  if (!origin || !hasRealCoords(provider)) return true;
+  const radius = provider.radiusKm ?? 25;
+  // +0.5 km for the privacy snap.
+  return distanceKm(origin, providerCoords(provider)) <= radius + 0.5;
+}
+
+export function distanceLabel(km: number | null) {
+  if (km == null) return "";
+  if (km < 1) return "under 1 km bort";
+  return `ca ${km < 10 ? km.toFixed(1).replace(".", ",") : Math.round(km)} km bort`;
 }
 
 export function distanceKm(from: { lat: number; lng: number }, to: { lat: number; lng: number }) {

@@ -28,6 +28,7 @@ import {
 } from "@/components/velio/flows";
 import { Toast } from "@/components/velio/ui";
 import { PaymentSheet } from "@/components/velio/payment-sheet";
+import { paymentsConnected } from "@/lib/stripe/config";
 import { CallHost } from "@/components/velio/call-host";
 import { SupportHost } from "@/components/velio/support-sheet";
 
@@ -212,7 +213,7 @@ export function VelioApp() {
             {sheet === "cart" ? <CartSheet /> : null}
             {sheet === "receipt" ? <ReceiptSheet /> : null}
             {sheet === "track" ? <TrackSheet /> : null}
-            {sheet === "pay" ? <PaySheet /> : null}
+            {sheet === "pay" && !paymentsConnected() ? <PaySheet /> : null}
             {sheet === "rate" ? <RateSheet /> : null}
             {addressOpen ? (
               <div className="absolute inset-0 z-50">

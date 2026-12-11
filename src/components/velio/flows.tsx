@@ -17,6 +17,48 @@ import { openCallSheet } from "@/components/velio/call-host";
 import { openSupportSheet } from "@/components/velio/support-sheet";
 import { MissedCallCard } from "@/components/velio/call-screen";
 import { MISSED_CALL_TEXT } from "@/lib/calls/ice";
+import { paymentsConnected } from "@/lib/stripe/config";
+
+/**
+ * One way into payment: the real Stripe PaymentSheet for the worker's offer.
+ * With Stripe connected, nothing opens without a real offer, so a job can never be marked paid without a charge.
+ */
+function openOfferCheckout(input: {
+  peerId: string;
+  peerName: string;
+  title: string;
+  when?: string;
+  amount: number;
+  onlyMyJobs?: boolean;
+  after?: () => void;
+}) {
+  const state = useVelio.getState();
+  const offer = state.jobOffers.find(
+    (item) =>
+      item.ownerId === input.peerId &&
+      (!input.onlyMyJobs || item.jobOwnerId === state.accountId) &&
+      item.status !== "declined" &&
+      item.status !== "withdrawn",
+  );
+  if (!offer && paymentsConnected()) {
+    state.showToast("Betalningen öppnas när utföraren har lagt ett erbjudande på uppdraget i appen.");
+    return;
+  }
+  useVelio.setState({
+    sheet: null,
+    checkoutOpen: true,
+    checkout: {
+      offerId: offer?.id || "demo",
+      jobId: offer?.jobId || "chat",
+      jobTitle: input.title,
+      workerName: input.peerName,
+      workerId: offer?.ownerId || input.peerId,
+      whenLabel: input.when,
+      priceSek: input.amount,
+    },
+    checkoutAfter: input.after ?? null,
+  });
+}
 
 const EMPTY_CHAT: ChatMsg[] = [];
 
@@ -656,20 +698,14 @@ export function ChatSheet() {
                 onPay={() => {
                   if (message.card?.kind !== "final_price" || message.card.status === "paid") return;
                   const priceCard = message.card;
-                  const state = useVelio.getState();
-                  const offer = state.jobOffers.find((item) => item.jobOwnerId === state.accountId && item.ownerId === provider.id && item.status !== "declined");
-                  useVelio.setState({
-                    checkoutOpen: true,
-                    checkout: {
-                      offerId: offer?.id || "demo",
-                      jobId: offer?.jobId || "chat",
-                      jobTitle: priceCard.service,
-                      workerName: provider.name,
-                      workerId: offer?.ownerId || provider.id,
-                      whenLabel: priceCard.when,
-                      priceSek: priceCard.amount,
-                    },
-                    checkoutAfter: () => {
+                  openOfferCheckout({
+                    peerId: provider.id,
+                    peerName: provider.name,
+                    title: priceCard.service,
+                    when: priceCard.when,
+                    amount: priceCard.amount,
+                    onlyMyJobs: true,
+                    after: () => {
                       void patchCard(provider.id, message.id, { status: "paid" });
                     },
                   });
@@ -716,7 +752,29 @@ export function ChatSheet() {
                 onDetails={() => (booking ? openReceipt(booking.id) : showToast("Ingen bokning att visa"))}
                 onCalendar={() => showToast("Tid tillagd i kalendern")}
                 onFollow={() => showToast(`${provider.name.split(" ")[0]} är cirka 10 minuter bort`)}
-                onPay={() => setSheet("pay")}
+                onPay={() => {
+                  if (!paymentsConnected()) {
+                    setSheet("pay");
+                    return;
+                  }
+                  const state = useVelio.getState();
+                  const current = state.bookings.find((item) => item.providerId === provider.id && item.status !== "done") ?? state.bookings.find((item) => item.providerId === provider.id);
+                  openOfferCheckout({
+                    peerId: provider.id,
+                    peerName: provider.name,
+                    title: service?.name || "Uppdrag",
+                    amount: current?.cost ?? provider.price ?? 0,
+                    onlyMyJobs: true,
+                    after: () => {
+                      appendChat(provider.id, { id: `paid-${Date.now()}`, from: "them", card: { kind: "paid", amount: current?.cost ?? provider.price ?? 0 } });
+                      useVelio.setState({
+                        bookings: useVelio.getState().bookings.map((item) =>
+                          item.providerId === provider.id && item.status !== "done" ? { ...item, status: "done" } : item,
+                        ),
+                      });
+                    },
+                  });
+                }}
                 onAnswerTake={
                   providerId
                     ? (status) => answerTakeRequest(providerId, message.id, status)
@@ -1234,20 +1292,13 @@ function SyncedPeerChat({
                   onPay={() => {
                     if (message.card?.kind !== "final_price") return;
                     const priceCard = message.card;
-                    const state = useVelio.getState();
-                    const offer = state.jobOffers.find((item) => item.ownerId === peerId && item.status !== "declined");
-                    useVelio.setState({
-                      checkoutOpen: true,
-                      checkout: {
-                        offerId: offer?.id || "demo",
-                        jobId: offer?.jobId || "chat",
-                        jobTitle: priceCard.service,
-                        workerName: peerName,
-                        workerId: offer?.ownerId || peerId,
-                        whenLabel: priceCard.when,
-                        priceSek: priceCard.amount,
-                      },
-                      checkoutAfter: () => {
+                    openOfferCheckout({
+                      peerId,
+                      peerName,
+                      title: priceCard.service,
+                      when: priceCard.when,
+                      amount: priceCard.amount,
+                      after: () => {
                         void patchCard(peerId, message.id, { status: "paid" });
                       },
                     });
