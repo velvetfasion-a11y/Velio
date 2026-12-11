@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Building2, Check, Shield, UserRound, type LucideIcon } from "lucide-react";
-import { services, type ServiceId } from "@/lib/velio/data";
+import { publicAreaLabel, services, type ServiceId } from "@/lib/velio/data";
 import { formatOrg, orgDigits, searchCompanies, validOrg, type CompanyRecord } from "@/lib/velio/company";
 import { searchAddresses, type AddressHit } from "@/lib/velio/geo";
 import { formatPerson, personDigits, validatePersonnummer } from "@/lib/velio/personnummer";
@@ -267,7 +267,8 @@ export function BusinessSetup() {
     if (!area) return showToast("Välj en adress i listan");
     const names = trades.map((id) => services.find((item) => item.id === id)?.name).filter(Boolean);
     const who = profile.name || "Jag";
-    const where = area.label;
+    // Public listing text and serviceArea: district/city only, never the street or house number.
+    const where = publicAreaLabel(area.label, area.detail) || "Stockholm";
     const lookedUp = company?.source === "bolagsverket" && company.name ? company.name : "";
     const companyLabel = lookedUp || who;
     const listing: Listing = {

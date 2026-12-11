@@ -2,7 +2,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // ===============================================================
-    // Assumed Data Model (prototype rules — review before launch)
+    // Data Model (VE-5 privacy hardening: public jobs are fuzzed; addresses + live GPS are private)
     // ===============================================================
     //
     // Collection: users
@@ -62,7 +62,17 @@ service cloud.firestore {
     //   - title: string (required, 1-120)
     //   - category: string (required, 1-80)
     //   - description: string (optional, <= 8000)
-    //   - locationLabel: string (optional, <= 200)
+    //   - areaLabel: string (optional, <= 80) district/city only, never a street
+    //   - fuzzLat, fuzzLng: number (optional) position snapped to a ~500 m grid
+    //   - fuzzRadiusM: number (optional, 500) radius of the public circle
+    //   - locationLabel, workerLat, workerLng, workerEtaMin: LEGACY public fields.
+    //     Clients may keep or remove them, never add or change them.
+    // Subcollection: jobs/{jobId}/private/address
+    //   - ownerId, formattedAddress (<= 300), lat, lng, updatedAt
+    //   - Read: job owner always; assigned worker once the booking is confirmed.
+    // Subcollection: jobs/{jobId}/private/liveLocation
+    //   - workerId, lat, lng, etaMin, jobLat, jobLng, updatedAt
+    //   - Read: job owner + assigned worker while assigned. Write: assigned worker only.
     //   - schedule: map (optional)
     //   - budget: number (optional, >= 0)
     //   - status: string (required, 'open'|'assigned'|'completed'|'cancelled')
@@ -291,7 +301,8 @@ service cloud.firestore {
     }
 
     function isDemoCallRead() {
-      return resource.data.demo == true &&
+      return isAuthenticated() &&
+        resource.data.demo == true &&
         resource.data.callerId is string &&
         resource.data.calleeId is string &&
         ((resource.data.callerId == 'demo-customer' && resource.data.calleeId == 'demo-worker') ||
@@ -362,11 +373,11 @@ service cloud.firestore {
     }
 
     function canTouchCall() {
-      return isAuthenticated() &&
+      return isAuthenticated() && (
         (parentCall().callerId == request.auth.uid || parentCall().calleeId == request.auth.uid) ||
         (parentCall().demo == true &&
           ((parentCall().callerId == 'demo-customer' && parentCall().calleeId == 'demo-worker') ||
-           (parentCall().callerId == 'demo-worker' && parentCall().calleeId == 'demo-customer')));
+           (parentCall().callerId == 'demo-worker' && parentCall().calleeId == 'demo-customer'))));
     }
 
     function isValidUser(data) {
@@ -461,6 +472,25 @@ service cloud.firestore {
         (!('radiusKm' in data) || (data.radiusKm is number && data.radiusKm > 0 && data.radiusKm <= 500));
     }
 
+    // Public job circle: ~500 m grid position and a fixed 500 m radius.
+    function isValidFuzzGeo(data) {
+      return (!('fuzzLat' in data) || (data.fuzzLat is number && data.fuzzLat >= -90 && data.fuzzLat <= 90)) &&
+        (!('fuzzLng' in data) || (data.fuzzLng is number && data.fuzzLng >= -180 && data.fuzzLng <= 180)) &&
+        (!('fuzzRadiusM' in data) || (data.fuzzRadiusM is number && data.fuzzRadiusM >= 500 && data.fuzzRadiusM <= 5000));
+    }
+
+    // Exact address and live GPS never go on the public job. Legacy values may stay or be removed.
+    function legacyPrivateFields() {
+      return ['locationLabel', 'workerLat', 'workerLng', 'workerEtaMin'];
+    }
+
+    function addsNoPrivateJobFields() {
+      return (!('locationLabel' in request.resource.data) || (('locationLabel' in resource.data) && request.resource.data.locationLabel == resource.data.locationLabel)) &&
+        (!('workerLat' in request.resource.data) || (('workerLat' in resource.data) && request.resource.data.workerLat == resource.data.workerLat)) &&
+        (!('workerLng' in request.resource.data) || (('workerLng' in resource.data) && request.resource.data.workerLng == resource.data.workerLng)) &&
+        (!('workerEtaMin' in request.resource.data) || (('workerEtaMin' in resource.data) && request.resource.data.workerEtaMin == resource.data.workerEtaMin));
+    }
+
     // Compressed JPEG data URL kept inside Firestore while Cloud Storage is off (Spark plan).
     function isPhotoData(value) {
       return value is string && value.size() <= 150000 && value.matches('^data:image/(jpeg|png|webp);base64,.*');
@@ -507,7 +537,7 @@ service cloud.firestore {
 
     function isValidJob(data) {
       return hasRequiredFields(['ownerId', 'title', 'category', 'status', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['ownerId', 'title', 'category', 'description', 'locationLabel', 'lat', 'lng', 'schedule', 'budget', 'price', 'priceType', 'estHours', 'status', 'completedAt', 'paymentStatus', 'paymentIntentId', 'paidAt', 'payoutStatus', 'transferId', 'offerId', 'workerId', 'amountOre', 'feeOre', 'workOre', 'currency', 'refundedOre', 'disputeId', 'disputeStatus', 'cancelledBy', 'cancelReason', 'cancelledAt', 'workerLat', 'workerLng', 'workerEtaMin', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(['ownerId', 'title', 'category', 'description', 'locationLabel', 'areaLabel', 'fuzzLat', 'fuzzLng', 'fuzzRadiusM', 'lat', 'lng', 'schedule', 'budget', 'price', 'priceType', 'estHours', 'status', 'completedAt', 'paymentStatus', 'paymentIntentId', 'paidAt', 'payoutStatus', 'transferId', 'offerId', 'workerId', 'amountOre', 'feeOre', 'workOre', 'currency', 'refundedOre', 'disputeId', 'disputeStatus', 'cancelledBy', 'cancelReason', 'cancelledAt', 'workerLat', 'workerLng', 'workerEtaMin', 'createdAt', 'updatedAt']) &&
         data.ownerId is string &&
         data.title is string &&
         data.title.size() >= 1 &&
@@ -520,7 +550,9 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt) &&
         isValidOptionalString(data, 'description', 0, 8000) &&
         isValidOptionalString(data, 'locationLabel', 0, 200) &&
+        isValidOptionalString(data, 'areaLabel', 0, 80) &&
         isValidPublicGeo(data) &&
+        isValidFuzzGeo(data) &&
         (!('schedule' in data) || data.schedule is map) &&
         (!('budget' in data) || (data.budget is number && data.budget >= 0)) &&
         (!('priceType' in data) || data.priceType in ['quote', 'budget', 'fixed', 'hourly']) &&
@@ -580,6 +612,31 @@ service cloud.firestore {
         (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
     }
 
+    // New chats: exactly the caller and one other real account. A jobId must point at a job
+    // one of the two owns or works on. Direct chats from a helper profile need no job.
+    function isKnownAccount(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid)) ||
+        exists(/databases/$(database)/documents/businesses/$(uid)) ||
+        exists(/databases/$(database)/documents/profiles/$(uid));
+    }
+
+    function chatJobOk(data, peer) {
+      return !('jobId' in data) || (
+        exists(/databases/$(database)/documents/jobs/$(data.jobId)) &&
+        (get(/databases/$(database)/documents/jobs/$(data.jobId)).data.ownerId in [request.auth.uid, peer])
+      );
+    }
+
+    function isValidNewChat(data) {
+      return isValidChat(data) &&
+        data.participantIds.size() == 2 &&
+        data.participantIds[0] is string &&
+        data.participantIds[1] is string &&
+        data.participantIds[0] != data.participantIds[1] &&
+        isKnownAccount(data.participantIds[0] == request.auth.uid ? data.participantIds[1] : data.participantIds[0]) &&
+        chatJobOk(data, data.participantIds[0] == request.auth.uid ? data.participantIds[1] : data.participantIds[0]);
+    }
+
     function isChatParticipant() {
       return isAuthenticated() &&
         resource.data.keys().hasAny(['participantIds']) &&
@@ -630,7 +687,7 @@ service cloud.firestore {
 
     function isOnTheWay(data) {
       return hasRequiredFields(['senderId', 'type', 'place', 'etaMin', 'approximate', 'status', 'createdAt']) &&
-        hasOnlyAllowedFields(['senderId', 'type', 'place', 'etaMin', 'etaMax', 'distanceM', 'approximate', 'status', 'lat', 'lng', 'jobLat', 'jobLng', 'createdAt']) &&
+        hasOnlyAllowedFields(['senderId', 'type', 'place', 'etaMin', 'etaMax', 'distanceM', 'approximate', 'status', 'createdAt']) &&
         data.senderId == request.auth.uid &&
         data.type == 'on_the_way' &&
         data.status == 'enroute' &&
@@ -639,10 +696,6 @@ service cloud.firestore {
         data.etaMin is number && data.etaMin >= 0 && data.etaMin <= 240 &&
         (!('etaMax' in data) || (data.etaMax is number && data.etaMax >= 0 && data.etaMax <= 240)) &&
         (!('distanceM' in data) || (data.distanceM is number && data.distanceM >= 0)) &&
-        (!('lat' in data) || data.lat is number) &&
-        (!('lng' in data) || data.lng is number) &&
-        (!('jobLat' in data) || data.jobLat is number) &&
-        (!('jobLng' in data) || data.jobLng is number) &&
         isValidTimestamp(data.createdAt);
     }
 
@@ -677,8 +730,15 @@ service cloud.firestore {
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
     }
 
-    function canMarkPaid() {
-      return resource.data.type == 'final_price' &&
+    function chatJobPaid(chatId) {
+      let chat = get(/databases/$(database)/documents/chats/$(chatId)).data;
+      return ('jobId' in chat) &&
+        get(/databases/$(database)/documents/jobs/$(chat.jobId)).data.get('paymentStatus', '') == 'succeeded';
+    }
+
+    function canMarkPaid(chatId) {
+      return chatJobPaid(chatId) &&
+        resource.data.type == 'final_price' &&
         resource.data.status == 'waiting' &&
         request.resource.data.status == 'paid' &&
         request.auth.uid != resource.data.senderId &&
@@ -701,7 +761,9 @@ service cloud.firestore {
         request.resource.data.senderId == resource.data.senderId &&
         request.resource.data.status in ['enroute', 'arrived'] &&
         request.resource.data.etaMin is number &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['etaMin', 'etaMax', 'distanceM', 'lat', 'lng', 'jobLat', 'jobLng', 'status', 'approximate']);
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['etaMin', 'etaMax', 'distanceM', 'lat', 'lng', 'jobLat', 'jobLng', 'status', 'approximate']) &&
+        // Old cards may still carry coordinates; they can only be removed, never added or moved.
+        !request.resource.data.keys().hasAny(['lat', 'lng', 'jobLat', 'jobLng']);
     }
 
     function isValidAddress(data) {
@@ -807,24 +869,76 @@ service cloud.firestore {
       return jobIsOpenForChange() &&
         request.resource.data.status == resource.data.status &&
         (request.auth.uid == resource.data.ownerId || (('workerId' in resource.data) && resource.data.workerId == request.auth.uid)) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['schedule', 'locationLabel', 'description', 'updatedAt']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['schedule', 'locationLabel', 'areaLabel', 'fuzzLat', 'fuzzLng', 'fuzzRadiusM', 'description', 'updatedAt']) &&
+        addsNoPrivateJobFields() &&
         request.resource.data.schedule is map &&
         isValidTimestamp(request.resource.data.updatedAt) &&
-        (!request.resource.data.keys().hasAny(['locationLabel']) || (request.resource.data.locationLabel is string && request.resource.data.locationLabel.size() <= 200)) &&
         (!request.resource.data.keys().hasAny(['description']) || (request.resource.data.description is string && request.resource.data.description.size() <= 8000));
     }
 
-    function canShareWorkerLocation() {
+    // Live GPS lives in jobs/{id}/private/liveLocation. The assigned worker may only clear
+    // the legacy public copy.
+    function canClearLegacyWorkerLocation() {
       return isAuthenticated() &&
         resource.data.keys().hasAny(['workerId']) &&
         resource.data.workerId == request.auth.uid &&
-        resource.data.status in ['open', 'assigned'] &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['workerLat', 'workerLng', 'workerEtaMin', 'updatedAt']) &&
         isValidTimestamp(request.resource.data.updatedAt) &&
-        (
-          (request.resource.data.workerLat is number && request.resource.data.workerLng is number && request.resource.data.workerEtaMin is number) ||
-          (!('workerLat' in request.resource.data) && !('workerLng' in request.resource.data) && !('workerEtaMin' in request.resource.data))
-        );
+        !request.resource.data.keys().hasAny(['workerLat', 'workerLng', 'workerEtaMin']);
+    }
+
+    function jobDoc(jobId) {
+      return get(/databases/$(database)/documents/jobs/$(jobId)).data;
+    }
+
+    function isJobOwner(jobId) {
+      return isAuthenticated() && jobDoc(jobId).ownerId == request.auth.uid;
+    }
+
+    function isAssignedWorker(jobId) {
+      return isAuthenticated() && jobDoc(jobId).get('workerId', '') == request.auth.uid;
+    }
+
+    // Booking confirmed: the owner accepted this worker (status assigned), the job is done,
+    // or the server captured the payment.
+    function jobIsBooked(jobId) {
+      return jobDoc(jobId).status in ['assigned', 'completed'] ||
+        jobDoc(jobId).get('paymentStatus', '') in ['succeeded', 'partially_refunded', 'disputed'];
+    }
+
+    function jobIsLive(jobId) {
+      return jobDoc(jobId).status == 'assigned';
+    }
+
+    function isValidJobAddress(data, jobId) {
+      return data.keys().hasAll(['ownerId', 'formattedAddress', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'formattedAddress', 'lat', 'lng', 'updatedAt']) &&
+        data.ownerId == jobDoc(jobId).ownerId &&
+        data.formattedAddress is string &&
+        data.formattedAddress.size() >= 1 &&
+        data.formattedAddress.size() <= 300 &&
+        (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90)) &&
+        (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180)) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLiveLocation(data) {
+      return data.keys().hasAll(['workerId', 'lat', 'lng', 'updatedAt']) &&
+        data.keys().hasOnly(['workerId', 'lat', 'lng', 'etaMin', 'jobLat', 'jobLng', 'updatedAt']) &&
+        data.workerId == request.auth.uid &&
+        data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+        data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+        (!('etaMin' in data) || (data.etaMin is number && data.etaMin >= 0 && data.etaMin <= 240)) &&
+        (!('jobLat' in data) || data.jobLat is number) &&
+        (!('jobLng' in data) || data.jobLng is number) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function jobDeletable() {
+      return (!('paymentStatus' in resource.data) || resource.data.paymentStatus in ['requires_payment', 'failed', 'canceled']) &&
+        (!('payoutStatus' in resource.data) || resource.data.payoutStatus in ['none', '']) &&
+        (!('transferId' in resource.data) || resource.data.transferId == '') &&
+        !('paidAt' in resource.data);
     }
 
     function workerIdOk() {
@@ -846,23 +960,43 @@ service cloud.firestore {
       allow create: if isAuthenticated() && accountIsOpen() &&
         request.resource.data.ownerId == request.auth.uid &&
         isValidJob(request.resource.data) &&
-        omitsServerPaymentFields();
+        omitsServerPaymentFields() &&
+        !request.resource.data.keys().hasAny(legacyPrivateFields());
       allow update: if isAuthenticated() && (
         canCancelJob() ||
-        canShareWorkerLocation() ||
+        canClearLegacyWorkerLocation() ||
         (canApplyBookingChange() && isValidJob(request.resource.data)) ||
         (
           resource.data.ownerId == request.auth.uid &&
           request.resource.data.ownerId == resource.data.ownerId &&
           isValidJob(request.resource.data) &&
+          addsNoPrivateJobFields() &&
           !(resource.data.status != 'cancelled' && request.resource.data.status == 'cancelled') &&
-          !(request.resource.data.diff(resource.data).affectedKeys().hasAny(['schedule', 'locationLabel', 'description']) && !jobIsOpenForChange()) &&
+          !(request.resource.data.diff(resource.data).affectedKeys().hasAny(['schedule', 'description']) && !jobIsOpenForChange()) &&
           workerIdOk() &&
           areImmutableFieldsUnchanged(['ownerId', 'createdAt', 'paymentStatus', 'paymentIntentId', 'paidAt', 'payoutStatus', 'transferId', 'offerId', 'amountOre', 'feeOre', 'workOre', 'currency', 'refundedOre', 'disputeId', 'disputeStatus'])
         )
       );
+      // A paid (or payout-started) job is kept for receipts, disputes and DAC7.
       allow delete: if isAuthenticated() &&
-        resource.data.ownerId == request.auth.uid;
+        resource.data.ownerId == request.auth.uid &&
+        jobDeletable();
+
+      // Exact street address + exact position. Owner always; worker after the booking is confirmed.
+      match /private/address {
+        allow read: if isJobOwner(jobId) || (isAssignedWorker(jobId) && jobIsBooked(jobId));
+        allow create, update: if (isJobOwner(jobId) || (isAssignedWorker(jobId) && jobIsBooked(jobId))) &&
+          isValidJobAddress(request.resource.data, jobId);
+        allow delete: if isJobOwner(jobId);
+      }
+
+      // Live worker GPS while the job is underway. Only the assigned worker writes it.
+      match /private/liveLocation {
+        allow read: if (isJobOwner(jobId) || isAssignedWorker(jobId)) && jobIsLive(jobId);
+        allow create, update: if isAssignedWorker(jobId) && jobIsLive(jobId) &&
+          isValidLiveLocation(request.resource.data);
+        allow delete: if isAssignedWorker(jobId) || isJobOwner(jobId);
+      }
     }
 
     match /offers/{offerId} {
@@ -881,14 +1015,14 @@ service cloud.firestore {
         (request.auth.uid == resource.data.ownerId ||
          request.auth.uid == resource.data.jobOwnerId) &&
         isValidOffer(request.resource.data) &&
-        areImmutableFieldsUnchanged(['ownerId', 'jobId', 'jobOwnerId', 'createdAt', 'paymentStatus', 'paymentIntentId', 'paidAt']);
+        areImmutableFieldsUnchanged(['ownerId', 'jobId', 'jobOwnerId', 'amount', 'createdAt', 'paymentStatus', 'paymentIntentId', 'paidAt']);
       allow delete: if isAuthenticated() &&
         request.auth.uid == resource.data.ownerId;
     }
 
     match /chats/{chatId} {
       allow read: if isChatParticipant();
-      allow create: if isAuthenticated() && isValidChat(request.resource.data);
+      allow create: if isAuthenticated() && isValidNewChat(request.resource.data);
       allow update: if isChatParticipant() &&
         isValidChat(request.resource.data) &&
         areImmutableFieldsUnchanged(['participantIds', 'createdAt', 'jobId']);
@@ -902,7 +1036,7 @@ service cloud.firestore {
         allow read: if isAuthenticated() &&
           request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
         allow create: if isChatMember(chatId) && isValidMessage(request.resource.data);
-        allow update: if isChatMember(chatId) && (canConfirmTime() || canMarkPaid() || canUpdateEnroute() || canAnswerBookingChange());
+        allow update: if isChatMember(chatId) && (canConfirmTime() || canMarkPaid(chatId) || canUpdateEnroute() || canAnswerBookingChange());
         allow delete: if isAuthenticated() &&
           resource.data.senderId == request.auth.uid &&
           request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
@@ -928,7 +1062,7 @@ service cloud.firestore {
             request.resource.data.callerId == request.auth.uid &&
             !('demo' in request.resource.data) &&
             !callId.matches('demo-.*')) ||
-          (callId.matches('demo-[A-Za-z0-9]{4,24}') && isDemoPair(request.resource.data))
+          (isAuthenticated() && callId.matches('demo-[A-Za-z0-9]{4,24}') && isDemoPair(request.resource.data))
         );
       allow update: if (isCallParty() || isDemoCallRead()) &&
         isCallShape(request.resource.data) &&

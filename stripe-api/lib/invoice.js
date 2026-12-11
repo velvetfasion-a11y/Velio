@@ -102,16 +102,20 @@ export async function createInvoiceForIntent(db, stripe, intent) {
   const existing = await ref.get();
   if (existing.exists) return existing.data();
   const meta = intent.metadata || {};
-  const [jobSnap, buyerSnap, workerSnap, businessSnap, draftSnap] = await Promise.all([
+  const [jobSnap, buyerSnap, workerSnap, businessSnap, addressSnap] = await Promise.all([
     meta.jobId ? db.collection("jobs").doc(meta.jobId).get() : null,
     meta.customerId ? db.collection("users").doc(meta.customerId).get() : null,
     meta.workerId ? db.collection("users").doc(meta.workerId).get() : null,
     meta.workerId ? db.collection("businesses").doc(meta.workerId).get() : null,
+    meta.jobId ? db.collection("jobs").doc(meta.jobId).collection("private").doc("address").get().catch(() => null) : null,
   ]);
+  // The exact address lives in jobs/{id}/private/address since VE-5; older jobs still have locationLabel.
+  const jobData = jobSnap?.exists ? { ...jobSnap.data() } : null;
+  if (jobData && addressSnap?.exists && addressSnap.data()?.formattedAddress) jobData.locationLabel = addressSnap.data().formattedAddress;
   const label = await paymentMethodLabel(stripe, intent);
   const invoice = buildInvoice({
     intent: { ...intent, paymentMethodLabel: label },
-    job: jobSnap?.exists ? jobSnap.data() : null,
+    job: jobData,
     buyer: buyerSnap?.exists ? buyerSnap.data() : null,
     workerUser: workerSnap?.exists ? workerSnap.data() : null,
     business: businessSnap?.exists ? businessSnap.data() : null,

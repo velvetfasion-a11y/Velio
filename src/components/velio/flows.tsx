@@ -213,10 +213,6 @@ async function publishCard(peerId: string, card: ChatCard, jobId?: string) {
           etaMax: card.etaMax,
           distanceM: card.distanceM,
           approximate: card.approximate,
-          lat: card.lat,
-          lng: card.lng,
-          jobLat: card.jobLat,
-          jobLng: card.jobLng,
         },
         jobId,
       );
@@ -243,6 +239,22 @@ async function patchCard(peerId: string, messageId: string, patch: Record<string
   } catch (error) {
     const { cloudErrorSv } = await import("@/lib/firebase/cloud");
     useVelio.getState().showToast(cloudErrorSv(error));
+  }
+}
+
+/** Local "paid" right away; the cloud flip is allowed only once jobs/{id}.paymentStatus == "succeeded". */
+async function markPriceCardPaid(peerId: string, messageId: string) {
+  await patchCard(peerId, messageId, { status: "paid" }, false);
+  if (!isCloudActive() || messageId.startsWith("card-") || messageId.startsWith("local-")) return;
+  const { patchStructuredMessage } = await import("@/lib/firebase/cloud");
+  for (const wait of [0, 4000, 12000]) {
+    if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+    try {
+      await patchStructuredMessage(peerId, messageId, { status: "paid" });
+      return;
+    } catch {
+      /* The webhook has not marked the payment yet. */
+    }
   }
 }
 
@@ -678,13 +690,14 @@ export function ChatSheet() {
                     amount: priceCard.amount,
                     onlyMyJobs: true,
                     after: () => {
-                      void patchCard(provider.id, message.id, { status: "paid" });
+                      // Shown as paid locally. Firestore accepts "paid" only after the server captured the job payment.
+                      void markPriceCardPaid(provider.id, message.id);
                     },
                   });
                 }}
               />
             ) : message.card?.kind === "on_the_way" ? (
-              <OnTheWayCard card={message.card} time={message.time} />
+              <OnTheWayCard card={message.card} time={message.time} peerId={provider.id} />
             ) : message.card?.kind === "reschedule" ? (
               <CardShell icon={<Send className="size-3.5" />} title="Ny förfrågan skickad" subtitle={message.card.service} badge="Väntar" tone="pending" mine={message.from === "me"} time={message.time}>
                 <p className="text-[15px] font-semibold text-[#0B0B0C]">{message.card.when}</p>
@@ -1235,7 +1248,7 @@ function SyncedPeerChat({
                       when: priceCard.when,
                       amount: priceCard.amount,
                       after: () => {
-                        void patchCard(peerId, message.id, { status: "paid" });
+                        void markPriceCardPaid(peerId, message.id);
                       },
                     });
                   }}
@@ -1244,7 +1257,7 @@ function SyncedPeerChat({
             );
           }
           if (message.card?.kind === "on_the_way") {
-            return <div key={message.id}><OnTheWayCard card={message.card} time={message.time} /></div>;
+            return <div key={message.id}><OnTheWayCard card={message.card} time={message.time} peerId={peerId} /></div>;
           }
           if (message.card?.kind === "cancelled") {
             return (
@@ -1417,8 +1430,10 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
   const enrouteId = enrouteLive?.id ?? "";
   const enroutePoint = enrouteLive?.card?.kind === "on_the_way" && enrouteLive.card.jobLat != null ? `${enrouteLive.card.jobLat},${enrouteLive.card.jobLng}` : "";
   useEffect(() => {
-    if (!enrouteId || !enroutePoint || !threadKey) return;
-    const [jobLat, jobLng] = enroutePoint.split(",").map(Number);
+    if (!enrouteId || !threadKey) return;
+    let jobLat = NaN;
+    let jobLng = NaN;
+    if (enroutePoint) [jobLat, jobLng] = enroutePoint.split(",").map(Number);
     const key = `velio-enroute:${enrouteId}`;
     const started = Number(sessionStorage.getItem(key) || Date.now());
     sessionStorage.setItem(key, String(started));
@@ -1426,13 +1441,21 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
     const tick = async () => {
       if (stop || Date.now() - started > 60 * 60 * 1000) return;
       try {
+        const jobId = await linkedJobId(threadKey);
+        if (!Number.isFinite(jobLat) && jobId && isCloudActive()) {
+          // After a reload the card has no coordinates: use the exact address the booked worker may read.
+          const { readJobAddress } = await import("@/lib/firebase/cloud");
+          const exact = await readJobAddress(jobId);
+          if (exact?.lat != null && exact.lng != null) [jobLat, jobLng] = [exact.lat, exact.lng];
+        }
+        if (!Number.isFinite(jobLat) || !Number.isFinite(jobLng)) return;
         const here = await capturePosition(12000);
         const eta = await routeEta(here, { lat: jobLat, lng: jobLng });
-        await patchCard(threadKey, enrouteId, { etaMin: eta.minutes, distanceM: eta.distanceM, lat: here.lat, lng: here.lng, approximate: false, status: "enroute" });
-        const jobId = await linkedJobId(threadKey);
+        // lat/lng stay on the local card only; the cloud patch strips them (see patchStructuredMessage).
+        await patchCard(threadKey, enrouteId, { etaMin: eta.minutes, distanceM: eta.distanceM, lat: here.lat, lng: here.lng, jobLat, jobLng, approximate: false, status: "enroute" });
         if (jobId && isCloudActive()) {
           const { shareJobPosition } = await import("@/lib/firebase/cloud");
-          await shareJobPosition(jobId, { lat: here.lat, lng: here.lng, etaMin: eta.minutes }).catch(() => undefined);
+          await shareJobPosition(jobId, { lat: here.lat, lng: here.lng, etaMin: eta.minutes, jobLat, jobLng }).catch(() => undefined);
         }
       } catch {
         /* Keep the last position already on the card. */
@@ -1451,10 +1474,17 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
     try {
       const here = await capturePosition(20000);
       const { coordsForArea } = await import("@/lib/velio/data");
-      const job = await geocodePlace(jobPlace.includes(",") ? jobPlace : `${jobPlace}, Stockholm`);
+      const jobId = await linkedJobId(threadKey);
+      // Exact address is readable only once the booking is confirmed (jobs/{id}/private/address).
+      let exact: { formattedAddress: string; lat?: number; lng?: number } | null = null;
+      if (jobId && isCloudActive()) {
+        const { readJobAddress } = await import("@/lib/firebase/cloud");
+        exact = await readJobAddress(jobId);
+      }
+      const exactPoint = exact?.lat != null && exact.lng != null ? { lat: exact.lat, lng: exact.lng } : null;
+      const job = exactPoint ?? (exact?.formattedAddress ? await geocodePlace(exact.formattedAddress) : null) ?? (await geocodePlace(jobPlace.includes(",") ? jobPlace : `${jobPlace}, Stockholm`));
       const dest = job ?? coordsForArea(jobPlace);
       const eta = await routeEta(here, dest);
-      const jobId = await linkedJobId(threadKey);
       await publishCard(threadKey, {
         kind: "on_the_way",
         place: jobPlace,
@@ -1469,7 +1499,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
       }, jobId);
       if (jobId && isCloudActive()) {
         const { shareJobPosition } = await import("@/lib/firebase/cloud");
-        await shareJobPosition(jobId, { lat: here.lat, lng: here.lng, etaMin: eta.minutes }).catch(() => undefined);
+        await shareJobPosition(jobId, { lat: here.lat, lng: here.lng, etaMin: eta.minutes, jobLat: dest.lat, jobLng: dest.lng }).catch(() => undefined);
       }
       setPanel(null);
     } catch {
@@ -1590,7 +1620,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
             ) : message.card?.kind === "final_price" ? (
               <FinalPriceMessage card={message.card} mine time={message.time} />
             ) : message.card?.kind === "on_the_way" ? (
-              <OnTheWayCard card={message.card} time={message.time} />
+              <OnTheWayCard card={message.card} time={message.time} peerId={threadKey || undefined} />
             ) : message.card?.kind === "request" ? (
               <ChatCardView
                 message={message}

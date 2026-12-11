@@ -2,6 +2,8 @@
 
 import type { ReactNode } from "react";
 import dynamic from "next/dynamic";
+import { useEffect, useState } from "react";
+import { isCloudActive } from "@/lib/firebase/session";
 import { Calendar, Car, Check, CreditCard, MapPin } from "lucide-react";
 import { quoteBreakdown, sek } from "@/lib/stripe/config";
 import { distanceLabel, etaPhrase } from "@/lib/velio/route-eta";
@@ -204,16 +206,45 @@ export function BookingChangeCard({
   );
 }
 
+type LivePoint = { lat: number; lng: number; jobLat?: number; jobLng?: number };
+
+/** Live worker GPS from jobs/{id}/private/liveLocation. Chat cards never carry coordinates. */
+function useLiveLocation(peerId: string | undefined, active: boolean) {
+  const [live, setLive] = useState<LivePoint | null>(null);
+  useEffect(() => {
+    if (!peerId || !active || !isCloudActive()) return;
+    let stop: (() => void) | null = null;
+    let cancelled = false;
+    void import("@/lib/firebase/cloud").then(({ chatForPeer, watchJobLiveLocation }) => {
+      const jobId = chatForPeer(peerId)?.jobId;
+      if (cancelled || !jobId) return;
+      stop = watchJobLiveLocation(jobId, (value) => setLive(value));
+    });
+    return () => {
+      cancelled = true;
+      stop?.();
+      setLive(null);
+    };
+  }, [peerId, active]);
+  return live;
+}
+
 export function OnTheWayCard({
   card,
   time,
+  peerId,
 }: {
   card: Extract<ChatCard, { kind: "on_the_way" }>;
   time?: string;
+  peerId?: string;
 }) {
   const arrived = card.status === "arrived";
   const phrase = etaPhrase(card);
-  const showMap = !arrived && !card.approximate && card.lat != null && card.lng != null && card.jobLat != null && card.jobLng != null;
+  const ownPoint = card.lat != null && card.lng != null && card.jobLat != null && card.jobLng != null;
+  const live = useLiveLocation(peerId, !arrived && !card.approximate && !ownPoint);
+  const worker = ownPoint ? { lat: card.lat!, lng: card.lng! } : live ? { lat: live.lat, lng: live.lng } : null;
+  const job = ownPoint ? { lat: card.jobLat!, lng: card.jobLng! } : live?.jobLat != null && live.jobLng != null ? { lat: live.jobLat, lng: live.jobLng } : null;
+  const showMap = !arrived && !card.approximate && worker != null && job != null;
   const distance = distanceLabel(card.distanceM);
   return (
     <CardShell
@@ -230,7 +261,7 @@ export function OnTheWayCard({
           {card.place ? <ChatMeta icon={<MapPin className="size-3.5" />}>{card.place}</ChatMeta> : null}
         </div>
       ) : null}
-      {showMap ? <EnrouteMap worker={{ lat: card.lat!, lng: card.lng! }} job={{ lat: card.jobLat!, lng: card.jobLng! }} /> : null}
+      {showMap && worker && job ? <EnrouteMap worker={worker} job={job} /> : null}
     </CardShell>
   );
 }

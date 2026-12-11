@@ -245,6 +245,37 @@ export function fuzzCoords(point: { lat: number; lng: number }) {
   };
 }
 
+/** Public ~500 m circle for a job: grid-snapped centre + fixed radius. Never the exact point. */
+export const FUZZ_RADIUS_M = 500;
+export function fuzzCircle(point: { lat: number; lng: number }) {
+  const snapped = fuzzCoords(point);
+  return { fuzzLat: snapped.lat, fuzzLng: snapped.lng, fuzzRadiusM: FUZZ_RADIUS_M };
+}
+
+/**
+ * District or city only, safe for public documents: "Götgatan 12, 118 46 Stockholm" -> "Stockholm",
+ * detail "Södermalm · Stockholms län · Sverige" -> "Södermalm". Never returns a street or house number.
+ */
+export function publicAreaLabel(address: string | null | undefined, detail?: string | null) {
+  const district = (detail ?? "").split("·")[0]?.trim() ?? "";
+  if (district && !/\d/.test(district) && !/^sverige$/i.test(district) && !/län$/i.test(district)) return district.slice(0, 80);
+  const head = (address ?? "").split("·")[0]?.trim() ?? "";
+  const parts = head.split(",").map((part) => part.trim()).filter(Boolean);
+  const rest = parts.length > 1 ? parts.slice(1) : parts;
+  for (let index = rest.length - 1; index >= 0; index -= 1) {
+    const cleaned = rest[index].replace(/\d{3}\s?\d{2}/g, "").trim();
+    if (cleaned && !/\d/.test(cleaned) && !/^sverige$/i.test(cleaned) && !/län$/i.test(cleaned)) return cleaned.slice(0, 80);
+  }
+  return "";
+}
+
+/** "Södermalm · 15 km" from any address text. Strips the street and house number. */
+export function publicServiceArea(area: string | null | undefined, radiusKm?: number) {
+  const km = radiusKm ?? radiusFromText(area);
+  const label = publicAreaLabel(area) || "Sverige";
+  return (km ? `${label} · ${km} km` : label).slice(0, 120);
+}
+
 /** Radius from an old "Plats · 15 km" service-area text, for profiles saved before radiusKm existed. */
 export function radiusFromText(text: string | null | undefined) {
   const match = (text ?? "").match(/(\d{1,3})\s*km/i);

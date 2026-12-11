@@ -2,6 +2,18 @@ import { FieldValue } from "firebase-admin/firestore";
 
 const CAPTURED = new Set(["succeeded", "refunded", "partially_refunded", "disputed"]);
 
+/** District/city only: "Götgatan 12, 118 46 Stockholm" -> "Stockholm". Mirrors src/lib/velio/data.ts. */
+export function publicAreaLabel(address) {
+  const head = String(address || "").split("·")[0].trim();
+  const parts = head.split(",").map((part) => part.trim()).filter(Boolean);
+  const rest = parts.length > 1 ? parts.slice(1) : parts;
+  for (let index = rest.length - 1; index >= 0; index -= 1) {
+    const cleaned = rest[index].replace(/\d{3}\s?\d{2}/g, "").trim();
+    if (cleaned && !/\d/.test(cleaned) && !/^sverige$/i.test(cleaned) && !/län$/i.test(cleaned)) return cleaned.slice(0, 80);
+  }
+  return "";
+}
+
 function fail(status, message) {
   const error = new Error(message);
   error.status = status;
@@ -44,9 +56,20 @@ export async function applyBookingChangeForUser(db, uid, jobId, messageId) {
   const patch = { schedule, updatedAt: FieldValue.serverTimestamp() };
   const place = String(message.place || "").trim();
   const description = String(message.description || "").trim();
-  if (place) patch.locationLabel = place.slice(0, 200);
+  // Exact address stays private (jobs/{id}/private/address); the public job keeps the district only.
+  if (place) {
+    const area = publicAreaLabel(place);
+    if (area) patch.areaLabel = area;
+    patch.locationLabel = FieldValue.delete();
+  }
   if (description) patch.description = description.slice(0, 2000);
   await ref.set(patch, { merge: true });
+  if (place) {
+    await ref.collection("private").doc("address").set(
+      { ownerId: job.ownerId, formattedAddress: place.slice(0, 300), updatedAt: FieldValue.serverTimestamp() },
+      { merge: true },
+    );
+  }
   await messageRef.set({ status: "accepted" }, { merge: true });
   return { ok: true };
 }
