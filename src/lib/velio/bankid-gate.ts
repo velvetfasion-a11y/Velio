@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { paymentsApiBase } from "@/lib/stripe/config";
 import { useVelio } from "@/lib/velio/store";
-import { firebaseAuth } from "@/lib/firebase/client";
 
 /** null while unknown. true only when the BankID API reports Idura and the encryption key are both set. */
 let cached: boolean | null = null;
@@ -95,6 +94,7 @@ export async function syncBankIdBadge() {
   const base = paymentsApiBase();
   if (!base) return;
   try {
+    const { firebaseAuth } = await import("@/lib/firebase/client");
     const token = await firebaseAuth().currentUser?.getIdToken();
     if (!token) return;
     await fetch(`${base}/api/identity/bankid/sync`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });

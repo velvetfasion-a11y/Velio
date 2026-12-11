@@ -162,7 +162,18 @@ export function Home() {
     <div className="bg-cream">
       <section className="relative">
         <div className={cn("relative overflow-hidden text-paper", loggedIn && firstName ? "h-52" : "h-64")}>
-          <img src={asset("/velio/hero.webp")} alt="" className="absolute inset-0 h-full w-full object-cover object-[center_20%]" />
+          {/* Same files the landing page preloads, so on phones the LCP image is usually already cached. */}
+          <picture>
+            <source media="(max-width: 768px)" srcSet={asset("/velio/hero-768.webp")} type="image/webp" />
+            <img
+              src={asset("/velio/hero.webp")}
+              alt=""
+              width={1280}
+              height={720}
+              fetchPriority="high"
+              className="absolute inset-0 h-full w-full object-cover object-[center_20%]"
+            />
+          </picture>
           <div className="absolute inset-0 bg-gradient-to-b from-ink/55 via-ink/25 to-ink/60" />
           <div className="relative">
             <AppHeader tone="glass" />
@@ -411,6 +422,8 @@ function PhotoTile({
   icon: LucideIcon;
   onClick: () => void;
 }) {
+  // Tiles are ~90-140 px wide: use the 360w/600w category thumbs instead of the full-size photo.
+  const thumb = /\/categories\/[^/]+\.webp$/.test(image) && !/-thumb(-360)?\.webp$/.test(image) ? image.replace(/\.webp$/, "-thumb-360.webp") : null;
   return (
     <button
       type="button"
@@ -418,7 +431,15 @@ function PhotoTile({
       style={{ ["--stagger" as string]: Math.min(index, 10) }}
       className="velio-card-in velio-tap group relative aspect-[4/5] overflow-hidden rounded-2xl text-left"
     >
-      <img src={image} alt="" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" />
+      <img
+        src={thumb ?? image}
+        srcSet={thumb ? `${thumb} 360w, ${image.replace(/\.webp$/, "-thumb.webp")} 600w` : undefined}
+        sizes={thumb ? "(min-width: 1024px) 140px, (min-width: 768px) 16vw, 25vw" : undefined}
+        alt=""
+        loading={index > 7 ? "lazy" : undefined}
+        decoding="async"
+        className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+      />
       <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-ink/80 via-ink/35 to-transparent" />
       <span className="scrim-text absolute right-1 bottom-2 left-1.5 flex flex-col items-start gap-1 text-[12px] leading-tight font-semibold break-words hyphens-auto text-paper sm:text-[13px]">
         <Icon className="size-5 shrink-0" />
