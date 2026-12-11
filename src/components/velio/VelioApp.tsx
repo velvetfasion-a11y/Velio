@@ -47,6 +47,16 @@ function takeDeepLink(): ServiceId | null {
 }
 
 /** Screens and sheets a visitor may open without an account. Everything else asks them to sign in. */
+/** Stripe hosted onboarding returns to /?connect=klar (done) or /?connect=igen (link expired). Read once, then strip. */
+function takeConnectReturn(): boolean {
+  if (typeof window === "undefined") return false;
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has("connect")) return false;
+  url.searchParams.delete("connect");
+  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  return true;
+}
+
 const guestScreens: Screen[] = ["home", "search", "service"];
 const guestSheets = ["provider", "sort", "location", "menu", "filters", "notes"];
 
@@ -81,11 +91,14 @@ export function VelioApp() {
 
   useEffect(() => {
     const deepLink = takeDeepLink();
+    const connectReturn = takeConnectReturn();
     void Promise.resolve(useVelio.persist.rehydrate())
       .then(async () => {
         useVelio.getState().reconcileNotifications();
         await bootstrapAuth();
         if (deepLink) useVelio.getState().openService(deepLink);
+        // The business screen's "Få betalt" card refreshes the Stripe status as soon as it mounts.
+        if (connectReturn && useVelio.getState().loggedIn) useVelio.getState().go("business");
       })
       .finally(() => setReady(true));
   }, [bootstrapAuth]);

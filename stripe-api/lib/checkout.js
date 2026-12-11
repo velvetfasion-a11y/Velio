@@ -1,5 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { WORKER_NOT_PAYABLE, workerNotPayableReason } from "./connect-gate.js";
+import { refreshConnectStatus } from "./connect-account.js";
 import { breakdownFromSek } from "./money.js";
 
 const CANCELABLE = new Set(["requires_payment_method", "requires_confirmation", "requires_action", "requires_capture"]);
@@ -37,7 +38,16 @@ export async function preparePaymentIntent({ db, stripe, uid, offerId }) {
   if (offer.status !== "pending" && offer.status !== "accepted") fail(409, "Offerten kan inte betalas");
 
   const workerSnap = offer.ownerId ? await db.collection("users").doc(offer.ownerId).get() : null;
-  const reason = workerNotPayableReason(workerSnap?.exists ? workerSnap.data() : null);
+  let reason = workerNotPayableReason(workerSnap?.exists ? workerSnap.data() : null);
+  if ((reason === "onboarding_incomplete" || reason === "account_restricted") && stripe.accounts?.retrieve) {
+    // The stored status may be stale (missed account.updated webhook): ask Stripe before refusing.
+    try {
+      const fresh = await refreshConnectStatus({ db, stripe, uid: offer.ownerId });
+      reason = workerNotPayableReason({ ...workerSnap.data(), ...fresh, stripeAccountId: fresh.missing ? "" : fresh.accountId });
+    } catch {
+      // Keep the original reason; checkout stays blocked rather than guessing.
+    }
+  }
   if (reason) fail(409, WORKER_NOT_PAYABLE.error, { code: WORKER_NOT_PAYABLE.code, reason });
 
   const { totalOre, feeOre, workOre } = breakdownFromSek(offer.amount);

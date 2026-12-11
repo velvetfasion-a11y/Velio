@@ -225,7 +225,7 @@ service cloud.firestore {
     }
 
     function omitsStripeAccountFields() {
-      return !request.resource.data.keys().hasAny(['stripeAccountId', 'stripeOnboardingStatus']);
+      return !request.resource.data.keys().hasAny(['stripeAccountId', 'stripeOnboardingStatus', 'stripeEntityType']);
     }
 
     function omitsAdminUserFields() {
@@ -383,7 +383,7 @@ service cloud.firestore {
 
     function isValidUser(data) {
       return hasRequiredFields(['uid', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'verifiedName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'guardian', 'youthApproval', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'verifiedName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'guardian', 'youthApproval', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'createdAt', 'updatedAt']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         isValidTimestamp(data.createdAt) &&
@@ -804,7 +804,7 @@ service cloud.firestore {
       allow update: if isOwner(userId) &&
         isValidUser(request.resource.data) &&
         nationalIdOnlyRemoved() &&
-        areImmutableFieldsUnchanged(['uid', 'createdAt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'status', 'statusReason', 'disabledAt', 'emailLower', 'phoneE164']) &&
+        areImmutableFieldsUnchanged(['uid', 'createdAt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'emailLower', 'phoneE164']) &&
         areImmutableFieldsUnchanged(serverIdentityFields());
     }
 

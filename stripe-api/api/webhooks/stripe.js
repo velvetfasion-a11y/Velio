@@ -2,6 +2,7 @@ import { buffer } from "node:stream/consumers";
 import { FieldValue } from "firebase-admin/firestore";
 import { upsertAlert } from "../../lib/alerts.js";
 import { adminDb } from "../../lib/firebase.js";
+import { connectStatusFromAccount } from "../../lib/connect-account.js";
 import { handleChargeRefunded, handleDisputeEvent } from "../../lib/stripe-events.js";
 import { stripeClient, webhookSecrets } from "../../lib/stripe.js";
 
@@ -91,27 +92,12 @@ export default async function handler(req, res) {
     if (event.type === "account.updated") {
       const account = event.data.object;
       const uid = account.metadata?.velioUid;
-      const transfers =
-        account.capabilities?.transfers === "active" ||
-        account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status === "active";
-      const status = transfers ? "complete" : "pending";
       if (uid) {
-        const due = account.requirements?.currently_due || [];
-        const state = account.requirements?.disabled_reason
-          ? "rejected"
-          : transfers
-            ? "enabled"
-            : due.length
-              ? "restricted"
-              : "pending";
+        const status = connectStatusFromAccount(account);
+        const state = status.stripeAccountState;
+        const due = status.stripeRequirements;
         await db.collection("users").doc(uid).set(
-          {
-            stripeAccountId: account.id,
-            stripeOnboardingStatus: status,
-            stripeAccountState: state,
-            stripeRequirements: due.slice(0, 20),
-            updatedAt: FieldValue.serverTimestamp(),
-          },
+          { stripeAccountId: account.id, ...status, updatedAt: FieldValue.serverTimestamp() },
           { merge: true },
         );
         if (state === "restricted" || state === "rejected") {

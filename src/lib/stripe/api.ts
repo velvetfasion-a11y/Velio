@@ -25,12 +25,33 @@ export function createPaymentIntent(offerId: string) {
   });
 }
 
+export type ConnectStatus = {
+  accountId: string;
+  onboardingStatus: "none" | "pending" | "complete" | string;
+  accountState?: string;
+  requirements?: string[];
+  livemode?: boolean;
+  replaced?: boolean;
+  url?: string;
+};
+
+/** Makes sure the worker has a Connect account in the API's Stripe mode (stale test accounts are replaced). */
 export function createConnectAccount() {
-  return post<{ accountId: string; onboardingStatus: string }>("/api/connect/account", {});
+  return post<ConnectStatus>("/api/connect/account", {});
+}
+
+/** Pulls the worker's onboarding status from Stripe and syncs it. */
+export function connectStatus() {
+  return post<ConnectStatus>("/api/connect/account", { action: "status" });
+}
+
+/** Hosted Stripe onboarding URL; Stripe returns the worker to velio.nu/?connect=klar. */
+export function connectOnboardingLink() {
+  return post<ConnectStatus>("/api/connect/account", { action: "link" });
 }
 
 export function createAccountSession() {
-  return post<{ clientSecret: string }>("/api/connect/account-session", {});
+  return post<{ clientSecret: string; livemode?: boolean }>("/api/connect/account-session", {});
 }
 
 export function releasePayout(jobId: string) {
