@@ -101,6 +101,29 @@ function asObject(data) {
   return data && typeof data === "object" && !Array.isArray(data) ? data : {};
 }
 
+// Idura's broker returns a printable headless_req_id (often 42 chars, including "_" and ".").
+export const HEADLESS_REQ_ID_RE = /^[\x21-\x7e]{8,256}$/;
+
+function cleanIduraLog(value) {
+  return String(value || "")
+    .replace(/\d{6,}/g, "#")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 300);
+}
+
+export function logIduraFailure(stage, httpStatus, data, log = console.error) {
+  const body = asObject(data);
+  log(
+    `[idura] ${stage} failed http=${httpStatus} error=${cleanIduraLog(body.error)} description=${cleanIduraLog(body.error_description)}`,
+  );
+}
+
+export function logIduraShape(body, log = console.error) {
+  const fields = Object.keys(asObject(body));
+  log(`[idura] unexpected 200 shape fields=${fields.join(",")}`);
+}
+
 async function iduraPost(path, fields, deps = {}) {
   if (!iduraConfigured()) return Promise.reject(notConfigured());
   const id = String(process.env.IDURA_CLIENT_ID || "").trim();
@@ -137,7 +160,7 @@ export function describeHeadlessStart(httpStatus, data) {
   const body = asObject(data);
   const acr = acrData(body);
   const reqId = String(body.headless_req_id || "");
-  if (httpStatus === 200 && /^[A-Za-z0-9-]{8,128}$/.test(reqId) && (acr.qrData || acr.autoStartToken)) {
+  if (httpStatus === 200 && HEADLESS_REQ_ID_RE.test(reqId) && (acr.qrData || acr.autoStartToken)) {
     const expiresIn = Number(body.expires_in);
     return {
       reqId,
@@ -147,6 +170,8 @@ export function describeHeadlessStart(httpStatus, data) {
       hintCode: String(acr.hintCode || "outstandingTransaction"),
     };
   }
+  logIduraFailure("headless/authorize", httpStatus, body);
+  if (httpStatus === 200) logIduraShape(body);
   const error = new Error(body.error === "invalid_client" ? "Idura godtog inte inloggningen. Försök igen." : "BankID kunde inte startas. Försök igen.");
   error.status = httpStatus >= 500 ? 502 : 400;
   error.code = body.error ? `idura_${body.error}` : "idura_start_failed";
@@ -178,6 +203,7 @@ export function describeHeadlessPoll(httpStatus, data) {
   if (error === "access_denied" || error === "cancelled" || error === "canceled") {
     return { status: "failed", message: hintText(acr.hintCode, "", "BankID avbröts.") };
   }
+  logIduraFailure("oauth2/token (headless poll)", httpStatus, body);
   if (httpStatus === 0 || httpStatus >= 500) {
     const wrapped = new Error("Idura svarade inte. Försök igen.");
     wrapped.status = 502;
@@ -288,7 +314,7 @@ async function verifiedClaims(idToken, deps = {}) {
 
 export async function pollHeadless(reqId, deps = {}) {
   const id = String(reqId || "");
-  if (!/^[A-Za-z0-9-]{8,128}$/.test(id)) {
+  if (!HEADLESS_REQ_ID_RE.test(id)) {
     const error = new Error("BankID-sessionen saknas. Starta igen.");
     error.status = 400;
     error.code = "idura_session_missing";
