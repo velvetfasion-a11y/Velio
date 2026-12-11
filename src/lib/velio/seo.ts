@@ -47,6 +47,7 @@ export type SeoCategory = {
 };
 
 const META: Record<string, { slug: string; noun: string; helper: string; local?: boolean }> = {
+  handla: { slug: "handla-och-hjalp", noun: "hjälp att handla och vardagshjälp", helper: "hjälp att handla" },
   stad: { slug: "stadning", noun: "städning", helper: "städare", local: true },
   trad: { slug: "tradgard", noun: "trädgårdshjälp", helper: "trädgårdshjälp", local: true },
   flytt: { slug: "flytt", noun: "flytthjälp", helper: "flytthjälp", local: true },

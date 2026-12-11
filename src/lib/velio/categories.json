@@ -6,6 +6,128 @@
   "priceDisclaimer": "Alla priser är uppskattningar i kronor inklusive moms och är inte offerter.",
   "categories": [
     {
+      "id": "handla",
+      "name": "Handla och hjälp",
+      "desc": "Handla mat, ärenden, hämta paket och vardagshjälp – även för äldre",
+      "intro": "Få hjälp med vardagen – någon handlar, hämtar paket, fixar småsaker hemma eller hjälper en äldre anhörig.",
+      "icon": "shopping-bag",
+      "popular": true,
+      "image": {
+        "file": "handla.webp",
+        "thumb": "handla-thumb.webp",
+        "width": 1200,
+        "height": 800,
+        "photographer": "VELIO",
+        "sourceUrl": "",
+        "license": "VELIO (egen bild)",
+        "licenseUrl": "",
+        "alt": "Hjälpare lämnar matkassar och ett paket vid dörren"
+      },
+      "priceEstimate": {
+        "unit": "kr/tim",
+        "min": 300,
+        "max": 450,
+        "isEstimate": true,
+        "note": "Typiskt timpris för ärenden och vardagshjälp. Varorna betalas separat.",
+        "sources": []
+      },
+      "taxRelief": {
+        "status": "partial",
+        "label": "Delar kan vara RUT",
+        "note": "Inköp och ärenden ger i regel inte RUT. Enklare hemhjälp och omsorg kan ge RUT.",
+        "source": "https://www.skatteverket.se/foretag/skatterochavdrag/rotochrut/gerarbetetratttillrutavdrag.4.2ef18e6a125660db8b080001531.html"
+      },
+      "subcategories": [
+        {
+          "id": "handla-mat",
+          "name": "Handla mat & ärenden",
+          "desc": "Någon handlar mat, apoteksvaror eller gör ärenden åt dig",
+          "taxRelief": {
+            "status": "none",
+            "label": "I regel inget avdrag",
+            "note": "Inköp, ärenden och budkörning ger i regel inte RUT.",
+            "source": "https://www.skatteverket.se/foretag/skatterochavdrag/rotochrut/gerarbetetratttillrutavdrag.4.2ef18e6a125660db8b080001531.html"
+          },
+          "priceEstimate": {
+            "unit": "kr/tim",
+            "min": 300,
+            "max": 400,
+            "isEstimate": true,
+            "note": "",
+            "sources": []
+          }
+        },
+        {
+          "id": "hamta-paket",
+          "name": "Hämta paket",
+          "desc": "Hämta och lämna paket, returer och post",
+          "taxRelief": {
+            "status": "none",
+            "label": "I regel inget avdrag",
+            "note": "Inköp, ärenden och budkörning ger i regel inte RUT.",
+            "source": "https://www.skatteverket.se/foretag/skatterochavdrag/rotochrut/gerarbetetratttillrutavdrag.4.2ef18e6a125660db8b080001531.html"
+          },
+          "priceEstimate": {
+            "unit": "kr/tim",
+            "min": 250,
+            "max": 350,
+            "isEstimate": true,
+            "note": "",
+            "sources": []
+          }
+        },
+        {
+          "id": "smafix-hemma",
+          "name": "Småfix hemma",
+          "desc": "Byta glödlampor, bära, sortera och fixa småsaker i hemmet",
+          "taxRelief": {
+            "status": "partial",
+            "label": "Delar kan vara RUT",
+            "note": "Vissa enklare hushållsnära sysslor kan ge RUT.",
+            "source": "https://www.skatteverket.se/foretag/skatterochavdrag/rotochrut/gerarbetetratttillrutavdrag.4.2ef18e6a125660db8b080001531.html"
+          },
+          "priceEstimate": {
+            "unit": "kr/tim",
+            "min": 350,
+            "max": 450,
+            "isEstimate": true,
+            "note": "",
+            "sources": []
+          }
+        },
+        {
+          "id": "aldre-vardag",
+          "name": "Hjälp för äldre & vardag",
+          "desc": "Handla, följa med på ärenden, teknik- och mobilhjälp, sällskap och promenad för äldre",
+          "taxRelief": {
+            "status": "partial",
+            "label": "RUT som omsorg",
+            "note": "Följeslagning och omsorg i hemmet kan ge RUT. Inköp ger i regel inte RUT.",
+            "source": "https://www.skatteverket.se/foretag/skatterochavdrag/rotochrut/gerarbetetratttillrutavdrag.4.2ef18e6a125660db8b080001531.html"
+          },
+          "priceEstimate": {
+            "unit": "kr/tim",
+            "min": 300,
+            "max": 400,
+            "isEstimate": true,
+            "note": "",
+            "sources": []
+          },
+          "image": {
+            "file": "handla-aldre.webp",
+            "thumb": "handla-aldre-thumb.webp",
+            "width": 1200,
+            "height": 800,
+            "photographer": "VELIO",
+            "sourceUrl": "",
+            "license": "VELIO (egen bild)",
+            "licenseUrl": "",
+            "alt": "Hjälpare visar en äldre kvinna hur mobilen fungerar vid köksbordet"
+          }
+        }
+      ]
+    },
+    {
       "id": "stad",
       "name": "Städning",
       "desc": "Hemstäd, flyttstäd, fönsterputs och tvätt",

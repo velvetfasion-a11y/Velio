@@ -23,6 +23,7 @@ import {
   Search,
   Shield,
   ShieldCheck,
+  ShoppingBag,
   SlidersHorizontal,
   Sparkles,
   Star,
@@ -64,6 +65,7 @@ const icons: Record<ServiceIcon, LucideIcon> = {
   heart: Heart,
   laptop: Laptop,
   ellipsis: CircleEllipsis,
+  "shopping-bag": ShoppingBag,
 };
 
 const popular = services
@@ -223,6 +225,7 @@ export function Home() {
                 <MapPin className="size-4" /> Välj område
               </button>
               {[
+                { id: "handla", label: "🛍️ Handla och hjälp" },
                 { id: "stad", label: "🧹 Städning" },
                 { id: "trad", label: "🌿 Trädgård" },
                 { id: "flytt", label: "📦 Flytt" },
@@ -354,7 +357,7 @@ export function Home() {
             {people.length < 4 ? (
               <div style={{ ["--stagger" as string]: Math.min(people.length + 1, 8) }} className="velio-card-in mt-3.5 flex flex-wrap items-center gap-3.5 rounded-[1.4rem] bg-[#F7F8FA] p-4">
                 <div className="flex -space-x-2" aria-hidden>
-                  {["stad", "trad", "flytt"].map((id) => (
+                  {["handla", "stad", "trad"].map((id) => (
                     <span key={id} className="grid size-9 place-items-center rounded-full text-base ring-2 ring-[#F7F8FA]" style={{ background: badgeFor(id).bg }}>{badgeFor(id).emoji}</span>
                   ))}
                 </div>
@@ -378,7 +381,7 @@ function NearbyEmpty({ filtered, onAll, onJob, onProfile }: { filtered: boolean;
   return (
     <div className="velio-card-in rounded-[1.4rem] bg-[#F7F8FA] px-5 py-6 text-center">
       <div className="mx-auto mb-4 flex w-fit gap-1.5" aria-hidden>
-        {["stad", "trad", "flytt", "el", "mon"].map((id, index) => (
+        {["handla", "stad", "trad", "flytt", "el"].map((id, index) => (
           <span key={id} className="velio-float grid size-10 place-items-center rounded-full text-lg shadow-sm ring-2 ring-white" style={{ background: badgeFor(id).bg, ["--stagger" as string]: index }}>
             {badgeFor(id).emoji}
           </span>
@@ -876,7 +879,7 @@ function JobSheet() {
     if (draft.priceMode === "fixed" || draft.priceMode === "hourly" || draft.priceMode === "quote" || draft.priceMode === "budget") setPriceMode(draft.priceMode);
     if (typeof draft.estHours === "string") setEstHours(draft.estHours);
   };
-  const catCols = services.length % 2 === 0 ? 2 : 3;
+  const catCols = services.length % 4 === 0 ? 4 : services.length % 2 === 0 ? 2 : 3;
   const catRows = Math.ceil(services.length / catCols);
   const stepNames = ["Tjänst", "Beskrivning", "Tid", "Plats", "Pris", "Granska"];
 
@@ -1064,7 +1067,7 @@ function JobSheet() {
                       <Check className="size-3" />
                     </span>
                   ) : null}
-                  <span className="scrim-text absolute inset-x-1.5 bottom-1 text-[clamp(0.62rem,2.1dvh,0.95rem)] leading-tight font-semibold">
+                  <span lang="sv" className="scrim-text absolute inset-x-1.5 bottom-1 text-[clamp(0.62rem,2.1dvh,0.95rem)] leading-tight font-semibold break-words hyphens-auto">
                     {service.name}
                   </span>
                 </button>

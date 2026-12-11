@@ -1,5 +1,6 @@
 /** Visual-only category badges for the Business surface: emoji + saturated circular fill. */
 export const categoryBadge: Record<string, { emoji: string; bg: string; short: string }> = {
+  handla: { emoji: "🛍️", bg: "#F59E0B", short: "Handla och hjälp" },
   stad: { emoji: "🧹", bg: "#38BDF8", short: "Städning" },
   trad: { emoji: "🌿", bg: "#22C55E", short: "Trädgård" },
   flytt: { emoji: "🚚", bg: "#F97316", short: "Flytt" },

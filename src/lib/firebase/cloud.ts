@@ -118,7 +118,7 @@ function whenStamp(value: unknown) {
 }
 
 function serviceIdOf(value: string): ServiceId {
-  return resolveServiceId(value)?.id ?? services[0].id;
+  return resolveServiceId(value)?.id ?? "stad";
 }
 
 function parseOffers(text: string) {
@@ -173,7 +173,7 @@ function businessToProvider(id: string, data: DocumentData): Provider {
     id,
     name: companyName,
     initials: initialsOf(companyName) || "V",
-    serviceId: serviceIds[0] ?? services[0].id,
+    serviceId: serviceIds[0] ?? "stad",
     serviceIds,
     title: sellerKind === "private" ? "Privatperson" : companyName,
     rating: 0,

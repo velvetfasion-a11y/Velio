@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeftRight, Briefcase, Calendar, Check, ChevronLeft, ChevronRight, Clock, Coffee, MapPin, MessageCircle } from "lucide-react";
-import { areaCoords, greetingName, serviceById, type ServiceId } from "@/lib/velio/data";
+import { areaCoords, greetingName, serviceById, SERVICE_IDS, type ServiceId } from "@/lib/velio/data";
 import { jobPriceCard, jobPriceDetail } from "@/lib/velio/price";
 import { hoursOn, loadSchedule, sameLocalDay, saveSchedule, weekDates, withDateHours, type DayHours, type WorkSchedule } from "@/lib/velio/schedule";
 import { ownBusiness, useVelio, type PostedJob } from "@/lib/velio/store";
@@ -10,6 +10,11 @@ import { cn } from "@/lib/cn";
 import { asset } from "@/lib/velio/asset";
 import { badgeFor, bizPrice } from "@/lib/velio/category-badge";
 import { JobMap } from "@/components/velio/osm-map";
+
+const catalogIndex = (id: string) => {
+  const index = (SERVICE_IDS as readonly string[]).indexOf(id);
+  return index < 0 ? SERVICE_IDS.length : index;
+};
 import { List, Map as MapIcon, X } from "lucide-react";
 
 type Offer = {
@@ -202,7 +207,7 @@ export function BusinessHome() {
   const dayIndex = selectedDay ?? (todayIndex >= 0 ? todayIndex : 0);
   const selectedDate = thisWeek[dayIndex];
   const selectedHours = selectedDate ? hoursOn(schedule, selectedDate) : null;
-  const emojiChips = ["stad", "trad", "flytt", "el", "mon", "oms"];
+  const emojiChips = ["handla", "stad", "trad", "flytt", "el", "mon"];
 
   return (
     <div className="bg-white pb-8">
@@ -533,7 +538,10 @@ function OffersPage({
   const [filter, setFilter] = useState<string>("alla");
   const [view, setView] = useState<"map" | "list">("map");
   const [picked, setPicked] = useState<string | null>(null);
-  const cats = Array.from(new Set(base.map((job) => job.serviceId).filter((id): id is string => Boolean(id))));
+  // "Handla och hjälp" is always the first category pill; the rest follow the catalogue order.
+  const cats = Array.from(new Set(["handla", ...base.map((job) => job.serviceId).filter((id): id is string => Boolean(id))])).sort(
+    (a, b) => catalogIndex(a) - catalogIndex(b),
+  );
   const list = base.filter((job) => {
     if (filter === "alla") return true;
     if (filter === "idag") return /idag|snart|asap|nu/i.test(job.when);
@@ -677,7 +685,7 @@ function OffersPage({
             </div>
           </article>
         )) : (
-          <div className="velio-card-in flex flex-col items-center py-10 text-center"><div className="mb-3 flex gap-1.5">{["stad","trad","flytt","el","mon","oms"].map((id, index) => <span key={id} className="velio-float grid size-9 place-items-center rounded-full text-base ring-2 ring-white" style={{ background: badgeFor(id).bg, ["--stagger" as string]: index }} aria-hidden>{badgeFor(id).emoji}</span>)}</div><p className="text-[16px] font-bold">Inga uppdrag här just nu</p><p className="mt-1 text-sm text-muted">Nya jobb i dina yrken dyker upp här direkt.</p></div>
+          <div className="velio-card-in flex flex-col items-center py-10 text-center"><div className="mb-3 flex gap-1.5">{["handla","stad","trad","flytt","el","mon"].map((id, index) => <span key={id} className="velio-float grid size-9 place-items-center rounded-full text-base ring-2 ring-white" style={{ background: badgeFor(id).bg, ["--stagger" as string]: index }} aria-hidden>{badgeFor(id).emoji}</span>)}</div><p className="text-[16px] font-bold">Inga uppdrag här just nu</p><p className="mt-1 text-sm text-muted">Nya jobb i dina yrken dyker upp här direkt.</p></div>
         )}
       </div>
       </div>

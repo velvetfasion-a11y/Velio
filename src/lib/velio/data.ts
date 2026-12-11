@@ -19,9 +19,10 @@ export type ServiceIcon =
   | "calculator"
   | "key"
   | "user"
-  | "ellipsis";
+  | "ellipsis"
+  | "shopping-bag";
 
-export const SERVICE_IDS = ["stad", "trad", "flytt", "mon", "rep", "el", "vvs", "ren", "sak", "oms", "til", "it", "per", "eko", "annat"] as const;
+export const SERVICE_IDS = ["handla", "stad", "trad", "flytt", "mon", "rep", "el", "vvs", "ren", "sak", "oms", "til", "it", "per", "eko", "annat"] as const;
 export type ServiceId = (typeof SERVICE_IDS)[number];
 
 export type TaxRelief = { status: TaxStatus; label: string; note: string; source: string };
