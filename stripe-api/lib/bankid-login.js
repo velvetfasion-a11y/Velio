@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminAuth, adminDb } from "./firebase.js";
 import { normalizePersonalNumber, personalNumberLookupHash, personalNumberSecret } from "./personal-number.js";
-import { saveVerifiedIdentity } from "./idura.js";
+import { saveVerifiedIdentity } from "./identity-store.js";
 
 /**
  * Standalone "Fortsätt med BankID" login (no Firebase user yet).

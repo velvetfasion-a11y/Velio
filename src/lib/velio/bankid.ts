@@ -1,3 +1,4 @@
+// Not mounted. Login and verification go through TIC Identity in stripe-api.
 import { env } from "@/lib/velio/auth-config";
 
 export function bankIdConfigured(): boolean {

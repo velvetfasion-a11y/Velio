@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
-import { iduraEnvironment } from "./idura-env.js";
+import { ticEnvironment } from "./tic.js";
 
 // Ported from origin/cursor/idura-bankid-login-5d5f src/lib/velio/personal-number.ts.
 // AES-256-GCM for the stored value, HMAC-SHA256 for lookups. Never log the input.
@@ -20,17 +20,16 @@ function isProduction() {
 
 /**
  * VELIO_PN_SECRET (at least 32 characters) keys both the cipher and the lookup hash.
- * Production refuses to run without it. Preview/dev may fall back to the Idura test-tenant secret
- * so the free Idura test tenant can be tried before the real secret exists.
+ * Production refuses to run without it. A non-production TIC test key may be borrowed only when
+ * TIC_ENV=test, so a preview can try BankID before the real secret exists.
  */
 export function personalNumberSecret() {
   const secret = String(process.env.VELIO_PN_SECRET || "");
   if (secret.length >= MIN_SECRET_LENGTH) return secret;
   if (secret) throw new PiiConfigError("VELIO_PN_SECRET är för kort (minst 32 tecken).");
   if (isProduction()) throw new PiiConfigError("BankID är inte färdigkonfigurerat (VELIO_PN_SECRET saknas).");
-  // The client secret is sent to Idura on every call. Only the test broker may borrow it as a key.
-  if (iduraEnvironment() !== "test") throw new PiiConfigError("BankID är inte färdigkonfigurerat (VELIO_PN_SECRET saknas).");
-  const fallback = String(process.env.IDURA_CLIENT_SECRET || "");
+  if (ticEnvironment() !== "test") throw new PiiConfigError("BankID är inte färdigkonfigurerat (VELIO_PN_SECRET saknas).");
+  const fallback = String(process.env.TIC_API_KEY || "");
   if (!fallback) throw new PiiConfigError("BankID är inte färdigkonfigurerat (VELIO_PN_SECRET saknas).");
   return `velio-nonprod:${fallback}`;
 }

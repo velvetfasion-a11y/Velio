@@ -1,38 +1,77 @@
 import { applyCors } from "../../../lib/cors.js";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, userFromRequest } from "../../../lib/firebase.js";
-import { hintText, iduraConfigured, pollHeadless, qrImage, saveVerifiedIdentity } from "../../../lib/idura.js";
 import { loginSessionKey, readLoginSessionId, signInWithBankIdClaims, wantsLogin } from "../../../lib/bankid-login.js";
+import { saveVerifiedIdentity } from "../../../lib/identity-store.js";
+import { clientOrderFields, describePoll, nextOrderClock, ticCancel, ticConfigured, ticPoll } from "../../../lib/tic.js";
 
-/** Standalone BankID login poll: { sessionId } in, customToken out once BankID completes. */
+function wantsCancel(req) {
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  return body.cancel === true || body.cancel === "1";
+}
+
+async function finishFailure(ref, res, extra, message) {
+  await ref.delete().catch(() => undefined);
+  return res.status(200).json({ configured: true, status: "failed", message: message || "BankID avbröts.", ...extra });
+}
+
+/** Poll TIC, persist a replaced QR order, and return a browser-safe pending payload. */
+async function pollOrder(ref, data) {
+  const polled = await ticPoll(data.ticSessionId);
+  let described;
+  try {
+    described = describePoll(polled.status, polled.data);
+  } catch (error) {
+    if (error.code === "bankid_high_risk") {
+      await ticCancel(data.ticSessionId).catch(() => undefined);
+      await ref.delete().catch(() => undefined);
+      return { kind: "failed", message: error.message };
+    }
+    throw error;
+  }
+  if (described.status === "expired") return { kind: "expired", message: described.message };
+  if (described.status === "failed") return { kind: "failed", message: described.message };
+  if (described.status === "complete") return { kind: "complete", claims: described.claims };
+  const order = nextOrderClock(data, described);
+  await ref.set({ ...order, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  return { kind: "pending", fields: await clientOrderFields(order) };
+}
+
 async function collectLogin(req, res) {
-  if (!iduraConfigured()) {
+  if (!ticConfigured()) {
     return res.status(200).json({ configured: false, status: "unavailable", message: "BankID kommer snart" });
   }
   const sessionId = readLoginSessionId(req);
   if (!sessionId) return res.status(400).json({ error: "BankID-sessionen saknas. Starta igen." });
-  const session = await adminDb().collection("identitySessions").doc(loginSessionKey(sessionId)).get();
-  const reqId = session.data()?.mode === "login" ? session.data()?.reqId : "";
-  if (!reqId || Number(session.data()?.expiresAt || 0) < Date.now()) {
-    await session.ref.delete().catch(() => undefined);
+  const ref = adminDb().collection("identitySessions").doc(loginSessionKey(sessionId));
+  const session = await ref.get();
+  const data = session.data()?.mode === "login" ? session.data() : null;
+  if (!data?.ticSessionId || Number(data.expiresAt || 0) < Date.now()) {
+    await ref.delete().catch(() => undefined);
     return res.status(200).json({ configured: true, mode: "login", status: "expired", message: "BankID-sessionen har gått ut. Starta igen." });
   }
-  const polled = await pollHeadless(reqId);
-  if (polled.status === "complete") {
-    const db = adminDb();
-    const ref = db.collection("identitySessions").doc(loginSessionKey(sessionId));
-    // One poll mints the token. A second overlapping poll sees consumed and stops.
-    const won = await db.runTransaction(async (tx) => {
+  if (wantsCancel(req)) {
+    await ticCancel(data.ticSessionId).catch(() => undefined);
+    return finishFailure(ref, res, { mode: "login" }, "BankID avbröts.");
+  }
+  const result = await pollOrder(ref, data);
+  if (result.kind === "expired") {
+    await ref.delete().catch(() => undefined);
+    return res.status(200).json({ configured: true, mode: "login", status: "expired", message: result.message });
+  }
+  if (result.kind === "failed") return finishFailure(ref, res, { mode: "login" }, result.message);
+  if (result.kind === "complete") {
+    const won = await adminDb().runTransaction(async (tx) => {
       const snap = await tx.get(ref);
-      const data = snap.exists ? snap.data() : null;
-      if (!data || data.mode !== "login" || data.consumed || !data.reqId) return false;
+      const current = snap.exists ? snap.data() : null;
+      if (!current || current.mode !== "login" || current.consumed || !current.ticSessionId) return false;
       tx.set(ref, { consumed: true }, { merge: true });
       return true;
     });
     if (!won) {
       return res.status(200).json({ configured: true, mode: "login", status: "expired", message: "BankID-sessionen har gått ut. Starta igen." });
     }
-    const signedIn = await signInWithBankIdClaims(polled.claims);
+    const signedIn = await signInWithBankIdClaims(result.claims);
     await ref.delete().catch(() => undefined);
     return res.status(200).json({
       configured: true,
@@ -44,11 +83,7 @@ async function collectLogin(req, res) {
       customToken: signedIn.customToken,
     });
   }
-  if (polled.status === "failed") {
-    await session.ref.delete().catch(() => undefined);
-    return res.status(200).json({ configured: true, mode: "login", status: "failed", message: polled.message || "BankID avbröts." });
-  }
-  return res.status(200).json({ configured: true, mode: "login", status: "pending", qrImage: await qrImage(polled.qrData), hint: hintText(polled.hintCode) });
+  return res.status(200).json({ configured: true, mode: "login", status: "pending", ...result.fields });
 }
 
 export default async function handler(req, res) {
@@ -57,37 +92,40 @@ export default async function handler(req, res) {
   try {
     if (wantsLogin(req)) return await collectLogin(req, res);
     const user = await userFromRequest(req);
-    if (!iduraConfigured()) {
+    if (!ticConfigured()) {
       return res.status(200).json({ configured: false, status: "unavailable", message: "BankID kommer snart" });
     }
-    const session = await adminDb().collection("identitySessions").doc(user.uid).get();
-    const reqId = session.data()?.reqId;
-    if (!reqId || Number(session.data()?.expiresAt || 0) < Date.now()) {
+    const ref = adminDb().collection("identitySessions").doc(user.uid);
+    const session = await ref.get();
+    const data = session.data()?.mode === "verify" || session.data()?.ticSessionId ? session.data() : null;
+    if (!data?.ticSessionId || Number(data.expiresAt || 0) < Date.now()) {
       return res.status(200).json({ configured: true, status: "expired", message: "BankID-sessionen har gått ut. Starta igen." });
     }
-    const polled = await pollHeadless(reqId);
-    if (polled.status === "complete") {
-      const { name, ageBand } = await saveVerifiedIdentity(user.uid, polled.claims);
-      await session.ref.delete().catch(() => undefined);
-      return res.status(200).json({ configured: true, status: "verified", name, ageBand });
+    if (wantsCancel(req)) {
+      await ticCancel(data.ticSessionId).catch(() => undefined);
+      return finishFailure(ref, res, {}, "BankID avbröts.");
     }
-    if (polled.status === "failed") {
+    const result = await pollOrder(ref, data);
+    if (result.kind === "expired") {
+      await ref.delete().catch(() => undefined);
+      return res.status(200).json({ configured: true, status: "expired", message: result.message });
+    }
+    if (result.kind === "failed") {
       const current = await adminDb().collection("users").doc(user.uid).get();
       if (current.data()?.idVerified !== true) {
         await current.ref.set({ idVerified: false, idStatus: "canceled", updatedAt: FieldValue.serverTimestamp() }, { merge: true });
       }
-      await session.ref.delete().catch(() => undefined);
-      return res.status(200).json({ configured: true, status: "failed", message: polled.message || "BankID avbröts." });
+      return finishFailure(ref, res, {}, result.message);
     }
-    return res.status(200).json({
-      configured: true,
-      status: "pending",
-      qrImage: await qrImage(polled.qrData),
-      hint: hintText(polled.hintCode),
-    });
+    if (result.kind === "complete") {
+      const { name, ageBand } = await saveVerifiedIdentity(user.uid, result.claims);
+      await ref.delete().catch(() => undefined);
+      return res.status(200).json({ configured: true, status: "verified", name, ageBand });
+    }
+    return res.status(200).json({ configured: true, status: "pending", ...result.fields });
   } catch (error) {
     const status = error.status || 500;
-    if (error.code === "pii_not_configured") {
+    if (error.code === "pii_not_configured" || error.code === "tic_not_configured") {
       return res.status(200).json({ configured: false, status: "unavailable", message: "BankID aktiveras när nycklarna är inlagda." });
     }
     return res.status(status).json({ error: error.message || "BankID kunde inte kontrolleras" });

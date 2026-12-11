@@ -4,7 +4,7 @@ Boka elektriker, städning, trädgård och andra hemtjänster nära dig i Stockh
 
 ## Auth & database
 
-- **Inloggning:** Google OAuth, e-post med engångskod, eller SMS. Business kräver BankID eller pass.
+- **Inloggning:** Google OAuth, e-post med engångskod, eller BankID. BankID går via TIC Identitys REST-API i `stripe-api` (`TIC_API_KEY`, `TIC_ENV`). Business kräver BankID.
 - **Databas:** Postgres (`DATABASE_URL`) i produktion. Lokalt används PGlite i minnet.
 
 ## Development
