@@ -1,5 +1,6 @@
 import catalog from "./categories.json";
 import { asset } from "./asset";
+import type { CompanyFormId } from "@/lib/velio/company";
 
 export type TaxStatus = "rut" | "rot" | "mixed" | "partial" | "none";
 export type ServiceIcon =
@@ -172,6 +173,8 @@ export type Provider = {
   /** Self-reported company details. Not a verification. */
   companyName?: string;
   orgNumber?: string;
+  /** Aktiebolag, enskild firma, handelsbolag, kommanditbolag, or ekonomisk förening. */
+  companyForm?: CompanyFormId;
   fTax?: "yes" | "no" | "unsure";
   /** Private people have no company block on the public profile. */
   sellerKind?: "company" | "private";

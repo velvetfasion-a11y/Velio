@@ -21,6 +21,7 @@ import { openSupportSheet } from "@/components/velio/support-sheet";
 import { MissedCallCard } from "@/components/velio/call-screen";
 import { MISSED_CALL_TEXT } from "@/lib/calls/ice";
 import { paymentsConnected } from "@/lib/stripe/config";
+import { companyFormLabel, publicOrgNumber } from "@/lib/velio/company";
 
 /**
  * One way into payment: the real Stripe PaymentSheet for the worker's offer.
@@ -504,12 +505,13 @@ export function ProviderSheet() {
               Utföraren är privatperson. Skatt och RUT kan därför skilja sig mot ett uppdrag mot ett företag. VELIO har inte kontrollerat uppgifterna.
             </p>
           </div>
-        ) : provider.orgNumber || provider.companyName || provider.fTax ? (
+        ) : provider.orgNumber || provider.companyName || provider.companyForm || provider.fTax ? (
           <div className="mt-4 rounded-2xl border border-line bg-paper px-4 py-3 text-sm">
             <p className="font-semibold">Företagsuppgifter</p>
-            <p className="mt-1 text-muted">Angivet av utföraren. VELIO har inte kontrollerat bolaget.</p>
-            {provider.companyName ? <p className="mt-2">{provider.companyName}</p> : null}
-            {provider.orgNumber ? <p>Org.nr {provider.orgNumber}</p> : null}
+            <p className="mt-1 text-muted">Angivet av utföraren. VELIO har inte kontrollerat uppgifterna.</p>
+            {companyFormLabel(provider.companyForm) ? <p className="mt-2">{companyFormLabel(provider.companyForm)}</p> : null}
+            {provider.companyName ? <p className={companyFormLabel(provider.companyForm) ? "" : "mt-2"}>{provider.companyName}</p> : null}
+            {publicOrgNumber(provider.orgNumber) ? <p>Org.nr {publicOrgNumber(provider.orgNumber)}</p> : null}
           </div>
         ) : null}
       </div>

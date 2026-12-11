@@ -14,7 +14,11 @@ export function sellerConfig() {
   };
 }
 
-/** Organisation numbers only. A personnummer-shaped value is dropped. */
+/**
+ * Org number safe to print on a receipt. Legal-entity numbers (aktiebolag and the other
+ * company forms) are kept. An enskild firma's organisationsnummer is the owner's
+ * personnummer, so it is omitted here. That is display privacy, not a signup block.
+ */
 export function safeOrgNr(value) {
   const digits = String(value || "").replace(/\D/g, "");
   const body = digits.length === 12 ? digits.slice(2) : digits;

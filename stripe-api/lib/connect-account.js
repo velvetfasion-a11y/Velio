@@ -44,8 +44,11 @@ export function connectStatusFromAccount(account) {
 
 async function createAccount({ stripeV2, user, profile }) {
   const entityType = entityTypeFor(profile || {});
+  const companyForm = String(profile?.companyForm || "").trim().slice(0, 40);
   // Recipient account: the customer pays the job plus the VELIO fee. The worker receives the job amount.
   // Express dashboard, Stripe collects KYC in onboarding.
+  // v2 uses identity.entity_type (not the v1 business_type field). Enskild firma is a sole
+  // proprietorship, so entity_type is "individual". Aktiebolag and the other legal entities are "company".
   const account = await stripeV2("POST", "/v2/core/accounts", {
     contact_email: user.email || undefined,
     display_name: user.name || undefined,
@@ -59,7 +62,11 @@ async function createAccount({ stripeV2, user, profile }) {
       locales: ["sv-SE"],
       responsibilities: { fees_collector: "application", losses_collector: "application" },
     },
-    metadata: { velioUid: user.uid, velioEntityType: entityType },
+    metadata: {
+      velioUid: user.uid,
+      velioEntityType: entityType,
+      ...(companyForm ? { velioCompanyForm: companyForm } : {}),
+    },
   });
   return { account, entityType };
 }

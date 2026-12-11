@@ -30,7 +30,7 @@ export default function PrivacyPage() {
           <li><strong>Meddelanden och samtal:</strong> chattmeddelanden mellan kund och hjälpare samt uppgifter om samtal som kopplas via appen.</li>
           <li><strong>Plats och adress:</strong> din position används bara när du själv delar den, för att visa hjälpare eller uppdrag nära dig. Hjälpare visas med ett ungefärligt område på kartan. Adresser du sparar används för dina egna bokningar.</li>
           <li><strong>Betalningar och utbetalningar:</strong> betalningar och utbetalningar hanteras av Stripe. Velio får uppgift om att en betalning genomförts men tar aldrig emot eller sparar ditt fullständiga kortnummer. Hjälpare som tar emot utbetalningar lämnar de uppgifter Stripe kräver för kontroll av identitet och konto.</li>
-          <li><strong>Företagsuppgifter:</strong> för hjälpare som är företag: organisationsnummer, företagsnamn och uppgift om F-skatt.</li>
+          <li><strong>Företagsuppgifter:</strong> för hjälpare som är företag, oavsett bolagsform (till exempel aktiebolag eller enskild firma): organisationsnummer, företagsnamn och uppgift om F-skatt. För enskild firma är organisationsnumret samma som innehavarens personnummer. Det visas inte för andra användare.</li>
           <li><strong>Teknisk information:</strong> uppgifter som behövs för att tjänsten ska fungera och vara säker, till exempel inloggningsstatus och felloggar.</li>
         </ul>
 
