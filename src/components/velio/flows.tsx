@@ -12,6 +12,8 @@ import { cn } from "@/lib/cn";
 import { AppHeader, PlaceLink } from "@/components/velio/header";
 import { CityMap } from "@/components/velio/osm-map";
 import { BottomSheet, Btn, FullScreen } from "@/components/velio/ui";
+import { BankIdVerify } from "@/components/velio/bankid-verify";
+import { cancelBankIdGate, resumeBankIdGate, runWithBankId } from "@/lib/velio/bankid-gate";
 import { asset } from "@/lib/velio/asset";
 import { openCallSheet } from "@/components/velio/call-host";
 import { openSupportSheet } from "@/components/velio/support-sheet";
@@ -2688,6 +2690,7 @@ export function BookSheet() {
   const go = useVelio((state) => state.go);
   const provider = providerById(providerId);
   const bookOffer = useVelio((state) => state.bookOffer);
+  const idVerified = useVelio((state) => state.idVerified);
   const [note, setNote] = useState("");
   const [when, setWhen] = useState<(typeof whenOptions)[number]>(whenOptions[0]);
   const primary = addresses.find((item) => item.primary) ?? addresses[0];
@@ -2766,9 +2769,17 @@ export function BookSheet() {
             Lägg till en adress
           </button>
         )}
+        {idVerified ? (
+          <p className="mt-4 flex items-center gap-2 rounded-[1.15rem] bg-sand px-4 py-3 text-sm font-semibold">
+            <ShieldCheck className="size-4" /> Verifierad med BankID
+          </p>
+        ) : null}
         <button
           type="button"
-          onClick={() => confirmBook(when, addresses.find((item) => item.id === (placeId || primary?.id))?.line)}
+          onClick={() => {
+            const line = addresses.find((item) => item.id === (placeId || primary?.id))?.line;
+            runWithBankId(() => confirmBook(when, line));
+          }}
           className="mt-3.5 h-12 w-full rounded-full bg-brown text-[16px] font-semibold text-white"
         >
           Reservera
@@ -3100,85 +3111,43 @@ export function LocationSheet() {
 
 export function BankIdSheet() {
   const closeSheet = useVelio((state) => state.closeSheet);
-  const applyMe = useVelio((state) => state.applyMe);
   const showToast = useVelio((state) => state.showToast);
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState("Tryck för att öppna BankID-appen.");
-  const [launchUrl, setLaunchUrl] = useState<string | null>(null);
-  const pollRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (pollRef.current) window.clearInterval(pollRef.current);
-    };
-  }, []);
-
-  const openApp = (url: string) => {
-    const opened = window.open(url, "_blank", "noopener,noreferrer");
-    if (!opened) window.location.href = url;
-  };
-
-  const start = async () => {
-    if (busy) return;
-    setBusy(true);
-    setStatus("Startar BankID…");
-    try {
-      const { isStaticHost } = await import("@/lib/velio/local-auth");
-      if (isStaticHost()) {
-        throw new Error("BankID kräver en aktiverad BankID-koppling som öppnar BankID-appen.");
-      }
-      const { startBankIdLogin, collectBankIdLogin, fetchMe } = await import("@/lib/velio/auth-api");
-      const started = await startBankIdLogin();
-      setLaunchUrl(started.launchUrl);
-      setStatus("Öppna BankID-appen och identifiera dig.");
-      openApp(started.launchUrl);
-      if (pollRef.current) window.clearInterval(pollRef.current);
-      pollRef.current = window.setInterval(() => {
-        void (async () => {
-          const result = await collectBankIdLogin({
-            challengeId: started.challengeId,
-            orderRef: started.orderRef,
-          });
-          if (result.status === "pending") {
-            setStatus("Väntar på BankID-appen…");
-            return;
-          }
-          if (pollRef.current) window.clearInterval(pollRef.current);
-          if (result.status === "failed") {
-            setStatus(result.message || "BankID misslyckades");
-            return;
-          }
-          const me = await fetchMe();
-          if (!me.authenticated) throw new Error("BankID-inloggning misslyckades");
-          applyMe(me);
-          closeSheet();
-        })().catch((error) => {
-          if (pollRef.current) window.clearInterval(pollRef.current);
-          setStatus(error instanceof Error ? error.message : "BankID misslyckades");
-        });
-      }, 2000);
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : "BankID misslyckades");
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <BottomSheet title="BankID" onClose={closeSheet}>
-      <p className="mb-4 text-sm leading-relaxed text-muted">{status}</p>
-      <Btn
-        disabled={busy}
-        onClick={() => {
-          if (launchUrl) openApp(launchUrl);
-          else void start();
+      <p className="text-sm leading-relaxed text-muted">
+        Verifiera ditt konto med BankID. Det ger dig märket Verifierad och behövs för att ta uppdrag i VELIO Business.
+      </p>
+      <BankIdVerify
+        onVerified={() => {
+          showToast("BankID klart. Kontot är verifierat.");
+          closeSheet();
         }}
-      >
-        {busy ? "Startar…" : "Öppna BankID"}
-      </Btn>
-      <Btn variant="secondary" className="mt-2" onClick={closeSheet}>
-        Avbryt
+      />
+      <Btn variant="secondary" className="mt-3" onClick={closeSheet}>
+        Stäng
       </Btn>
     </BottomSheet>
+  );
+}
+
+/** "Verifiera med BankID" over a pending booking or post. The sheet below stays mounted. */
+export function BankIdGateSheet() {
+  return (
+    <div className="absolute inset-0 z-50 flex flex-col justify-end bg-ink/45" onClick={cancelBankIdGate}>
+      <div
+        role="dialog"
+        aria-label="Verifiera med BankID"
+        className="sheet-in max-h-[88%] overflow-y-auto rounded-t-[1.7rem] bg-paper px-5 pt-2.5 pb-6 shadow-soft"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="mx-auto mb-4 h-[3px] w-9 rounded-full bg-line" />
+        <h2 className="font-serif text-[1.85rem] leading-none font-semibold tracking-tight">Verifiera med BankID</h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted">Ett snabbt steg innan vi skickar. Det du har fyllt i finns kvar.</p>
+        <BankIdVerify onVerified={() => resumeBankIdGate()} />
+        <button type="button" onClick={cancelBankIdGate} className="mt-3 h-12 w-full rounded-full border border-line bg-white text-[16px] font-semibold">
+          Avbryt
+        </button>
+      </div>
+    </div>
   );
 }

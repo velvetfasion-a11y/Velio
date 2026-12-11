@@ -1,6 +1,14 @@
-import { createHash, createPublicKey, createVerify } from "node:crypto";
+import { createPublicKey, createVerify } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "./firebase.js";
+import {
+  ageBandFor,
+  birthDateFromPersonalNumber,
+  encryptPersonalNumber,
+  normalizePersonalNumber,
+  personalNumberLookupHash,
+  personalNumberSecret,
+} from "./personal-number.js";
 
 import QRCode from "qrcode";
 
@@ -123,11 +131,11 @@ async function verifiedClaims(idToken) {
   return payload;
 }
 
+/** Keyed HMAC lookup hash. Throws PiiConfigError when VELIO_PN_SECRET is missing in production. */
 export function hashPersonnummer(value) {
-  const digits = String(value || "").replace(/\D/g, "");
-  if (!digits) return "";
-  const salt = process.env.IDURA_PERSONNUMMER_SALT || process.env.IDURA_CLIENT_SECRET || "velio";
-  return createHash("sha256").update(`${salt}:${digits}`).digest("hex");
+  const pn = normalizePersonalNumber(value);
+  if (!pn) return "";
+  return personalNumberLookupHash(pn);
 }
 
 export function clientIp(req) {
@@ -136,24 +144,90 @@ export function clientIp(req) {
   return first.trim() || req.socket?.remoteAddress || "127.0.0.1";
 }
 
+/**
+ * Server-only write after a verified BankID id_token.
+ * - users/{uid}: idVerified, ageBand and display name only (owner-readable, client cannot write these).
+ * - identityPrivate/{uid}: AES-256-GCM personnummer, HMAC lookup hash, birth date. No client access.
+ * The plaintext number and any legacy client-written nationalId are never kept on users/{uid}.
+ */
 export async function saveVerifiedIdentity(uid, claims) {
   const name = String(claims.name || [claims.given_name, claims.family_name].filter(Boolean).join(" ")).slice(0, 80);
-  const hash = hashPersonnummer(claims.ssn);
-  await adminDb()
-    .collection("users")
-    .doc(uid)
-    .set(
+  const pn = normalizePersonalNumber(claims.ssn || claims.socialno || claims.personalNumber);
+  if (!pn) {
+    const error = new Error("BankID gav inget personnummer. Försök igen.");
+    error.status = 502;
+    throw error;
+  }
+  const secret = personalNumberSecret();
+  const birth = birthDateFromPersonalNumber(pn);
+  const ageBand = ageBandFor(birth);
+  if (!ageBand) {
+    const error = new Error("Personnumret från BankID kunde inte läsas.");
+    error.status = 502;
+    throw error;
+  }
+  const lookupHash = personalNumberLookupHash(pn, secret);
+  const db = adminDb();
+  const userRef = db.collection("users").doc(uid);
+  const privateRef = db.collection("identityPrivate").doc(uid);
+  const lookupRef = db.collection("identityLookup").doc(lookupHash);
+  const businessRef = db.collection("businesses").doc(uid);
+  await db.runTransaction(async (tx) => {
+    const userSnap = await tx.get(userRef);
+    const lookupSnap = await tx.get(lookupRef);
+    const businessSnap = await tx.get(businessRef);
+    // Public badge only. No name, number or age on the public listing.
+    if (businessSnap.exists) tx.update(businessRef, { idVerified: true });
+    const otherUid = lookupSnap.exists ? lookupSnap.data()?.uid : null;
+    tx.set(
+      privateRef,
       {
-        idVerified: true,
-        idMethod: "bankid",
-        idStatus: "verified",
+        uid,
+        method: "bankid",
+        provider: "idura",
+        personnummerEnc: encryptPersonalNumber(pn, secret),
+        personnummerHash: lookupHash,
+        dob: birth.iso,
+        ageBand,
         verifiedName: name,
-        ...(hash ? { personnummerHash: hash } : {}),
+        ...(otherUid && otherUid !== uid ? { sharedWithUid: otherUid } : {}),
+        verifiedAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       },
       { merge: true },
     );
-  return name;
+    if (!lookupSnap.exists) tx.set(lookupRef, { uid, createdAt: FieldValue.serverTimestamp() });
+    tx.set(
+      userRef,
+      {
+        ...(userSnap.exists ? {} : { uid, accountType: "private", createdAt: FieldValue.serverTimestamp() }),
+        idVerified: true,
+        idMethod: "bankid",
+        idStatus: "verified",
+        ...(name ? { verifiedName: name } : {}),
+        ageBand,
+        idVerifiedAt: FieldValue.serverTimestamp(),
+        nationalId: FieldValue.delete(),
+        personnummerHash: FieldValue.delete(),
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true },
+    );
+  });
+  return { name, ageBand };
+}
+
+/** Copies the server-verified BankID badge onto a business published after verification. */
+export async function syncVerifiedBadge(uid) {
+  const db = adminDb();
+  const user = await db.collection("users").doc(uid).get();
+  const verified = user.data()?.idVerified === true;
+  const businessRef = db.collection("businesses").doc(uid);
+  const business = await businessRef.get();
+  if (business.exists && business.data()?.idVerified !== verified) {
+    await businessRef.update({ idVerified: verified });
+  }
+  return verified;
 }
 
 export function hintText(code) {

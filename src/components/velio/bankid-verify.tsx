@@ -7,6 +7,8 @@ import { useVelio } from "@/lib/velio/store";
 
 type Start = {
   configured?: boolean;
+  reason?: string;
+  message?: string;
   autoStartUrl?: string;
   qrImage?: string;
   hint?: string;
@@ -19,6 +21,7 @@ type Collect = {
   qrImage?: string;
   hint?: string;
   name?: string;
+  ageBand?: string;
   message?: string;
   error?: string;
 };
@@ -38,7 +41,9 @@ async function postIdentity<T>(path: string): Promise<T> {
   return data;
 }
 
-export function BankIdVerify({ onVerified }: { onVerified?: (name: string) => void }) {
+export function BankIdVerify({ onVerified, compact = false }: { onVerified?: (name: string) => void; compact?: boolean }) {
+  const loggedIn = useVelio((state) => state.loggedIn);
+  const startBankId = useVelio((state) => state.startBankId);
   const idVerified = useVelio((state) => state.idVerified);
   const idStatus = useVelio((state) => state.idStatus);
   const verifiedName = useVelio((state) => state.verifiedName);
@@ -91,6 +96,7 @@ export function BankIdVerify({ onVerified }: { onVerified?: (name: string) => vo
         setPhase("soon");
         return;
       }
+      if (started.error) throw new Error(started.error);
       setAutoStartUrl(started.autoStartUrl || "");
       setQrImage(started.qrImage || "");
       setHint(started.hint || "Starta BankID-appen.");
@@ -106,6 +112,17 @@ export function BankIdVerify({ onVerified }: { onVerified?: (name: string) => vo
     }
   };
 
+  if (!loggedIn) {
+    return (
+      <div className="mt-4 space-y-3">
+        <button type="button" onClick={startBankId} className="h-12 w-full rounded-full bg-[#F7C948] text-[15px] font-semibold text-[#1a1a1a]">
+          Logga in och verifiera med BankID
+        </button>
+        <p className="text-xs leading-snug text-muted">Logga in med Google eller e-post först. BankID öppnas direkt efter.</p>
+      </div>
+    );
+  }
+
   const statusLabel = idVerified ? "Verifierad" : idStatus === "pending" || phase === "wait" ? "Väntar" : "";
 
   return (
@@ -113,7 +130,11 @@ export function BankIdVerify({ onVerified }: { onVerified?: (name: string) => vo
       {statusLabel ? (
         <p className="text-sm font-semibold">{statusLabel}{verifiedName && idVerified ? ` · ${verifiedName}` : ""}</p>
       ) : null}
-      {phase === "soon" ? <p className="rounded-2xl bg-sand px-3 py-3 text-sm">BankID kommer snart.</p> : null}
+      {phase === "soon" ? (
+        <p className="rounded-2xl bg-sand px-3 py-3 text-sm leading-relaxed">
+          BankID aktiveras så snart VELIO:s BankID-koppling (Idura) är inlagd. Ingen verifiering görs innan dess, och kontot visas som inte verifierat.
+        </p>
+      ) : null}
       {phase === "wait" ? (
         <div className="rounded-2xl border border-line bg-paper p-4">
           <p className="text-sm">{hint || "Öppna BankID på den här enheten, eller skanna koden med en annan."}</p>
@@ -133,7 +154,11 @@ export function BankIdVerify({ onVerified }: { onVerified?: (name: string) => vo
         </button>
       ) : null}
       {error ? <p className="text-sm text-red-800">{error}</p> : null}
-      <p className="text-xs leading-snug text-muted">Har du inte BankID? Verifiering med pass är inte tillgänglig.</p>
+      {compact ? null : (
+        <p className="text-xs leading-snug text-muted">
+          Personnumret sparas krypterat på servern och visas aldrig för andra. Har du inte BankID? Verifiering med pass är inte tillgänglig.
+        </p>
+      )}
     </div>
   );
 }

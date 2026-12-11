@@ -16,7 +16,11 @@ service cloud.firestore {
     //   - displayName: string (optional, 1-80)
     //   - accountType: string (optional, 'private' | 'business')
     //   - orgNumber: string (optional)
-    //   - nationalId: string (optional, personnummer — owner only)
+    //   - nationalId: LEGACY plaintext personnummer. Clients may only delete it.
+    //     BankID stores the number encrypted in identityPrivate/{uid} (server only).
+    //   - idVerified, idMethod, idStatus, verifiedName, idVerifiedAt, ageBand, dob,
+    //     guardian, youthApproval, dac7Status, fSkattStatus, personnummerHash:
+    //     server only (Firebase Admin SDK). Clients can never create or change them.
     //   - stripeAccountId: string (optional, server only, immutable for the client)
     //   - stripeOnboardingStatus: string (optional, 'none'|'pending'|'complete', server only)
     //   - createdAt: timestamp (required on create)
@@ -221,6 +225,23 @@ service cloud.firestore {
       ]);
     }
 
+    // Identity fields written only by the BankID API with the Admin SDK.
+    function serverIdentityFields() {
+      return ['idVerified', 'idMethod', 'idStatus', 'verifiedName', 'idVerifiedAt', 'personnummerHash',
+        'ageBand', 'dob', 'guardian', 'youthApproval', 'dac7Status', 'fSkattStatus'];
+    }
+
+    function omitsServerIdentityFields() {
+      return !request.resource.data.keys().hasAny(serverIdentityFields());
+    }
+
+    // Plaintext personnummer is no longer accepted from the browser. A legacy value may stay
+    // untouched or be removed, never added or changed.
+    function nationalIdOnlyRemoved() {
+      return !('nationalId' in request.resource.data) ||
+        (('nationalId' in resource.data) && request.resource.data.nationalId == resource.data.nationalId);
+    }
+
     function isPaymentStatus(value) {
       return value in ['requires_payment', 'processing', 'succeeded', 'failed', 'canceled', 'refunded', 'partially_refunded', 'disputed'];
     }
@@ -350,7 +371,7 @@ service cloud.firestore {
 
     function isValidUser(data) {
       return hasRequiredFields(['uid', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'verifiedName', 'personnummerHash', 'emailLower', 'phoneE164', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'verifiedName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'guardian', 'youthApproval', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'createdAt', 'updatedAt']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         isValidTimestamp(data.createdAt) &&
@@ -373,6 +394,7 @@ service cloud.firestore {
         (!('idStatus' in data) || data.idStatus in ['pending', 'verified', 'canceled', 'requires_input']) &&
         isValidOptionalString(data, 'verifiedName', 1, 80) &&
         isValidOptionalString(data, 'personnummerHash', 64, 64) &&
+        (!('ageBand' in data) || data.ageBand in ['adult', 'youth_16_17', 'minor_13_15', 'under_13']) &&
         (!('disabledAt' in data) || isValidTimestamp(data.disabledAt)) &&
         (!('stripeRequirements' in data) || data.stripeRequirements is list);
     }
@@ -415,7 +437,7 @@ service cloud.firestore {
 
     function isValidBusiness(data) {
       return hasRequiredFields(['uid', 'companyName', 'published', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['uid', 'companyName', 'description', 'services', 'serviceArea', 'photoURL', 'published', 'createdAt', 'updatedAt', 'lat', 'lng', 'radiusKm']) &&
+        hasOnlyAllowedFields(['uid', 'companyName', 'description', 'services', 'serviceArea', 'photoURL', 'published', 'createdAt', 'updatedAt', 'lat', 'lng', 'radiusKm', 'idVerified']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         data.companyName is string &&
@@ -428,6 +450,7 @@ service cloud.firestore {
         isValidOptionalString(data, 'serviceArea', 0, 120) &&
         isValidOptionalUrl(data, 'photoURL') &&
         (!('services' in data) || isStringList(data.services, 30, 80)) &&
+        (!('idVerified' in data) || data.idVerified is bool) &&
         isValidPublicGeo(data);
     }
 
@@ -478,7 +501,8 @@ service cloud.firestore {
 
     function isValidBusinessUpdate(data) {
       return isValidBusiness(data) &&
-        areImmutableFieldsUnchanged(['uid', 'createdAt']);
+        // idVerified is the public BankID badge, written only by the BankID API (Admin SDK).
+        areImmutableFieldsUnchanged(['uid', 'createdAt', 'idVerified']);
     }
 
     function isValidJob(data) {
@@ -711,10 +735,28 @@ service cloud.firestore {
         request.resource.data.uid == userId &&
         isValidUser(request.resource.data) &&
         omitsStripeAccountFields() &&
-        omitsAdminUserFields();
+        omitsAdminUserFields() &&
+        omitsServerIdentityFields() &&
+        !('nationalId' in request.resource.data);
       allow update: if isOwner(userId) &&
         isValidUser(request.resource.data) &&
-        areImmutableFieldsUnchanged(['uid', 'createdAt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'verifiedName', 'personnummerHash', 'emailLower', 'phoneE164']);
+        nationalIdOnlyRemoved() &&
+        areImmutableFieldsUnchanged(['uid', 'createdAt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'status', 'statusReason', 'disabledAt', 'emailLower', 'phoneE164']) &&
+        areImmutableFieldsUnchanged(serverIdentityFields());
+    }
+
+    // BankID results: encrypted personnummer, lookup hash, birth date, sessions.
+    // Firebase Admin SDK only. No client may read or write.
+    match /identityPrivate/{userId} {
+      allow read, write: if false;
+    }
+
+    match /identityLookup/{hash} {
+      allow read, write: if false;
+    }
+
+    match /identitySessions/{userId} {
+      allow read, write: if false;
     }
 
     match /profiles/{userId} {
@@ -731,7 +773,8 @@ service cloud.firestore {
       allow read: if (resource.data.published == true) || isOwner(userId) || isAdmin();
       allow create: if isOwner(userId) &&
         request.resource.data.uid == userId &&
-        isValidBusiness(request.resource.data);
+        isValidBusiness(request.resource.data) &&
+        !('idVerified' in request.resource.data);
       allow update: if isOwner(userId) &&
         isValidBusinessUpdate(request.resource.data);
       allow delete: if isOwner(userId);

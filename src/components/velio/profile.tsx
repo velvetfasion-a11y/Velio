@@ -921,7 +921,7 @@ export function ProfileScreens() {
         <p className="mt-2 mb-6 max-w-xs text-sm leading-relaxed text-muted">
           Logga in med Google, e-post eller mobil. Utförare verifieras med BankID.
         </p>
-        <Btn variant="bank" onClick={() => setSheet("bankid")}>
+        <Btn variant="bank" onClick={() => useVelio.getState().startBankId()}>
           <Shield className="size-4" /> Öppna BankID
         </Btn>
       </div>

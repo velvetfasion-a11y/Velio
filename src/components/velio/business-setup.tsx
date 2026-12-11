@@ -8,6 +8,7 @@ import { AddressSearch } from "@/components/velio/address-search";
 import { useVelio, type Listing } from "@/lib/velio/store";
 import dynamic from "next/dynamic";
 import { BankIdVerify } from "@/components/velio/bankid-verify";
+import { runWithBankId } from "@/lib/velio/bankid-gate";
 import { ProfilePhoto } from "@/components/velio/ui";
 import { badgeFor } from "@/lib/velio/category-badge";
 
@@ -98,6 +99,7 @@ export function BusinessSetup() {
   const setupDraft = useVelio((state) => state.setupDraft);
   const profile = useVelio((state) => state.profile);
   const bankIdPersonalNumber = useVelio((state) => state.bankIdPersonalNumber);
+  const idVerified = useVelio((state) => state.idVerified);
   const [step, setStep] = useState<Step>("welcome");
   const [identityVia, setIdentityVia] = useState<"bankid" | "document" | null>(null);
   const [seller, setSeller] = useState<Seller>(null);
@@ -167,7 +169,6 @@ export function BusinessSetup() {
       identityVia,
       seller,
       org,
-      pn,
       company,
       fTax,
       trades,
@@ -178,7 +179,7 @@ export function BusinessSetup() {
       lng: area?.lng ?? null,
       km,
     });
-  }, [step, identityVia, seller, org, pn, company, fTax, trades, offers, area, km, saveSetupDraft]);
+  }, [step, identityVia, seller, org, company, fTax, trades, offers, area, km, saveSetupDraft]);
 
   const resumeSetup = () => {
     const draft = setupDraft;
@@ -187,7 +188,6 @@ export function BusinessSetup() {
     if (draft.identityVia === "bankid" || draft.identityVia === "document") setIdentityVia(draft.identityVia);
     if (draft.seller === "company" || draft.seller === "private") setSeller(draft.seller);
     if (typeof draft.org === "string") setOrg(draft.org);
-    if (typeof draft.pn === "string") setPn(draft.pn);
     if (draft.company && typeof draft.company === "object") {
       const saved = draft.company as CompanyRecord;
       setCompany(saved.source === "bolagsverket" && saved.name ? saved : null);
@@ -286,7 +286,6 @@ export function BusinessSetup() {
       ...(typeof area?.lat === "number" && typeof area?.lng === "number" ? { lat: area.lat, lng: area.lng } : {}),
       sellerKind: seller === "private" ? "private" : "company",
       demo: true,
-      nationalId: seller === "private" ? pn : undefined,
       ...(seller === "private"
         ? {}
         : {
@@ -434,7 +433,15 @@ export function BusinessSetup() {
             </div>
           ) : null}
 
-          {step === "person" ? (
+          {step === "person" && idVerified ? (
+            <div className="space-y-3">
+              <p className="rounded-2xl bg-sand px-3 py-3 text-sm leading-relaxed">
+                Personnumret är verifierat med BankID. Det sparas krypterat på servern och visas aldrig för kunder.
+              </p>
+            </div>
+          ) : null}
+
+          {step === "person" && !idVerified ? (
             <div className="space-y-3">
               <label className="block">
                 <span className="mb-2 block text-sm font-medium text-muted">Personnummer</span>
@@ -465,9 +472,10 @@ export function BusinessSetup() {
                 {pnFromBank
                   ? "Ifyllt från BankID. Kontrollera att det stämmer. De fyra sista siffrorna är dolda tills du väljer att visa dem."
                   : identityVia === "bankid"
-                    ? "När BankID svarar fylls personnumret i här. Det är inte kopplat, så du skriver det själv. De fyra sista siffrorna döljs när fältet är klart."
-                    : "De fyra sista siffrorna döljs när fältet är klart. Numret sparas bara på ditt privata konto."}
+                    ? "När BankID är klart behöver du inte skriva numret. Tills dess kan du skriva det här för kontroll."
+                    : "Numret kontrolleras här och sparas inte. Verifiera med BankID så sparas det krypterat på servern."}
               </p>
+              <BankIdVerify />
             </div>
           ) : null}
 
@@ -644,6 +652,10 @@ export function BusinessSetup() {
                 return;
               }
               else if (step === "person") {
+                if (idVerified) {
+                  setStep("trades");
+                  return;
+                }
                 const check = validatePersonnummer(pn);
                 if (!check.ok) return showToast(check.message);
                 setRevealPn(false);
@@ -655,11 +667,11 @@ export function BusinessSetup() {
               } else if (step === "area") setStep("photo");
               else if (step === "photo") setStep("work");
               else if (step === "work") setStep("preview");
-              else if (step === "preview") publish();
+              else if (step === "preview") runWithBankId(publish);
             }}
             className="h-14 w-full rounded-full bg-brown text-base font-semibold text-paper disabled:opacity-50"
           >
-            {step === "work" && photos.length === 0 ? "Hoppa över" : step === "preview" ? "Publicera som Demo" : "Nästa"}
+            {step === "work" && photos.length === 0 ? "Hoppa över" : step === "preview" ? (idVerified ? "Publicera" : "Publicera som Demo") : "Nästa"}
           </button>
         )}
       </div>

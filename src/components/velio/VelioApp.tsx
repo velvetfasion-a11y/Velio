@@ -14,6 +14,7 @@ import { AppHeader } from "@/components/velio/header";
 import { BusinessHome } from "@/components/velio/business-home";
 import {
   BankIdSheet,
+  BankIdGateSheet,
   BookSheet,
   CartSheet,
   ChatSheet,
@@ -81,6 +82,14 @@ export function VelioApp() {
     }, 4000);
     return () => window.clearInterval(timer);
   }, [loggedIn, refreshSync]);
+
+  // "Fortsätt med BankID" signs in with Google or e-mail first, then opens BankID verification.
+  const bankIdAfterLogin = useVelio((state) => state.bankIdAfterLogin);
+  const bankIdGate = useVelio((state) => state.bankIdGate);
+  useEffect(() => {
+    if (!ready || !loggedIn || !bankIdAfterLogin) return;
+    useVelio.setState({ bankIdAfterLogin: false, sheet: "bankid" });
+  }, [ready, loggedIn, bankIdAfterLogin]);
 
   // Visitors browse freely. Anything that needs an account opens the sign-in screen instead of failing.
   useEffect(() => {
@@ -221,6 +230,7 @@ export function VelioApp() {
               </div>
             ) : null}
             {sheet === "bankid" ? <BankIdSheet /> : null}
+            {bankIdGate && loggedIn ? <BankIdGateSheet /> : null}
             {sheet === "onboard" ? <BusinessSetup /> : null}
             <HomeSheets />
             <CallHost />

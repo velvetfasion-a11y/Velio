@@ -218,8 +218,6 @@ export type Listing = {
   sellerKind?: "company" | "private";
   /** Published without a real identity check. */
   demo?: boolean;
-  /** Private. Written only to users/{uid}.nationalId, never onto the public profile. */
-  nationalId?: string;
   /** Centre of the service area and how far the helper travels. */
   lat?: number;
   lng?: number;
@@ -455,6 +453,8 @@ type VelioState = {
   /** Guests browse freely. Set to a start step to show the sign-in screen on top. Never persisted. */
   loginOpen: null | "methods" | "email";
   openLogin: (start?: "methods" | "email") => void;
+  /** Starts BankID verification: opens it now when signed in, otherwise after sign-in. */
+  startBankId: () => void;
   closeLogin: () => void;
   authReady: boolean;
   authError: string | null;
@@ -487,6 +487,12 @@ type VelioState = {
   idMethod: string | null;
   idStatus: string | null;
   verifiedName: string | null;
+  /** Server-derived from BankID (users/{uid}.ageBand). Never set by the client. */
+  ageBand: "adult" | "youth_16_17" | "minor_13_15" | "under_13" | null;
+  /** Open BankID right after the person signs in. Never persisted. */
+  bankIdAfterLogin: boolean;
+  /** BankID sheet shown over a pending booking or post (see runWithBankId). Never persisted. */
+  bankIdGate: boolean;
   /** Local placeholder only. Never contains image data. */
   kycPending: { document: "passport" | "national-id" | "driving-licence"; submittedAt: string; reference: string } | null;
   markKycPending: (input: { document: "passport" | "national-id" | "driving-licence"; reference: string }) => void;
@@ -710,6 +716,10 @@ export const useVelio = create<VelioState>()(
       loginOpen: null,
       openLogin: (start = "methods") => set({ loginOpen: start, sheet: null }),
       closeLogin: () => set({ loginOpen: null, authError: null }),
+      startBankId: () => {
+        if (get().loggedIn) set({ sheet: "bankid", bankIdAfterLogin: false });
+        else set({ bankIdAfterLogin: true, loginOpen: "methods", sheet: null });
+      },
       authReady: false,
       authError: null,
       accountId: null,
@@ -739,6 +749,9 @@ export const useVelio = create<VelioState>()(
       idMethod: null,
       idStatus: null,
       verifiedName: null,
+      ageBand: null,
+      bankIdAfterLogin: false,
+      bankIdGate: false,
       kycPending: null,
       wallet: emptyWallet(),
       bankIdPersonalNumber: null,
@@ -1213,6 +1226,7 @@ export const useVelio = create<VelioState>()(
           businessForm: null,
           accountMode: "customer",
           idVerified: false,
+          ageBand: null,
           idMethod: null,
         });
       },
@@ -1276,6 +1290,7 @@ export const useVelio = create<VelioState>()(
           businessForm: null,
           accountMode: "customer",
           idVerified: false,
+          ageBand: null,
           idMethod: null,
           profile: { name: "", phone: "", email: "" },
           favorites: [],
@@ -2048,6 +2063,8 @@ export const useVelio = create<VelioState>()(
           get().showToast("Logga in innan du publicerar");
           return;
         }
+        // The public badge itself is written server-side (businesses/{uid}.idVerified) after BankID.
+        const verified = get().idVerified && get().idMethod === "bankid";
         void (async () => {
           try {
             const { describeWorker, publishWorkerProfile } = await import("@/lib/firebase/cloud");
@@ -2074,12 +2091,15 @@ export const useVelio = create<VelioState>()(
               city: serviceArea,
               sellerKind: listing.sellerKind === "company" ? "company" : "private",
               orgNumber: listing.orgNumber,
-              nationalId: listing.nationalId,
               fTax: listing.fTax,
               lat: listing.lat,
               lng: listing.lng,
               radiusKm: listing.radiusKm,
             });
+            if (verified) {
+              const { syncBankIdBadge } = await import("@/lib/velio/bankid-gate");
+              await syncBankIdBadge();
+            }
             // Photos go to Firestore as small JPEG data URLs (Cloud Storage needs the Blaze plan).
             try {
               const { compressDataUrl } = await import("@/lib/velio/image");
@@ -2107,7 +2127,7 @@ export const useVelio = create<VelioState>()(
               areas: listing.areas,
               companyName: listing.sellerKind === "company" ? companyName : undefined,
               sellerKind: listing.sellerKind,
-              demo: true,
+              demo: !verified,
             });
             published.rating = 0;
             published.reviews = 0;
@@ -2115,17 +2135,17 @@ export const useVelio = create<VelioState>()(
             syncDirectory(directory);
             setPreferCustomer(false);
             set({
-              listing: { ...listing, demo: true },
+              listing: { ...listing, demo: !verified },
               directory,
               accountMode: "business",
-              idVerified: false,
-              idMethod: "demo",
+              idVerified: verified,
+              idMethod: verified ? get().idMethod : "demo",
               sheet: "provider",
               screen: "business",
               providerId: id,
               wallet: emptyWallet(),
             });
-            get().showToast("Profilen är publicerad som Demo. Den är inte verifierad.");
+            get().showToast(verified ? "Profilen är publicerad och verifierad med BankID." : "Profilen är publicerad som Demo. Den är inte verifierad.");
           } catch (error) {
             const { cloudErrorSv } = await import("@/lib/firebase/cloud");
             get().showToast(cloudErrorSv(error));

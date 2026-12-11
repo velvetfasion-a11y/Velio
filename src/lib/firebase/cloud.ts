@@ -190,7 +190,8 @@ function businessToProvider(id: string, data: DocumentData): Provider {
     orgNumber: own && sellerKind === "company" ? ownOrgNumber || undefined : undefined,
     fTax: parseFtax(description),
     sellerKind,
-    demo: true,
+    // Verified only when the BankID API wrote businesses/{uid}.idVerified (clients cannot set it).
+    demo: data.idVerified !== true,
     ...geoOf(data, serviceArea),
   };
 }
@@ -359,7 +360,7 @@ function emitDirectory(raw: Provider[]) {
             areas: own.areas,
             companyName: own.companyName,
             sellerKind: own.sellerKind,
-            demo: true,
+            demo: own.demo,
           },
         }
       : {}),
@@ -540,6 +541,9 @@ export function startCloudSession(uid: string) {
         idMethod: asString(data.idMethod) || null,
         idStatus: asString(data.idStatus) || null,
         verifiedName: asString(data.verifiedName) || null,
+        ageBand: ["adult", "youth_16_17", "minor_13_15", "under_13"].includes(asString(data.ageBand))
+          ? (asString(data.ageBand) as "adult" | "youth_16_17" | "minor_13_15" | "under_13")
+          : null,
       });
     }),
   );
@@ -754,7 +758,6 @@ export async function saveAccountProfile(input: { name: string; email: string; p
 export async function savePrivateIdentity(input: {
   accountType: "private" | "business";
   orgNumber?: string;
-  nationalId?: string;
   phone?: string;
   fTax?: "yes" | "no" | "unsure";
 }) {
@@ -763,7 +766,9 @@ export async function savePrivateIdentity(input: {
     accountType: input.accountType,
     updatedAt: serverTimestamp(),
     orgNumber: input.accountType === "business" && input.orgNumber ? input.orgNumber.trim().slice(0, 32) : deleteField(),
-    nationalId: input.accountType === "private" && input.nationalId ? input.nationalId.replace(/\D/g, "").slice(0, 32) : deleteField(),
+    // Plaintext personnummer is never written from the browser. BankID stores it encrypted server-side.
+    // Deleting here also clears any legacy value.
+    nationalId: deleteField(),
     fSkatt: input.fTax === "yes" ? true : input.fTax === "no" ? false : deleteField(),
   };
   if (input.phone) patch.phone = input.phone.trim().slice(0, 32);
@@ -784,7 +789,6 @@ export async function publishWorkerProfile(input: {
   city: string;
   sellerKind: "private" | "company";
   orgNumber?: string;
-  nationalId?: string;
   fTax?: "yes" | "no" | "unsure";
   lat?: number;
   lng?: number;
@@ -831,7 +835,6 @@ export async function publishWorkerProfile(input: {
   await savePrivateIdentity({
     accountType: input.sellerKind === "company" ? "business" : "private",
     orgNumber: input.orgNumber,
-    nationalId: input.nationalId,
     fTax: input.fTax,
   });
   setPreferCustomer(false);

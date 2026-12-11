@@ -1,6 +1,7 @@
 import { applyCors } from "../../../lib/cors.js";
 import { userFromRequest, adminDb } from "../../../lib/firebase.js";
 import { FieldValue } from "firebase-admin/firestore";
+import { piiConfigured } from "../../../lib/personal-number.js";
 import { bankIdLaunchUrl, clientIp, iduraConfigured, qrImage, startHeadless, hintText } from "../../../lib/idura.js";
 
 export default async function handler(req, res) {
@@ -9,7 +10,11 @@ export default async function handler(req, res) {
   try {
     const user = await userFromRequest(req);
     if (!iduraConfigured()) {
-      return res.status(200).json({ configured: false, message: "BankID kommer snart" });
+      return res.status(200).json({ configured: false, reason: "idura", message: "BankID aktiveras när Idura-nycklarna är inlagda." });
+    }
+    // Fail closed before the person signs in BankID: a verified result could not be stored safely.
+    if (!piiConfigured()) {
+      return res.status(200).json({ configured: false, reason: "pii_secret", message: "BankID aktiveras när krypteringsnyckeln är inlagd." });
     }
     const started = await startHeadless(clientIp(req));
     await adminDb()

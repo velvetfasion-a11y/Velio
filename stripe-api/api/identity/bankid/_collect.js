@@ -18,9 +18,9 @@ export default async function handler(req, res) {
     }
     const polled = await pollHeadless(reqId);
     if (polled.status === "complete") {
-      const name = await saveVerifiedIdentity(user.uid, polled.claims);
+      const { name, ageBand } = await saveVerifiedIdentity(user.uid, polled.claims);
       await session.ref.delete().catch(() => undefined);
-      return res.status(200).json({ configured: true, status: "verified", name });
+      return res.status(200).json({ configured: true, status: "verified", name, ageBand });
     }
     if (polled.status === "failed") {
       const current = await adminDb().collection("users").doc(user.uid).get();
@@ -38,6 +38,9 @@ export default async function handler(req, res) {
     });
   } catch (error) {
     const status = error.status || 500;
+    if (error.code === "pii_not_configured") {
+      return res.status(200).json({ configured: false, status: "unavailable", message: "BankID aktiveras när nycklarna är inlagda." });
+    }
     return res.status(status).json({ error: error.message || "BankID kunde inte kontrolleras" });
   }
 }

@@ -34,6 +34,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { coordsForArea, distanceKm, greetingName, providerCoords, providerById, providerTradeNames, ratingLabel, resolveServiceId, serviceById, services, subcategoryById, type ServiceIcon, type ServiceId } from "@/lib/velio/data";
+import { runWithBankId } from "@/lib/velio/bankid-gate";
 import { useVelio } from "@/lib/velio/store";
 import { jobPriceDetail } from "@/lib/velio/price";
 import { AppHeader } from "@/components/velio/header";
@@ -1153,7 +1154,7 @@ function JobSheet() {
             Nästa
           </button>
         ) : (
-          <button type="button" onClick={publish} className="h-12 flex-1 rounded-full bg-brown text-base font-semibold text-paper">
+          <button type="button" onClick={() => runWithBankId(publish)} className="h-12 flex-1 rounded-full bg-brown text-base font-semibold text-paper">
             Publicera uppdrag
           </button>
         )}
