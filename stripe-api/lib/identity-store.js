@@ -10,7 +10,7 @@ import {
 } from "./personal-number.js";
 
 /**
- * Server-only write after BankID collect returns status complete.
+ * Server-only write after Idura Verify returns a verified BankID id_token.
  * - users/{uid}: idVerified, ageBand and display name only.
  * - identityPrivate/{uid}: AES-256-GCM personnummer and HMAC lookup hash. No client access.
  * The plaintext number is never kept on users/{uid} and never returned by the HTTP API.
@@ -54,7 +54,7 @@ export async function saveVerifiedIdentity(uid, claims) {
       {
         uid,
         method: "bankid",
-        provider: "bankid-direct",
+        provider: "idura",
         personnummerEnc: encryptPersonalNumber(pn, secret),
         personnummerHash: lookupHash,
         dob: birth.iso,

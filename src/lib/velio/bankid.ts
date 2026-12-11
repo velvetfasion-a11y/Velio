@@ -1,4 +1,4 @@
-// Not mounted. Login and verification go through the direct BankID RP API in stripe-api (lib/bankid-rp.js).
+// Not mounted. Login and verification go through Idura Verify in stripe-api (lib/idura.js).
 import { env } from "@/lib/velio/auth-config";
 
 export function bankIdConfigured(): boolean {

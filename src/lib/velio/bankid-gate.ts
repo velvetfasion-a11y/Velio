@@ -6,7 +6,7 @@ import { useVelio } from "@/lib/velio/store";
 
 export type BankIdStatus = {
   configured: boolean;
-  /** BANKID_ENV. "test" means BankID's test server (CUST app needed). */
+  /** Idura broker environment. "test" means BankID's test server (CUST app needed). */
   environment: "test" | "production" | "unconfigured" | string;
   isTestMode: boolean;
   brokerDomain?: string;
@@ -14,7 +14,7 @@ export type BankIdStatus = {
 
 const unknownStatus: BankIdStatus = { configured: false, environment: "unconfigured", isTestMode: false };
 
-/** null while unknown. configured is true only when the BankID certificate and the encryption key are both set. */
+/** null while unknown. configured is true only when Idura and the encryption key are both set. */
 let cachedStatus: BankIdStatus | null = null;
 let inflight: Promise<BankIdStatus> | null = null;
 
