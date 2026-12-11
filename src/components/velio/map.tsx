@@ -5,21 +5,26 @@ import { MapContainer, TileLayer, Marker, Popup, CircleMarker, Circle, useMap } 
 import L from "leaflet";
 import { distanceLabel, hasRealCoords, providerCoords, providerDistanceKm, type Provider } from "@/lib/velio/data";
 import type { UserLocation } from "@/lib/velio/geo";
+import { badgeFor } from "@/lib/velio/category-badge";
+import { cn } from "@/lib/cn";
 import "leaflet/dist/leaflet.css";
 
-const pinIcon = L.divIcon({
-  className: "velio-osm-pin",
-  html: `<span style="display:block;width:14px;height:14px;border-radius:999px;background:#1c1814;border:2px solid #f4efe8;box-shadow:0 1px 4px rgba(0,0,0,.35)"></span>`,
-  iconSize: [14, 14],
-  iconAnchor: [7, 7],
-});
-
-const activeIcon = L.divIcon({
-  className: "velio-osm-pin",
-  html: `<span style="display:block;width:16px;height:16px;border-radius:999px;background:#c4a15a;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)"></span>`,
-  iconSize: [16, 16],
-  iconAnchor: [8, 8],
-});
+/** 40px circular category pin: vibrant category colour, crisp emoji, white ring, soft elevation. */
+const iconCache = new Map<string, L.DivIcon>();
+export function categoryPin(serviceId: string | null | undefined, active = false) {
+  const key = `${serviceId ?? "annat"}:${active ? 1 : 0}`;
+  const hit = iconCache.get(key);
+  if (hit) return hit;
+  const badge = badgeFor(serviceId);
+  const icon = L.divIcon({
+    className: "velio-cat-pin-wrap",
+    html: `<span class="velio-cat-pin${active ? " is-active" : ""}" style="background:${badge.bg}"><span aria-hidden="true">${badge.emoji}</span></span>`,
+    iconSize: [40, 40],
+    iconAnchor: [20, 20],
+  });
+  iconCache.set(key, icon);
+  return icon;
+}
 
 function FitView({
   people,
@@ -54,6 +59,7 @@ export function CityMap({
   userLocation,
   activeId,
   onSelect,
+  fullBleed = false,
 }: {
   people: Provider[];
   locationOn: boolean;
@@ -64,6 +70,8 @@ export function CityMap({
   onProvider: (id: string) => void;
   onClear: () => void;
   onSelect?: (id: string) => void;
+  /** Edge-to-edge map without the boxed border/rounding. */
+  fullBleed?: boolean;
 }) {
   const you = locationOn ? userLocation ?? null : null;
 
@@ -80,8 +88,8 @@ export function CityMap({
   }, [activeId, people, you]);
 
   return (
-    <div className="relative h-full min-h-[16rem] w-full overflow-hidden rounded-[1.5rem] border border-line bg-[#dfe8d8]">
-      <MapContainer center={center} zoom={you ? 15 : 12} className="h-full w-full" scrollWheelZoom attributionControl>
+    <div className={cn("velio-map relative h-full min-h-[16rem] w-full overflow-hidden bg-[#EEF1F4]", fullBleed ? "rounded-none" : "rounded-[1.5rem] shadow-[0_1px_2px_rgba(17,17,17,0.06)]")}>
+      <MapContainer center={center} zoom={you ? 15 : 12} className="h-full w-full" scrollWheelZoom attributionControl zoomControl={!fullBleed}>
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -118,13 +126,14 @@ export function CityMap({
               <Circle
                 center={[c.lat, c.lng]}
                 radius={500}
-                pathOptions={{ color: "#4A2C1D", weight: 1, fillColor: "#4A2C1D", fillOpacity: active ? 0.22 : 0.12 }}
+                pathOptions={{ color: badgeFor(person.serviceId).bg, weight: 1.5, dashArray: "4 6", fillColor: badgeFor(person.serviceId).bg, fillOpacity: active ? 0.18 : 0.12 }}
               />
             ) : null}
             <Marker
               key={person.id}
               position={[c.lat, c.lng]}
-              icon={active ? activeIcon : pinIcon}
+              icon={categoryPin(person.serviceId, active)}
+              zIndexOffset={active ? 1000 : 0}
               eventHandlers={{
                 click: () => {
                   onSelect?.(person.id);
@@ -146,16 +155,78 @@ export function CityMap({
         })}
       </MapContainer>
       {you ? (
-        <div className="pointer-events-none absolute top-3 left-3 rounded-full bg-paper/95 px-3 py-1.5 text-xs font-semibold text-ok shadow">
+        <div className="pointer-events-none absolute top-3 left-3 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#15803D] shadow-[0_4px_12px_rgba(0,0,0,0.12)]">
           <span className="mr-1.5 inline-block size-2 rounded-full bg-ok" />
           {you.label}
         </div>
       ) : null}
       {!people.length && !you ? (
-        <div className="pointer-events-none absolute inset-x-4 bottom-4 rounded-2xl bg-paper/95 px-3 py-2 text-center text-xs text-muted shadow">
+        <div className="pointer-events-none absolute inset-x-4 bottom-4 rounded-2xl bg-white px-3 py-2 text-center text-xs text-[#6B7280] shadow-[0_4px_12px_rgba(0,0,0,0.12)]">
           Dela din plats uppe till vänster för att se dig själv på kartan.
         </div>
       ) : null}
+    </div>
+  );
+}
+
+export type JobPin = { id: string; serviceId?: string; lat: number; lng: number };
+
+function FitPins({ pins }: { pins: JobPin[] }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!pins.length) {
+      map.setView([59.33, 18.068], 12);
+      return;
+    }
+    if (pins.length === 1) {
+      map.setView([pins[0].lat, pins[0].lng], 14);
+      return;
+    }
+    map.fitBounds(L.latLngBounds(pins.map((pin) => [pin.lat, pin.lng] as [number, number])).pad(0.3));
+  }, [map, pins]);
+  return null;
+}
+
+/** Neighbourhood job map for VELIO Business: colourful category pins on fuzzed (~500 m) job positions. */
+export function JobMap({
+  pins,
+  activeId,
+  onSelect,
+  fullBleed = true,
+}: {
+  pins: JobPin[];
+  activeId?: string | null;
+  onSelect?: (id: string) => void;
+  fullBleed?: boolean;
+}) {
+  return (
+    <div className={cn("velio-map relative h-full min-h-[16rem] w-full overflow-hidden bg-[#EEF1F4]", fullBleed ? "rounded-none" : "rounded-[1.5rem]")}>
+      <MapContainer center={[59.33, 18.068]} zoom={12} className="h-full w-full" scrollWheelZoom attributionControl zoomControl={false}>
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        />
+        <FitPins pins={pins} />
+        {pins.map((pin) => {
+          const active = pin.id === activeId;
+          const color = badgeFor(pin.serviceId).bg;
+          return (
+            <Fragment key={pin.id}>
+              <Circle
+                center={[pin.lat, pin.lng]}
+                radius={500}
+                pathOptions={{ color, weight: 1.5, dashArray: "4 6", fillColor: color, fillOpacity: active ? 0.18 : 0.12 }}
+              />
+              <Marker
+                position={[pin.lat, pin.lng]}
+                icon={categoryPin(pin.serviceId, active)}
+                zIndexOffset={active ? 1000 : 0}
+                eventHandlers={{ click: () => onSelect?.(pin.id) }}
+              />
+            </Fragment>
+          );
+        })}
+      </MapContainer>
     </div>
   );
 }

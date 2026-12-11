@@ -958,7 +958,7 @@ export function ProfileScreens() {
   ];
 
   return (
-    <div className="bg-cream px-4 pt-4 pb-4">
+    <div className="bg-cream px-4 pt-5 pb-8 sm:px-6">
       <div className="relative mb-4 grid grid-cols-2 rounded-full bg-[#F3F4F6] p-1" role="group" aria-label="Byt mellan kund och utförare">
         <span
           aria-hidden
@@ -999,7 +999,7 @@ export function ProfileScreens() {
           onMode={setAccountMode}
         />
       ) : (
-      <section style={{ ["--stagger" as string]: 1 }} className="velio-card-in relative overflow-hidden rounded-2xl border border-[#ECEEF1] bg-white px-4 py-4">
+      <section style={{ ["--stagger" as string]: 1 }} className="velio-card-in relative overflow-hidden rounded-[1.4rem] border border-[#ECEEF1] bg-white p-5">
         <div className="relative flex items-center gap-4">
           <ProfilePhoto large />
           <div>
@@ -1021,7 +1021,7 @@ export function ProfileScreens() {
             </span>
           </div>
         </div>
-        <div className="relative mt-4 grid grid-cols-[1fr_auto_1fr] items-start gap-3 border-t border-line pt-3">
+        <div className="relative mt-5 grid grid-cols-[1fr_auto_1fr] items-start gap-3 border-t border-line pt-4">
           <div className="flex gap-2">
             <Phone className="mt-0.5 size-4 shrink-0" />
             <div>
@@ -1051,8 +1051,8 @@ export function ProfileScreens() {
         onVerify={() => go("verify-id")}
       />
 
-      <h3 className="ios-section mt-5 text-[1.3rem]">Snabbval</h3>
-      <div className="mt-3 grid grid-cols-4 gap-1.5">
+      <h3 className="ios-section mt-7 text-[1.3rem]">Snabbval</h3>
+      <div className="mt-4 grid grid-cols-4 gap-2.5">
         {quick.map((item, index) => {
           const Icon = item.icon;
           return (
@@ -1069,7 +1069,7 @@ export function ProfileScreens() {
         })}
       </div>
 
-      <button type="button" onClick={() => go("business")} style={{ ["--stagger" as string]: 7 }} className="velio-card-in velio-tap velio-nudge-parent relative mt-4 block w-full overflow-hidden rounded-[1.4rem] bg-[#111111] px-5 py-5 text-left text-white">
+      <button type="button" onClick={() => go("business")} style={{ ["--stagger" as string]: 7 }} className="velio-card-in velio-tap velio-nudge-parent relative mt-6 block w-full overflow-hidden rounded-[1.4rem] bg-[#111111] px-5 py-5 text-left text-white">
         <span aria-hidden className="absolute -top-6 -right-4 flex gap-1.5 opacity-90">
           {["🧹", "🌿", "🚚"].map((emoji, index) => (
             <span key={emoji} style={{ ["--stagger" as string]: index }} className="velio-float grid size-11 place-items-center rounded-full bg-white/10 text-xl">{emoji}</span>

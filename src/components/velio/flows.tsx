@@ -659,7 +659,7 @@ export function ChatSheet() {
           )
         }
       />
-      <div ref={scroller} className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3.5 py-3 [overflow-anchor:none]">
+      <div ref={scroller} className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 [overflow-anchor:none]">
         {messages.map((raw) => {
           const message = displayMessage(raw);
           return (
@@ -1208,7 +1208,7 @@ function SyncedPeerChat({
         onCall={() => openCallSheet({ peerId, peerName })}
         onMore={() => setMenuOpen(true)}
       />
-      <div ref={scroller} className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3.5 py-3 [overflow-anchor:none]">
+      <div ref={scroller} className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 [overflow-anchor:none]">
         {messages.map((raw) => {
           const message = displayMessage(raw);
           if (message.text === MISSED_CALL_TEXT) {
@@ -1605,7 +1605,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
         }
       />
 
-      <div ref={thread} className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3.5 py-3 [overflow-anchor:none]">
+      <div ref={thread} className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 [overflow-anchor:none]">
         {messages.map((raw) => {
           const message = displayMessage(raw);
           return (

@@ -188,7 +188,7 @@ export function VelioApp() {
             <main
               key={`${screen}-${accountMode}`}
               ref={mainRef}
-              className={cn("velio-screen-in min-h-0 flex-1", fullMap ? "flex flex-col overflow-hidden" : "overflow-y-auto pb-[calc(7rem+env(safe-area-inset-bottom))]")}
+              className={cn("velio-screen-in min-h-0 flex-1", fullMap ? "flex flex-col overflow-hidden" : "overflow-y-auto pb-[calc(8rem+env(safe-area-inset-bottom))]")}
             >
               {screen === "home" ? (accountMode === "business" ? <BusinessHome /> : <HomeScreen />) : null}
               {screen === "search" ? <SearchScreen /> : null}
@@ -201,7 +201,7 @@ export function VelioApp() {
             </main>
 
             {sheet ? null : (
-            <nav className="velio-card-in absolute inset-x-3 bottom-2 z-20 flex items-stretch justify-around rounded-[1.6rem] border border-[#ECEEF1] bg-white px-1 py-1 shadow-[0_8px_28px_rgba(17,17,17,0.08)] lg:inset-x-auto lg:bottom-4 lg:left-1/2 lg:w-[30rem] lg:-translate-x-1/2" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
+            <nav className="velio-card-in absolute inset-x-4 bottom-3 z-20 flex items-stretch justify-around rounded-[1.6rem] border border-[#ECEEF1] bg-white px-1 py-1 shadow-[0_8px_28px_rgba(17,17,17,0.08)] lg:inset-x-auto lg:bottom-4 lg:left-1/2 lg:w-[30rem] lg:-translate-x-1/2" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
               {nav.map((item) => {
                 const Icon = item.icon;
                 const active = navActive(item.id);
@@ -211,7 +211,7 @@ export function VelioApp() {
                     type="button"
                     onClick={() => go(item.id)}
                     className={cn(
-                      "velio-tap flex min-h-14 min-w-16 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 text-[11px] font-medium text-[#8A9099] active:bg-[#F3F4F6]",
+                      "velio-tap flex min-h-14 min-w-16 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 text-[11px] font-medium text-[#4B5563] active:bg-[#F3F4F6]",
                       active && "font-bold text-[#111111]",
                     )}
                   >

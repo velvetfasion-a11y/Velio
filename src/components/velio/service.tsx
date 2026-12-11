@@ -125,22 +125,25 @@ export function ServiceScreen() {
         </div>
       </section>
 
-      <div className="px-4 pt-4">
-        <div className="flex gap-2 overflow-x-auto pb-1">
+      <div className="px-4 pt-5 sm:px-6">
+        <div className="biz-scroll -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6">
           {service.subcategories.map((item) => (
             <button
               key={item.id}
               type="button"
               aria-pressed={subId === item.id}
               onClick={() => setSubId(subId === item.id ? null : item.id)}
-              className={cn("shrink-0 rounded-full border px-3 py-1.5 text-sm", subId === item.id ? "border-brown bg-brown text-paper" : "border-line bg-paper")}
+              className={cn(
+                "velio-tap h-10 shrink-0 rounded-full border px-4 text-[14px] font-semibold whitespace-nowrap transition-colors duration-200",
+                subId === item.id ? "border-[#111111] bg-[#111111] text-white shadow-[0_6px_16px_rgba(17,17,17,0.2)]" : "border-[#ECEEF1] bg-white text-[#111111]",
+              )}
             >
               {item.name}
             </button>
           ))}
         </div>
         {chosen ? (
-          <div className="mt-3 rounded-2xl border border-line bg-paper p-3">
+          <div className="velio-scale-in mt-4 rounded-[1.4rem] border border-[#ECEEF1] bg-white p-4">
             <p className="font-semibold">{chosen.name}</p>
             <p className="mt-1 text-sm text-muted">{chosen.desc}</p>
             {chosen.priceEstimate ? (
@@ -158,15 +161,15 @@ export function ServiceScreen() {
           </div>
         ) : null}
       </div>
-      <div className="relative px-4 pt-3">
+      <div className="relative px-4 pt-5 sm:px-6">
         <div className="flex items-center gap-3">
-            <div className="flex rounded-full bg-sand p-1">
+            <div className="flex rounded-full bg-[#F3F4F6] p-1">
               <button
                 type="button"
                 onClick={() => setMapMode(false)}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold",
-                  !mapMode && "bg-paper text-ink",
+                  "velio-tap flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-bold text-[#6B7280] transition-colors duration-200",
+                  !mapMode && "bg-[#111111] text-white",
                 )}
               >
                 <List className="size-4" /> Lista
@@ -178,8 +181,8 @@ export function ServiceScreen() {
                   setMenu(null);
                 }}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold",
-                  mapMode && "bg-paper text-ink",
+                  "velio-tap flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-bold text-[#6B7280] transition-colors duration-200",
+                  mapMode && "bg-[#111111] text-white",
                 )}
               >
                 <MapPin className="size-4" /> Karta
@@ -192,7 +195,7 @@ export function ServiceScreen() {
               </button>
             ) : null}
         </div>
-        <div className="mt-3 flex items-center gap-2">
+        <div className="mt-4 flex items-center gap-2">
           <Chip icon={Calendar} label="Datum & tid" open={menu === "time"} onClick={() => setMenu(menu === "time" ? null : "time")} />
           <Chip
             icon={MapPin}
@@ -204,8 +207,8 @@ export function ServiceScreen() {
             type="button"
             onClick={() => setMenu(menu === "tags" ? null : "tags")}
             className={cn(
-              "ml-auto flex items-center gap-1.5 rounded-full border border-line bg-paper px-3.5 py-2 text-sm font-medium",
-              tag && "border-bronze text-bronze",
+              "velio-tap ml-auto flex h-10 items-center gap-1.5 rounded-full border border-[#ECEEF1] bg-white px-4 text-sm font-semibold text-[#111111] transition-colors duration-200",
+              tag && "border-[#111111] bg-[#111111] text-white",
             )}
           >
             <SlidersHorizontal className="size-4" />
@@ -304,8 +307,9 @@ export function ServiceScreen() {
       ) : null}
 
       {mapMode ? (
-        <div className="relative mt-3 min-h-0 flex-1">
+        <div className="velio-card-in relative mt-4 min-h-[18rem] flex-1">
           <CityMap
+            fullBleed
             people={visible}
             locationOn={locationOn}
             userLocation={userLocation}
@@ -323,14 +327,14 @@ export function ServiceScreen() {
               document.getElementById(`map-card-${id}`)?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
             }}
           />
-          <div className="absolute inset-x-0 bottom-20 z-10 flex gap-3 overflow-x-auto px-3 pb-1">
+          <div className="biz-scroll absolute inset-x-0 bottom-24 z-[500] flex gap-3 overflow-x-auto px-4 pb-1">
             {visible.map((person) => (
               <article
                 key={person.id}
                 id={`map-card-${person.id}`}
                 className={cn(
-                  "w-[78%] shrink-0 rounded-2xl bg-paper p-2.5 shadow-md",
-                  focusId === person.id && "ring-1 ring-ink/15",
+                  "velio-tap w-[80%] max-w-[22rem] shrink-0 rounded-[1.3rem] bg-white p-3 shadow-[0_10px_28px_rgba(0,0,0,0.18)] transition-shadow duration-200",
+                  focusId === person.id && "ring-2 ring-[#111111]",
                 )}
               >
                 <div className="flex gap-2.5">
@@ -374,7 +378,7 @@ export function ServiceScreen() {
           </div>
         </div>
       ) : (
-        <div className="space-y-3 px-4 pt-3 pb-4">
+        <div className="space-y-4 px-4 pt-5 pb-8 sm:px-6">
           {visible.length === 0 ? (
             <div className="rounded-2xl bg-paper px-4 py-6 text-sm text-muted">
               {directory.length === 0 ? (
@@ -401,7 +405,7 @@ export function ServiceScreen() {
                     ))}
                   </div>
                   <p className="text-[16px] font-bold text-ink">Ingen är ledig just den tiden</p>
-                  <p className="mt-1 leading-relaxed">Flera hjälpare i närheten har lediga tider andra dagar — eller låt dem komma till dig.</p>
+                  <p className="mt-1 leading-relaxed">Lägg upp ett uppdrag så hör första lediga hjälpare av sig.</p>
                   <button
                     type="button"
                     onClick={() => {
@@ -795,8 +799,8 @@ function Chip({
       type="button"
       onClick={onClick}
       className={cn(
-        "flex max-w-[46%] items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-2 text-sm font-medium",
-        open && "border-ink",
+        "velio-tap flex h-10 max-w-[46%] items-center gap-1.5 rounded-full border border-[#ECEEF1] bg-white px-3.5 text-sm font-semibold text-[#111111] transition-colors duration-200",
+        open && "border-[#111111] bg-[#111111] text-white",
       )}
     >
       <Icon className="size-4 shrink-0" />
