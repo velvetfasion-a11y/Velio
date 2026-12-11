@@ -140,7 +140,7 @@ export function VelioApp() {
 
   return (
     <div className="flex min-h-dvh justify-center bg-stage md:items-center md:p-4">
-      <div className="relative flex h-dvh w-full max-w-phone flex-col overflow-hidden bg-cream md:h-[calc(100dvh-2rem)] md:rounded-[2rem] md:shadow-2xl">
+      <div className={cn("relative flex h-dvh w-full max-w-phone flex-col overflow-hidden bg-cream md:h-[calc(100dvh-2rem)] md:rounded-[2rem] md:shadow-2xl", accountMode === "business" && "velio-biz")}>
         {!loggedIn && loginOpen ? (
           <LoginScreen key={loginOpen} start={loginOpen} onClose={closeLogin} />
         ) : (

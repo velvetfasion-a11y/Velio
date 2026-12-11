@@ -8,6 +8,7 @@ import { AppHeader } from "@/components/velio/header";
 import { ProfilePhoto } from "@/components/velio/ui";
 import { cn } from "@/lib/cn";
 import { asset } from "@/lib/velio/asset";
+import { badgeFor, bizPrice } from "@/lib/velio/category-badge";
 
 type Offer = {
   id: string;
@@ -18,6 +19,7 @@ type Offer = {
   price: string;
   priceDetail?: string;
   category?: string;
+  serviceId?: string;
   image: string;
   status: "new" | "active" | "done";
   ownerId?: string;
@@ -123,6 +125,7 @@ export function BusinessHome() {
           priceDetail: jobPriceDetail(job),
           category: serviceById(job.serviceId)?.name ?? "Uppdrag",
           image: jobImage(job.serviceId),
+          serviceId: job.serviceId,
           status: "new" as const,
           ownerId: job.ownerId,
         }))}
@@ -304,18 +307,20 @@ export function BusinessHome() {
         </div>
         {tradeNames.length > 1 ? <p className="mb-2 px-1 text-sm text-muted">{tradeNames.join(" · ")}</p> : null}
         {tradeNames.length === 0 ? (
-          <div className="rounded-[1.4rem] border border-dashed border-line bg-paper/75 backdrop-blur-xl px-4 py-5">
-            <p className="font-semibold">Publicera ditt yrke</p>
+          <div className="rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] px-4 py-5">
+            <div className="mb-3 flex -space-x-2">{["stad","trad","flytt","el","mon","oms"].map((id) => <span key={id} className="grid size-9 place-items-center rounded-full text-base ring-2 ring-white" style={{ background: badgeFor(id).bg }} aria-hidden>{badgeFor(id).emoji}</span>)}</div>
+            <p className="text-[16px] font-bold">Publicera ditt yrke</p>
             <p className="mt-1 text-sm leading-relaxed text-muted">Uppdrag inom el, städning och dina andra yrken visas här när profilen är publicerad.</p>
           </div>
         ) : openJobs.length === 0 ? (
-          <div className="rounded-[1.4rem] border border-dashed border-line bg-paper/75 backdrop-blur-xl px-4 py-5">
-            <p className="font-semibold">Inga uppdrag inom {tradeNames.join(", ") || "ditt yrke"} just nu</p>
+          <div className="rounded-2xl border border-[#E5E7EB] bg-[#F9FAFB] px-4 py-5">
+            <div className="mb-3 flex -space-x-2">{["stad","trad","flytt","el","mon","oms"].map((id) => <span key={id} className="grid size-9 place-items-center rounded-full text-base ring-2 ring-white" style={{ background: badgeFor(id).bg }} aria-hidden>{badgeFor(id).emoji}</span>)}</div>
+            <p className="text-[16px] font-bold">Inga uppdrag inom {tradeNames.join(", ") || "ditt yrke"} just nu</p>
             <p className="mt-1 text-sm leading-relaxed text-muted">När en kund postar ett jobb i ditt yrke syns det här.</p>
           </div>
         ) : (
-          <div className="flex gap-3 overflow-x-auto pb-2">
-            {openJobs.map((job) => (
+          <div className="space-y-3 pb-2">
+            {openJobs.slice(0, 3).map((job) => (
               <JobMiniCard key={job.id} job={job} onOpen={() => setOffersOpen(true)} />
             ))}
           </div>
@@ -328,14 +333,23 @@ export function BusinessHome() {
 
 function JobMiniCard({ job, onOpen }: { job: PostedJob; onOpen: () => void }) {
   const trade = serviceById(job.serviceId)?.name ?? "Uppdrag";
+  const badge = badgeFor(job.serviceId);
   return (
-    <button type="button" onClick={onOpen} className="relative w-[8.6rem] shrink-0 overflow-hidden rounded-2xl bg-sand text-left">
-      <img src={jobImage(job.serviceId)} alt="" className="aspect-[4/5] w-full object-cover" />
-      <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-sand via-sand/95 to-transparent px-2.5 pt-8 pb-2.5">
-        <span className="line-clamp-2 block text-sm leading-tight font-semibold">{job.text}</span>
-        <span className="mt-0.5 block truncate text-[11px] text-muted">{trade}</span>
-      </span>
-    </button>
+    <article className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(17,17,17,0.04)]">
+      <button type="button" onClick={onOpen} className="relative block h-28 w-full text-left">
+        <img src={jobImage(job.serviceId)} alt="" className="h-full w-full object-cover" />
+        <span className="absolute top-2.5 left-2.5 grid size-10 place-items-center rounded-full text-xl ring-[3px] ring-white shadow-md" style={{ background: badge.bg }} aria-hidden>{badge.emoji}</span>
+        <span className="absolute top-3 right-3 rounded-full bg-[#2563EB] px-2.5 py-1 text-[11px] font-bold tracking-wide text-white">NY</span>
+      </button>
+      <div className="flex items-center gap-3 px-3.5 py-3">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[15px] font-bold text-[#111111]">{job.text}</p>
+          <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-[#6B7280]"><MapPin className="size-3.5 shrink-0" /> {job.address || trade}</p>
+          <p className="mt-1 text-[15px] font-extrabold text-[#2563EB]">{bizPrice(jobPriceCard(job))}</p>
+        </div>
+        <button type="button" onClick={onOpen} className="h-10 shrink-0 rounded-full bg-[#111111] px-4 text-sm font-bold text-white">Visa</button>
+      </div>
+    </article>
   );
 }
 
@@ -358,7 +372,14 @@ function OffersPage({
   const fresh = [...posted, ...offers.filter((offer) => offer.status === "new")];
   const active = offers.filter((offer) => offer.status === "active");
   const done = offers.filter((offer) => offer.status === "done");
-  const list = tab === "new" ? fresh : tab === "active" ? active : done;
+  const base = tab === "new" ? fresh : tab === "active" ? active : done;
+  const [filter, setFilter] = useState<string>("alla");
+  const cats = Array.from(new Set(base.map((job) => job.serviceId).filter((id): id is string => Boolean(id))));
+  const list = base.filter((job) => {
+    if (filter === "alla") return true;
+    if (filter === "idag") return /idag|snart|asap|nu/i.test(job.when);
+    return job.serviceId === filter;
+  });
 
   return (
     <div className="bg-cream pb-6">
@@ -389,36 +410,57 @@ function OffersPage({
         </button>
       </div>
 
+      <div className="biz-scroll -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
+        {[{ id: "alla", label: "Alla" }, { id: "idag", label: "Idag" }, ...cats.map((id) => ({ id, label: `${badgeFor(id).emoji} ${badgeFor(id).short}` }))].map((chip) => (
+          <button
+            key={chip.id}
+            type="button"
+            aria-pressed={filter === chip.id}
+            onClick={() => setFilter(chip.id)}
+            className={cn(
+              "h-9 shrink-0 rounded-full px-4 text-sm font-semibold whitespace-nowrap",
+              filter === chip.id ? "bg-[#111111] text-white" : "border border-[#E5E7EB] bg-white text-[#111111]",
+            )}
+          >
+            {chip.label}
+          </button>
+        ))}
+      </div>
+
       <div className="mt-3 space-y-3">
         {list.length ? list.map((job) => (
-          <article key={job.id} className="rounded-[1.3rem] border border-line bg-paper/90 backdrop-blur-xl p-3">
-            <div className="flex gap-3">
-              <img src={job.image} alt="" className="size-[4.6rem] rounded-2xl object-cover" />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-start justify-between gap-2">
-                  <p className="font-semibold">{job.title}</p>
-                  <span className="flex shrink-0 items-center gap-1 rounded-full bg-sand px-2.5 py-1 text-sm">
-                    {job.price} <ChevronRight className="size-3.5" />
-                  </span>
-                </div>
-                <p className="mt-1 flex items-center gap-1 text-sm text-muted">
-                  <MapPin className="size-3.5" /> {job.place}
-                </p>
-                <p className="mt-0.5 flex items-center gap-1 text-sm text-muted">
-                  <Calendar className="size-3.5" /> {job.when}
-                </p>
-                <span className="mt-1 inline-flex rounded-full bg-sand px-2.5 py-0.5 text-xs">{job.tag}</span>
-              </div>
+          <article key={job.id} className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(17,17,17,0.04)]">
+            <div className="relative h-36 w-full">
+              <img src={job.image} alt="" className="h-full w-full object-cover" />
+              <span className="absolute top-3 left-3 grid size-11 place-items-center rounded-full text-[22px] ring-[3px] ring-white shadow-md" style={{ background: badgeFor(job.serviceId).bg }} aria-hidden>{badgeFor(job.serviceId).emoji}</span>
+              {tab === "new" ? <span className="absolute top-3.5 right-3 rounded-full bg-[#2563EB] px-2.5 py-1 text-[11px] font-bold tracking-wide text-white">NY</span> : null}
+              {tab === "active" ? <span className="absolute top-3.5 right-3 rounded-full bg-[#E8F8EE] px-2.5 py-1 text-[11px] font-bold text-[#16A34A]">Bekräftad</span> : null}
             </div>
-            {tab === "new" ? (
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => onDecline(job.id)} className="rounded-full border border-line py-2.5 text-sm font-semibold">Avböj</button>
-                <button type="button" onClick={() => setConfirm(job)} className="rounded-full bg-brown py-2.5 text-sm font-semibold text-white">Ta uppdrag</button>
+            <div className="px-4 pt-3 pb-4">
+              <div className="flex items-start justify-between gap-3">
+                <p className="min-w-0 text-[17px] leading-snug font-bold text-[#111111]">{job.title}</p>
+                <span className="shrink-0 text-[17px] font-extrabold text-[#2563EB]">{bizPrice(job.price)}</span>
               </div>
-            ) : null}
+              <p className="mt-1.5 flex items-center gap-1.5 text-sm text-[#6B7280]">
+                <MapPin className="size-4 shrink-0 text-[#111111]" /> <span className="truncate">{job.place}</span>
+              </p>
+              <p className="mt-1 flex items-center gap-1.5 text-sm text-[#6B7280]">
+                <Calendar className="size-4 shrink-0 text-[#111111]" /> {job.when}
+              </p>
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {job.category ? <span className="rounded-full bg-[#F3F4F6] px-2.5 py-1 text-xs font-medium text-[#374151]">{job.category}</span> : null}
+                <span className="rounded-full bg-[#F3F4F6] px-2.5 py-1 text-xs font-medium text-[#374151]">{job.tag}</span>
+              </div>
+              {tab === "new" ? (
+                <div className="mt-3.5 grid grid-cols-[1fr_2fr] gap-2">
+                  <button type="button" onClick={() => onDecline(job.id)} className="h-12 rounded-full border border-[#E5E7EB] bg-white text-sm font-bold text-[#111111]">Avböj</button>
+                  <button type="button" onClick={() => setConfirm(job)} className="h-12 rounded-full bg-[#111111] text-[15px] font-bold text-white">Ta uppdrag</button>
+                </div>
+              ) : null}
+            </div>
           </article>
         )) : (
-          <p className="py-10 text-center text-sm text-muted">Inga uppdrag här.</p>
+          <div className="flex flex-col items-center py-10 text-center"><div className="mb-3 flex -space-x-2">{["stad","trad","flytt","el","mon","oms"].map((id) => <span key={id} className="grid size-9 place-items-center rounded-full text-base ring-2 ring-white" style={{ background: badgeFor(id).bg }} aria-hidden>{badgeFor(id).emoji}</span>)}</div><p className="text-[16px] font-bold">Inga uppdrag här just nu</p><p className="mt-1 text-sm text-muted">Nya jobb i dina yrken dyker upp här direkt.</p></div>
         )}
       </div>
       </div>

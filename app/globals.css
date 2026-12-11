@@ -177,3 +177,41 @@
     animation: none;
   }
 }
+
+/*
+  VELIO Business theme (Julia's reference style): pure white canvas, jet-black
+  primary actions, light-gray hairlines, blue accent, mint for confirmed/online.
+  Scoped so the customer surface is unchanged; every Tailwind token utility
+  inside .velio-biz resolves to these values.
+*/
+.velio-biz {
+  --color-ink: #111111;
+  --color-brown: #111111;
+  --color-paper: #ffffff;
+  --color-muted: #6b7280;
+  --color-line: #e5e7eb;
+  --color-soft: #f3f4f6;
+  --color-ok: #16a34a;
+  --color-stage: #f3f4f6;
+  --color-cream: #ffffff;
+  --color-sand: #f3f4f6;
+  --color-wheat: #e5e7eb;
+  --color-gold: #2563eb;
+  --color-bronze: #111111;
+  --font-serif: var(--font-display);
+  --biz-blue: #2563eb;
+  --biz-mint: #e8f8ee;
+  background: #ffffff;
+  color: #111111;
+}
+.velio-biz .font-serif {
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+.velio-biz .glass {
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 8px 28px rgba(17, 17, 17, 0.08);
+}
+.biz-scroll::-webkit-scrollbar { display: none; }
+.biz-scroll { scrollbar-width: none; }

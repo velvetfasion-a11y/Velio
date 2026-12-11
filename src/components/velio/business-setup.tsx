@@ -9,6 +9,7 @@ import { useVelio, type Listing } from "@/lib/velio/store";
 import dynamic from "next/dynamic";
 import { BankIdVerify } from "@/components/velio/bankid-verify";
 import { ProfilePhoto } from "@/components/velio/ui";
+import { badgeFor } from "@/lib/velio/category-badge";
 
 const RadiusMap = dynamic(() => import("@/components/velio/radius-map").then((mod) => mod.RadiusMap), {
   ssr: false,
@@ -300,7 +301,7 @@ export function BusinessSetup() {
 
   if (step === "welcome") {
     return (
-      <div className="absolute inset-0 z-40 flex flex-col bg-cream">
+      <div className="velio-biz absolute inset-0 z-40 flex flex-col bg-cream">
         <div className="px-5 pt-4">
           <button type="button" onClick={closeSheet} className="text-sm font-semibold text-brown">
             Stäng
@@ -484,6 +485,7 @@ export function BusinessSetup() {
                     onClick={() => toggleTrade(service.id)}
                     className={cn("min-h-16 rounded-2xl border px-3 py-3 text-left", on ? "border-brown bg-brown text-paper" : "border-line bg-paper")}
                   >
+                    <span className="mb-1.5 grid size-9 place-items-center rounded-full text-lg ring-2 ring-white shadow-sm" style={{ background: badgeFor(service.id).bg }} aria-hidden>{badgeFor(service.id).emoji}</span>
                     <span className="block font-semibold">{service.name}</span>
                     <span className={cn("mt-0.5 block text-xs", on ? "text-paper/80" : "text-muted")}>{service.desc}</span>
                   </button>
