@@ -85,6 +85,37 @@ export async function handleChargeRefunded(db, stripe, charge) {
   return { handled: true, jobId: jobDoc.id, paymentStatus, refundedOre, reversalId: reversal?.id || null };
 }
 
+const SETTLED_PAYMENT = new Set(["succeeded", "partially_refunded", "refunded", "disputed", "dispute_lost"]);
+
+/** A later or older PaymentIntent must not overwrite a payment that already settled. */
+export function shouldApplyPaymentUpdate(current, intentId, nextStatus) {
+  if (!current?.paymentIntentId) return true;
+  if (current.paymentIntentId === intentId) {
+    if (nextStatus === "failed" && SETTLED_PAYMENT.has(current.paymentStatus)) return false;
+    return true;
+  }
+  if (SETTLED_PAYMENT.has(current.paymentStatus)) return false;
+  return nextStatus === "succeeded";
+}
+
+/** Trust the fee split only when it adds up to the amount Stripe actually collected. */
+export function trustedSplit(intent) {
+  const totalOre = intent.amount_received || intent.amount || 0;
+  const workOre = Number(intent.metadata?.workOre);
+  const feeOre = Number(intent.metadata?.feeOre);
+  if (
+    intent.metadata?.feeModel === "extra" &&
+    Number.isInteger(workOre) &&
+    Number.isInteger(feeOre) &&
+    workOre > 0 &&
+    feeOre >= 0 &&
+    workOre + feeOre === totalOre
+  ) {
+    return { totalOre, workOre, feeOre };
+  }
+  return { totalOre, workOre: null, feeOre: null };
+}
+
 /** charge.dispute.created / updated / closed. A lost dispute reverses the worker's transfer. */
 export async function handleDisputeEvent(db, stripe, event) {
   const dispute = event.data.object;
@@ -93,8 +124,9 @@ export async function handleDisputeEvent(db, stripe, event) {
   if (!jobDoc) return { handled: false, reason: "job_not_found" };
   const job = jobDoc.data();
   const lost = event.type === "charge.dispute.closed" && dispute.status === "lost";
+  const won = event.type === "charge.dispute.closed" && (dispute.status === "won" || dispute.status === "warning_closed");
   const patch = {
-    paymentStatus: dispute.status === "won" ? "succeeded" : lost ? "dispute_lost" : "disputed",
+    paymentStatus: won ? "succeeded" : lost ? "dispute_lost" : "disputed",
     disputeId: dispute.id,
     disputeStatus: dispute.status || "",
     updatedAt: FieldValue.serverTimestamp(),
@@ -150,6 +182,11 @@ export async function handleDisputeEvent(db, stripe, event) {
       jobId: jobDoc.id,
       paymentIntentId: paymentIntentId || "",
     });
+  }
+  // A won dispute used to leave payoutStatus on_hold, and the cron only pays "scheduled" jobs.
+  if (won && !job.transferId && job.payoutStatus === "on_hold") {
+    patch.payoutStatus = "scheduled";
+    patch.payoutHoldReason = "";
   }
   await jobDoc.ref.set(patch, { merge: true });
   return { handled: true, jobId: jobDoc.id, paymentStatus: patch.paymentStatus, payoutStatus: patch.payoutStatus || null, reversalId: reversal?.id || null };

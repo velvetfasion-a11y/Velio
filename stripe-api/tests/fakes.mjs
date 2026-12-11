@@ -54,11 +54,18 @@ export function fakeDb(seed = {}) {
   return {
     collection,
     raw: (col, id) => coll(col).get(id),
+    async runTransaction(fn) {
+      const tx = {
+        get: (ref) => ref.get(),
+        set: (ref, patch, opts) => ref.set(patch, opts),
+      };
+      return fn(tx);
+    },
   };
 }
 
 export function fakeStripe({ intents = {}, transfers = {}, failReversal = false } = {}) {
-  const calls = { create: [], cancel: [], transfers: [], reversals: [] };
+  const calls = { create: [], createOpts: [], cancel: [], transfers: [], reversals: [] };
   let n = 0;
   return {
     calls,
@@ -67,11 +74,12 @@ export function fakeStripe({ intents = {}, transfers = {}, failReversal = false 
         if (!intents[id]) throw Object.assign(new Error("No such payment_intent"), { statusCode: 404 });
         return { ...intents[id] };
       },
-      async create(params) {
+      async create(params, opts) {
         const id = `pi_new_${++n}`;
         const intent = { id, client_secret: `${id}_secret`, status: "requires_payment_method", ...params };
         intents[id] = intent;
         calls.create.push(params);
+        calls.createOpts.push(opts || null);
         return intent;
       },
       async cancel(id) {

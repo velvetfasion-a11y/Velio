@@ -23,17 +23,21 @@ export default async function handler(req, res) {
       }
       return res.status(403).json({ error: "Bara kunden kan avsluta uppdraget" });
     }
-    if (!job.completedAt) {
-      await ref.set(
-        {
-          status: "completed",
-          completedAt: FieldValue.serverTimestamp(),
-          payoutStatus: job.payoutStatus && job.payoutStatus !== "awaiting_customer" ? job.payoutStatus : "scheduled",
-          updatedAt: FieldValue.serverTimestamp(),
-        },
-        { merge: true },
-      );
+    // The 3 hour hold starts when the customer releases, not from a client-written completedAt.
+    const holdRef = db.collection("payoutHolds").doc(jobId);
+    const hold = await holdRef.get();
+    if (!hold.exists) {
+      await holdRef.set({ jobId, startedAt: Date.now(), createdAt: FieldValue.serverTimestamp() });
     }
+    await ref.set(
+      {
+        status: "completed",
+        completedAt: FieldValue.serverTimestamp(),
+        payoutStatus: job.payoutStatus && job.payoutStatus !== "awaiting_customer" && job.payoutStatus !== "none" ? job.payoutStatus : "scheduled",
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true },
+    );
     const result = await scheduleOrTransfer(jobId);
     return res.status(200).json(result);
   } catch (error) {

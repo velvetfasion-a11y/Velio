@@ -22,6 +22,13 @@ function completedMillis(job) {
   return millis(job.completedAt);
 }
 
+/** Server-written hold. Falls back to completedAt only for jobs released before payoutHolds existed. */
+export function payoutHoldMillis(job, hold) {
+  const started = Number(hold?.startedAt);
+  if (Number.isFinite(started) && started > 0) return started;
+  return completedMillis(job);
+}
+
 /** Why a job must not be paid out right now ("" means it may be). */
 export function payoutBlockedReason(job) {
   if (job.disputeStatus === "lost" || job.paymentStatus === "dispute_lost") return "dispute_lost";
@@ -37,7 +44,7 @@ export function payoutBlockedReason(job) {
 export function isAutoReleaseDue(job, now = Date.now()) {
   if (job.status !== "worker_completed") return false;
   if (job.transferId || job.payoutStatus === "paid") return false;
-  if (job.paymentStatus !== "succeeded") return false;
+  if (job.paymentStatus !== "succeeded" && job.paymentStatus !== "partially_refunded") return false;
   const at = millis(job.workerCompletedAt);
   if (at == null || now - at < AUTO_RELEASE_MS) return false;
   return !payoutBlockedReason(job);
@@ -50,7 +57,8 @@ export async function releaseDuePayouts(now = Date.now(), deps = {}) {
   const snap = await db.collection("jobs").where("payoutStatus", "==", "scheduled").get();
   for (const doc of snap.docs) {
     const job = doc.data();
-    const at = completedMillis(job);
+    const hold = await db.collection("payoutHolds").doc(doc.id).get();
+    const at = payoutHoldMillis(job, hold.exists ? hold.data() : null);
     if (at == null || now - at < THREE_HOURS_MS) continue;
     if (job.transferId) continue;
     results.push(await transferJob(stripe, db, doc.id, job));
@@ -90,7 +98,8 @@ export async function scheduleOrTransfer(jobId, deps = {}) {
   }
   const blocked = payoutBlockedReason(job);
   if (blocked) return holdPayout(db, ref, jobId, job, blocked);
-  const at = completedMillis(job);
+  const holdSnap = await db.collection("payoutHolds").doc(jobId).get();
+  const at = payoutHoldMillis(job, holdSnap.exists ? holdSnap.data() : null);
   if (at == null || Date.now() - at < THREE_HOURS_MS) {
     await ref.set(
       { payoutStatus: "scheduled", updatedAt: FieldValue.serverTimestamp() },
@@ -144,10 +153,35 @@ async function failPayout(db, ref, jobId, job, reason, detail) {
   return { jobId, payoutStatus: "failed", reason };
 }
 
-export async function transferJob(stripe, db, jobId, job) {
+const PAYING_STALE_MS = 2 * 60 * 1000;
+
+export async function transferJob(stripe, db, jobId) {
   const ref = db.collection("jobs").doc(jobId);
-  const blocked = payoutBlockedReason(job);
-  if (blocked) return holdPayout(db, ref, jobId, job, blocked);
+  const claimed = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return { missing: true };
+    const current = snap.data();
+    if (current.transferId || current.payoutStatus === "paid") {
+      return { done: true, transferId: current.transferId || null };
+    }
+    const blocked = payoutBlockedReason(current);
+    if (blocked) return { blocked, job: current };
+    const claimedAt = millis(current.payoutClaimedAt);
+    if (current.payoutStatus === "paying" && claimedAt != null && Date.now() - claimedAt < PAYING_STALE_MS) {
+      return { inFlight: true };
+    }
+    tx.set(ref, { payoutStatus: "paying", payoutClaimedAt: Date.now() }, { merge: true });
+    return { job: current };
+  });
+  if (claimed.missing) {
+    const error = new Error("Uppdraget finns inte");
+    error.status = 404;
+    throw error;
+  }
+  if (claimed.done) return { jobId, payoutStatus: "paid", transferId: claimed.transferId };
+  if (claimed.inFlight) return { jobId, payoutStatus: "paying" };
+  if (claimed.blocked) return holdPayout(db, ref, jobId, claimed.job, claimed.blocked);
+  const job = claimed.job;
   if (!job.paymentIntentId) return failPayout(db, ref, jobId, job, "missing_payment");
   const workerId = job.workerId || job.assignedWorkerId;
   const offerId = job.offerId;
@@ -193,17 +227,33 @@ export async function transferJob(stripe, db, jobId, job) {
         customerId: job.ownerId || "",
       },
     },
-    { idempotencyKey: `payout:${jobId}:${amount}` },
+    { idempotencyKey: `payout:${jobId}` },
   );
-  await ref.set(
-    {
-      payoutStatus: "paid",
-      transferId: transfer.id,
-      transferAmountOre: amount,
-      updatedAt: FieldValue.serverTimestamp(),
-    },
-    { merge: true },
-  );
+  // A refund can land between the claim and this write. Don't record "paid" over it.
+  const raced = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const latest = snap.exists ? snap.data() : {};
+    const reason = payoutBlockedReason(latest);
+    const clawback = reason === "refunded" || reason === "dispute_lost";
+    tx.set(
+      ref,
+      {
+        payoutStatus: clawback ? "reversed" : "paid",
+        transferId: transfer.id,
+        transferAmountOre: amount,
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true },
+    );
+    return clawback ? reason : "";
+  });
+  if (raced) {
+    await stripe.transfers.createReversal(
+      transfer.id,
+      { amount, metadata: { jobId, reason: raced } },
+      { idempotencyKey: `payout-race:${jobId}` },
+    ).catch(() => undefined);
+  }
   await db.collection("payouts").doc(transfer.id).set({
     ownerId: workerId || "",
     jobId,

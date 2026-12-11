@@ -128,6 +128,7 @@ test("checkout re-checks Stripe when the stored worker status is stale (missed w
   const out = await preparePaymentIntent({ db, stripe, uid: "cust", offerId: "o1" });
   assert.equal(out.amount, 55000);
   assert.equal(db.raw("users", "w1").stripeOnboardingStatus, "complete");
+  assert.equal(stripe.calls.createOpts[0].idempotencyKey, "pi:o1:55000");
 });
 
 test("checkout still refuses when the worker's account is missing in the active mode", async () => {

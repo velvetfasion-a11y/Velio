@@ -173,7 +173,7 @@ async function linkedJobId(peerId: string) {
       ((item.ownerId === uid && item.jobOwnerId === peerId) || (item.jobOwnerId === uid && item.ownerId === peerId)),
   );
   if (offer) return offer.jobId;
-  return state.posted.find((job) => job.ownerId === uid && job.status !== "completed" && job.status !== "cancelled")?.id || "";
+  return "";
 }
 
 async function publishCard(peerId: string, card: ChatCard, jobId?: string) {
@@ -351,7 +351,7 @@ export function ProviderSheet() {
   const own = ownBusiness({ accountId, directory, loggedIn });
   const mine = own?.id === provider.id;
   const service = serviceById(provider.serviceId);
-  const available = provider.etaMin <= 20;
+  const available = provider.etaMin > 0 && provider.etaMin <= 20;
   const tags = provider.tags ?? [];
 
   return (
@@ -404,7 +404,7 @@ export function ProviderSheet() {
               <p className="text-[11px] text-muted">Minsta summa</p>
               <div className="mt-1 flex items-center justify-end gap-1.5 text-sm font-medium text-ok">
                 <span className="size-2 rounded-full bg-ok" />
-                {available ? "Tillgänglig nu" : `Om ${provider.etaMin} min`}
+                {provider.etaMin <= 0 ? "Tid i chatten" : available ? "Tillgänglig nu" : `Om ${provider.etaMin} min`}
               </div>
             </div>
           </div>
@@ -501,7 +501,7 @@ export function ProviderSheet() {
           <div className="mt-4 rounded-2xl border border-line bg-paper px-4 py-3 text-sm">
             <p className="font-semibold">Privatperson</p>
             <p className="mt-1 leading-relaxed text-muted">
-              Kunden kan behöva hantera skatt och RUT på ett annat sätt än mot ett företag. Texten är en platshållare, inte juridisk vägledning.
+              Utföraren är privatperson. Skatt och RUT kan därför skilja sig mot ett uppdrag mot ett företag. VELIO har inte kontrollerat uppgifterna.
             </p>
           </div>
         ) : provider.orgNumber || provider.companyName || provider.fTax ? (
@@ -606,9 +606,9 @@ export function ChatSheet() {
   const live = bookings.find((item) => item.providerId === provider.id && item.status !== "done");
   const booking = live ?? bookings.find((item) => item.providerId === provider.id);
   const finished = !cancelled && paid && !live;
-  const jobTitle = service?.id === "stad" ? "Hemstädning" : service?.name ?? "Uppdrag";
-  const jobWhen = (booking?.whenLabel ?? "Idag, 14:00").replace(/\s*[–-]\s*\d{1,2}:\d{2}.*$/, "");
-  const jobPlace = booking?.location ? (booking.location.includes(",") ? booking.location : `${booking.location}, Stockholm`) : `${provider.area}, Stockholm`;
+  const jobTitle = service?.name ?? "Uppdrag";
+  const jobWhen = (booking?.whenLabel ?? "Tid bestäms i chatten").replace(/\s*[–-]\s*\d{1,2}:\d{2}.*$/, "");
+  const jobPlace = booking?.location || provider.area;
   const issues = [
     { icon: Ban, label: "Utföraren kom inte", id: "noshow" },
     { icon: Clock, label: "Utföraren blev sen", id: "late" },
@@ -634,6 +634,7 @@ export function ChatSheet() {
         onCall={() => openCallSheet({ peerId: provider.id, peerName: provider.name })}
         onMore={() => setHelp("menu")}
       />
+      {booking || paid || cancelled ? (
       <PinnedJobStrip
         image={service?.imageThumb ?? asset("/velio/categories/stad-thumb.webp")}
         title={jobTitle}
@@ -659,6 +660,7 @@ export function ChatSheet() {
           )
         }
       />
+      ) : null}
       <div ref={scroller} className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 [overflow-anchor:none]">
         {messages.map((raw) => {
           const message = displayMessage(raw);
@@ -1378,9 +1380,22 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
   const [when, setWhen] = useState("Idag, 14:00");
   const [slotDate, setSlotDate] = useState<Date | null>(null);
   const [slotTime, setSlotTime] = useState("14:00");
+  const accountId = useVelio((state) => state.accountId);
+  const directory = useVelio((state) => state.directory);
   const postedJobs = useVelio((state) => state.posted);
-  const linkedJob = postedJobs.find((job) => job.ownerId === threadKey);
+  const jobOffers = useVelio((state) => state.jobOffers);
+  const linkedOffer = jobOffers.find(
+    (item) =>
+      item.jobId &&
+      item.status !== "declined" &&
+      item.status !== "withdrawn" &&
+      ((item.ownerId === accountId && item.jobOwnerId === threadKey) || (item.jobOwnerId === accountId && item.ownerId === threadKey)),
+  );
+  const linkedJob = (linkedOffer ? postedJobs.find((job) => job.id === linkedOffer.jobId) : undefined)
+    ?? postedJobs.find((job) => job.ownerId === threadKey && job.status !== "completed" && job.status !== "cancelled");
   const linkedPrice = normalizeJobPrice(linkedJob ?? { price: 0 });
+  const jobService = serviceById(linkedJob?.serviceId)?.name || "Uppdrag";
+  const jobPlace = linkedJob?.address || "Plats i uppdraget";
   const hourlyJob = linkedPrice.priceType === "hourly";
   const [billHours, setBillHours] = useState("");
   const [billRate, setBillRate] = useState("");
@@ -1396,10 +1411,6 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
   const [etaOpen, setEtaOpen] = useState(false);
   const [etaHint, setEtaHint] = useState<number | null>(null);
   const [busyRoute, setBusyRoute] = useState(false);
-  const accountId = useVelio((state) => state.accountId);
-  const directory = useVelio((state) => state.directory);
-  const jobPlace = "Södermalm";
-  const jobService = "Städning";
   const shownMessages = messages.map(displayMessage);
   const enrouteLive = shownMessages.find((message) => message.card?.kind === "on_the_way" && message.from === "me" && message.card.status === "enroute" && !message.card.approximate);
   const cancelled = shownMessages.reduce((locked, message) => {
@@ -1512,9 +1523,13 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
       }
       setPanel(null);
     } catch {
+      if (!linkedJob?.address) {
+        showToast("Adressen finns inte på uppdraget än");
+        return;
+      }
       const own = ownBusiness({ accountId, directory, loggedIn: true });
       const area = own?.area || own?.areas?.[0] || "Stockholm";
-      setEtaHint(await etaFromArea(area, `${jobPlace}, Stockholm`));
+      setEtaHint(await etaFromArea(area, jobPlace));
       setEtaOpen(true);
     } finally {
       setBusyRoute(false);
@@ -1567,10 +1582,10 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
         onMore={() => { setCancelReason(""); setMoreOpen(true); }}
       />
       <PinnedJobStrip
-        image={asset("/velio/categories/stad-thumb.webp")}
+        image={serviceById(linkedJob?.serviceId)?.imageThumb ?? asset("/velio/categories/annat-thumb.webp")}
         title={jobService}
-        when={when}
-        price={linkedJob ? jobPriceCard(linkedJob) : "1 200 kr"}
+        when={linkedJob?.when || "Tid bestäms i chatten"}
+        price={linkedJob ? jobPriceCard(linkedJob) : "Pris i chatten"}
         status={cancelled ? "Avbokad" : stages[Math.min(step, stages.length - 1)].label}
         tone={cancelled ? "muted" : step >= stages.length - 1 ? "done" : "active"}
         details={

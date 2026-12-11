@@ -35,6 +35,7 @@ test("auto-release only after 48h and with no open dispute/refund", () => {
   assert.equal(isAutoReleaseDue(done(AUTO_RELEASE_MS - 60_000), NOW), false);
   assert.equal(isAutoReleaseDue(done(AUTO_RELEASE_MS + 1, { disputeId: "dp", disputeStatus: "needs_response" }), NOW), false);
   assert.equal(isAutoReleaseDue(done(AUTO_RELEASE_MS + 1, { paymentStatus: "refunded" }), NOW), false);
+  assert.equal(isAutoReleaseDue(done(AUTO_RELEASE_MS + 1, { paymentStatus: "partially_refunded", refundedOre: 1000 }), NOW), true);
   assert.equal(isAutoReleaseDue(done(AUTO_RELEASE_MS + 1, { transferId: "tr" }), NOW), false);
 });
 
@@ -55,6 +56,7 @@ test("cron auto-releases a 48h-old worker_completed job with exactly workOre", a
   assert.equal(stripe.calls.transfers.length, 1);
   assert.equal(stripe.calls.transfers[0].params.amount, 50000);
   assert.equal(stripe.calls.transfers[0].params.destination, "acct_w1");
+  assert.equal(stripe.calls.transfers[0].opts.idempotencyKey, "payout:due");
   assert.equal(db.raw("jobs", "due").status, "completed");
   assert.equal(db.raw("jobs", "due").payoutStatus, "paid");
   assert.equal(db.raw("jobs", "fresh").status, "worker_completed");
@@ -83,6 +85,17 @@ test("partial refund before payout reduces the transfer pro rata", async () => {
   const stripe = fakeStripe({ intents });
   const out = await transferJob(stripe, db, "j1", db.raw("jobs", "j1"));
   assert.equal(out.amount, 40000);
+});
+
+test("a second payout for the same job does not create another transfer", async () => {
+  const db = fakeDb({ users, jobs: { j1: base() } });
+  const stripe = fakeStripe({ intents });
+  const first = await transferJob(stripe, db, "j1");
+  const again = await transferJob(stripe, db, "j1");
+  assert.equal(first.payoutStatus, "paid");
+  assert.equal(again.payoutStatus, "paid");
+  assert.equal(stripe.calls.transfers.length, 1);
+  assert.equal(stripe.calls.transfers[0].opts.idempotencyKey, "payout:j1");
 });
 
 test("payoutBlockedReason", () => {

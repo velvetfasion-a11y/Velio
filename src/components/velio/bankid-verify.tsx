@@ -19,8 +19,8 @@ function TestLink({ href, children }: { href: string; children: ReactNode }) {
   );
 }
 
-/** Shown only while velio-api uses Idura's test broker: the normal BankID app rejects test orders. */
-export function BankIdTestModePanel({ brokerDomain }: { brokerDomain?: string }) {
+/** Shown only while TIC_ENV=test: the normal BankID app rejects test orders. */
+export function BankIdTestModePanel() {
   return (
     <div data-testid="bankid-test-mode" className="rounded-2xl border border-[#F7C948]/70 bg-[#FFF8E1] p-4 text-[13px] leading-relaxed text-ink">
       <div className="flex items-center gap-2">
@@ -28,8 +28,8 @@ export function BankIdTestModePanel({ brokerDomain }: { brokerDomain?: string })
         <p className="text-sm font-semibold">VELIO använder BankID-testläge</p>
       </div>
       <p className="mt-2">
-        Inloggningen går mot BankID:s testmiljö{brokerDomain ? <> (<span className="font-mono text-[12px]">{brokerDomain}</span>)</> : null}. Din vanliga BankID-app visar då
-        {" "}<span className="font-semibold">”Något gick fel”</span> – den tar bara emot riktiga BankID-ordrar. Använd en BankID-app som är inställd för test:
+        Inloggningen går mot BankID:s testmiljö via TIC Identity. Din vanliga BankID-app visar då{" "}
+        <span className="font-semibold">”Något gick fel”</span> – den tar bara emot riktiga BankID-ordrar. Använd en BankID-app som är inställd för test:
       </p>
       <ol className="mt-2 list-decimal space-y-1.5 pl-5">
         <li>
@@ -56,29 +56,74 @@ type Start = {
   message?: string;
   autoStartUrl?: string;
   qrImage?: string;
+  qrStartToken?: string;
+  qrStartSecret?: string;
+  qrAgeMs?: number;
   hint?: string;
   error?: string;
 };
 
-type Collect = {
-  configured?: boolean;
+type Collect = Start & {
   status?: "pending" | "verified" | "failed" | "expired" | "unavailable";
-  qrImage?: string;
-  hint?: string;
   name?: string;
   ageBand?: string;
-  message?: string;
-  error?: string;
 };
 
-async function postIdentity<T>(path: string): Promise<T> {
+type QrLive = { token: string; secret: string; ageMs: number; receivedAt: number };
+
+function qrOrderFrom(result: Start, previous: QrLive | null): QrLive | null {
+  if (!result.qrStartToken || !result.qrStartSecret) return previous;
+  if (previous && previous.token === result.qrStartToken && previous.secret === result.qrStartSecret) return previous;
+  return { token: result.qrStartToken, secret: result.qrStartSecret, ageMs: result.qrAgeMs || 0, receivedAt: Date.now() };
+}
+
+async function bankIdQrData(token: string, secret: string, seconds: number) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(String(seconds)));
+  const hex = [...new Uint8Array(signature)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `bankid.${token}.${seconds}.${hex}`;
+}
+
+function useAnimatedQr(order: QrLive | null, fallback: string) {
+  const [src, setSrc] = useState(fallback);
+  useEffect(() => {
+    if (!order) {
+      setSrc(fallback);
+      return;
+    }
+    let stopped = false;
+    const paint = async () => {
+      try {
+        const seconds = Math.max(0, Math.floor((order.ageMs + (Date.now() - order.receivedAt)) / 1000));
+        const data = await bankIdQrData(order.token, order.secret, seconds);
+        const mod = (await import("qrcode")) as { toDataURL?: (text: string, opts?: object) => Promise<string>; default?: { toDataURL: (text: string, opts?: object) => Promise<string> } };
+        const toDataURL = mod.toDataURL || mod.default?.toDataURL;
+        if (!toDataURL) return;
+        const url = await toDataURL(data, { margin: 1, width: 280, errorCorrectionLevel: "M" });
+        if (!stopped) setSrc(url);
+      } catch {
+        if (!stopped && fallback) setSrc(fallback);
+      }
+    };
+    void paint();
+    const timer = window.setInterval(() => void paint(), 1000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [fallback, order]);
+  return src || fallback;
+}
+
+async function postIdentity<T>(path: string, body?: Record<string, string | boolean>): Promise<T> {
   const base = paymentsApiBase();
   if (!base) throw new Error("BankID kommer snart");
   const token = await firebaseAuth().currentUser?.getIdToken();
   if (!token) throw new Error("Logga in igen");
   const response = await fetch(`${base}${path}`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
   });
   const data = (await response.json().catch(() => ({}))) as T & { error?: string };
   if (response.status === 404) throw new Error("BankID kommer snart");
@@ -97,6 +142,8 @@ export function BankIdVerify({ onVerified, compact = false }: { onVerified?: (na
   const [phase, setPhase] = useState<"idle" | "wait" | "soon" | "done" | "failed">("idle");
   const [autoStartUrl, setAutoStartUrl] = useState("");
   const [qrImage, setQrImage] = useState("");
+  const [qrOrder, setQrOrder] = useState<QrLive | null>(null);
+  const animatedQr = useAnimatedQr(qrOrder, qrImage);
   const [hint, setHint] = useState("");
   const [error, setError] = useState("");
 
@@ -112,6 +159,8 @@ export function BankIdVerify({ onVerified, compact = false }: { onVerified?: (na
         const result = await postIdentity<Collect>("/api/identity/bankid/collect");
         if (stopped) return;
         if (result.qrImage) setQrImage(result.qrImage);
+        if (result.autoStartUrl) setAutoStartUrl(result.autoStartUrl);
+        setQrOrder((current) => qrOrderFrom(result, current));
         if (result.hint) setHint(result.hint);
         if (result.status === "verified") {
           setPhase("done");
@@ -146,6 +195,7 @@ export function BankIdVerify({ onVerified, compact = false }: { onVerified?: (na
       if (started.error) throw new Error(started.error);
       setAutoStartUrl(started.autoStartUrl || "");
       setQrImage(started.qrImage || "");
+      setQrOrder(qrOrderFrom(started, null));
       setHint(started.hint || "Starta BankID-appen.");
       setPhase("wait");
     } catch (reason) {
@@ -177,10 +227,10 @@ export function BankIdVerify({ onVerified, compact = false }: { onVerified?: (na
       {statusLabel ? (
         <p className="text-sm font-semibold">{statusLabel}{verifiedName && idVerified ? ` · ${verifiedName}` : ""}</p>
       ) : null}
-      {testMode && !idVerified && phase !== "done" && phase !== "soon" ? <BankIdTestModePanel brokerDomain={bankIdStatus?.brokerDomain} /> : null}
+      {testMode && !idVerified && phase !== "done" && phase !== "soon" ? <BankIdTestModePanel /> : null}
       {phase === "soon" ? (
         <p className="rounded-2xl bg-sand px-3 py-3 text-sm leading-relaxed">
-          BankID aktiveras så snart VELIO:s BankID-koppling (Idura) är inlagd. Ingen verifiering görs innan dess, och kontot visas som inte verifierat.
+          BankID aktiveras så snart TIC Identity-nyckeln är inlagd. Ingen verifiering görs innan dess, och kontot visas som inte verifierat.
         </p>
       ) : null}
       {phase === "wait" ? (
@@ -192,7 +242,10 @@ export function BankIdVerify({ onVerified, compact = false }: { onVerified?: (na
               Öppna BankID
             </a>
           ) : null}
-          {qrImage ? <img src={qrImage} alt="BankID QR-kod" className="mx-auto mt-4 size-52 rounded-xl bg-white p-2" /> : null}
+          {animatedQr ? <img src={animatedQr} alt="BankID QR-kod" className="mx-auto mt-4 size-52 rounded-xl bg-white p-2" /> : null}
+          <button type="button" onClick={() => void postIdentity("/api/identity/bankid/collect", { cancel: true }).finally(() => setPhase("idle"))} className="mt-3 w-full text-center text-sm font-semibold text-muted">
+            Avbryt
+          </button>
         </div>
       ) : null}
       {phase === "done" || idVerified ? (
@@ -240,6 +293,8 @@ export function BankIdLogin({ onSignedIn }: { onSignedIn?: () => void }) {
   const [sessionId, setSessionId] = useState("");
   const [autoStartUrl, setAutoStartUrl] = useState("");
   const [qrImage, setQrImage] = useState("");
+  const [qrOrder, setQrOrder] = useState<QrLive | null>(null);
+  const animatedQr = useAnimatedQr(qrOrder, qrImage);
   const [hint, setHint] = useState("");
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -259,6 +314,7 @@ export function BankIdLogin({ onSignedIn }: { onSignedIn?: () => void }) {
         setSessionId(started.sessionId);
         setAutoStartUrl(started.autoStartUrl || "");
         setQrImage(started.qrImage || "");
+        setQrOrder(qrOrderFrom(started, null));
         setHint(started.hint || "Starta BankID-appen.");
         setPhase("wait");
       })
@@ -284,6 +340,8 @@ export function BankIdLogin({ onSignedIn }: { onSignedIn?: () => void }) {
         const result = await postLogin<LoginCollect>("/api/identity/bankid/collect", { sessionId });
         if (stopped) return;
         if (result.qrImage) setQrImage(result.qrImage);
+        if (result.autoStartUrl) setAutoStartUrl(result.autoStartUrl);
+        setQrOrder((current) => qrOrderFrom(result, current));
         if (result.hint) setHint(result.hint);
         if (result.status === "verified" && result.customToken) {
           stopped = true;
@@ -314,7 +372,7 @@ export function BankIdLogin({ onSignedIn }: { onSignedIn?: () => void }) {
 
   return (
     <div data-testid="bankid-login" className="mt-5 space-y-3">
-      {testMode && phase !== "soon" ? <BankIdTestModePanel brokerDomain={bankIdStatus?.brokerDomain} /> : null}
+      {testMode && phase !== "soon" ? <BankIdTestModePanel /> : null}
       {phase === "starting" ? <p className="rounded-2xl bg-sand px-4 py-3 text-center text-sm">Startar BankID…</p> : null}
       {phase === "signing" ? <p className="rounded-2xl bg-sand px-4 py-3 text-center text-sm font-semibold">BankID klart – loggar in…</p> : null}
       {phase === "soon" ? (
@@ -328,7 +386,18 @@ export function BankIdLogin({ onSignedIn }: { onSignedIn?: () => void }) {
               Öppna BankID
             </a>
           ) : null}
-          {qrImage ? <img src={qrImage} alt="BankID QR-kod" className="mx-auto mt-4 size-52 rounded-xl bg-white p-2" /> : null}
+          {animatedQr ? <img src={animatedQr} alt="BankID QR-kod" className="mx-auto mt-4 size-52 rounded-xl bg-white p-2" /> : null}
+          <button
+            type="button"
+            onClick={() => {
+              if (sessionId) void postLogin("/api/identity/bankid/collect", { sessionId, cancel: "1" });
+              setPhase("failed");
+              setError("BankID avbröts.");
+            }}
+            className="mt-3 w-full text-center text-sm font-semibold text-muted"
+          >
+            Avbryt
+          </button>
           <p className="mt-2 text-center text-xs text-muted">
             Skanna QR-koden med BankID-appen på en annan enhet.{testMode ? " Testläge: använd BankID-appen som är inställd för test (CUST)." : ""}
           </p>

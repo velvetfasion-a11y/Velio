@@ -447,7 +447,9 @@ export function ProfileScreens() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <p className="font-semibold">{job.title || service?.name}</p>
-                      <span className="shrink-0 rounded-full bg-ok/15 px-2 py-0.5 text-[11px] text-ok">Publicerad</span>
+                      <span className="shrink-0 rounded-full bg-ok/15 px-2 py-0.5 text-[11px] text-ok">
+                        {job.status === "assigned" ? "Tilldelat" : job.status === "completed" || job.status === "worker_completed" ? "Klart" : job.status === "cancelled" ? "Avbrutet" : "Publicerad"}
+                      </span>
                     </div>
                     <p className="mt-1 line-clamp-2 text-sm text-muted">{job.text}</p>
                     <p className="mt-1 text-xs text-muted">{job.when}</p>

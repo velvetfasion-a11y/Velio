@@ -1,6 +1,6 @@
 import { applyCors } from "../../../lib/cors.js";
 import { userFromRequest } from "../../../lib/firebase.js";
-import { syncVerifiedBadge } from "../../../lib/idura.js";
+import { syncVerifiedBadge } from "../../../lib/identity-store.js";
 
 // Signed-in owner only. Refreshes businesses/{uid}.idVerified from the server-side users/{uid}.idVerified.
 export default async function handler(req, res) {

@@ -25,7 +25,7 @@ export default function PrivacyPage() {
         <h2>Vilka uppgifter vi behandlar</h2>
         <ul>
           <li><strong>Konto och profil:</strong> namn, e-postadress, telefonnummer, profilbild och de uppgifter du själv lägger till, till exempel tjänster, beskrivning och område.</li>
-          <li><strong>Identitetsverifiering med BankID:</strong> när du verifierar dig får vi ditt namn och personnummer från BankID-tjänsten. Personnumret lagras krypterat och används för att bekräfta din identitet och din åldersgrupp. Det visas aldrig för andra användare.</li>
+          <li><strong>Identitetsverifiering med BankID:</strong> när du verifierar dig får vi ditt namn och personnummer från BankID via TIC Identity (The Intelligence Company AB). Personnumret lagras krypterat och används för att bekräfta din identitet och din åldersgrupp. Det visas aldrig för andra användare.</li>
           <li><strong>Uppdrag och bokningar:</strong> uppdragsbeskrivningar, erbjudanden, tider, priser, bilder du laddar upp, betyg och omdömen.</li>
           <li><strong>Meddelanden och samtal:</strong> chattmeddelanden mellan kund och hjälpare samt uppgifter om samtal som kopplas via appen.</li>
           <li><strong>Plats och adress:</strong> din position används bara när du själv delar den, för att visa hjälpare eller uppdrag nära dig. Hjälpare visas med ett ungefärligt område på kartan. Adresser du sparar används för dina egna bokningar.</li>

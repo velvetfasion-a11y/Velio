@@ -192,6 +192,7 @@ export function providerDescription(provider: { name: string; about: string }) {
   if (name && raw === name) return "";
   if (name && raw.startsWith(`${name}\n`)) raw = raw.slice(name.length).trim();
   raw = raw.replace(/\n*Priser\n[\s\S]*$/i, "").trim();
+  raw = raw.replace(/\n*Kunden kan behöva hantera skatt och RUT[\s\S]*?juridisk vägledning\.?/gi, "").trim();
   raw = raw
     .split("\n")
     .filter((line) => !/^f-skatt\b/i.test(line.trim()))
@@ -412,7 +413,8 @@ export function autoReply(text: string, provider: Provider) {
     return `Jag tar från ${kr(provider.price)}. RUT kan gälla på många jobb, och slutpriset bekräftar jag innan start.`;
   }
   if (message.includes("idag") || message.includes("komma") || message.includes("nu")) {
-    return `Jag kan vara hos dig i ${provider.area} om ungefär ${provider.etaMin} minuter.`;
+    if (provider.etaMin > 0) return `Jag kan vara hos dig i ${provider.area} om ungefär ${provider.etaMin} minuter.`;
+    return `Skriv i chatten när du vill att jag kommer, så bekräftar jag tiden.`;
   }
   if (message.includes("när") || message.includes("tid") || message.includes("tillgäng")) {
     const when = provider.slots.map((slot) => slotNames[slot]).join(" och ");
