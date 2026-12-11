@@ -19,7 +19,7 @@ function TestLink({ href, children }: { href: string; children: ReactNode }) {
   );
 }
 
-/** Shown only while BANKID_ENV=test: the normal BankID app rejects test orders. */
+/** Shown only while the Idura broker is a test tenant: the normal BankID app rejects test orders. */
 export function BankIdTestModePanel() {
   return (
     <div data-testid="bankid-test-mode" className="rounded-2xl border border-[#F7C948]/70 bg-[#FFF8E1] p-4 text-[13px] leading-relaxed text-ink">
@@ -28,7 +28,7 @@ export function BankIdTestModePanel() {
         <p className="text-sm font-semibold">VELIO använder BankID-testläge</p>
       </div>
       <p className="mt-2">
-        Inloggningen går mot BankID:s testmiljö hos Finansiell ID-Teknik BID AB. Din vanliga BankID-app visar då{" "}
+        Inloggningen går via Idura Verify mot BankID:s testmiljö. Din vanliga BankID-app visar då{" "}
         <span className="font-semibold">”Något gick fel”</span> – den tar bara emot riktiga BankID-ordrar. Använd en BankID-app som är inställd för test:
       </p>
       <ol className="mt-2 list-decimal space-y-1.5 pl-5">
@@ -230,7 +230,7 @@ export function BankIdVerify({ onVerified, compact = false }: { onVerified?: (na
       {testMode && !idVerified && phase !== "done" && phase !== "soon" ? <BankIdTestModePanel /> : null}
       {phase === "soon" ? (
         <p className="rounded-2xl bg-sand px-3 py-3 text-sm leading-relaxed">
-          BankID aktiveras så snart certifikatet från banken är inlagt. Ingen verifiering görs innan dess, och kontot visas som inte verifierat.
+          BankID aktiveras så snart Idura-nycklarna är inlagda. Ingen verifiering görs innan dess, och kontot visas som inte verifierat.
         </p>
       ) : null}
       {phase === "wait" ? (

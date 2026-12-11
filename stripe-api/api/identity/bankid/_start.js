@@ -2,16 +2,23 @@ import { applyCors } from "../../../lib/cors.js";
 import { userFromRequest, adminDb } from "../../../lib/firebase.js";
 import { FieldValue } from "firebase-admin/firestore";
 import { piiConfigured } from "../../../lib/personal-number.js";
-import { bankidAuth, bankidReadiness, clientIp, clientOrderFields } from "../../../lib/bankid-rp.js";
+import { clientIp, clientOrderFields, iduraReadiness, startHeadless } from "../../../lib/idura.js";
 import { loginSessionKey, newLoginSessionId, wantsLogin } from "../../../lib/bankid-login.js";
 
 const notReadyMessage = {
-  bankid: "BankID aktiveras när BANKID_ENV är satt till test eller production.",
-  bankid_cert: "BankID aktiveras när certifikatet från banken är inlagt.",
+  idura: "BankID aktiveras när Idura-nycklarna är inlagda.",
   pii_secret: "BankID aktiveras när krypteringsnyckeln är inlagd.",
 };
 
-// Two modes, both through BankID RP API v6.0 (mutual TLS, not a broker):
+function requestedDevice(req) {
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const value = String(body.device || "").trim().toLowerCase();
+  if (value === "same" || value === "same-device") return "same";
+  if (value === "qr" || value === "another-device") return "qr";
+  return "";
+}
+
+// Two modes, both through Idura Verify headless Swedish BankID:
 // - verify (Authorization: Bearer <Firebase ID token>): BankID-verify the signed-in account.
 // - login (no bearer, or body.mode === "login"): standalone "Fortsätt med BankID".
 export default async function handler(req, res) {
@@ -20,31 +27,26 @@ export default async function handler(req, res) {
   try {
     const login = wantsLogin(req);
     const user = login ? null : await userFromRequest(req);
-    const bankid = bankidReadiness();
-    if (!bankid.ready) {
-      return res.status(200).json({ configured: false, reason: bankid.missing, message: notReadyMessage[bankid.missing] });
+    const idura = iduraReadiness();
+    if (!idura.ready) {
+      return res.status(200).json({ configured: false, provider: "idura", reason: idura.missing, message: notReadyMessage[idura.missing] });
     }
     if (!piiConfigured()) {
-      return res.status(200).json({ configured: false, reason: "pii_secret", message: notReadyMessage.pii_secret });
+      return res.status(200).json({ configured: false, provider: "idura", reason: "pii_secret", message: notReadyMessage.pii_secret });
     }
-    const started = await bankidAuth({
-      endUserIp: clientIp(req),
-      userAgent: req.headers["user-agent"] || "",
-    });
+    const started = await startHeadless(clientIp(req), { device: requestedDevice(req) });
     const now = Date.now();
     const order = {
       autoStartToken: started.autoStartToken,
-      qrStartToken: started.qrStartToken,
-      qrStartSecret: started.qrStartSecret,
-      orderStartedAt: now,
-      hintCode: "outstandingTransaction",
-      hint: "Starta BankID-appen.",
+      qrData: started.qrData,
+      hintCode: started.hintCode,
     };
     const record = {
-      provider: "bankid-direct",
-      orderRef: started.orderRef,
-      ...order,
-      expiresAt: now + 5 * 60 * 1000,
+      provider: "idura",
+      reqId: started.reqId,
+      autoStartToken: started.autoStartToken,
+      hintCode: started.hintCode,
+      expiresAt: now + started.expiresIn * 1000,
       createdAt: FieldValue.serverTimestamp(),
     };
     let sessionId = "";
@@ -57,11 +59,11 @@ export default async function handler(req, res) {
     }
     return res.status(200).json({
       configured: true,
-      provider: "bankid-direct",
+      provider: "idura",
       mode: login ? "login" : "verify",
-      environment: bankid.environment,
+      environment: idura.environment,
       ...(login ? { sessionId } : {}),
-      ...(await clientOrderFields(order, now)),
+      ...(await clientOrderFields(order)),
     });
   } catch (error) {
     const status = error.status || 500;
