@@ -301,7 +301,7 @@ export function Home() {
           <div className="min-w-0">
             <h2 className="ios-section text-[1.25rem]">Tjänsteutövare nära dig</h2>
             <p className="mt-0.5 truncate text-[13px] text-[#6B7280]">
-              {activeAddress ? `${activeAddress.label} · ${activeAddress.line.split(",")[0]}` : people.length ? `${people.length} ${people.length === 1 ? "verifierad profil" : "publicerade profiler"} i Stockholm` : "Publicerade profiler i Stockholm"}
+              {activeAddress ? `${activeAddress.label} · ${activeAddress.line.split(",")[0]}` : people.length ? `${people.length} ${people.length === 1 ? "publicerad profil" : "publicerade profiler"} i Stockholm` : "Publicerade profiler i Stockholm"}
             </p>
           </div>
           <button type="button" onClick={() => go("profile")} className="velio-tap shrink-0 text-[13px] font-semibold text-[#2563EB]">
