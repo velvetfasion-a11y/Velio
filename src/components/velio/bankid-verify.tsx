@@ -5,6 +5,7 @@ import { paymentsApiBase } from "@/lib/stripe/config";
 import { firebaseAuth } from "@/lib/firebase/client";
 import { useVelio } from "@/lib/velio/store";
 import { useBankIdStatus } from "@/lib/velio/bankid-gate";
+import { identityPrimaryButtonClass, identitySecondaryButtonClass } from "@/components/velio/ui";
 
 /** Verified 2026-12-11 against BankID's official developer site and the App Store lookup API. */
 const BANKID_TEST_GUIDE_URL = "https://developers.bankid.com/test-portal/bankid-for-test";
@@ -131,12 +132,24 @@ async function postIdentity<T>(path: string, body?: Record<string, string | bool
   return data;
 }
 
-export function BankIdVerify({ onVerified, compact = false }: { onVerified?: (name: string) => void; compact?: boolean }) {
+export function BankIdVerify({
+  onVerified,
+  compact = false,
+  emphasis = "secondary",
+}: {
+  onVerified?: (name: string) => void;
+  compact?: boolean;
+  /** "primary" restores the yellow Starta BankID button. Secondary while ID-handling is the main option. */
+  emphasis?: "primary" | "secondary";
+}) {
+  const buttonClass = emphasis === "primary" ? identityPrimaryButtonClass : identitySecondaryButtonClass;
   const loggedIn = useVelio((state) => state.loggedIn);
   const startBankId = useVelio((state) => state.startBankId);
   const idVerified = useVelio((state) => state.idVerified);
+  const idMethod = useVelio((state) => state.idMethod);
   const idStatus = useVelio((state) => state.idStatus);
   const verifiedName = useVelio((state) => state.verifiedName);
+  const bankIdVerified = idVerified && idMethod !== "stripe_identity" && idMethod !== "demo";
   const bankIdStatus = useBankIdStatus();
   const testMode = bankIdStatus?.isTestMode === true;
   const [phase, setPhase] = useState<"idle" | "wait" | "soon" | "done" | "failed">("idle");
@@ -148,8 +161,8 @@ export function BankIdVerify({ onVerified, compact = false }: { onVerified?: (na
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (idVerified && idStatus !== "pending") setPhase("done");
-  }, [idStatus, idVerified]);
+    if (idVerified && idMethod !== "stripe_identity" && idMethod !== "demo" && idStatus !== "pending") setPhase("done");
+  }, [idMethod, idStatus, idVerified]);
 
   useEffect(() => {
     if (phase !== "wait") return;
@@ -212,7 +225,7 @@ export function BankIdVerify({ onVerified, compact = false }: { onVerified?: (na
   if (!loggedIn) {
     return (
       <div className="mt-4 space-y-3">
-        <button type="button" onClick={startBankId} className="h-12 w-full rounded-full bg-[#F7C948] text-[15px] font-semibold text-[#1a1a1a]">
+        <button type="button" onClick={startBankId} className={buttonClass}>
           Logga in och verifiera med BankID
         </button>
         <p className="text-xs leading-snug text-muted">Logga in med Google eller e-post först. BankID öppnas direkt efter.</p>
@@ -220,7 +233,7 @@ export function BankIdVerify({ onVerified, compact = false }: { onVerified?: (na
     );
   }
 
-  const statusLabel = idVerified ? "Verifierad" : idStatus === "pending" || phase === "wait" ? "Väntar" : "";
+  const statusLabel = bankIdVerified ? "Verifierad" : idStatus === "pending" || phase === "wait" ? "Väntar" : "";
 
   return (
     <div className="mt-4 space-y-3">
@@ -248,17 +261,18 @@ export function BankIdVerify({ onVerified, compact = false }: { onVerified?: (na
           </button>
         </div>
       ) : null}
-      {phase === "done" || idVerified ? (
+      {phase === "done" || bankIdVerified ? (
         <p className="rounded-2xl bg-sand px-3 py-3 text-sm">BankID är klart. Identiteten är verifierad.</p>
       ) : phase === "idle" || phase === "failed" ? (
-        <button type="button" onClick={() => void start()} className="h-12 w-full rounded-full bg-[#F7C948] text-[15px] font-semibold text-[#1a1a1a]">
+        <button type="button" onClick={() => void start()} className={buttonClass}>
           {phase === "failed" ? "Försök igen" : "Starta BankID"}
         </button>
       ) : null}
       {error ? <p className="text-sm text-red-800">{error}</p> : null}
       {compact ? null : (
         <p className="text-xs leading-snug text-muted">
-          Personnumret sparas krypterat på servern och visas aldrig för andra. Har du inte BankID kan du i stället använda ID-handling och selfie.
+          Personnumret sparas krypterat på servern och visas aldrig för andra.
+          {emphasis === "primary" ? " Har du inte BankID kan du i stället använda ID-handling och selfie." : null}
         </p>
       )}
     </div>

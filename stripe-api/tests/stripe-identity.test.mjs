@@ -15,6 +15,7 @@ import {
   saveStripeDocumentIdentity,
   swedishPersonalNumberCheckDigit,
   swedishPersonalNumberOrNull,
+  stripeIdentityUnavailableError,
   verificationSessionParams,
 } from "../lib/stripe-identity.js";
 import { fakeDb } from "./fakes.mjs";
@@ -391,6 +392,20 @@ test("a personnummer already on another account is a permanent webhook result", 
 test("unrelated webhook types are ignored", async () => {
   const out = await applyStripeIdentityEvent(fakeDb(), { type: "payment_intent.succeeded", data: { object: { id: "pi_1" } } }, { live: false });
   assert.equal(out.handled, false);
+});
+
+test("an account that is not set up for Identity becomes a Swedish stripe_identity_unavailable error", () => {
+  const mapped = stripeIdentityUnavailableError(new Error("Your account is not set up to use Identity"));
+  assert.ok(mapped);
+  assert.equal(mapped.code, "stripe_identity_unavailable");
+  assert.equal(mapped.status, 503);
+  assert.match(mapped.message, /inte aktiverad/);
+  assert.equal(/Identity/.test(mapped.message), false);
+  const coded = Object.assign(new Error("nope"), { code: "stripe_identity_unavailable" });
+  assert.equal(stripeIdentityUnavailableError(coded)?.code, "stripe_identity_unavailable");
+  const raw = { raw: { message: "Your account is not set up to use Identity. Visit the dashboard." } };
+  assert.equal(stripeIdentityUnavailableError(raw)?.code, "stripe_identity_unavailable");
+  assert.equal(stripeIdentityUnavailableError(new Error("något annat")), null);
 });
 
 test("stripe identity start without a Firebase token is 401", async () => {

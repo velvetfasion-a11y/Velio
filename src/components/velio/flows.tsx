@@ -13,7 +13,8 @@ import { cn } from "@/lib/cn";
 import { AppHeader } from "@/components/velio/header";
 import { CityMap } from "@/components/velio/osm-map";
 import { BottomSheet, Btn, FullScreen } from "@/components/velio/ui";
-import { BankIdVerify } from "@/components/velio/bankid-verify";
+import { IdentityChoice } from "@/components/velio/identity-choice";
+import { liveIdentityLabel } from "@/lib/velio/identity-label";
 import { cancelBankIdGate, resumeBankIdGate, runWithBankId } from "@/lib/velio/bankid-gate";
 import { asset } from "@/lib/velio/asset";
 import { openCallSheet } from "@/components/velio/call-host";
@@ -2606,6 +2607,7 @@ export function BookSheet() {
   const provider = providerById(providerId);
   const bookOffer = useVelio((state) => state.bookOffer);
   const idVerified = useVelio((state) => state.idVerified);
+  const idMethod = useVelio((state) => state.idMethod);
   const [note, setNote] = useState("");
   const [when, setWhen] = useState<(typeof whenOptions)[number]>(whenOptions[0]);
   const primary = addresses.find((item) => item.primary) ?? addresses[0];
@@ -2686,7 +2688,7 @@ export function BookSheet() {
         )}
         {idVerified ? (
           <p className="mt-4 flex items-center gap-2 rounded-[1.15rem] bg-sand px-4 py-3 text-sm font-semibold">
-            <ShieldCheck className="size-4" /> Verifierad med BankID
+            <ShieldCheck className="size-4" /> {liveIdentityLabel(idMethod)}
           </p>
         ) : null}
         <button
@@ -3028,16 +3030,22 @@ export function BankIdSheet() {
   const closeSheet = useVelio((state) => state.closeSheet);
   const showToast = useVelio((state) => state.showToast);
   return (
-    <BottomSheet title="BankID" onClose={closeSheet}>
+    <BottomSheet title="Verifiera dig" onClose={closeSheet}>
       <p className="text-sm leading-relaxed text-muted">
-        Verifiera ditt konto med BankID. Det ger dig märket Verifierad och behövs för att ta uppdrag i VELIO Business.
+        Verifiera ditt konto med ID-handling och selfie, eller med BankID. Det ger dig märket Verifierad och behövs för att ta uppdrag i VELIO Business.
       </p>
-      <BankIdVerify
-        onVerified={() => {
-          showToast("BankID klart. Kontot är verifierat.");
-          closeSheet();
-        }}
-      />
+      <div className="mt-4">
+        <IdentityChoice
+          onStripeVerified={() => {
+            showToast("Identiteten är verifierad.");
+            closeSheet();
+          }}
+          onBankIdVerified={() => {
+            showToast("BankID klart. Kontot är verifierat.");
+            closeSheet();
+          }}
+        />
+      </div>
       <Btn variant="secondary" className="mt-3" onClick={closeSheet}>
         Stäng
       </Btn>
@@ -3045,20 +3053,22 @@ export function BankIdSheet() {
   );
 }
 
-/** "Verifiera med BankID" over a pending booking or post. The sheet below stays mounted. */
+/** Identity check over a pending booking or post. The sheet below stays mounted. */
 export function BankIdGateSheet() {
   return (
     <div className="absolute inset-0 z-50 flex flex-col justify-end bg-ink/45" onClick={cancelBankIdGate}>
       <div
         role="dialog"
-        aria-label="Verifiera med BankID"
+        aria-label="Verifiera dig"
         className="sheet-in max-h-[88%] overflow-y-auto rounded-t-[1.7rem] bg-paper px-5 pt-2.5 pb-6 shadow-soft"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mx-auto mb-4 h-[3px] w-9 rounded-full bg-line" />
-        <h2 className="font-serif text-[1.85rem] leading-none font-semibold tracking-tight">Verifiera med BankID</h2>
+        <h2 className="font-serif text-[1.85rem] leading-none font-semibold tracking-tight">Verifiera dig</h2>
         <p className="mt-2 text-sm leading-relaxed text-muted">Ett snabbt steg innan vi skickar. Det du har fyllt i finns kvar.</p>
-        <BankIdVerify onVerified={() => resumeBankIdGate()} />
+        <div className="mt-4">
+          <IdentityChoice onStripeVerified={() => resumeBankIdGate()} onBankIdVerified={() => resumeBankIdGate()} />
+        </div>
         <button type="button" onClick={cancelBankIdGate} className="mt-3 h-12 w-full rounded-full border border-line bg-white text-[16px] font-semibold">
           Avbryt
         </button>

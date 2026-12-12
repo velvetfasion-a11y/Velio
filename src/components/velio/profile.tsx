@@ -558,7 +558,7 @@ export function ProfileScreens() {
         {!own ? (
           <p className="velio-card-in mt-3 flex gap-2 rounded-[1.1rem] bg-[#F3F4F6] px-4 py-3 text-[13px] leading-relaxed text-[#5B6168]" style={{ ["--stagger" as string]: 4 }}>
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#2563EB]" />
-            Identiteten ingår i stegen. Utan BankID eller ID-handling publiceras profilen som Demo, inte som verifierad.
+            Identiteten ingår i stegen. Utan ID-handling eller BankID publiceras profilen som Demo, inte som verifierad.
           </p>
         ) : null}
         {activeListing && listed ? (
@@ -1164,7 +1164,7 @@ function ModeSwitch({
             active={mode === "business"}
             icon={Briefcase}
             title="VELIO Business"
-            text={idVerified || ownsListing ? "Erbjud tjänster och ta emot uppdrag" : "Kräver BankID eller ID-handling"}
+            text={idVerified || ownsListing ? "Erbjud tjänster och ta emot uppdrag" : "Kräver ID-handling eller BankID"}
             onClick={() => pick("business")}
           />
         </div>

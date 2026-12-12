@@ -17,8 +17,9 @@ import { searchAddresses, type AddressHit } from "@/lib/velio/geo";
 import { AddressSearch } from "@/components/velio/address-search";
 import { useVelio, type Listing } from "@/lib/velio/store";
 import dynamic from "next/dynamic";
-import { BankIdVerify } from "@/components/velio/bankid-verify";
+import { IdentityChoice } from "@/components/velio/identity-choice";
 import { StripeIdentityVerify } from "@/components/velio/stripe-identity-verify";
+import { liveIdentityLabel } from "@/lib/velio/identity-label";
 import { runWithBankId } from "@/lib/velio/bankid-gate";
 import { ProfilePhoto } from "@/components/velio/ui";
 import { badgeFor } from "@/lib/velio/category-badge";
@@ -320,7 +321,7 @@ export function BusinessSetup() {
           </p>
           <ul className="mt-6 space-y-3">
             {[
-              ["Identitet", "BankID, eller pass, körkort eller ID-kort med en live-selfie."],
+              ["Identitet", "Pass, körkort eller ID-kort med en live-selfie, eller BankID."],
               ["Företag eller privat", "Aktiebolag, enskild firma eller annan bolagsform. Enskild firma använder personnummer."],
               ["Syns för kunder", "Tjänster, pris, område och en förhandsvisning."],
             ].map(([title, body]) => (
@@ -351,7 +352,7 @@ export function BusinessSetup() {
         <button type="button" onClick={() => setStep("identity")} className="text-sm font-semibold text-brown">
           Tillbaka
         </button>
-        <h1 className="ios-title mt-4 text-[1.85rem]">Har du inte BankID?</h1>
+        <h1 className="ios-title mt-4 text-[1.85rem]">ID-handling och selfie</h1>
         <p className="mt-3 text-sm leading-relaxed text-muted">Använd pass, körkort eller nationellt ID-kort, och en selfie som tas i kameran.</p>
         <div className="mt-4">
           <StripeIdentityVerify onVerified={() => setIdentityVia("document")} />
@@ -381,7 +382,7 @@ export function BusinessSetup() {
 
   const subtitle =
     step === "identity"
-      ? "BankID öppnas här i appen. Du kan också verifiera dig med ID-handling och en live-selfie."
+      ? "Använd pass, körkort eller ID-kort och en live-selfie. BankID finns som alternativ."
         : step === "org"
         ? "Välj bolagsform. Aktiebolag har organisationsnummer. Enskild firma använder ditt personnummer, även om Bolagsverket inte har firman."
         : step === "person"
@@ -389,7 +390,7 @@ export function BusinessSetup() {
             ? idMethod === "stripe_identity"
               ? "Identiteten är verifierad med ID-handling och selfie. Personnumret visas inte för kunder."
               : "BankID har redan bekräftat din identitet. Personnumret sparas krypterat och visas inte för kunder."
-            : "Personnumret sparas inte i det här formuläret. Verifiera dig med BankID eller ID-handling, eller gå vidare och publicera som Demo."
+            : "Personnumret sparas inte i det här formuläret. Verifiera dig med ID-handling eller BankID, eller gå vidare och publicera som Demo."
           : step === "trades"
             ? "Välj upp till tre. Förslagen på nästa steg följer det du väljer."
             : step === "price"
@@ -426,16 +427,11 @@ export function BusinessSetup() {
         <p className="mt-2 text-sm leading-relaxed text-muted">{subtitle}</p>
         <div className="mt-6">
           {step === "identity" ? (
-            <div className="space-y-4">
-              <BankIdVerify onVerified={() => setIdentityVia("bankid")} />
-              <div className="border-t border-line pt-4">
-                <p className="text-sm font-semibold">ID-handling och selfie</p>
-                <p className="mt-1 text-sm text-muted">Pass, körkort eller ID-kort. Kameran tar en live-selfie. Bilderna stannar hos Stripe.</p>
-                <div className="mt-3">
-                  <StripeIdentityVerify onVerified={() => setIdentityVia("document")} />
-                </div>
-              </div>
-            </div>
+            <IdentityChoice
+              onStripeVerified={() => setIdentityVia("document")}
+              onBankIdVerified={() => setIdentityVia("bankid")}
+              stripeHint="Pass, körkort eller ID-kort. Kameran tar en live-selfie. Bilderna stannar hos Stripe."
+            />
           ) : null}
 
           {step === "org" ? (
@@ -472,10 +468,12 @@ export function BusinessSetup() {
           {step === "person" && !idVerified ? (
             <div className="space-y-3">
               <p className="rounded-2xl bg-sand px-3 py-3 text-sm leading-relaxed">
-                Skriv inte personnumret här. BankID eller en ID-handling med selfie kopplar identiteten till dig.
+                Skriv inte personnumret här. En ID-handling med selfie, eller BankID, kopplar identiteten till dig.
               </p>
-              <BankIdVerify onVerified={() => setIdentityVia("bankid")} />
-              <StripeIdentityVerify onVerified={() => setIdentityVia("document")} />
+              <IdentityChoice
+                onStripeVerified={() => setIdentityVia("document")}
+                onBankIdVerified={() => setIdentityVia("bankid")}
+              />
             </div>
           ) : null}
 
@@ -592,11 +590,11 @@ export function BusinessSetup() {
             <div className="overflow-hidden rounded-[1.4rem] border border-line bg-paper">
               <div className="bg-sand px-4 py-3">
                 {idVerified ? (
-                  <span className="rounded-full bg-[#111111] px-2.5 py-1 text-xs font-semibold text-white">Verifierad med BankID</span>
+                  <span className="rounded-full bg-[#111111] px-2.5 py-1 text-xs font-semibold text-white">{liveIdentityLabel(idMethod)}</span>
                 ) : (
                   <>
                     <span className="rounded-full bg-brown px-2.5 py-1 text-xs font-semibold text-paper">Demo</span>
-                    <p className="mt-2 text-xs text-muted">Inte verifierad med BankID</p>
+                    <p className="mt-2 text-xs text-muted">Inte verifierad</p>
                   </>
                 )}
               </div>
