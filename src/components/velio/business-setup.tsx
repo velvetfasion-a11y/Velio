@@ -317,11 +317,11 @@ export function BusinessSetup() {
           <p className="text-xs font-semibold tracking-[0.22em] text-brown">VELIO BUSINESS</p>
           <h1 className="ios-title mt-3 text-[2.15rem] leading-none">Ta emot uppdrag. Få betalt när jobbet är klart.</h1>
           <p className="mt-4 text-[15px] leading-relaxed text-muted">
-            Några korta steg. Du ser profilen innan den publiceras. Utan BankID eller ID-handling blir den märkt Demo, inte verifierad.
+            Några korta steg. Du ser profilen innan den publiceras. Utan ID-handling och selfie blir den märkt Demo, inte verifierad.
           </p>
           <ul className="mt-6 space-y-3">
             {[
-              ["Identitet", "Pass, körkort eller ID-kort med en live-selfie, eller BankID."],
+              ["Identitet", "Pass, körkort eller ID-kort med en live-selfie."],
               ["Företag eller privat", "Aktiebolag, enskild firma eller annan bolagsform. Enskild firma använder personnummer."],
               ["Syns för kunder", "Tjänster, pris, område och en förhandsvisning."],
             ].map(([title, body]) => (
@@ -363,7 +363,7 @@ export function BusinessSetup() {
 
   const title =
     step === "identity"
-      ? "Hur vill du identifiera dig?"
+      ? "Verifiera din identitet"
         : step === "org"
         ? "Har du ett företag?"
         : step === "person"
@@ -382,7 +382,7 @@ export function BusinessSetup() {
 
   const subtitle =
     step === "identity"
-      ? "Använd pass, körkort eller ID-kort och en live-selfie. BankID finns som alternativ."
+      ? "Använd pass, körkort eller ID-kort och en live-selfie."
         : step === "org"
         ? "Välj bolagsform. Aktiebolag har organisationsnummer. Enskild firma använder ditt personnummer, även om Bolagsverket inte har firman."
         : step === "person"
@@ -390,7 +390,7 @@ export function BusinessSetup() {
             ? idMethod === "stripe_identity"
               ? "Identiteten är verifierad med ID-handling och selfie. Personnumret visas inte för kunder."
               : "BankID har redan bekräftat din identitet. Personnumret sparas krypterat och visas inte för kunder."
-            : "Personnumret sparas inte i det här formuläret. Verifiera dig med ID-handling eller BankID, eller gå vidare och publicera som Demo."
+            : "Personnumret sparas inte i det här formuläret. Verifiera dig med ID-handling och selfie, eller gå vidare och publicera som Demo."
           : step === "trades"
             ? "Välj upp till tre. Förslagen på nästa steg följer det du väljer."
             : step === "price"
@@ -430,7 +430,7 @@ export function BusinessSetup() {
             <IdentityChoice
               onStripeVerified={() => setIdentityVia("document")}
               onBankIdVerified={() => setIdentityVia("bankid")}
-              stripeHint="Pass, körkort eller ID-kort. Kameran tar en live-selfie. Bilderna stannar hos Stripe."
+              stripeHint="Pass, körkort eller ID-kort. Kameran tar en live-selfie. Bilderna sparas inte i VELIO."
             />
           ) : null}
 
@@ -468,7 +468,7 @@ export function BusinessSetup() {
           {step === "person" && !idVerified ? (
             <div className="space-y-3">
               <p className="rounded-2xl bg-sand px-3 py-3 text-sm leading-relaxed">
-                Skriv inte personnumret här. En ID-handling med selfie, eller BankID, kopplar identiteten till dig.
+                Skriv inte personnumret här. En ID-handling med selfie kopplar identiteten till dig.
               </p>
               <IdentityChoice
                 onStripeVerified={() => setIdentityVia("document")}

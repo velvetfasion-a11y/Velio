@@ -9,7 +9,7 @@ export function VerifyIdScreen() {
     <div className="px-5 pt-4 pb-8">
       <ScreenHeader title="Verifiera dig" />
       <p className="mt-2 text-sm leading-relaxed text-muted">
-        Identiteten behövs för VELIO Business. Använd en ID-handling med en selfie som tas i kameran. BankID finns som alternativ.
+        Identiteten behövs för VELIO Business. Använd en ID-handling med en selfie som tas i kameran.
       </p>
       <div className="mt-5">
         <IdentityChoice onStripeVerified={() => go("profile")} onBankIdVerified={() => go("profile")} />

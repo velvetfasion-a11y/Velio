@@ -3032,7 +3032,7 @@ export function BankIdSheet() {
   return (
     <BottomSheet title="Verifiera dig" onClose={closeSheet}>
       <p className="text-sm leading-relaxed text-muted">
-        Verifiera ditt konto med ID-handling och selfie, eller med BankID. Det ger dig märket Verifierad och behövs för att ta uppdrag i VELIO Business.
+        Verifiera ditt konto med ID-handling och selfie. Det ger dig märket Verifierad och behövs för att ta uppdrag i VELIO Business.
       </p>
       <div className="mt-4">
         <IdentityChoice

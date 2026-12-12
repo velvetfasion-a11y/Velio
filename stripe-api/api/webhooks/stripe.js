@@ -183,7 +183,7 @@ export default async function handler(req, res) {
       }
     }
     if (String(event.type || "").startsWith("identity.verification_session.")) {
-      await applyStripeIdentityEvent(db, event, { live: stripeIsLive() });
+      await applyStripeIdentityEvent(db, event, { live: stripeIsLive(), stripe });
     }
     return res.status(200).json({ received: true });
   } catch (error) {
