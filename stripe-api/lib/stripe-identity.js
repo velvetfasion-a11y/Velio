@@ -342,6 +342,22 @@ export async function applyStripeIdentityEvent(db, event, { live, now = new Date
   return { handled: true, status };
 }
 
+const STRIPE_IDENTITY_UNAVAILABLE = "ID-kontrollen är inte aktiverad på Stripe-kontot ännu. Inget dokument har skickats.";
+
+/**
+ * Stripe says this when Identity is not enabled on the account.
+ * Returns a Swedish error the browser can show, or null for any other failure.
+ */
+export function stripeIdentityUnavailableError(error) {
+  const message = String(error?.message || error?.raw?.message || "");
+  const code = String(error?.code || error?.raw?.code || "");
+  if (code !== "stripe_identity_unavailable" && !/not set up to use Identity/i.test(message)) return null;
+  const wrapped = new Error(STRIPE_IDENTITY_UNAVAILABLE);
+  wrapped.status = 503;
+  wrapped.code = "stripe_identity_unavailable";
+  return wrapped;
+}
+
 export function stripeIdentityNotReadyBody() {
   return { configured: false, provider: "stripe", message: NOT_READY };
 }

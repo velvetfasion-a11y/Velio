@@ -5,6 +5,18 @@ import { loadStripe } from "@stripe/stripe-js/pure";
 import { firebaseAuth } from "@/lib/firebase/client";
 import { paymentsApiBase, stripePublishableKey } from "@/lib/stripe/config";
 import { useVelio } from "@/lib/velio/store";
+import { identityPrimaryButtonClass, identitySecondaryButtonClass } from "@/components/velio/ui";
+
+const STRIPE_IDENTITY_UNAVAILABLE = "ID-kontrollen är inte aktiverad på Stripe-kontot ännu. Inget dokument har skickats.";
+
+function readableIdentityError(input: { code?: string; message?: string }, fallback: string) {
+  const code = input.code || "";
+  const message = input.message || "";
+  if (code === "stripe_identity_unavailable" || /stripe_identity_unavailable|not set up to use Identity/i.test(`${code} ${message}`)) {
+    return STRIPE_IDENTITY_UNAVAILABLE;
+  }
+  return message || fallback;
+}
 
 type Start = {
   configured?: boolean;
@@ -32,8 +44,8 @@ async function postStripe<T>(path: string): Promise<T> {
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },
   });
-  const data = (await response.json().catch(() => ({}))) as T & { error?: string };
-  if (!response.ok) throw new Error(data.error || "ID-kontrollen kunde inte startas");
+  const data = (await response.json().catch(() => ({}))) as T & { error?: string; code?: string };
+  if (!response.ok) throw new Error(readableIdentityError({ code: data.code, message: data.error }, "ID-kontrollen kunde inte startas"));
   return data;
 }
 
@@ -41,7 +53,15 @@ function sleep(ms: number) {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-export function StripeIdentityVerify({ onVerified }: { onVerified?: (name: string) => void }) {
+export function StripeIdentityVerify({
+  onVerified,
+  emphasis = "primary",
+}: {
+  onVerified?: (name: string) => void;
+  /** Yellow pill. Pass "secondary" if BankID is restored as the main option. */
+  emphasis?: "primary" | "secondary";
+}) {
+  const buttonClass = emphasis === "primary" ? identityPrimaryButtonClass : identitySecondaryButtonClass;
   const loggedIn = useVelio((state) => state.loggedIn);
   const idVerified = useVelio((state) => state.idVerified);
   const idMethod = useVelio((state) => state.idMethod);
@@ -81,7 +101,7 @@ export function StripeIdentityVerify({ onVerified }: { onVerified?: (name: strin
       const result = await stripe.verifyIdentity(started.clientSecret);
       if (result.error) {
         setPhase("failed");
-        setError(result.error.message || "ID-kontrollen avbröts.");
+        setError(readableIdentityError({ message: result.error.message }, "ID-kontrollen avbröts."));
         return;
       }
       const done = await confirm();
@@ -102,7 +122,10 @@ export function StripeIdentityVerify({ onVerified }: { onVerified?: (name: strin
       setPhase("failed");
       setError(done.message || "ID-kontrollen är inte klar ännu.");
     } catch (reason) {
-      const message = reason instanceof Error ? reason.message : "ID-kontrollen kunde inte startas";
+      const message = readableIdentityError(
+        { message: reason instanceof Error ? reason.message : "" },
+        "ID-kontrollen kunde inte startas",
+      );
       if (/kommer snart|failed to fetch|networkerror|load failed/i.test(message)) {
         setPhase("soon");
         return;
@@ -114,7 +137,7 @@ export function StripeIdentityVerify({ onVerified }: { onVerified?: (name: strin
 
   if (!loggedIn) {
     return (
-      <button type="button" onClick={() => openLogin("methods")} className="h-12 w-full rounded-full border border-line bg-paper text-[15px] font-semibold">
+      <button type="button" onClick={() => openLogin("methods")} className={buttonClass}>
         Logga in och verifiera med ID-handling
       </button>
     );
@@ -138,7 +161,7 @@ export function StripeIdentityVerify({ onVerified }: { onVerified?: (name: strin
       {phase === "wait" ? (
         <p className="rounded-2xl border border-line bg-paper px-3 py-3 text-sm">Öppna kameran och följ stegen. Selfien måste tas live.</p>
       ) : (
-        <button type="button" onClick={() => void start()} className="h-12 w-full rounded-full border border-line bg-paper text-[15px] font-semibold">
+        <button type="button" onClick={() => void start()} className={buttonClass}>
           {phase === "failed" ? "Försök med ID-handling igen" : "Verifiera med ID-handling och selfie"}
         </button>
       )}

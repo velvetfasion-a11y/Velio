@@ -904,9 +904,9 @@ function StepPay(props: {
         </div>
         <p className="mt-2 text-xs leading-snug text-muted">F-skatt behövs för att fakturera som företag i Sverige. VELIO sparar ditt svar men kontrollerar det inte mot Skatteverket.</p>
         <button type="button" onClick={props.onVerify} className="mt-3 h-11 w-full rounded-full border border-line text-sm font-semibold">
-          Identitet med BankID
+          Verifiera identitet
         </button>
-        <p className="mt-2 text-xs leading-snug text-muted">Profilen publiceras som verifierad först när BankID eller ID-handling med selfie har slutförts. Utan det förblir statusen inte verifierad.</p>
+        <p className="mt-2 text-xs leading-snug text-muted">Profilen publiceras som verifierad först när ID-handling med selfie eller BankID har slutförts. Utan det förblir statusen inte verifierad.</p>
       </div>
       <div>
         <Label icon={Landmark}>Utbetalning</Label>

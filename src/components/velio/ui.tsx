@@ -25,6 +25,12 @@ export function Btn({
   );
 }
 
+/** Solid warm-yellow pill. This is the exact "Starta BankID" button. */
+export const identityPrimaryButtonClass = "h-12 w-full rounded-full bg-[#F7C948] text-[15px] font-semibold text-[#1a1a1a]";
+
+/** White bordered pill, so a screen has only one yellow identity action. */
+export const identitySecondaryButtonClass = "h-12 w-full rounded-full border border-line bg-white text-[15px] font-semibold text-[#1a1a1a]";
+
 export function Avatar({ text, large = false }: { text: string; large?: boolean }) {
   return (
     <div
