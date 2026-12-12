@@ -558,7 +558,7 @@ export function ProfileScreens() {
         {!own ? (
           <p className="velio-card-in mt-3 flex gap-2 rounded-[1.1rem] bg-[#F3F4F6] px-4 py-3 text-[13px] leading-relaxed text-[#5B6168]" style={{ ["--stagger" as string]: 4 }}>
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#2563EB]" />
-            Identiteten ingår i stegen. Utan ID-handling eller BankID publiceras profilen som Demo, inte som verifierad.
+            Identiteten ingår i stegen. Utan ID-handling och selfie publiceras profilen som Demo, inte som verifierad.
           </p>
         ) : null}
         {activeListing && listed ? (
@@ -924,10 +924,10 @@ export function ProfileScreens() {
         <div className="font-display text-4xl font-bold tracking-tight">VELIO</div>
         <h2 className="mt-3 font-display text-2xl font-semibold">Välkommen</h2>
         <p className="mt-2 mb-6 max-w-xs text-sm leading-relaxed text-muted">
-          Logga in med Google, e-post eller mobil. Utförare verifieras med BankID.
+          Logga in med Google, e-post eller mobil. Utförare verifieras med ID-handling och selfie.
         </p>
         <Btn variant="bank" onClick={() => useVelio.getState().startBankId()}>
-          <Shield className="size-4" /> Öppna BankID
+          <Shield className="size-4" /> Verifiera dig
         </Btn>
       </div>
     );
@@ -1164,7 +1164,7 @@ function ModeSwitch({
             active={mode === "business"}
             icon={Briefcase}
             title="VELIO Business"
-            text={idVerified || ownsListing ? "Erbjud tjänster och ta emot uppdrag" : "Kräver ID-handling eller BankID"}
+            text={idVerified || ownsListing ? "Erbjud tjänster och ta emot uppdrag" : "Kräver ID-handling och selfie"}
             onClick={() => pick("business")}
           />
         </div>

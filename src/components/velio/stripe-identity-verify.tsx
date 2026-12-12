@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { loadStripe } from "@stripe/stripe-js/pure";
 import { firebaseAuth } from "@/lib/firebase/client";
 import { paymentsApiBase, stripePublishableKey } from "@/lib/stripe/config";
 import { useVelio } from "@/lib/velio/store";
 import { identityPrimaryButtonClass, identitySecondaryButtonClass } from "@/components/velio/ui";
 
-const STRIPE_IDENTITY_UNAVAILABLE = "ID-kontrollen är inte aktiverad på Stripe-kontot ännu. Inget dokument har skickats.";
+const STRIPE_IDENTITY_UNAVAILABLE = "ID-kontrollen är inte aktiverad ännu. Inget dokument har skickats.";
 
 function readableIdentityError(input: { code?: string; message?: string }, fallback: string) {
   const code = input.code || "";
@@ -69,6 +69,11 @@ export function StripeIdentityVerify({
   const openLogin = useVelio((state) => state.openLogin);
   const [phase, setPhase] = useState<"idle" | "wait" | "soon" | "done" | "failed">(idVerified && idMethod === "stripe_identity" ? "done" : "idle");
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const key = stripePublishableKey();
+    if (key) void loadStripe(key);
+  }, []);
 
   const confirm = async () => {
     let last: Complete = {};
@@ -155,11 +160,14 @@ export function StripeIdentityVerify({
     <div className="space-y-3">
       {phase === "soon" ? (
         <p className="rounded-2xl bg-sand px-3 py-3 text-sm leading-relaxed">
-          ID-kontrollen aktiveras när Stripe är inkopplat. Inget dokument skickas innan dess.
+          ID-kontrollen är inte aktiverad ännu. Inget dokument skickas innan dess.
         </p>
       ) : null}
       {phase === "wait" ? (
-        <p className="rounded-2xl border border-line bg-paper px-3 py-3 text-sm">Öppna kameran och följ stegen. Selfien måste tas live.</p>
+        <div role="status" aria-live="polite" className="flex h-12 items-center justify-center gap-2.5 rounded-full bg-[#F7C948] text-[15px] font-semibold text-[#1a1a1a]">
+          <span className="size-4 animate-spin rounded-full border-2 border-[#1a1a1a]/30 border-t-[#1a1a1a]" aria-hidden />
+          Laddar…
+        </div>
       ) : (
         <button type="button" onClick={() => void start()} className={buttonClass}>
           {phase === "failed" ? "Försök med ID-handling igen" : "Verifiera med ID-handling och selfie"}
@@ -167,7 +175,7 @@ export function StripeIdentityVerify({
       )}
       {error ? <p className="text-sm text-red-800">{error}</p> : null}
       <p className="text-xs leading-snug text-muted">
-        Pass, körkort eller nationellt ID-kort, plus en selfie som tas i kameran. Stripe granskar bilderna. VELIO sparar namn och att kontrollen är klar, inte bilderna.
+        Pass, körkort eller nationellt ID-kort, plus en selfie som tas i kameran. VELIO sparar att kontrollen är klar, inte bilderna.
       </p>
     </div>
   );

@@ -16,6 +16,7 @@ import {
   swedishPersonalNumberCheckDigit,
   swedishPersonalNumberOrNull,
   stripeIdentityUnavailableError,
+  VERIFICATION_SESSION_EXPAND,
   verificationSessionParams,
 } from "../lib/stripe-identity.js";
 import { fakeDb } from "./fakes.mjs";
@@ -78,8 +79,8 @@ function stripeDouble(sessions = {}) {
           }
           return { ...sessions.vs_1, client_secret: sessions.vs_1.client_secret || "vs_1_secret" };
         },
-        async retrieve(id) {
-          calls.retrieve.push(id);
+        async retrieve(id, params) {
+          calls.retrieve.push({ id, expand: params?.expand || null });
           if (!sessions[id]) throw new Error("missing session");
           return sessions[id];
         },
@@ -146,9 +147,29 @@ test("selfie and live capture are required, including when the webhook omits opt
   assert.equal(fromCreate.name, "Anna Svensson");
 });
 
-test("missing name or date of birth is not a verification", () => {
-  const nameless = session({ verified_outputs: { dob: { year: 1990, month: 1, day: 1 } } });
-  assert.throws(() => assessVerifiedDocument(nameless, { uid: "user-1", live: false, now: NOW }), /inget namn/);
+test("a verified session keeps the name from verified_outputs", () => {
+  const ok = assessVerifiedDocument(session(), { uid: "user-1", live: false, now: NOW });
+  assert.equal(ok.name, "Anna Svensson");
+});
+
+test("the name falls back to last_verification_report.document", () => {
+  const fromReport = session({
+    verified_outputs: { dob: { year: 1990, month: 1, day: 1 } },
+    last_verification_report: { id: "vr_1", document: { first_name: "Erik", last_name: "Lind" } },
+  });
+  const ok = assessVerifiedDocument(fromReport, { uid: "user-1", live: false, now: NOW });
+  assert.equal(ok.name, "Erik Lind");
+  assert.equal(ok.ageBand, "adult");
+});
+
+test("a verified session with no Stripe name is still a verification", () => {
+  const nameless = session({
+    verified_outputs: { dob: { year: 1990, month: 1, day: 1 } },
+    last_verification_report: "vr_1",
+  });
+  const ok = assessVerifiedDocument(nameless, { uid: "user-1", live: false, now: NOW });
+  assert.equal(ok.name, "");
+  assert.equal(ok.ageBand, "adult");
   const dateless = session({ verified_outputs: { first_name: "Anna", last_name: "Svensson" } });
   assert.throws(() => assessVerifiedDocument(dateless, { uid: "user-1", live: false, now: NOW }), /Födelsedatumet/);
   const child = assessVerifiedDocument(
@@ -264,11 +285,51 @@ test("complete confirms the stored session with Stripe and does not trust a clie
   await beginStripeIdentity(stripe, db, "user-1");
   stripe.calls.retrieve.length = 0;
   const done = await completeStripeIdentity(stripe, db, "user-1", { live: false, now: NOW });
-  assert.deepEqual(stripe.calls.retrieve, ["vs_1"]);
+  assert.deepEqual(stripe.calls.retrieve, [{ id: "vs_1", expand: VERIFICATION_SESSION_EXPAND }]);
   assert.equal(done.status, "verified");
   assert.equal(done.name, "Anna Svensson");
   assert.equal(JSON.stringify(done).includes("vs_1_secret"), false);
   assert.equal(db.raw("users", "user-1").idMethod, "stripe_identity");
+});
+
+test("a verified session with no Stripe name uses the Firestore profile name", async () => {
+  const db = fakeDb({ users: { "user-1": { displayName: "Maja Holm" } } });
+  const nameless = session({
+    verified_outputs: { dob: { year: 1990, month: 1, day: 1 } },
+    last_verification_report: { id: "vr_1", document: { type: "passport" } },
+  });
+  const saved = await saveStripeDocumentIdentity("user-1", nameless, { db, live: false, now: NOW });
+  assert.equal(saved.name, "Maja Holm");
+  const user = db.raw("users", "user-1");
+  assert.equal(user.idVerified, true);
+  assert.equal(user.idMethod, "stripe_identity");
+  assert.equal(user.idStatus, "verified");
+  assert.equal(user.verifiedName, "Maja Holm");
+  assert.equal(db.raw("identityPrivate", "user-1").verifiedName, "Maja Holm");
+});
+
+test("a verified session with no Stripe name and no profile name still verifies", async () => {
+  const db = fakeDb();
+  const nameless = session({ verified_outputs: { dob: { year: 1990, month: 1, day: 1 } } });
+  const saved = await saveStripeDocumentIdentity("user-1", nameless, { db, live: false, now: NOW });
+  assert.equal(saved.name, "");
+  const user = db.raw("users", "user-1");
+  assert.equal(user.idVerified, true);
+  assert.equal(user.idStatus, "verified");
+  assert.equal(user.verifiedName, undefined);
+  assert.equal(db.raw("identityPrivate", "user-1").verifiedName, undefined);
+});
+
+test("the profile document supplies the name when the user record has none", async () => {
+  const db = fakeDb({ profiles: { "user-1": { displayName: "Nora Ek" } } });
+  const saved = await saveStripeDocumentIdentity(
+    "user-1",
+    session({ verified_outputs: { dob: { year: 1990, month: 1, day: 1 } } }),
+    { db, live: false, now: NOW },
+  );
+  assert.equal(saved.name, "Nora Ek");
+  assert.equal(db.raw("users", "user-1").idVerified, true);
+  assert.equal(db.raw("users", "user-1").verifiedName, "Nora Ek");
 });
 
 test("complete reports processing without marking the account verified", async () => {
@@ -299,6 +360,27 @@ test("cancel marks an unfinished attempt canceled", async () => {
   assert.equal(stripe.calls.cancel[0], "vs_1");
   assert.equal(db.raw("users", "user-1").idVerified, false);
   assert.equal(db.raw("users", "user-1").idStatus, "canceled");
+});
+
+test("webhook expands verified outputs and the report before saving a thin event", async () => {
+  const db = fakeDb();
+  const stripe = stripeDouble({
+    vs_1: session({
+      verified_outputs: { dob: { year: 1990, month: 1, day: 1 } },
+      last_verification_report: { id: "vr_1", document: { first_name: "Erik", last_name: "Lind" } },
+    }),
+  });
+  const thin = session({ verified_outputs: null, last_verification_report: "vr_1" });
+  const out = await applyStripeIdentityEvent(
+    db,
+    { type: "identity.verification_session.verified", data: { object: thin } },
+    { live: false, now: NOW, stripe },
+  );
+  assert.equal(out.status, "verified");
+  assert.equal(out.name, "Erik Lind");
+  assert.deepEqual(stripe.calls.retrieve, [{ id: "vs_1", expand: VERIFICATION_SESSION_EXPAND }]);
+  assert.equal(db.raw("users", "user-1").verifiedName, "Erik Lind");
+  assert.equal(db.raw("users", "user-1").idVerified, true);
 });
 
 test("webhook verified writes identity and ignores the wrong livemode", async () => {

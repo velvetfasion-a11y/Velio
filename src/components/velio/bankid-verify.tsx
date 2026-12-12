@@ -1,55 +1,10 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { paymentsApiBase } from "@/lib/stripe/config";
 import { firebaseAuth } from "@/lib/firebase/client";
 import { useVelio } from "@/lib/velio/store";
-import { useBankIdStatus } from "@/lib/velio/bankid-gate";
 import { identityPrimaryButtonClass, identitySecondaryButtonClass } from "@/components/velio/ui";
-
-/** Verified 2026-12-11 against BankID's official developer site and the App Store lookup API. */
-const BANKID_TEST_GUIDE_URL = "https://developers.bankid.com/test-portal/bankid-for-test";
-const BANKID_TEST_PORTAL_URL = "https://developers.bankid.com/test-portal/testing";
-const BANKID_APP_STORE_URL = "https://apps.apple.com/se/app/bankid-s%C3%A4kerhetsapp/id433151512";
-
-function TestLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="font-semibold text-ink underline decoration-[#F7C948] decoration-2 underline-offset-2">
-      {children}
-    </a>
-  );
-}
-
-/** Shown only while the Idura broker is a test tenant: the normal BankID app rejects test orders. */
-export function BankIdTestModePanel() {
-  return (
-    <div data-testid="bankid-test-mode" className="rounded-2xl border border-[#F7C948]/70 bg-[#FFF8E1] p-4 text-[13px] leading-relaxed text-ink">
-      <div className="flex items-center gap-2">
-        <span className="rounded-full bg-[#F7C948] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#1a1a1a]">Testläge</span>
-        <p className="text-sm font-semibold">VELIO använder BankID-testläge</p>
-      </div>
-      <p className="mt-2">
-        Inloggningen går via Idura Verify mot BankID:s testmiljö. Din vanliga BankID-app visar då{" "}
-        <span className="font-semibold">”Något gick fel”</span> – den tar bara emot riktiga BankID-ordrar. Använd en BankID-app som är inställd för test:
-      </p>
-      <ol className="mt-2 list-decimal space-y-1.5 pl-5">
-        <li>
-          Avinstallera BankID och installera om den från <TestLink href={BANKID_APP_STORE_URL}>App Store</TestLink>. Helst på en extra telefon – appen kan bara vara i test eller i riktigt läge.
-        </li>
-        <li>
-          Öppna iPhone-appen <span className="font-semibold">Inställningar → BankID → Developer → Server</span> och skriv{" "}
-          <span className="font-mono text-[12px]">cavainternal.test.bankid.com</span>. I BankID under Inställningar → Support ska det stå <span className="font-semibold">CUST</span> vid versionen.
-        </li>
-        <li>
-          Skaffa ett test-BankID på <TestLink href={BANKID_TEST_PORTAL_URL}>BankID:s testsida (f.d. demo.bankid.com)</TestLink>. Där anger du namn och ett svenskt testpersonnummer – VELIO frågar aldrig efter personnumret, det läses från test-BankID:t.
-        </li>
-      </ol>
-      <p className="mt-2 text-xs text-muted">
-        Hela guiden: <TestLink href={BANKID_TEST_GUIDE_URL}>Så konfigurerar du ett test-BankID</TestLink>. Installera om BankID för att använda ditt riktiga BankID igen.
-      </p>
-    </div>
-  );
-}
 
 type Start = {
   configured?: boolean;
@@ -150,8 +105,6 @@ export function BankIdVerify({
   const idStatus = useVelio((state) => state.idStatus);
   const verifiedName = useVelio((state) => state.verifiedName);
   const bankIdVerified = idVerified && idMethod !== "stripe_identity" && idMethod !== "demo";
-  const bankIdStatus = useBankIdStatus();
-  const testMode = bankIdStatus?.isTestMode === true;
   const [phase, setPhase] = useState<"idle" | "wait" | "soon" | "done" | "failed">("idle");
   const [autoStartUrl, setAutoStartUrl] = useState("");
   const [qrImage, setQrImage] = useState("");
@@ -240,7 +193,6 @@ export function BankIdVerify({
       {statusLabel ? (
         <p className="text-sm font-semibold">{statusLabel}{verifiedName && idVerified ? ` · ${verifiedName}` : ""}</p>
       ) : null}
-      {testMode && !idVerified && phase !== "done" && phase !== "soon" ? <BankIdTestModePanel /> : null}
       {phase === "soon" ? (
         <p className="rounded-2xl bg-sand px-3 py-3 text-sm leading-relaxed">
           BankID aktiveras så snart Idura-nycklarna är inlagda. Ingen verifiering görs innan dess, och kontot visas som inte verifierat.
@@ -249,7 +201,6 @@ export function BankIdVerify({
       {phase === "wait" ? (
         <div className="rounded-2xl border border-line bg-paper p-4">
           <p className="text-sm">{hint || "Öppna BankID på den här enheten, eller skanna koden med en annan."}</p>
-          {testMode ? <p className="mt-1 text-xs text-muted">Testläge: använd BankID-appen som är inställd för test (CUST).</p> : null}
           {autoStartUrl ? (
             <a href={autoStartUrl} className="mt-3 flex h-12 items-center justify-center rounded-full bg-brown text-sm font-semibold text-paper">
               Öppna BankID
@@ -301,8 +252,6 @@ async function postLogin<T>(path: string, body: Record<string, string>): Promise
  * shows "Öppna BankID" + live QR, and signs in with the Firebase custom token velio-api returns.
  */
 export function BankIdLogin({ onSignedIn }: { onSignedIn?: () => void }) {
-  const bankIdStatus = useBankIdStatus();
-  const testMode = bankIdStatus?.isTestMode === true;
   const [phase, setPhase] = useState<"starting" | "wait" | "signing" | "failed" | "soon">("starting");
   const [sessionId, setSessionId] = useState("");
   const [autoStartUrl, setAutoStartUrl] = useState("");
@@ -386,7 +335,6 @@ export function BankIdLogin({ onSignedIn }: { onSignedIn?: () => void }) {
 
   return (
     <div data-testid="bankid-login" className="mt-5 space-y-3">
-      {testMode && phase !== "soon" ? <BankIdTestModePanel /> : null}
       {phase === "starting" ? <p className="rounded-2xl bg-sand px-4 py-3 text-center text-sm">Startar BankID…</p> : null}
       {phase === "signing" ? <p className="rounded-2xl bg-sand px-4 py-3 text-center text-sm font-semibold">BankID klart – loggar in…</p> : null}
       {phase === "soon" ? (
@@ -413,7 +361,7 @@ export function BankIdLogin({ onSignedIn }: { onSignedIn?: () => void }) {
             Avbryt
           </button>
           <p className="mt-2 text-center text-xs text-muted">
-            Skanna QR-koden med BankID-appen på en annan enhet.{testMode ? " Testläge: använd BankID-appen som är inställd för test (CUST)." : ""}
+            Skanna QR-koden med BankID-appen på en annan enhet.
           </p>
         </div>
       ) : null}

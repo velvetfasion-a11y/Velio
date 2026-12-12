@@ -1939,7 +1939,7 @@ export const useVelio = create<VelioState>()(
         if (!get().idVerified) {
           set({ listing });
           get().go("verify-id");
-          get().showToast("Verifiera dig med ID-handling eller BankID först");
+          get().showToast("Verifiera dig med ID-handling och selfie först");
           return;
         }
         const profile = get().profile;
@@ -2010,7 +2010,7 @@ export const useVelio = create<VelioState>()(
         const ownsListing = Boolean(own);
         if (accountMode === "business" && !get().idVerified && !ownsListing) {
           get().go("verify-id");
-          get().showToast("ID-handling eller BankID krävs för VELIO Business");
+          get().showToast("ID-handling och selfie krävs för VELIO Business");
           return;
         }
         setPreferCustomer(accountMode === "customer");

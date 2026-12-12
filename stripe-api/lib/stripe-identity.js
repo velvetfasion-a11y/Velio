@@ -14,6 +14,9 @@ export const DOCUMENT_TYPES = ["driving_license", "id_card", "passport"];
 
 const NOT_READY = "ID-kontroll aktiveras när Stripe-nyckeln är inlagd.";
 
+/** Secret-key fields. verified_outputs holds the name; the report is the fallback when it is redacted. */
+export const VERIFICATION_SESSION_EXPAND = ["verified_outputs", "last_verification_report"];
+
 const REASONS = {
   consent_declined: "Du avbröt ID-kontrollen.",
   device_not_supported: "Den här enheten kan inte ta en live-selfie. Prova en telefon.",
@@ -70,14 +73,31 @@ export function swedishPersonalNumberOrNull(value, now = new Date()) {
   return pn;
 }
 
-function verifiedName(session) {
-  const out = session?.verified_outputs || {};
-  const name = [out.first_name, out.last_name].map((part) => String(part || "").trim()).filter(Boolean).join(" ");
-  return name.replace(/\s+/g, " ").trim().slice(0, 80);
+function joinedName(first, last) {
+  return [first, last].map((part) => String(part || "").trim()).filter(Boolean).join(" ").replace(/\s+/g, " ").trim().slice(0, 80);
 }
 
-function dobFromSession(session) {
-  const dob = session?.verified_outputs?.dob;
+function usableName(value) {
+  const name = String(value || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  return name.length >= 2 ? name : "";
+}
+
+function reportDocument(session) {
+  const report = session?.last_verification_report;
+  if (!report || typeof report !== "object") return null;
+  const doc = report.document;
+  return doc && typeof doc === "object" ? doc : null;
+}
+
+function verifiedName(session) {
+  const out = session?.verified_outputs || {};
+  const fromOutputs = usableName(joinedName(out.first_name, out.last_name));
+  if (fromOutputs) return fromOutputs;
+  const doc = reportDocument(session);
+  return usableName(joinedName(doc?.first_name, doc?.last_name));
+}
+
+function readDob(dob) {
   const year = Number(dob?.year);
   const month = Number(dob?.month);
   const day = Number(dob?.day);
@@ -85,6 +105,22 @@ function dobFromSession(session) {
   const date = new Date(Date.UTC(year, month - 1, day));
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
   return { year, month, day, iso: `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}` };
+}
+
+function dobFromSession(session) {
+  return readDob(session?.verified_outputs?.dob) || readDob(reportDocument(session)?.dob);
+}
+
+function profileName(data) {
+  if (!data || typeof data !== "object") return "";
+  return usableName(data.displayName || data.name);
+}
+
+async function fallbackProfileName(db, uid, userData) {
+  const fromUser = profileName(userData);
+  if (fromUser) return fromUser;
+  const profile = await db.collection("profiles").doc(uid).get();
+  return profileName(profile.exists ? profile.data() : null);
 }
 
 function documentRules(session, created) {
@@ -134,8 +170,9 @@ export function assessVerifiedDocument(session, { uid, live, created = null, now
   const rules = documentRules(session, created);
   if (!rules.selfie) throw fail(400, "selfie_required", "ID-kontrollen måste innehålla en selfie som matchar ID-handlingen.");
   if (!rules.live) throw fail(400, "live_capture_required", "Selfien måste tas live i kameran.");
+  // A verified session can omit the name when Stripe redacts outputs or OCR finds none.
+  // saveStripeDocumentIdentity then uses the profile name, or stores no name.
   const name = verifiedName(session);
-  if (name.length < 2) throw fail(502, "missing_name", "Stripe gav inget namn. Försök igen.");
   const birth = dobFromSession(session);
   const ageBand = ageBandFor(birth, now);
   if (!ageBand) throw fail(502, "missing_dob", "Födelsedatumet från ID-handlingen kunde inte läsas.");
@@ -232,7 +269,7 @@ async function writeVerifiedDocument(db, uid, session, assessed) {
       verificationSessionId: assessed.sessionId,
       dob: assessed.birth.iso,
       ageBand: assessed.ageBand,
-      verifiedName: assessed.name,
+      ...(assessed.name ? { verifiedName: assessed.name } : {}),
       verifiedAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     };
@@ -250,7 +287,7 @@ async function writeVerifiedDocument(db, uid, session, assessed) {
         idVerified: true,
         idMethod: "stripe_identity",
         idStatus: "verified",
-        verifiedName: assessed.name,
+        ...(assessed.name ? { verifiedName: assessed.name } : {}),
         ageBand: assessed.ageBand,
         stripeVerificationSessionId: assessed.sessionId,
         idVerifiedAt: FieldValue.serverTimestamp(),
@@ -268,6 +305,7 @@ export async function saveStripeDocumentIdentity(uid, session, { db, live, creat
   const assessed = assessVerifiedDocument(session, { uid, live, created, now });
   const userSnap = await db.collection("users").doc(uid).get();
   const current = userSnap.exists ? userSnap.data() : {};
+  if (!assessed.name) assessed.name = await fallbackProfileName(db, uid, current);
   if (current.idVerified === true && current.idMethod === "stripe_identity" && current.stripeVerificationSessionId === assessed.sessionId) {
     return { name: current.verifiedName || assessed.name, ageBand: current.ageBand || assessed.ageBand, already: true };
   }
@@ -277,7 +315,9 @@ export async function saveStripeDocumentIdentity(uid, session, { db, live, creat
 export async function completeStripeIdentity(stripe, db, uid, { live, now = new Date() } = {}) {
   const created = await readStripeCreation(db, uid);
   if (!created?.sessionId) throw fail(400, "missing_session", "Ingen ID-kontroll är startad. Försök igen.");
-  const session = await stripe.identity.verificationSessions.retrieve(created.sessionId);
+  const session = await stripe.identity.verificationSessions.retrieve(created.sessionId, {
+    expand: VERIFICATION_SESSION_EXPAND,
+  });
   if (session?.status !== "verified") {
     return clientIdentityStatus(session);
   }
@@ -302,7 +342,7 @@ export async function cancelStripeIdentity(stripe, db, uid) {
   return clientIdentityStatus({ status: "canceled" });
 }
 
-export async function applyStripeIdentityEvent(db, event, { live, now = new Date() } = {}) {
+export async function applyStripeIdentityEvent(db, event, { live, now = new Date(), stripe = null } = {}) {
   if (!String(event?.type || "").startsWith("identity.verification_session.")) return { handled: false };
   const session = event.data?.object;
   if (!session || (session.object && session.object !== "identity.verification_session")) return { handled: false };
@@ -315,9 +355,17 @@ export async function applyStripeIdentityEvent(db, event, { live, now = new Date
   const userSnap = await userRef.get();
   const user = userSnap.exists ? userSnap.data() : {};
   if (session.status === "verified") {
-    const created = await readStripeCreation(db, uid, session.id);
+    let full = session;
+    if (stripe?.identity?.verificationSessions?.retrieve && session.id) {
+      try {
+        full = await stripe.identity.verificationSessions.retrieve(session.id, { expand: VERIFICATION_SESSION_EXPAND });
+      } catch {
+        full = session;
+      }
+    }
+    const created = await readStripeCreation(db, uid, full.id || session.id);
     try {
-      const saved = await saveStripeDocumentIdentity(uid, session, { db, live, created, now });
+      const saved = await saveStripeDocumentIdentity(uid, full, { db, live, created, now });
       return { handled: true, status: "verified", name: saved.name, ageBand: saved.ageBand };
     } catch (error) {
       if (error.permanent) {
@@ -342,7 +390,7 @@ export async function applyStripeIdentityEvent(db, event, { live, now = new Date
   return { handled: true, status };
 }
 
-const STRIPE_IDENTITY_UNAVAILABLE = "ID-kontrollen är inte aktiverad på Stripe-kontot ännu. Inget dokument har skickats.";
+const STRIPE_IDENTITY_UNAVAILABLE = "ID-kontrollen är inte aktiverad ännu. Inget dokument har skickats.";
 
 /**
  * Stripe says this when Identity is not enabled on the account.
