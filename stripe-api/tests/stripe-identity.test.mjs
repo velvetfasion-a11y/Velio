@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import bankidAction from "../api/identity/bankid/[action].js";
 import start from "../api/identity/stripe/_start.js";
 import {
   applyStripeIdentityEvent,
@@ -404,4 +408,68 @@ test("stripe identity start answers CORS preflight and rejects GET", async () =>
   const get = res();
   await start({ method: "GET", headers: {} }, get);
   assert.equal(get.statusCode, 405);
+});
+
+test("stripe identity is handled by the existing bankid function", async () => {
+  const missing = res();
+  await bankidAction({ method: "POST", query: { action: "stripe-start" }, headers: {} }, missing);
+  assert.equal(missing.statusCode, 401);
+  const complete = res();
+  await bankidAction({ method: "POST", query: { action: "stripe-complete" }, headers: {} }, complete);
+  assert.equal(complete.statusCode, 401);
+  const cancel = res();
+  await bankidAction({ method: "POST", query: { action: "stripe-cancel" }, headers: {} }, cancel);
+  assert.equal(cancel.statusCode, 401);
+  const unknown = res();
+  await bankidAction({ method: "POST", query: { action: "stripe-nope" }, headers: {} }, unknown);
+  assert.equal(unknown.statusCode, 404);
+});
+
+test("GET stripe-status reports whether a Stripe secret is set", async () => {
+  const prev = process.env.STRIPE_SECRET_KEY;
+  const prevLive = process.env.STRIPE_SECRET_KEY_LIVE;
+  delete process.env.STRIPE_SECRET_KEY;
+  delete process.env.STRIPE_SECRET_KEY_LIVE;
+  const empty = res();
+  await bankidAction({ method: "GET", query: { action: "stripe-status" }, headers: {} }, empty);
+  assert.deepEqual(empty.body, { configured: false, provider: "stripe_identity" });
+  process.env.STRIPE_SECRET_KEY = "sk_test_example";
+  const testKey = res();
+  await bankidAction({ method: "GET", query: { action: "stripe-status" }, headers: {} }, testKey);
+  assert.deepEqual(testKey.body, { configured: true, provider: "stripe_identity" });
+  delete process.env.STRIPE_SECRET_KEY;
+  process.env.STRIPE_SECRET_KEY_LIVE = "sk_live_example";
+  const liveKey = res();
+  await bankidAction({ method: "GET", query: { action: "stripe-status" }, headers: {} }, liveKey);
+  assert.deepEqual(liveKey.body, { configured: true, provider: "stripe_identity" });
+  const post = res();
+  await bankidAction({ method: "POST", query: { action: "stripe-status" }, headers: {} }, post);
+  assert.equal(post.statusCode, 405);
+  if (prev === undefined) delete process.env.STRIPE_SECRET_KEY;
+  else process.env.STRIPE_SECRET_KEY = prev;
+  if (prevLive === undefined) delete process.env.STRIPE_SECRET_KEY_LIVE;
+  else process.env.STRIPE_SECRET_KEY_LIVE = prevLive;
+});
+
+async function publicApiFiles(dir) {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...(await publicApiFiles(full)));
+    else if (entry.name.endsWith(".js") && !entry.name.startsWith("_")) files.push(full);
+  }
+  return files;
+}
+
+test("stripe-api stays within the Vercel Hobby limit of 12 functions", async () => {
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "../api");
+  const files = await publicApiFiles(root);
+  assert.ok(files.length <= 12, `expected <= 12 functions, got ${files.length}:\n${files.join("\n")}`);
+  assert.equal(files.some((file) => file.includes(`${path.sep}identity${path.sep}stripe${path.sep}`)), false);
+  const config = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
+  assert.deepEqual(
+    config.rewrites.find((item) => item.source === "/api/identity/stripe/:action"),
+    { source: "/api/identity/stripe/:action", destination: "/api/identity/bankid/stripe-:action" },
+  );
 });
