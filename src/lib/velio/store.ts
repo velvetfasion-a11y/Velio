@@ -34,6 +34,7 @@ import { isStaticHost, localSetAccountMode } from "@/lib/velio/local-auth";
 import { isCloudActive, setPreferCustomer } from "@/lib/firebase/session";
 import { emptyWallet, type PayoutSpeed, type WalletState } from "@/lib/velio/wallet";
 import { isPersonnummerShaped, type CompanyFormId } from "@/lib/velio/company";
+import { hasLiveIdentity, liveIdentityPublishToast } from "@/lib/velio/identity-label";
 
 function mapSyncedMessages(
   messages: { id: string; from: "me" | "them"; text: string; time?: string }[],
@@ -1938,7 +1939,7 @@ export const useVelio = create<VelioState>()(
         if (!get().idVerified) {
           set({ listing });
           get().go("verify-id");
-          get().showToast("Verifiera dig med BankID eller pass först");
+          get().showToast("Verifiera dig med BankID eller ID-handling först");
           return;
         }
         const profile = get().profile;
@@ -2009,7 +2010,7 @@ export const useVelio = create<VelioState>()(
         const ownsListing = Boolean(own);
         if (accountMode === "business" && !get().idVerified && !ownsListing) {
           get().go("verify-id");
-          get().showToast("BankID eller pass krävs för VELIO Business");
+          get().showToast("BankID eller ID-handling krävs för VELIO Business");
           return;
         }
         setPreferCustomer(accountMode === "customer");
@@ -2068,8 +2069,8 @@ export const useVelio = create<VelioState>()(
           get().showToast("Logga in innan du publicerar");
           return;
         }
-        // The public badge itself is written server-side (businesses/{uid}.idVerified) after BankID.
-        const verified = get().idVerified && get().idMethod === "bankid";
+        // The public badge itself is written server-side (businesses/{uid}.idVerified) after BankID or Stripe Identity.
+        const verified = hasLiveIdentity(get().idVerified, get().idMethod);
         void (async () => {
           try {
             const { describeWorker, publishWorkerProfile } = await import("@/lib/firebase/cloud");
@@ -2152,7 +2153,7 @@ export const useVelio = create<VelioState>()(
               providerId: id,
               wallet: emptyWallet(),
             });
-            get().showToast(verified ? "Profilen är publicerad och verifierad med BankID." : "Profilen är publicerad som Demo. Den är inte verifierad.");
+            get().showToast(verified ? liveIdentityPublishToast(get().idMethod) : "Profilen är publicerad som Demo. Den är inte verifierad.");
           } catch (error) {
             const { cloudErrorSv } = await import("@/lib/firebase/cloud");
             get().showToast(cloudErrorSv(error));

@@ -906,7 +906,7 @@ function StepPay(props: {
         <button type="button" onClick={props.onVerify} className="mt-3 h-11 w-full rounded-full border border-line text-sm font-semibold">
           Identitet med BankID
         </button>
-        <p className="mt-2 text-xs leading-snug text-muted">Profilen publiceras som verifierad först när BankID har slutförts. Utan kopplad BankID-leverantör förblir statusen inte verifierad.</p>
+        <p className="mt-2 text-xs leading-snug text-muted">Profilen publiceras som verifierad först när BankID eller ID-handling med selfie har slutförts. Utan det förblir statusen inte verifierad.</p>
       </div>
       <div>
         <Label icon={Landmark}>Utbetalning</Label>

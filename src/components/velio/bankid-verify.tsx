@@ -258,7 +258,7 @@ export function BankIdVerify({ onVerified, compact = false }: { onVerified?: (na
       {error ? <p className="text-sm text-red-800">{error}</p> : null}
       {compact ? null : (
         <p className="text-xs leading-snug text-muted">
-          Personnumret sparas krypterat på servern och visas aldrig för andra. Har du inte BankID? Verifiering med pass är inte tillgänglig.
+          Personnumret sparas krypterat på servern och visas aldrig för andra. Har du inte BankID kan du i stället använda ID-handling och selfie.
         </p>
       )}
     </div>

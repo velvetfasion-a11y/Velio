@@ -33,6 +33,7 @@ import { ownBusiness, useVelio, type Booking, type SavedAddress } from "@/lib/ve
 import { jobPriceDetail, overBudget, priceOrQuote } from "@/lib/velio/price";
 import { cn } from "@/lib/cn";
 import { badgeFor } from "@/lib/velio/category-badge";
+import { liveIdentityLabel } from "@/lib/velio/identity-label";
 import { Btn, Field, ProfilePhoto, ScreenHeader, SecurePayNote } from "@/components/velio/ui";
 import { asset } from "@/lib/velio/asset";
 import type { AddressHit } from "@/lib/velio/geo";
@@ -513,15 +514,9 @@ export function ProfileScreens() {
     const activeListing = listing ?? (own ? { serviceId: own.serviceId, desc: own.about, price: own.price } : null);
     const listed = activeListing ? serviceById(activeListing.serviceId) : null;
     const demo = Boolean(own?.demo || idMethod === "demo");
-    const verifyLabel = demo
-      ? "Demo\ninte verifierad"
-      : !idVerified
-        ? "Identitet\nkrävs"
-        : idMethod === "bankid" || idMethod === "stripe_identity"
-          ? "Verifierad\nmed BankID"
-          : "Verifierad\nmed BankID";
+    const verifyLabel = demo ? "Demo, inte verifierad" : !idVerified ? "Identitet krävs" : liveIdentityLabel(idMethod);
     const points = [
-      { icon: ShieldCheck, title: verifyLabel.split("\n").join(" "), text: "Kunder ser att du är på riktigt.", emoji: "🛡️", bg: "#EFF6FF" },
+      { icon: ShieldCheck, title: verifyLabel, text: "Kunder ser att du är på riktigt.", emoji: "🛡️", bg: "#EFF6FF" },
       { icon: Layers, title: "Få uppdrag direkt", text: "Nya jobb i ditt område landar i appen.", emoji: "⚡", bg: "#FEF9C3" },
       { icon: TrendingUp, title: "Bygg ditt företag", text: "Betyg, stamkunder och säkra utbetalningar.", emoji: "📈", bg: "#E8F8EE" },
     ];
@@ -563,7 +558,7 @@ export function ProfileScreens() {
         {!own ? (
           <p className="velio-card-in mt-3 flex gap-2 rounded-[1.1rem] bg-[#F3F4F6] px-4 py-3 text-[13px] leading-relaxed text-[#5B6168]" style={{ ["--stagger" as string]: 4 }}>
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#2563EB]" />
-            Identiteten ingår i stegen. Utan BankID publiceras profilen som Demo, inte som verifierad.
+            Identiteten ingår i stegen. Utan BankID eller ID-handling publiceras profilen som Demo, inte som verifierad.
           </p>
         ) : null}
         {activeListing && listed ? (
@@ -1138,11 +1133,7 @@ function ModeSwitch({
     }
     go("home");
   };
-  const badge = idVerified
-    ? idMethod === "bankid" || idMethod === "stripe_identity"
-      ? "Verifierad med BankID"
-      : "Verifierad med BankID"
-    : "Konto aktivt";
+  const badge = idVerified ? liveIdentityLabel(idMethod) : "Konto aktivt";
   return (
     <div>
       <h2 className="font-serif text-[2.35rem] leading-none font-medium">Min profil</h2>
@@ -1173,7 +1164,7 @@ function ModeSwitch({
             active={mode === "business"}
             icon={Briefcase}
             title="VELIO Business"
-            text={idVerified || ownsListing ? "Erbjud tjänster och ta emot uppdrag" : "Kräver BankID"}
+            text={idVerified || ownsListing ? "Erbjud tjänster och ta emot uppdrag" : "Kräver BankID eller ID-handling"}
             onClick={() => pick("business")}
           />
         </div>

@@ -1,0 +1,151 @@
+"use client";
+
+import { useState } from "react";
+import { loadStripe } from "@stripe/stripe-js/pure";
+import { firebaseAuth } from "@/lib/firebase/client";
+import { paymentsApiBase, stripePublishableKey } from "@/lib/stripe/config";
+import { useVelio } from "@/lib/velio/store";
+
+type Start = {
+  configured?: boolean;
+  clientSecret?: string;
+  sessionId?: string;
+  message?: string;
+  error?: string;
+};
+
+type Complete = {
+  configured?: boolean;
+  status?: "verified" | "processing" | "requires_input" | "canceled" | "failed";
+  name?: string;
+  ageBand?: string;
+  message?: string;
+  error?: string;
+};
+
+async function postStripe<T>(path: string): Promise<T> {
+  const base = paymentsApiBase();
+  if (!base) throw new Error("ID-kontroll kommer snart");
+  const token = await firebaseAuth().currentUser?.getIdToken();
+  if (!token) throw new Error("Logga in igen");
+  const response = await fetch(`${base}${path}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = (await response.json().catch(() => ({}))) as T & { error?: string };
+  if (!response.ok) throw new Error(data.error || "ID-kontrollen kunde inte startas");
+  return data;
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+export function StripeIdentityVerify({ onVerified }: { onVerified?: (name: string) => void }) {
+  const loggedIn = useVelio((state) => state.loggedIn);
+  const idVerified = useVelio((state) => state.idVerified);
+  const idMethod = useVelio((state) => state.idMethod);
+  const verifiedName = useVelio((state) => state.verifiedName);
+  const openLogin = useVelio((state) => state.openLogin);
+  const [phase, setPhase] = useState<"idle" | "wait" | "soon" | "done" | "failed">(idVerified && idMethod === "stripe_identity" ? "done" : "idle");
+  const [error, setError] = useState("");
+
+  const confirm = async () => {
+    let last: Complete = {};
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      last = await postStripe<Complete>("/api/identity/stripe/complete");
+      if (last.status === "verified") return last;
+      if (last.status === "canceled" || last.status === "requires_input" || last.status === "failed") return last;
+      await sleep(1500);
+    }
+    return last;
+  };
+
+  const start = async () => {
+    setError("");
+    setPhase("wait");
+    try {
+      const key = stripePublishableKey();
+      if (!key) {
+        setPhase("soon");
+        return;
+      }
+      const started = await postStripe<Start>("/api/identity/stripe/start");
+      if (!started.configured || !started.clientSecret) {
+        setPhase("soon");
+        setError(started.message || "");
+        return;
+      }
+      const stripe = await loadStripe(key);
+      if (!stripe) throw new Error("ID-kontrollen kunde inte startas");
+      const result = await stripe.verifyIdentity(started.clientSecret);
+      if (result.error) {
+        setPhase("failed");
+        setError(result.error.message || "ID-kontrollen avbröts.");
+        return;
+      }
+      const done = await confirm();
+      if (done.status === "verified") {
+        useVelio.setState({
+          idVerified: true,
+          idMethod: "stripe_identity",
+          idStatus: "verified",
+          verifiedName: done.name || null,
+          ...(done.ageBand === "adult" || done.ageBand === "youth_16_17" || done.ageBand === "minor_13_15" || done.ageBand === "under_13"
+            ? { ageBand: done.ageBand }
+            : {}),
+        });
+        setPhase("done");
+        onVerified?.(done.name || "");
+        return;
+      }
+      setPhase("failed");
+      setError(done.message || "ID-kontrollen är inte klar ännu.");
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : "ID-kontrollen kunde inte startas";
+      if (/kommer snart|failed to fetch|networkerror|load failed/i.test(message)) {
+        setPhase("soon");
+        return;
+      }
+      setPhase("failed");
+      setError(message);
+    }
+  };
+
+  if (!loggedIn) {
+    return (
+      <button type="button" onClick={() => openLogin("methods")} className="h-12 w-full rounded-full border border-line bg-paper text-[15px] font-semibold">
+        Logga in och verifiera med ID-handling
+      </button>
+    );
+  }
+
+  if (phase === "done" || (idVerified && idMethod === "stripe_identity")) {
+    return (
+      <p className="rounded-2xl bg-sand px-3 py-3 text-sm">
+        ID-handlingen är kontrollerad{verifiedName ? ` · ${verifiedName}` : ""}. Bilderna sparas inte i VELIO.
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {phase === "soon" ? (
+        <p className="rounded-2xl bg-sand px-3 py-3 text-sm leading-relaxed">
+          ID-kontrollen aktiveras när Stripe är inkopplat. Inget dokument skickas innan dess.
+        </p>
+      ) : null}
+      {phase === "wait" ? (
+        <p className="rounded-2xl border border-line bg-paper px-3 py-3 text-sm">Öppna kameran och följ stegen. Selfien måste tas live.</p>
+      ) : (
+        <button type="button" onClick={() => void start()} className="h-12 w-full rounded-full border border-line bg-paper text-[15px] font-semibold">
+          {phase === "failed" ? "Försök med ID-handling igen" : "Verifiera med ID-handling och selfie"}
+        </button>
+      )}
+      {error ? <p className="text-sm text-red-800">{error}</p> : null}
+      <p className="text-xs leading-snug text-muted">
+        Pass, körkort eller nationellt ID-kort, plus en selfie som tas i kameran. Stripe granskar bilderna. VELIO sparar namn och att kontrollen är klar, inte bilderna.
+      </p>
+    </div>
+  );
+}
