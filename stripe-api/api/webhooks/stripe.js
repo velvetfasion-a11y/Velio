@@ -4,6 +4,7 @@ import { upsertAlert } from "../../lib/alerts.js";
 import { adminDb } from "../../lib/firebase.js";
 import { connectStatusFromAccount } from "../../lib/connect-account.js";
 import { handleChargeRefunded, handleDisputeEvent, shouldApplyPaymentUpdate, trustedSplit } from "../../lib/stripe-events.js";
+import { applyStripeIdentityEvent } from "../../lib/stripe-identity.js";
 import { stripeClient, stripeIsLive, webhookSecrets } from "../../lib/stripe.js";
 
 export const config = { api: { bodyParser: false } };
@@ -180,6 +181,9 @@ export default async function handler(req, res) {
           });
         }
       }
+    }
+    if (String(event.type || "").startsWith("identity.verification_session.")) {
+      await applyStripeIdentityEvent(db, event, { live: stripeIsLive() });
     }
     return res.status(200).json({ received: true });
   } catch (error) {
