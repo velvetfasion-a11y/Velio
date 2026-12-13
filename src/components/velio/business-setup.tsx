@@ -23,6 +23,8 @@ import { liveIdentityLabel } from "@/lib/velio/identity-label";
 import { runWithBankId } from "@/lib/velio/bankid-gate";
 import { ProfilePhoto } from "@/components/velio/ui";
 import { badgeFor } from "@/lib/velio/category-badge";
+import { formatListingFromPrice, formatServiceOfferPrice, servicePriceType, servicePriceUnit, type ServicePriceType } from "@/lib/velio/price";
+import { PriceModelToggle } from "@/components/velio/price-model-toggle";
 
 const RadiusMap = dynamic(() => import("@/components/velio/radius-map").then((mod) => mod.RadiusMap), {
   ssr: false,
@@ -47,7 +49,7 @@ const presets: Record<ServiceId, { name: string; hours: string; price: number }[
   ]),
 ) as Record<ServiceId, { name: string; hours: string; price: number }[]>;
 
-type Offer = { name: string; hours: string; price: number; on: boolean };
+type Offer = { name: string; hours: string; price: number; on: boolean; priceType?: ServicePriceType };
 type Step = "welcome" | "identity" | "doc" | "org" | "person" | "company" | "trades" | "price" | "area" | "photo" | "work" | "preview";
 type Seller = "company" | "private" | null;
 
@@ -265,7 +267,7 @@ export function BusinessSetup() {
   const goPrice = () => {
     if (!trades.length) return showToast("Välj minst en tjänst");
     setOffers(
-      trades.flatMap((id) => presets[id].map((item) => ({ ...item, on: true }))),
+      trades.flatMap((id) => presets[id].map((item) => ({ ...item, on: true, priceType: "fixed" as const }))),
     );
     setStep("price");
   };
@@ -290,7 +292,12 @@ export function BusinessSetup() {
           : `${companyLabel} tar uppdrag inom ${names.join(", ")} kring ${where}.`,
       price: Math.min(...active.map((offer) => offer.price)),
       photos,
-      offers: active.map(({ name, hours, price }) => ({ name, hours, price })),
+      offers: active.map(({ name, hours, price, priceType }) => ({
+        name,
+        hours,
+        price,
+        priceType: servicePriceType(priceType),
+      })),
       areas: [`${where} · ${km} km`],
       radiusKm: km,
       ...(typeof area?.lat === "number" && typeof area?.lng === "number" ? { lat: area.lat, lng: area.lng } : {}),
@@ -496,36 +503,48 @@ export function BusinessSetup() {
 
           {step === "price" ? (
             <div className="space-y-2">
-              {offers.map((offer, index) => (
-                <div key={`${offer.name}-${index}`} className="flex items-center gap-2 rounded-2xl border border-line bg-paper px-3 py-2">
-                  <button
-                    type="button"
-                    aria-label={offer.on ? "Ta bort" : "Lägg till"}
-                    onClick={() => setOffers(offers.map((item, itemIndex) => (itemIndex === index ? { ...item, on: !item.on } : item)))}
-                    className={cn("grid size-7 place-items-center rounded-full", offer.on ? "bg-brown text-paper" : "border border-line")}
-                  >
-                    {offer.on ? <Check className="size-4" /> : null}
-                  </button>
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold">{offer.name}</span>
-                    <span className="block text-xs text-muted">{offer.hours}</span>
-                  </span>
-                  <label className="flex items-center gap-1 text-sm font-semibold">
-                    <span className="text-muted">från</span>
-                    <input
-                      inputMode="numeric"
-                      value={offer.price}
-                      aria-label={`Pris ${offer.name}`}
-                      onChange={(event) => {
-                        const price = Number(event.target.value.replace(/\D/g, "").slice(0, 6)) || 0;
-                        setOffers(offers.map((item, itemIndex) => (itemIndex === index ? { ...item, price } : item)));
-                      }}
-                      className="h-10 w-20 rounded-full border border-line bg-cream px-2 text-right outline-none"
-                    />
-                    kr
-                  </label>
-                </div>
-              ))}
+              {offers.map((offer, index) => {
+                const priceType = servicePriceType(offer.priceType);
+                return (
+                  <div key={`${offer.name}-${index}`} className="rounded-2xl border border-line bg-paper px-3 py-2.5">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label={offer.on ? "Ta bort" : "Lägg till"}
+                        onClick={() => setOffers(offers.map((item, itemIndex) => (itemIndex === index ? { ...item, on: !item.on } : item)))}
+                        className={cn("grid size-7 shrink-0 place-items-center rounded-full", offer.on ? "bg-brown text-paper" : "border border-line")}
+                      >
+                        {offer.on ? <Check className="size-4" /> : null}
+                      </button>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold leading-tight">{offer.name}</span>
+                        <span className="block truncate text-xs text-muted">{offer.hours}</span>
+                      </span>
+                    </div>
+                    <div className="mt-2 flex flex-nowrap items-center justify-between gap-2">
+                      <PriceModelToggle
+                        name={offer.name}
+                        value={priceType}
+                        onChange={(next) => setOffers(offers.map((item, itemIndex) => (itemIndex === index ? { ...item, priceType: next } : item)))}
+                      />
+                      <label className="flex shrink-0 items-center gap-1 text-sm font-semibold">
+                        <span className="text-muted">från</span>
+                        <input
+                          inputMode="numeric"
+                          value={offer.price}
+                          aria-label={`Pris ${offer.name}`}
+                          onChange={(event) => {
+                            const price = Number(event.target.value.replace(/\D/g, "").slice(0, 6)) || 0;
+                            setOffers(offers.map((item, itemIndex) => (itemIndex === index ? { ...item, price } : item)));
+                          }}
+                          className="h-9 w-14 rounded-full border border-line bg-cream px-2 text-right tabular-nums outline-none"
+                        />
+                        <span className="w-11 text-left text-[12px] whitespace-nowrap">{servicePriceUnit(priceType)}</span>
+                      </label>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           ) : null}
 
@@ -596,7 +615,7 @@ export function BusinessSetup() {
                     <p className="mt-1 text-sm text-muted">{seller === "private" ? "Privatperson" : company?.name || formatOrg(org) || profile.name}</p>
                   </div>
                 </div>
-                <p className="mt-3 text-sm">från {Math.min(...offers.filter((offer) => offer.on).map((offer) => offer.price))} kr</p>
+                <p className="mt-3 text-sm">{formatListingFromPrice(Math.min(...offers.filter((offer) => offer.on).map((offer) => offer.price)), offers.filter((offer) => offer.on))}</p>
                 <p className="mt-1 text-sm text-muted">
                   {trades.map((id) => services.find((item) => item.id === id)?.name).filter(Boolean).join(" · ")} · {area?.label ?? "Ingen adress"} · {km} km
                 </p>
@@ -604,7 +623,7 @@ export function BusinessSetup() {
                   {offers.filter((offer) => offer.on).map((offer) => (
                     <li key={offer.name} className="flex justify-between">
                       <span>{offer.name}</span>
-                      <span>från {offer.price} kr</span>
+                      <span>{formatServiceOfferPrice(offer.price, offer.priceType)}</span>
                     </li>
                   ))}
                 </ul>

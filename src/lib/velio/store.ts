@@ -35,6 +35,7 @@ import { isCloudActive, setPreferCustomer } from "@/lib/firebase/session";
 import { emptyWallet, type PayoutSpeed, type WalletState } from "@/lib/velio/wallet";
 import { isPersonnummerShaped, type CompanyFormId } from "@/lib/velio/company";
 import { hasLiveIdentity, liveIdentityPublishToast } from "@/lib/velio/identity-label";
+import type { ServiceOffer, ServicePriceType } from "@/lib/velio/price";
 
 function mapSyncedMessages(
   messages: { id: string; from: "me" | "them"; text: string; time?: string }[],
@@ -209,7 +210,7 @@ export type Listing = {
   price: number;
   experience?: string;
   photos?: string[];
-  offers?: { name: string; hours: string; price: number }[];
+  offers?: ServiceOffer[];
   includes?: string[];
   qualifications?: string[];
   extras?: { name: string; price: number }[];
@@ -239,7 +240,7 @@ export type BusinessForm = {
   certs: string[];
   minSum: number;
   photos: string[];
-  offers: { id: string; name: string; hours: string; price: number; on: boolean }[];
+  offers: (ServiceOffer & { id: string; on: boolean })[];
   includes: string[];
   extras: { name: string; price: number }[];
   areaMode: "radius" | "areas" | "city";
@@ -487,8 +488,8 @@ type VelioState = {
   search: string;
   serviceId: ServiceId | null;
   providerId: string | null;
-  bookOffer: { name: string; price: number } | null;
-  setBookOffer: (offer: { name: string; price: number } | null) => void;
+  bookOffer: { name: string; price: number; priceType?: ServicePriceType } | null;
+  setBookOffer: (offer: { name: string; price: number; priceType?: ServicePriceType } | null) => void;
   receiptId: string | null;
   mapMode: boolean;
   sort: SortKey;

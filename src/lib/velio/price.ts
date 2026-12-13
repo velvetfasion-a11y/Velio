@@ -56,3 +56,56 @@ export function jobPriceDetail(job: JobPrice) {
 export function priceOrQuote(amount: number) {
   return amount > 0 ? formatKr(amount) : "Pris enligt offert";
 }
+
+/** How a business service is priced. Missing values stay fixed so older profiles keep "från X kr". */
+export type ServicePriceType = "fixed" | "hourly";
+
+export type ServiceOffer = {
+  name: string;
+  hours: string;
+  price: number;
+  priceType?: ServicePriceType;
+};
+
+export function servicePriceType(value: unknown): ServicePriceType {
+  return value === "hourly" || value === "hour" || value === "tim" || value === "kr/tim" ? "hourly" : "fixed";
+}
+
+export function servicePriceUnit(value: unknown): "kr" | "kr/tim" {
+  return servicePriceType(value) === "hourly" ? "kr/tim" : "kr";
+}
+
+function sekAmount(value: number) {
+  return new Intl.NumberFormat("sv-SE").format(Math.round(Number(value) || 0));
+}
+
+/**
+ * Unit for a provider's floor price.
+ * When that amount matches a service, use that service's model.
+ * Otherwise kr/tim only if every service is hourly. Legacy profiles stay kr.
+ */
+export function listingPriceUnit(
+  offers: { price?: number; priceType?: unknown }[] | null | undefined,
+  price?: number,
+): "kr" | "kr/tim" {
+  if (!offers?.length) return "kr";
+  if (typeof price === "number" && Number.isFinite(price)) {
+    const match = offers.filter((offer) => offer.price === price);
+    if (match.length) return match.every((offer) => servicePriceType(offer.priceType) === "hourly") ? "kr/tim" : "kr";
+  }
+  return offers.every((offer) => servicePriceType(offer.priceType) === "hourly") ? "kr/tim" : "kr";
+}
+
+export function formatPriceWithUnit(price: number, offers?: { price?: number; priceType?: unknown }[] | null) {
+  return `${sekAmount(price)} ${listingPriceUnit(offers, price)}`;
+}
+
+/** Public floor for a provider card or profile header. */
+export function formatListingFromPrice(price: number, offers?: { priceType?: unknown }[] | null) {
+  return `från ${formatPriceWithUnit(price, offers)}`;
+}
+
+/** One service row. Fastpris is "från 450 kr". Timpris is "från 450 kr/tim". */
+export function formatServiceOfferPrice(price: number, priceType?: unknown) {
+  return `från ${sekAmount(price)} ${servicePriceUnit(priceType)}`;
+}
