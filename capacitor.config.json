@@ -12,7 +12,7 @@
     "backgroundColor": "#FAF8F5",
     "scrollEnabled": true,
     "preferredContentMode": "mobile",
-    "webContentsDebuggingEnabled": false
+    "webContentsDebuggingEnabled": true
   },
   "plugins": {
     "SplashScreen": {

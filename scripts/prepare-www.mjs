@@ -32,7 +32,11 @@ const NATIVE_CSS =
   "html[data-velio-native] .max-w-phone nav.absolute.bottom-3{bottom:max(.75rem,calc(env(safe-area-inset-bottom) - .25rem))}";
 const SNIPPET =
   '<script>(function(){var d=document.documentElement;d.setAttribute("data-velio","app");' +
-  'd.setAttribute("data-velio-native","ios");try{localStorage.setItem("velio-entered","1")}catch(e){}})();<\/script>' +
+  'd.setAttribute("data-velio-native","ios");try{localStorage.setItem("velio-entered","1")}catch(e){}' +
+  // Used by patch-google-auth.mjs: rejects with a readable error instead of leaving sign-in buttons disabled forever.
+  'window.__velioTimeout=function(p,ms){return Promise.race([p,new Promise(function(_r,j){setTimeout(function(){' +
+  'var e=new Error("Inloggningen tog f\\u00f6r l\\u00e5ng tid. Kontrollera anslutningen och f\\u00f6rs\\u00f6k igen.");e.code="auth/timeout";j(e)},ms)})])};' +
+  '})();<\/script>' +
   "<style>" + NATIVE_CSS + "</style>";
 
 let pages = 0;
