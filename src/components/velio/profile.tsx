@@ -991,6 +991,7 @@ export function ProfileScreens() {
   }
 
   const own = ownBusiness({ accountId, directory, loggedIn });
+  const managesBusiness = accountMode === "business" || Boolean(own || listing);
   const email = profile.email;
   const verifyLabel = idVerified ? "Verifierad" : idStatus === "pending" ? "Väntar" : idStatus === "canceled" || idStatus === "requires_input" ? "Försök igen" : "Inte verifierad";
   const roleLabel = accountMode === "business" ? "Utförare" : "Kund";
@@ -1123,16 +1124,23 @@ export function ProfileScreens() {
         })}
       </div>
 
-      <button type="button" onClick={() => go("business")} style={{ ["--stagger" as string]: 7 }} className="velio-card-in velio-tap velio-nudge-parent relative mt-6 block w-full overflow-hidden rounded-[1.4rem] bg-[#111111] px-5 py-5 text-left text-white">
+      <button
+        type="button"
+        onClick={() => (managesBusiness ? setSheet("onboard") : go("business"))}
+        style={{ ["--stagger" as string]: 7 }}
+        className="velio-card-in velio-tap velio-nudge-parent relative mt-6 block w-full overflow-hidden rounded-[1.4rem] bg-[#111111] px-5 py-5 text-left text-white"
+      >
         <span aria-hidden className="absolute -top-6 -right-4 flex gap-1.5 opacity-90">
           {["🧹", "🌿", "🚚"].map((emoji, index) => (
             <span key={emoji} style={{ ["--stagger" as string]: index }} className="velio-float grid size-11 place-items-center rounded-full bg-white/10 text-xl">{emoji}</span>
           ))}
         </span>
         <p className="relative mt-4 text-[1.35rem] leading-tight font-extrabold tracking-[-0.02em]">VELIO Business</p>
-        <p className="relative mt-1 max-w-[17rem] text-[14px] leading-snug text-white/75">Erbjud dina tjänster och få jobb direkt från kunder.</p>
+        <p className="relative mt-1 max-w-[17rem] text-[14px] leading-snug text-white/75">
+          {managesBusiness ? "Hantera dina tjänster, priser och din profil." : "Erbjud dina tjänster och få jobb direkt från kunder."}
+        </p>
         <span className="relative mt-4 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-bold text-[#111111]">
-          Börja jobba med VELIO <span aria-hidden className="velio-nudge inline-block">→</span>
+          {managesBusiness ? "Redigera din information" : "Börja jobba med VELIO"} <span aria-hidden className="velio-nudge inline-block">→</span>
         </span>
       </button>
 
