@@ -24,13 +24,13 @@ import {
   User,
   Wallet,
 } from "lucide-react";
-import { contactEmail, isDiscoverable, isSignInEmail, kr, providerTradeNames, publicDisplayName, serviceById } from "@/lib/velio/data";
+import { contactEmail, isDiscoverable, isSignInEmail, providerTradeNames, publicDisplayName, serviceById } from "@/lib/velio/data";
 import { HistoryCard } from "@/components/velio/history";
 import { VerifyIdScreen } from "@/components/velio/verify-id";
 import { GetPaidCard } from "@/components/velio/get-paid";
 import { openSupportSheet } from "@/components/velio/support-sheet";
 import { ownBusiness, useVelio, type Booking, type SavedAddress } from "@/lib/velio/store";
-import { jobPriceDetail, overBudget, priceOrQuote } from "@/lib/velio/price";
+import { formatListingFromPrice, jobPriceDetail, overBudget, priceOrQuote } from "@/lib/velio/price";
 import { cn } from "@/lib/cn";
 import { badgeFor } from "@/lib/velio/category-badge";
 import { liveIdentityLabel } from "@/lib/velio/identity-label";
@@ -404,7 +404,7 @@ export function ProfileScreens() {
                   <span className="min-w-0">
                     <span className="block truncate font-semibold">{person.name}</span>
                     <span className="mt-0.5 block truncate text-sm text-muted">{providerTradeNames(person).join(" · ") || serviceById(person.serviceId)?.name}</span>
-                    <span className="mt-0.5 block text-sm">från {kr(person.price)}</span>
+                    <span className="mt-0.5 block text-sm">{formatListingFromPrice(person.price, person.offers)}</span>
                   </span>
                 </button>
                 <button type="button" aria-label={`Ta bort ${person.name}`} onClick={() => toggleFavorite(person.id)} className="grid size-10 shrink-0 place-items-center">
@@ -610,7 +610,7 @@ export function ProfileScreens() {
             </span>
             <p className="mt-2 text-[17px] font-bold">{own?.name || listed.name}</p>
             <p className="mt-0.5 text-sm text-muted">
-              från {kr(activeListing.price)} · {own?.profileVisibility === "private" ? "dold från sök och kartan" : "syns på hemsidan"}
+              {formatListingFromPrice(activeListing.price, own?.offers ?? listing?.offers)} · {own?.profileVisibility === "private" ? "dold från sök och kartan" : "syns på hemsidan"}
             </p>
             {own ? (
               <div className="mt-4">

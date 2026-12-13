@@ -15,7 +15,6 @@ import {
   areaLayout,
   filterProviders,
   isOpenAt,
-  kr,
   providerById,
   serviceById,
   sortLabels,
@@ -23,6 +22,7 @@ import {
   servesLocation,
   type Provider,
 } from "@/lib/velio/data";
+import { formatListingFromPrice } from "@/lib/velio/price";
 import { useVelio } from "@/lib/velio/store";
 import { AppHeader } from "@/components/velio/header";
 import { RatingOrNew } from "@/components/velio/ui";
@@ -357,7 +357,7 @@ export function ServiceScreen() {
                           <RatingOrNew rating={person.rating} reviews={person.reviews} />{person.etaMin > 0 ? ` · ${person.etaMin} min` : ""}
                         </span>
                       </button>
-                      <span className="shrink-0 text-xs font-semibold">från {kr(person.price)}</span>
+                      <span className="shrink-0 text-xs font-semibold whitespace-nowrap">{formatListingFromPrice(person.price, person.offers)}</span>
                     </div>
                     <div className="mt-1 flex items-center justify-between gap-2">
                       <span className="flex items-center gap-1 text-[11px] text-muted">
@@ -470,7 +470,7 @@ export function ServiceScreen() {
                           {person.place ?? person.area}
                         </span>
                       </button>
-                      <span className="shrink-0 text-sm font-semibold">från {kr(person.price)}</span>
+                      <span className="shrink-0 text-sm font-semibold whitespace-nowrap">{formatListingFromPrice(person.price, person.offers)}</span>
                     </div>
                     <div className="mt-2 flex items-end justify-between gap-2">
                       <div className="flex min-w-0 flex-wrap gap-1">

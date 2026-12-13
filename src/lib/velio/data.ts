@@ -1,6 +1,7 @@
 import catalog from "./categories.json";
 import { asset } from "./asset";
 import type { CompanyFormId } from "@/lib/velio/company";
+import type { ServiceOffer } from "@/lib/velio/price";
 
 export type TaxStatus = "rut" | "rot" | "mixed" | "partial" | "none";
 export type ServiceIcon =
@@ -165,7 +166,7 @@ export type Provider = {
   serviceIds?: ServiceId[];
   otherTrade?: string;
   photos?: string[];
-  offers?: { name: string; hours: string; price: number }[];
+  offers?: ServiceOffer[];
   includes?: string[];
   qualifications?: string[];
   extras?: { name: string; price: number }[];

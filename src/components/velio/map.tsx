@@ -4,6 +4,7 @@ import { Fragment, useEffect, useMemo } from "react";
 import { MapContainer, TileLayer, Marker, Popup, CircleMarker, Circle, useMap } from "react-leaflet";
 import L from "leaflet";
 import { distanceLabel, hasRealCoords, providerCoords, providerDistanceKm, type Provider } from "@/lib/velio/data";
+import { formatListingFromPrice } from "@/lib/velio/price";
 import type { UserLocation } from "@/lib/velio/geo";
 import { badgeFor } from "@/lib/velio/category-badge";
 import { cn } from "@/lib/cn";
@@ -148,7 +149,7 @@ export function CityMap({
                 <button type="button" className="text-left text-sm font-semibold" onClick={() => onSelect?.(person.id)}>
                   {person.name}
                   <span className="mt-0.5 block text-xs font-normal text-muted">
-                    {person.area} · från {person.price} kr{away ? ` · ${away}` : ""}
+                    {person.area} · {formatListingFromPrice(person.price, person.offers)}{away ? ` · ${away}` : ""}
                   </span>
                   {person.radiusKm ? <span className="mt-0.5 block text-xs font-normal text-muted">Tar jobb inom {person.radiusKm} km</span> : null}
                 </button>

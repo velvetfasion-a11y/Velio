@@ -22,6 +22,8 @@ import {
   Zap,
 } from "lucide-react";
 import { areaLayout, kr, services, type ServiceId } from "@/lib/velio/data";
+import { formatServiceOfferPrice, servicePriceType, servicePriceUnit, type ServicePriceType } from "@/lib/velio/price";
+import { PriceModelToggle } from "@/components/velio/price-model-toggle";
 import { COMPANY_FORMS, isCompanyFormId, orgDigits as toOrgDigits, validOrg, type CompanyFormId } from "@/lib/velio/company";
 import { saveWeekTemplate } from "@/lib/velio/schedule";
 import { useVelio, type BusinessForm } from "@/lib/velio/store";
@@ -41,7 +43,7 @@ const blurbs = [
   "Pris, företagsuppgifter och identitet. Aktiebolag, enskild firma och andra bolagsformer sparas som dina uppgifter — VELIO kontrollerar dem inte automatiskt.",
 ];
 
-type Offer = { id: string; name: string; hours: string; price: number; on: boolean };
+type Offer = { id: string; name: string; hours: string; price: number; on: boolean; priceType?: ServicePriceType };
 
 export function OnboardSheet() {
   const closeSheet = useVelio((state) => state.closeSheet);
@@ -213,7 +215,12 @@ export function OnboardSheet() {
       price: minimum,
       experience: level,
       photos,
-      offers: active.slice(0, 10).map(({ name, hours, price }) => ({ name, hours, price })),
+      offers: active.slice(0, 10).map(({ name, hours, price, priceType }) => ({
+        name,
+        hours,
+        price,
+        priceType: servicePriceType(priceType),
+      })),
       includes,
       qualifications: certs,
       extras,
@@ -278,6 +285,7 @@ export function OnboardSheet() {
               onToggle={(id) => setOffers(offers.map((offer) => (offer.id === id ? { ...offer, on: !offer.on } : offer)))}
               onEdit={setEditing}
               onPrice={(id, price) => setOffers(offers.map((offer) => (offer.id === id ? { ...offer, price } : offer)))}
+              onPriceType={(id, priceType) => setOffers(offers.map((offer) => (offer.id === id ? { ...offer, priceType } : offer)))}
               onRemove={(id) => setOffers(offers.filter((offer) => offer.id !== id))}
               onAdding={setAdding}
               onDraft={setDraftOffer}
@@ -285,7 +293,7 @@ export function OnboardSheet() {
                 if (offers.length >= 10) return showToast("Du kan lägga till högst tio tjänster");
                 const price = Number(draftOffer.price);
                 if (draftOffer.name.trim().length < 2 || !Number.isFinite(price) || price <= 0) return showToast("Fyll i namn och pris");
-                setOffers([...offers, { id: crypto.randomUUID(), name: draftOffer.name.trim(), hours: draftOffer.hours.trim() || "Efter överenskommelse", price, on: true }]);
+                setOffers([...offers, { id: crypto.randomUUID(), name: draftOffer.name.trim(), hours: draftOffer.hours.trim() || "Efter överenskommelse", price, on: true, priceType: "fixed" }]);
                 setDraftOffer({ name: "", hours: "", price: "" });
                 setAdding(false);
               }}
@@ -580,6 +588,7 @@ function StepServices(props: {
   onToggle: (id: string) => void;
   onEdit: (id: string | null) => void;
   onPrice: (id: string, price: number) => void;
+  onPriceType: (id: string, priceType: ServicePriceType) => void;
   onRemove: (id: string) => void;
   onAdding: (open: boolean) => void;
   onDraft: (draft: { name: string; hours: string; price: string }) => void;
@@ -600,33 +609,42 @@ function StepServices(props: {
         <p className="mb-2 text-sm text-muted">Skriv de tjänster du erbjuder. Högst tio.</p>
         <div className="space-y-2">
           {props.offers.map((offer) => (
-            <div key={offer.id} className="flex items-center gap-2 rounded-2xl border border-line bg-soft px-3 py-2">
-              <button type="button" aria-label={offer.on ? "Avmarkera" : "Markera"} onClick={() => props.onToggle(offer.id)} className={cn("grid size-6 place-items-center rounded-md", offer.on ? "bg-bronze text-white" : "border border-line")}>
-                {offer.on ? <Check className="size-3.5" /> : null}
-              </button>
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold">{offer.name}</p>
-                <p className="text-xs text-muted">{offer.hours}</p>
+            <div key={offer.id} className="rounded-2xl border border-line bg-soft px-3 py-2">
+              <div className="flex items-center gap-2">
+                <button type="button" aria-label={offer.on ? "Avmarkera" : "Markera"} onClick={() => props.onToggle(offer.id)} className={cn("grid size-6 shrink-0 place-items-center rounded-md", offer.on ? "bg-bronze text-white" : "border border-line")}>
+                  {offer.on ? <Check className="size-3.5" /> : null}
+                </button>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold">{offer.name}</p>
+                  <p className="truncate text-xs text-muted">{offer.hours}</p>
+                </div>
+                {props.editing === offer.id ? (
+                  <label className="flex shrink-0 items-center gap-1">
+                    <input
+                      autoFocus
+                      inputMode="numeric"
+                      defaultValue={offer.price}
+                      aria-label={`Pris ${offer.name}`}
+                      onBlur={(event) => {
+                        const price = Number(event.target.value);
+                        if (price > 0) props.onPrice(offer.id, price);
+                        props.onEdit(null);
+                      }}
+                      className="w-16 rounded-full border px-2 py-1 text-right text-sm"
+                    />
+                    <span className="text-xs font-semibold whitespace-nowrap">{servicePriceUnit(offer.priceType)}</span>
+                  </label>
+                ) : (
+                  <span className="flex shrink-0 items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1 text-sm whitespace-nowrap">
+                    {formatServiceOfferPrice(offer.price, offer.priceType)}
+                    <button type="button" aria-label="Ändra pris" onClick={() => props.onEdit(offer.id)}><Pencil className="size-3.5" /></button>
+                  </span>
+                )}
+                <button type="button" aria-label="Ta bort tjänst" onClick={() => props.onRemove(offer.id)} className="shrink-0 text-muted">···</button>
               </div>
-              {props.editing === offer.id ? (
-                <input
-                  autoFocus
-                  inputMode="numeric"
-                  defaultValue={offer.price}
-                  onBlur={(event) => {
-                    const price = Number(event.target.value);
-                    if (price > 0) props.onPrice(offer.id, price);
-                    props.onEdit(null);
-                  }}
-                  className="w-20 rounded-full border px-2 py-1 text-sm"
-                />
-              ) : (
-                <span className="flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1 text-sm">
-                  från {kr(offer.price)}
-                  <button type="button" aria-label="Ändra pris" onClick={() => props.onEdit(offer.id)}><Pencil className="size-3.5" /></button>
-                </span>
-              )}
-              <button type="button" aria-label="Ta bort tjänst" onClick={() => props.onRemove(offer.id)} className="text-muted">···</button>
+              <div className="mt-2 pl-8">
+                <PriceModelToggle name={offer.name} value={offer.priceType} onChange={(priceType) => props.onPriceType(offer.id, priceType)} />
+              </div>
             </div>
           ))}
         </div>

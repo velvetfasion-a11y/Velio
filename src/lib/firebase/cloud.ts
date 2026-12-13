@@ -40,7 +40,7 @@ import {
   type ServiceId,
 } from "@/lib/velio/data";
 import { messageFromFirestore } from "@/lib/velio/chat-codec";
-import { normalizeJobPrice } from "@/lib/velio/price";
+import { normalizeJobPrice, servicePriceType, type ServiceOffer, type ServicePriceType } from "@/lib/velio/price";
 import { useVelio, type ChatMsg, type PostedJob, type SavedAddress, type VelioInvoice } from "@/lib/velio/store";
 
 export type CloudOffer = {
@@ -124,12 +124,18 @@ function serviceIdOf(value: string): ServiceId {
   return resolveServiceId(value)?.id ?? "stad";
 }
 
-function parseOffers(text: string) {
-  const offers: { name: string; hours: string; price: number }[] = [];
+function parseOffers(text: string): ServiceOffer[] {
+  const offers: ServiceOffer[] = [];
   for (const line of text.split("\n")) {
-    const match = line.match(/^(.+): från (\d+) kr(?: \((.+)\))?$/);
+    const match = line.match(/^(.+): från (\d+) kr(\/tim)?(?: \((.+)\))?$/);
     if (!match) continue;
-    offers.push({ name: match[1].trim(), price: Number(match[2]), hours: match[3]?.trim() ?? "" });
+    const priceType: ServicePriceType = match[3] ? "hourly" : "fixed";
+    offers.push({
+      name: match[1].trim(),
+      price: Number(match[2]),
+      hours: match[4]?.trim() ?? "",
+      priceType,
+    });
   }
   return offers;
 }
@@ -145,12 +151,15 @@ function parseFtax(text: string): Provider["fTax"] | undefined {
 
 export function describeWorker(input: {
   desc: string;
-  offers?: { name: string; hours: string; price: number }[];
+  offers?: ServiceOffer[];
   sellerKind?: "private" | "company";
   fTax?: "yes" | "no" | "unsure";
 }) {
   const prices = (input.offers ?? [])
-    .map((offer) => `${offer.name}: från ${offer.price} kr${offer.hours ? ` (${offer.hours})` : ""}`)
+    .map((offer) => {
+      const unit = servicePriceType(offer.priceType) === "hourly" ? "kr/tim" : "kr";
+      return `${offer.name}: från ${offer.price} ${unit}${offer.hours ? ` (${offer.hours})` : ""}`;
+    })
     .join("\n");
   return [input.desc.trim(), prices ? `Priser\n${prices}` : ""].filter(Boolean).join("\n\n").slice(0, 4000);
 }

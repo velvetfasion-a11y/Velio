@@ -36,7 +36,7 @@ import {
 import { distanceKm, distanceLabel, greetingName, isDiscoverable, providerCoords, providerById, providerTradeNames, resolveServiceId, serviceById, services, subcategoryById, type ServiceIcon, type ServiceId } from "@/lib/velio/data";
 import { runWithBankId } from "@/lib/velio/bankid-gate";
 import { useVelio } from "@/lib/velio/store";
-import { jobPriceDetail } from "@/lib/velio/price";
+import { jobPriceDetail, listingPriceUnit } from "@/lib/velio/price";
 import { AppHeader } from "@/components/velio/header";
 import { markThreadRead, unreadCount } from "@/components/velio/chat-chrome";
 import { cn } from "@/lib/cn";
@@ -348,6 +348,7 @@ export function Home() {
                     place={provider.place ?? provider.area}
                     distance={distanceLabel(km)}
                     price={provider.price}
+                    unit={listingPriceUnit(provider.offers, provider.price)}
                     saved={favorites.includes(provider.id)}
                     onSave={() => toggleFavorite(provider.id)}
                     onOpen={() => useVelio.getState().openProvider(provider.id)}
@@ -464,6 +465,7 @@ function ProviderCard({
   place,
   distance,
   price,
+  unit = "kr",
   saved,
   onSave,
   onOpen,
@@ -478,6 +480,7 @@ function ProviderCard({
   place: string;
   distance: string;
   price: number;
+  unit?: "kr" | "kr/tim";
   saved: boolean;
   onSave: () => void;
   onOpen: () => void;
@@ -510,9 +513,9 @@ function ProviderCard({
             </span>
           </span>
         </span>
-        <span className="absolute right-3.5 bottom-3.5 text-right text-[14px] font-extrabold text-[#111111] tabular-nums">
+        <span className="absolute right-3.5 bottom-3.5 text-right text-[14px] font-extrabold text-[#111111] tabular-nums whitespace-nowrap">
           <span className="block text-[11px] font-medium text-[#6B7280]">från</span>
-          {price ? `${price} kr` : "Offert"}
+          {price ? `${price} ${unit}` : "Offert"}
         </span>
       </button>
       <button
