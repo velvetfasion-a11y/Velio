@@ -5,7 +5,7 @@ import { Elements, ExpressCheckoutElement, PaymentElement, useElements, useStrip
 import { loadStripe } from "@stripe/stripe-js/pure";
 import type { Appearance } from "@stripe/stripe-js";
 import { Check, ChevronRight } from "lucide-react";
-import { createPaymentIntent } from "@/lib/stripe/api";
+import { createPaymentIntent, payExtraCharge } from "@/lib/stripe/api";
 import { downloadInvoicePdf } from "@/lib/invoices";
 import {
   paymentReturnUrl,
@@ -84,7 +84,8 @@ export function PaymentSheet({
   useEffect(() => {
     if (!open || !live) return;
     let cancelled = false;
-    void createPaymentIntent(order.offerId)
+    const start = order.extraChargeId ? payExtraCharge(order.jobId, order.extraChargeId) : createPaymentIntent(order.offerId);
+    void start
       .then((result) => {
         if (!cancelled) {
           setClientSecret(result.clientSecret);
@@ -97,7 +98,7 @@ export function PaymentSheet({
     return () => {
       cancelled = true;
     };
-  }, [open, live, order.offerId]);
+  }, [open, live, order.offerId, order.jobId, order.extraChargeId]);
 
   useEffect(() => {
     if (!open) return;
@@ -217,6 +218,10 @@ export function PaymentSheet({
             method={methodLabel[method]}
             note={pdfNote}
             onPdf={() => {
+              if (order.extraChargeId) {
+                setPdfNote("Tillägget syns i din bokning.");
+                return;
+              }
               if (!paymentIntentId) {
                 setPdfNote("PDF:en skapas när betalningen är registrerad.");
                 return;
@@ -265,6 +270,9 @@ export function PaymentSheet({
               ) : null}
             </div>
             <p className="mt-3 text-[15px] text-[#5C534C]">{detail}</p>
+            {order.extraChargeId ? null : (
+              <p className="mt-1 text-[13px] text-[#1A1A1A]">Du betalar startpriset nu. Pengarna hålls säkert av Velio tills jobbet är klart.</p>
+            )}
             <p className="mt-1 text-[12px] text-[#8A8178]">Serviceavgift VELIO läggs till. Du får ett kvitto.</p>
 
             <div className="mt-6 grid grid-cols-2 gap-2.5">

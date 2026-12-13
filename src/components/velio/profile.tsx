@@ -38,6 +38,7 @@ import { Btn, Field, ProfilePhoto, ScreenHeader, SecurePayNote } from "@/compone
 import { asset } from "@/lib/velio/asset";
 import type { AddressHit } from "@/lib/velio/geo";
 import { AddressSearch } from "@/components/velio/address-search";
+import { JobEditSheet } from "@/components/velio/job-edit-sheet";
 import { ProfileVisibilityChoice } from "@/components/velio/profile-visibility";
 
 const faqs: { q: string; a: string; settings?: boolean }[] = [
@@ -283,6 +284,7 @@ export function ProfileScreens() {
   const setProfileVisibility = useVelio((state) => state.setProfileVisibility);
   const [openJobId, setOpenJobId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [editJobId, setEditJobId] = useState<string | null>(null);
   const [visibilityBusy, setVisibilityBusy] = useState(false);
   const accountId = useVelio((state) => state.accountId);
   const directory = useVelio((state) => state.directory);
@@ -495,9 +497,16 @@ export function ProfileScreens() {
                           </div>
                         </div>
                       ) : (
-                        <button type="button" onClick={() => setConfirmDeleteId(job.id)} className="h-10 rounded-full bg-[#111111] px-4 text-sm font-semibold text-white">
-                          Ta bort uppdrag
-                        </button>
+                        <div className="flex gap-2">
+                          {!job.status || job.status === "open" || job.status === "assigned" ? (
+                            <button type="button" onClick={() => setEditJobId(job.id)} className="h-10 flex-1 rounded-full bg-[#111111] px-4 text-sm font-semibold text-white">
+                              Redigera
+                            </button>
+                          ) : null}
+                          <button type="button" onClick={() => setConfirmDeleteId(job.id)} className="h-10 flex-1 rounded-full border border-line bg-paper px-4 text-sm font-semibold text-ink">
+                            Ta bort
+                          </button>
+                        </div>
                       )
                     ) : null}
                     {job.status === "assigned" ? (
@@ -542,6 +551,9 @@ export function ProfileScreens() {
             <p className="mt-1 text-sm text-muted">När du lägger upp ett uppdrag syns det här.</p>
           </div>
         )}
+        {editJobId && mine.some((job) => job.id === editJobId) ? (
+          <JobEditSheet job={mine.find((job) => job.id === editJobId)!} onClose={() => setEditJobId(null)} />
+        ) : null}
       </div>
     );
   }

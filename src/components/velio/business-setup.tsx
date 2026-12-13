@@ -642,7 +642,7 @@ export function BusinessSetup() {
                 </div>
                 <p className="mt-4 flex gap-2 rounded-2xl bg-sand px-3 py-3 text-sm leading-snug">
                   <Shield className="mt-0.5 size-4 shrink-0" />
-                  Pengarna blir tillgängliga 3 timmar efter att jobbet är klart. Sedan tar du ut dem under Saldo.
+                  Du tar ut dina pengar under Saldo.
                 </p>
               </div>
             </div>

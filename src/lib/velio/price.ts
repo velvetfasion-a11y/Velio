@@ -109,3 +109,19 @@ export function formatListingFromPrice(price: number, offers?: { priceType?: unk
 export function formatServiceOfferPrice(price: number, priceType?: unknown) {
   return `från ${sekAmount(price)} ${servicePriceUnit(priceType)}`;
 }
+
+/**
+ * Mirrors firestore.rules jobPriceIsLocked(): after payment (or once payment is in flight,
+ * paid out, or the job is no longer open/assigned) the agreed price can't be edited.
+ */
+export function jobPriceIsLocked(data: Record<string, unknown>): boolean {
+  const status = typeof data.status === "string" && data.status ? data.status : "open";
+  const payment = typeof data.paymentStatus === "string" ? data.paymentStatus : "";
+  const payout = typeof data.payoutStatus === "string" ? data.payoutStatus : "";
+  const transfer = typeof data.transferId === "string" ? data.transferId : "";
+  if (status !== "open" && status !== "assigned") return true;
+  if (payout && payout !== "none") return true;
+  if (transfer) return true;
+  if ("paidAt" in data && data.paidAt != null) return true;
+  return Boolean(payment) && !["requires_payment", "failed", "canceled"].includes(payment);
+}

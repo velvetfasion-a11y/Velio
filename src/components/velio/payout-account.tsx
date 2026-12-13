@@ -1,0 +1,128 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { Landmark } from "lucide-react";
+import { connectOnboardingLink, createAccountSession, createConnectAccount, manageConnectAccount } from "@/lib/stripe/api";
+import { paymentsMode, stripePublishableKey } from "@/lib/stripe/config";
+import { refreshWalletBalance } from "@/lib/velio/wallet-sync";
+import type { WalletState } from "@/lib/velio/wallet";
+
+/**
+ * "Utbetalningskonto & kort". Three states:
+ * none (Lägg till) and pending (Fortsätt) open Stripe Connect onboarding, connected (Ändra) opens the Stripe dashboard.
+ */
+export function PayoutAccountCard({ account }: { account: WalletState["account"] }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [panel, setPanel] = useState<ReactNode>(null);
+  const mode = paymentsMode();
+
+  const onboard = async () => {
+    const created = await createConnectAccount();
+    if (created.onboardingStatus === "complete") {
+      await refreshWalletBalance();
+      return;
+    }
+    // Embedded onboarding needs a publishable key from the same Stripe mode as velio-api, otherwise use the hosted page.
+    const sameMode = typeof created.livemode === "boolean" ? created.livemode === (mode === "live") : true;
+    if (!sameMode) {
+      const link = await connectOnboardingLink();
+      if (!link.url) throw new Error("Stripe-länken kunde inte skapas");
+      window.location.assign(link.url);
+      return;
+    }
+    const [{ loadConnectAndInitialize }, kit] = await Promise.all([import("@stripe/connect-js"), import("@stripe/react-connect-js")]);
+    const instance = loadConnectAndInitialize({
+      publishableKey: stripePublishableKey(),
+      fetchClientSecret: async () => (await createAccountSession()).clientSecret,
+      appearance: {
+        overlays: "dialog",
+        variables: { colorPrimary: "#111111", colorText: "#111111", buttonBorderRadius: "999px", fontFamily: "Inter, -apple-system, sans-serif" },
+      },
+    });
+    const { ConnectComponentsProvider, ConnectAccountOnboarding } = kit;
+    setPanel(
+      <ConnectComponentsProvider connectInstance={instance}>
+        <ConnectAccountOnboarding
+          onExit={() => {
+            setPanel(null);
+            void refreshWalletBalance();
+          }}
+        />
+      </ConnectComponentsProvider>,
+    );
+  };
+
+  const act = async () => {
+    setError("");
+    if (mode === "demo") {
+      setError("Utbetalningar öppnas när kontot är kopplat.");
+      return;
+    }
+    setBusy(true);
+    try {
+      if (account.state === "connected") {
+        const { url } = await manageConnectAccount();
+        if (!url) throw new Error("Stripe-länken kunde inte skapas");
+        window.location.assign(url);
+        return;
+      }
+      await onboard();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Det gick inte att öppna Stripe");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const connected = account.state === "connected";
+  const title = connected ? (account.kind === "card" ? "Kort" : "Bankkonto") : "Inget konto kopplat";
+  const detail = connected
+    ? account.last4
+      ? `•••• ${account.last4}`
+      : "Kopplat"
+    : account.state === "pending"
+      ? "Registreringen är inte klar"
+      : "Lägg till konto eller kort för uttag";
+  const label = connected ? "Ändra" : account.state === "pending" ? "Fortsätt" : "Lägg till";
+
+  return (
+    <section className="mt-4 rounded-[1.3rem] border border-line bg-paper p-4" aria-label="Utbetalningskonto och kort">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-sm font-semibold tracking-wide text-muted">Utbetalningskonto &amp; kort</h3>
+        <span
+          className={
+            connected
+              ? "rounded-full bg-[#EEF7F0] px-2.5 py-1 text-[11px] font-semibold text-[#166534]"
+              : "rounded-full bg-soft px-2.5 py-1 text-[11px] font-semibold text-muted"
+          }
+        >
+          {connected ? "Kopplat" : account.state === "pending" ? "Pågår" : "Ej kopplat"}
+        </span>
+      </div>
+      <div className="mt-3 flex items-center gap-3">
+        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-soft">
+          <Landmark className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold">{title}</p>
+          <p className="truncate text-sm text-muted tabular-nums">{detail}</p>
+        </div>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void act()}
+          className={
+            connected
+              ? "h-10 shrink-0 rounded-full border border-line bg-paper px-5 text-sm font-semibold disabled:opacity-50"
+              : "h-10 shrink-0 rounded-full bg-brown px-5 text-sm font-semibold text-paper disabled:opacity-50"
+          }
+        >
+          {busy ? "Öppnar…" : label}
+        </button>
+      </div>
+      {error ? <p className="mt-2 text-sm text-[#9B2C2C]">{error}</p> : null}
+      {panel ? <div className="mt-4">{panel}</div> : null}
+    </section>
+  );
+}

@@ -1,0 +1,180 @@
+/**
+ * Worker wallet: what can be withdrawn from the Connect account and the withdrawal itself.
+ * - walletBalance: available/pending (kr) on the worker's connected account plus the payout account (last 4).
+ * - planWithdrawal: amount + method -> öre math. Direkt costs 15 kr, taken from the amount sent.
+ * - createWithdrawal: one Stripe payout (standard or instant) on the connected account, recorded in payouts/.
+ *   Direkt: after the payout, the 15 kr fee is pulled to the platform with a Stripe Account Debit
+ *   (charges.create with source = the connected account). Supported because VELIO is the
+ *   losses_collector for its Express accounts and both sides are in SE (SEPA region).
+ * Payouts are manual, so the worker decides when money leaves VELIO.
+ */
+import { FieldValue } from "firebase-admin/firestore";
+import { refreshConnectStatus } from "./connect-account.js";
+import { upsertAlert } from "./alerts.js";
+
+export const INSTANT_FEE_ORE = 1500;
+export const MAX_WITHDRAWAL_SEK = 1_000_000;
+
+function httpError(message, status = 400) {
+  return Object.assign(new Error(message), { status });
+}
+
+function sumSek(rows) {
+  return (rows || []).filter((row) => String(row.currency || "").toLowerCase() === "sek").reduce((total, row) => total + (Number(row.amount) || 0), 0);
+}
+
+/** Payout account shown to the worker. Prefers the default for SEK. */
+export function pickPayoutAccount(list) {
+  const rows = Array.isArray(list) ? list : [];
+  const best = rows.find((row) => row.default_for_currency) || rows[0];
+  if (!best) return { last4: "", kind: "", bankName: "" };
+  return {
+    last4: String(best.last4 || ""),
+    kind: best.object === "card" ? "card" : "bank",
+    bankName: String(best.bank_name || best.brand || ""),
+  };
+}
+
+export function planWithdrawal({ amountSek, method }) {
+  const amount = Number(amountSek);
+  if (!Number.isInteger(amount) || amount <= 0) throw httpError("Ange ett belopp i hela kronor");
+  if (amount > MAX_WITHDRAWAL_SEK) throw httpError("Beloppet är för stort");
+  if (method !== "standard" && method !== "instant") throw httpError("Välj hur du vill ta ut pengarna");
+  const grossOre = amount * 100;
+  const feeOre = method === "instant" ? INSTANT_FEE_ORE : 0;
+  const netOre = grossOre - feeOre;
+  if (netOre <= 0) throw httpError("Beloppet måste vara högre än avgiften på 15 kr");
+  return { method, grossOre, feeOre, netOre };
+}
+
+/**
+ * Account Debit: moves the Direkt fee from the worker's Stripe balance to the platform.
+ * Idempotent per withdrawal request, so a retried request never takes the fee twice.
+ * Never throws: the payout already left, so a failure is recorded and raised as an alert.
+ */
+export async function collectInstantFee({ db, stripe, uid, accountId, payoutId, feeOre, key }) {
+  if (!feeOre) return { feeStatus: "none", feePaymentId: "" };
+  try {
+    const debit = await stripe.charges.create(
+      {
+        amount: feeOre,
+        currency: "sek",
+        source: accountId,
+        description: "VELIO avgift direktutbetalning",
+        metadata: { velioUid: uid, payoutId, kind: "instant_payout_fee" },
+      },
+      { idempotencyKey: "instant-fee:" + uid + ":" + key },
+    );
+    return { feeStatus: "collected", feePaymentId: String(debit?.id || "") };
+  } catch (error) {
+    await upsertAlert(db, {
+      key: "instant_fee_failed:" + payoutId,
+      type: "instant_fee_failed",
+      severity: "warning",
+      title: "Avgift för direktutbetalning kunde inte dras",
+      body: feeOre / 100 + " kr från " + accountId + " (" + payoutId + "): " + (error?.message || "okänt fel"),
+    }).catch(() => undefined);
+    return { feeStatus: "failed", feePaymentId: "" };
+  }
+}
+
+export async function walletBalance({ db, stripe, uid }) {
+  const status = await refreshConnectStatus({ db, stripe, uid });
+  const base = {
+    accountId: status.accountId,
+    connected: false,
+    onboardingStatus: status.missing ? "none" : status.stripeOnboardingStatus,
+    accountState: status.stripeAccountState,
+    available: 0,
+    pending: 0,
+    last4: "",
+    accountKind: "",
+    bankName: "",
+  };
+  if (status.missing || status.stripeOnboardingStatus !== "complete") return base;
+  const opts = { stripeAccount: status.accountId };
+  const [balance, account, externals] = await Promise.all([
+    stripe.balance.retrieve(opts),
+    stripe.accounts.retrieve(status.accountId),
+    stripe.accounts.listExternalAccounts(status.accountId, { limit: 5 }).catch(() => ({ data: [] })),
+  ]);
+  // The worker withdraws when they choose to, so money must not leave on Stripe's own schedule.
+  if (account?.settings?.payouts?.schedule?.interval && account.settings.payouts.schedule.interval !== "manual") {
+    await stripe.accounts
+      .update(status.accountId, { settings: { payouts: { schedule: { interval: "manual" } } } })
+      .catch(() => undefined);
+  }
+  const payoutAccount = pickPayoutAccount(externals?.data?.length ? externals.data : account?.external_accounts?.data);
+  return {
+    ...base,
+    connected: true,
+    available: Math.floor(sumSek(balance.available) / 100),
+    pending: Math.floor(sumSek(balance.pending) / 100),
+    last4: payoutAccount.last4,
+    accountKind: payoutAccount.kind,
+    bankName: payoutAccount.bankName,
+  };
+}
+
+/** Stripe Express dashboard, where the worker changes bank account or card. */
+export async function manageLink({ db, stripe, uid }) {
+  const status = await refreshConnectStatus({ db, stripe, uid });
+  if (status.missing || !status.accountId) throw httpError("Koppla ett utbetalningskonto först", 409);
+  const link = await stripe.accounts.createLoginLink(status.accountId);
+  return { url: link.url };
+}
+
+export async function createWithdrawal({ db, stripe, uid, amountSek, method, requestId }) {
+  const plan = planWithdrawal({ amountSek, method });
+  const key = String(requestId || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 60);
+  if (!key) throw httpError("requestId saknas");
+  const status = await refreshConnectStatus({ db, stripe, uid });
+  if (status.missing || status.stripeOnboardingStatus !== "complete") {
+    throw httpError("Koppla ett utbetalningskonto först", 409);
+  }
+  const opts = { stripeAccount: status.accountId };
+  const balance = await stripe.balance.retrieve(opts);
+  const availableOre = sumSek(balance.available);
+  if (plan.grossOre > availableOre) throw httpError("Beloppet är högre än det du kan ta ut", 409);
+  let payout;
+  try {
+    payout = await stripe.payouts.create(
+      {
+        amount: plan.netOre,
+        currency: "sek",
+        method: plan.method,
+        metadata: { velioUid: uid, grossOre: String(plan.grossOre), feeOre: String(plan.feeOre) },
+      },
+      { stripeAccount: status.accountId, idempotencyKey: `withdraw:${uid}:${key}` },
+    );
+  } catch (error) {
+    if (plan.method === "instant" && /instant/i.test(String(error?.message || ""))) {
+      throw httpError("Direktutbetalning kräver ett betalkort på kontot. Välj 24 timmar eller ändra kontot.", 409);
+    }
+    throw error;
+  }
+  const fee = await collectInstantFee({ db, stripe, uid, accountId: status.accountId, payoutId: payout.id, feeOre: plan.feeOre, key });
+  await db.collection("payouts").doc(payout.id).set({
+    ownerId: uid,
+    kind: "withdrawal",
+    payoutId: payout.id,
+    method: plan.method,
+    amount: plan.grossOre,
+    feeOre: plan.feeOre,
+    netOre: plan.netOre,
+    feeStatus: fee.feeStatus,
+    feePaymentId: fee.feePaymentId,
+    status: payout.status || "pending",
+    arrivalDate: payout.arrival_date || null,
+    createdAt: FieldValue.serverTimestamp(),
+  });
+  return {
+    payoutId: payout.id,
+    method: plan.method,
+    amount: plan.grossOre / 100,
+    fee: plan.feeOre / 100,
+    net: plan.netOre / 100,
+    feeStatus: fee.feeStatus,
+    status: payout.status || "pending",
+  };
+}

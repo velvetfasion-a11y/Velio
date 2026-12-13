@@ -34,7 +34,7 @@ import {
 import { chatDtoToMsg, previewMessageText, resolveTakeRequestStatuses } from "@/lib/velio/chat-codec";
 import { isStaticHost, localSetAccountMode } from "@/lib/velio/local-auth";
 import { isCloudActive, setPreferCustomer } from "@/lib/firebase/session";
-import { emptyWallet, type PayoutSpeed, type WalletState } from "@/lib/velio/wallet";
+import { emptyWallet, type WalletState } from "@/lib/velio/wallet";
 import { isPersonnummerShaped, type CompanyFormId } from "@/lib/velio/company";
 import { hasLiveIdentity, liveIdentityPublishToast } from "@/lib/velio/identity-label";
 import type { ServiceOffer, ServicePriceType } from "@/lib/velio/price";
@@ -287,9 +287,27 @@ export type PostedJob = {
   ownerId?: string;
   ownerName?: string;
   status?: string;
+  /** Paid (or past open/assigned): price fields are locked; growth goes through Tilläggsbelopp. */
+  priceLocked?: boolean;
   /** Approximate job position (~500 m grid). */
   lat?: number;
   lng?: number;
+};
+
+export type PostedJobEdit = {
+  subcategoryId?: string;
+  title: string;
+  text: string;
+  when: string;
+  address: string;
+  addressChanged: boolean;
+  lat?: number;
+  lng?: number;
+  priceType: "quote" | "budget" | "fixed" | "hourly";
+  price: number;
+  estHours?: number;
+  /** Set when the job is paid: price fields are left untouched. */
+  priceLocked?: boolean;
 };
 
 export type CheckoutDraft = {
@@ -300,6 +318,8 @@ export type CheckoutDraft = {
   workerId: string;
   whenLabel?: string;
   priceSek: number;
+  /** Set when paying an approved Tilläggsbelopp instead of the offer. */
+  extraChargeId?: string;
 };
 
 export type JobOffer = {
@@ -515,8 +535,6 @@ type VelioState = {
   kycPending: { document: "passport" | "national-id" | "driving-licence"; submittedAt: string; reference: string } | null;
   markKycPending: (input: { document: "passport" | "national-id" | "driving-licence"; reference: string }) => void;
   wallet: WalletState;
-  connectPayoutBank: (bank: { clearing: string; account: string }) => void;
-  requestPayout: (amount: number, speed: PayoutSpeed) => string | { id: string; amount: number; fee: number; net: number; speed: PayoutSpeed };
   publishDemoBusiness: (listing: Listing) => void;
   /** In memory only. A completed BankID collect can set this. Never persisted. */
   bankIdPersonalNumber: string | null;
@@ -617,6 +635,7 @@ type VelioState = {
   setAccountMode: (mode: "customer" | "business") => void;
   addPosted: (job: Omit<PostedJob, "id">) => Promise<boolean>;
   removePosted: (jobId: string) => Promise<boolean>;
+  updatePosted: (jobId: string, edit: PostedJobEdit) => Promise<boolean>;
   setProfileVisibility: (visibility: "public" | "private") => Promise<void>;
   /** Moves the worker's job area (centre + radius) and refreshes the job list. */
   setWorkArea: (input: { place: string; lat: number; lng: number; radiusKm: number }) => Promise<boolean>;
@@ -2091,10 +2110,6 @@ export const useVelio = create<VelioState>()(
           kycPending: { document, reference, submittedAt: new Date().toISOString() },
         });
       },
-      connectPayoutBank: () => {
-        get().showToast("Bankkoppling är inte aktiverad. Inget sparas och ingen bank tar emot uppgifterna.");
-      },
-      requestPayout: () => "Utbetalningar är inte kopplade. Ingen bank tar emot pengar.",
       publishDemoBusiness: (listing) => {
         const profile = get().profile;
         const id = get().accountId;
@@ -2229,7 +2244,7 @@ export const useVelio = create<VelioState>()(
             try {
               const { releasePayout } = await import("@/lib/stripe/api");
               await releasePayout(jobId);
-              get().showToast("Jobbet är klart. Utbetalningen väntar tre timmar.");
+              get().showToast("Jobbet är klart.");
             } catch {
               get().showToast("Jobbet är markerat som klart.");
             }
@@ -2348,6 +2363,46 @@ export const useVelio = create<VelioState>()(
           ...(listing ? { listing: { ...listing, lat: point.lat, lng: point.lng, radiusKm: km, areas: [serviceArea] } } : {}),
         });
         return true;
+      },
+      updatePosted: async (jobId, edit) => {
+        const previous = get().posted;
+        const job = previous.find((item) => item.id === jobId);
+        const accountId = get().accountId;
+        if (!job || (accountId && job.ownerId && job.ownerId !== accountId)) {
+          get().showToast("Du kan bara redigera dina egna uppdrag");
+          return false;
+        }
+        const title = edit.title.trim();
+        if (job.priceLocked) {
+          // Paid job: never send a new price; the rules reject it. Keep what was agreed.
+          edit = { ...edit, priceType: job.priceType ?? (job.rate === "hour" ? "hourly" : "fixed"), price: job.price, ...(job.estHours ? { estHours: job.estHours } : { estHours: undefined }), priceLocked: true };
+        }
+        const next: PostedJob = {
+          ...job,
+          ...(edit.subcategoryId ? { subcategoryId: edit.subcategoryId } : {}),
+          text: edit.text.trim(),
+          when: edit.when.trim() || job.when,
+          address: edit.addressChanged && edit.address.trim() ? edit.address.trim() : job.address,
+          rate: edit.priceType === "hourly" ? "hour" : "fixed",
+          price: edit.priceType === "quote" ? 0 : edit.price,
+          priceType: edit.priceType,
+        };
+        if (title) next.title = title;
+        else delete next.title;
+        if (edit.priceType === "hourly" && edit.estHours && edit.estHours > 0) next.estHours = edit.estHours;
+        else delete next.estHours;
+        set({ posted: previous.map((item) => (item.id === jobId ? next : item)) });
+        try {
+          const { updateCloudJob } = await import("@/lib/firebase/cloud");
+          await updateCloudJob(jobId, { ...edit, title });
+          get().showToast("Uppdraget är uppdaterat");
+          return true;
+        } catch (error) {
+          set({ posted: get().posted.map((item) => (item.id === jobId ? job : item)) });
+          const { cloudErrorSv } = await import("@/lib/firebase/cloud");
+          get().showToast(cloudErrorSv(error));
+          return false;
+        }
       },
       setProfileVisibility: async (visibility) => {
         const own = ownBusiness({ accountId: get().accountId, directory: get().directory, loggedIn: get().loggedIn });

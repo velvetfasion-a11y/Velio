@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { FileText, Star, Bell, Heart, BadgeCheck, Shield, Calendar, MessageCircle, Clock, ChevronDown, ChevronRight, MapPin, Camera, Wrench, Navigation, ClipboardCheck, Car, Check, Coins, CreditCard, Mic, Send, Briefcase, Pencil, Ban, ClipboardList, Headphones, X, Lock, ShieldCheck, Receipt, type LucideIcon } from "lucide-react";
 import { kr, providerById, providerDescription, providerTradeNames, ratingLabel, serviceById, sortLabels, whenOptions, type SortKey } from "@/lib/velio/data";
 import { ownBusiness, useVelio, bookingStatusLabel, type Booking, type ChatCard, type ChatMsg } from "@/lib/velio/store";
@@ -23,6 +23,7 @@ import { MissedCallCard } from "@/components/velio/call-screen";
 import { MISSED_CALL_TEXT } from "@/lib/calls/ice";
 import { paymentsConnected } from "@/lib/stripe/config";
 import { companyFormLabel, publicOrgNumber } from "@/lib/velio/company";
+import { ExtraChargesPanel } from "@/components/velio/extra-charges";
 
 /**
  * One way into payment: the real Stripe PaymentSheet for the worker's offer.
@@ -176,6 +177,13 @@ async function linkedJobId(peerId: string) {
   );
   if (offer) return offer.jobId;
   return "";
+}
+
+/** Startpris + Tillägg = Totalt, and the Tilläggsbelopp flow, on a paid booking. */
+function JobExtras({ peerId }: { peerId: string }) {
+  const resolveJobId = useCallback(() => linkedJobId(peerId), [peerId]);
+  if (!peerId) return null;
+  return <ExtraChargesPanel peerId={peerId} resolveJobId={resolveJobId} />;
 }
 
 async function publishCard(peerId: string, card: ChatCard, jobId?: string) {
@@ -1360,6 +1368,7 @@ function SyncedPeerChat({
           </div>
         </div>
       ) : null}
+      <JobExtras peerId={peerId} />
       <ChatComposer draft={draft} setDraft={setDraft} onSend={onSend} onAttach={() => showToast("Bifoga bild kommer snart")} />
     </div>
   );
@@ -1720,6 +1729,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
         })}
       </div>
 
+      {cancelled ? null : <JobExtras peerId={threadKey} />}
       {cancelled ? null : (
       <>
       <div className="flex shrink-0 gap-1.5 overflow-x-auto border-t border-[#ECEEF1] bg-white px-3 py-2 [scrollbar-width:none]">
