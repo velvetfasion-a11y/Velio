@@ -1044,6 +1044,28 @@ export async function setWorkerVisibility(visibility: "public" | "private") {
   });
 }
 
+/**
+ * Moves the worker's job area (the "outside your work area" prompt and the area chip on the job list).
+ * Public fields only: district/city label, ~500 m grid centre and radius. Never the street or exact position.
+ */
+export async function updateWorkerArea(input: { place: string; lat: number; lng: number; radiusKm: number }) {
+  const uid = uidOrThrow();
+  if (!Number.isFinite(input.lat) || !Number.isFinite(input.lng)) throw new Error("Platsen saknar koordinater");
+  const radiusKm = Math.min(500, Math.max(1, Math.round(input.radiusKm || 15)));
+  const label = publicAreaLabel(input.place) || "Sverige";
+  await updateDoc(doc(db(), "businesses", uid), {
+    serviceArea: publicServiceArea(label, radiusKm),
+    ...fuzzCoords({ lat: input.lat, lng: input.lng }),
+    radiusKm,
+    updatedAt: serverTimestamp(),
+  });
+  const city = label.replace(/\d+/g, "").trim().slice(0, 80);
+  if (city && city !== "Sverige") {
+    await updateDoc(doc(db(), "profiles", uid), { city, updatedAt: serverTimestamp() }).catch(() => undefined);
+  }
+  return { label, radiusKm };
+}
+
 /** Separate write so publishing still works if the server rules do not know these fields yet. */
 async function saveBusinessGeo(ref: ReturnType<typeof doc>, input: { lat?: number; lng?: number; radiusKm?: number }) {
   const geo: Record<string, unknown> = {};

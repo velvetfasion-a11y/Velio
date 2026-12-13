@@ -2,11 +2,13 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import {
   areaCoords,
+  fuzzCoords,
   initialsOf,
   kr,
   providerById,
   providers,
   contactEmail,
+  publicAreaLabel,
   publicDisplayName,
   serviceById,
   setProviders,
@@ -616,6 +618,8 @@ type VelioState = {
   addPosted: (job: Omit<PostedJob, "id">) => Promise<boolean>;
   removePosted: (jobId: string) => Promise<boolean>;
   setProfileVisibility: (visibility: "public" | "private") => Promise<void>;
+  /** Moves the worker's job area (centre + radius) and refreshes the job list. */
+  setWorkArea: (input: { place: string; lat: number; lng: number; radiusKm: number }) => Promise<boolean>;
   takePostedJob: (job: PostedJob) => void;
   answerTakeRequest: (peerKey: string, messageId: string, status: "accepted" | "declined") => void;
   submitReview: (rating: number, tip: number) => void;
@@ -2312,6 +2316,38 @@ export const useVelio = create<VelioState>()(
           get().showToast(cloudErrorSv(error));
           return false;
         }
+      },
+      setWorkArea: async ({ place, lat, lng, radiusKm }) => {
+        const id = get().accountId;
+        if (!id || !Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+        let label = publicAreaLabel(place) || "Sverige";
+        let km = Math.min(500, Math.max(1, Math.round(radiusKm || 15)));
+        if (isCloudActive()) {
+          try {
+            const { updateWorkerArea } = await import("@/lib/firebase/cloud");
+            const saved = await updateWorkerArea({ place, lat, lng, radiusKm: km });
+            label = saved.label;
+            km = saved.radiusKm;
+          } catch (error) {
+            const { cloudErrorSv } = await import("@/lib/firebase/cloud");
+            get().showToast(cloudErrorSv(error));
+            return false;
+          }
+        }
+        const point = fuzzCoords({ lat, lng });
+        const serviceArea = label + " · " + km + " km";
+        const directory = get().directory.map((item) =>
+          item.id === id || item.id === "biz-" + id
+            ? { ...item, lat: point.lat, lng: point.lng, radiusKm: km, area: label, place: label, areas: [serviceArea] }
+            : item,
+        );
+        syncDirectory(directory);
+        const listing = get().listing;
+        set({
+          directory,
+          ...(listing ? { listing: { ...listing, lat: point.lat, lng: point.lng, radiusKm: km, areas: [serviceArea] } } : {}),
+        });
+        return true;
       },
       setProfileVisibility: async (visibility) => {
         const own = ownBusiness({ accountId: get().accountId, directory: get().directory, loggedIn: get().loggedIn });

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeftRight, Briefcase, Calendar, Check, ChevronLeft, ChevronRight, Clock, Coffee, MapPin, MessageCircle } from "lucide-react";
-import { approximateJobCoords, distanceKm, greetingName, serviceById, SERVICE_IDS, type ServiceId } from "@/lib/velio/data";
+import { approximateJobCoords, distanceKm, greetingName, publicAreaLabel, serviceById, SERVICE_IDS, type ServiceId } from "@/lib/velio/data";
+import { OutsideAreaBanner, useOutsideWorkArea, WorkAreaChip, WorkAreaSheet } from "@/components/velio/work-area";
 import { jobPriceCard, jobPriceDetail } from "@/lib/velio/price";
 import { hoursOn, loadSchedule, sameLocalDay, saveSchedule, weekDates, withDateHours, type DayHours, type WorkSchedule } from "@/lib/velio/schedule";
 import { ownBusiness, useVelio, type PostedJob } from "@/lib/velio/store";
@@ -91,6 +92,7 @@ export function BusinessHome() {
   const [breakFrom, setBreakFrom] = useState("12:00");
   const [breakTo, setBreakTo] = useState("13:00");
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
+  const [areaOpen, setAreaOpen] = useState(false);
   const setSheet = useVelio((state) => state.setSheet);
   useEffect(() => {
     setSchedule(loadSchedule());
@@ -130,6 +132,11 @@ export function BusinessHome() {
   const radiusKm = own?.radiusKm ?? listing?.radiusKm ?? 0;
   const canFilterDistance = typeof workerLat === "number" && typeof workerLng === "number" && radiusKm > 0;
   const workerPoint = canFilterDistance ? { lat: workerLat as number, lng: workerLng as number } : null;
+  // Job area shown on the chip and in the "outside your work area" prompt, e.g. "Stockholm" from "Stockholm · 15 km".
+  const areaLabel = publicAreaLabel(own?.areas?.[0] ?? listing?.areas?.[0] ?? own?.place ?? "") || (own ? own.area : "");
+  const areaPrompt = useOutsideWorkArea({ enabled: loggedIn && Boolean(own), center: workerPoint, radiusKm });
+  const areaSheet = areaOpen ? <WorkAreaSheet label={areaLabel} radiusKm={radiusKm} onClose={() => setAreaOpen(false)} /> : null;
+  const areaChip = own ? <WorkAreaChip label={areaLabel} radiusKm={radiusKm} onOpen={() => setAreaOpen(true)} /> : null;
   const ownOpen = posted.filter((job) => {
     if (!accountId || job.ownerId !== accountId) return false;
     return job.status !== "cancelled" && job.status !== "completed" && job.status !== "worker_completed";
@@ -148,7 +155,10 @@ export function BusinessHome() {
 
   if (offersOpen) {
     return (
+      <>
+      {areaSheet}
       <OffersPage
+        areaChip={areaChip}
         offers={offers}
         posted={listedJobs.map((job) => ({
           id: job.id,
@@ -213,6 +223,7 @@ export function BusinessHome() {
           go("posted");
         }}
       />
+      </>
     );
   }
 
@@ -282,8 +293,9 @@ export function BusinessHome() {
             </span>
           </button>
         </div>
-        {tradeNames.length ? (
+        {tradeNames.length || areaChip ? (
           <div className="biz-scroll -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 sm:-mx-6 sm:px-6">
+            {areaChip}
             {tradeIds.map((id, index) => (
               <span key={id} style={{ ["--stagger" as string]: index + 1 }} className="velio-card-in inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-[#F3F4F6] px-3 text-[13px] font-semibold text-[#111111]">
                 <span aria-hidden>{badgeFor(id).emoji}</span> {serviceById(id)?.name ?? badgeFor(id).short}
@@ -292,6 +304,16 @@ export function BusinessHome() {
             {otherTrade ? <span className="inline-flex h-8 shrink-0 items-center rounded-full bg-[#F3F4F6] px-3 text-[13px] font-semibold">✨ {otherTrade}</span> : null}
           </div>
         ) : null}
+        {areaPrompt.outside ? (
+          <OutsideAreaBanner
+            areaLabel={areaLabel}
+            outside={areaPrompt.outside}
+            radiusKm={radiusKm > 0 ? radiusKm : 15}
+            onDismiss={areaPrompt.dismiss}
+            onSwitched={areaPrompt.clear}
+          />
+        ) : null}
+        {areaSheet}
 
         <div className="mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] lg:gap-8">
           <div>
@@ -511,6 +533,11 @@ export function BusinessHome() {
                       <button type="button" onClick={() => now && setEditing(true)} className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[15px] font-bold text-white">
                         Ställ in jobbtider
                       </button>
+                      {canFilterDistance ? (
+                        <button type="button" onClick={() => setAreaOpen(true)} className="velio-tap mt-2 h-11 w-full rounded-full text-[14px] font-bold text-[#2563EB]">
+                          Fel område? Byt jobbområde{areaLabel ? " (" + areaLabel + ")" : ""}
+                        </button>
+                      ) : null}
                     </>
                   )}
                 </div>
@@ -583,7 +610,9 @@ function OffersPage({
   onDecline,
   onDeleteOwn,
   onManageOwn,
+  areaChip,
 }: {
+  areaChip?: React.ReactNode;
   offers: Offer[];
   posted: Offer[];
   ownPosted: Offer[];
@@ -639,6 +668,7 @@ function OffersPage({
         <div className="min-w-0 flex-1">
           <h1 className="text-[2rem] leading-none font-extrabold tracking-[-0.03em] text-[#111111]">Se uppdrag</h1>
           <p className="mt-1.5 text-[14px] text-[#6B7280]">Nya jobb från kunder som matchar din profil.</p>
+          {areaChip ? <div className="mt-2.5 flex">{areaChip}</div> : null}
         </div>
         <div className="flex shrink-0 items-center gap-1 rounded-full bg-[#F3F4F6] p-1" role="tablist" aria-label="Visa som">
           <button type="button" role="tab" aria-selected={view === "map"} onClick={() => setView("map")} className={cn("velio-tap inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-bold transition-colors duration-200", view === "map" ? "bg-[#111111] text-white" : "text-[#6B7280]")}>
