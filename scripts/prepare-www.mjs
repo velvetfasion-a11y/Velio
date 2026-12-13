@@ -2,6 +2,7 @@
 // into www/ for Capacitor, and turns on VELIO app mode in every HTML page.
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { patchGoogleAuth } from "./patch-google-auth.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const out = join(root, "www");
@@ -22,9 +23,17 @@ for (const name of readdirSync(root)) {
 // The site enters app mode (data-velio="app") from localStorage "velio-entered" or
 // display-mode: standalone. A WKWebView is neither, so set the flag before the
 // site's own boot script runs. "velio-native" lets the site detect the iOS shell.
+const NATIVE_CSS =
+  // Full-bleed on every iPhone: the site caps its phone frame at 26.25rem (420px), which leaves white strips
+  // on wider iPhones (Plus/Pro Max). Keep content below the status bar and the bottom bar above the home indicator.
+  "html[data-velio-native]{background:#fff}" +
+  "html[data-velio-native] .max-w-phone{max-width:none;padding-top:env(safe-area-inset-top);background-color:#fff}" +
+  "html[data-velio-native] .max-w-phone header.sticky{padding-top:.5rem}" +
+  "html[data-velio-native] .max-w-phone nav.absolute.bottom-3{bottom:max(.75rem,calc(env(safe-area-inset-bottom) - .25rem))}";
 const SNIPPET =
   '<script>(function(){var d=document.documentElement;d.setAttribute("data-velio","app");' +
-  'd.setAttribute("data-velio-native","ios");try{localStorage.setItem("velio-entered","1")}catch(e){}})();<\/script>';
+  'd.setAttribute("data-velio-native","ios");try{localStorage.setItem("velio-entered","1")}catch(e){}})();<\/script>' +
+  "<style>" + NATIVE_CSS + "</style>";
 
 let pages = 0;
 const walk = (dir) => {
@@ -41,5 +50,6 @@ const walk = (dir) => {
   }
 };
 walk(out);
+patchGoogleAuth(out);
 if (!readdirSync(out).includes("index.html")) throw new Error("www/index.html missing: static export not found");
 console.log("www ready: " + pages + " HTML pages in app mode");

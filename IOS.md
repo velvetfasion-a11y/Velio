@@ -50,4 +50,14 @@ const ALLOWED = new Set([
 ]);
 ```
 
-Google sign-in via redirect does not work inside an embedded web view (Google blocks it). Email/SMS/BankID flows should be tested in TestFlight.
+## Google sign-in in the app
+Google blocks OAuth in embedded web views, so in the app "Fortsätt med Google" uses a native plugin instead of Firebase's popup:
+- `ios/App/App/VelioGoogleAuth.swift` runs the Google authorization-code flow with PKCE in ASWebAuthenticationSession,
+  using the Google iOS OAuth client of the Firebase iOS app `nu.velio.app` (project velio-se, no client secret), and returns the Google ID token.
+- `scripts/patch-google-auth.mjs` (run by `npm run sync`, only on the copy in www/) makes the site's Google function call that plugin
+  inside the app, then `signInWithCredential` on the Firebase web SDK. The website is unchanged and still uses the popup.
+  If the site bundle changes shape the patch fails the build instead of shipping a broken button.
+
+## Layout in the app
+`scripts/prepare-www.mjs` injects CSS (only when `data-velio-native` is set) that drops the 420px phone-frame cap, pads for the status bar and lifts the bottom bar above the home indicator.
+`VelioBridgeViewController` passes the device safe-area insets to the web view (SwiftUI's ignoresSafeArea had zeroed env(safe-area-inset-*)).
