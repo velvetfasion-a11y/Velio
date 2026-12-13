@@ -5,6 +5,7 @@ import { adminDb } from "../../lib/firebase.js";
 import { connectStatusFromAccount } from "../../lib/connect-account.js";
 import { handleChargeRefunded, handleDisputeEvent, shouldApplyPaymentUpdate, trustedSplit } from "../../lib/stripe-events.js";
 import { applyStripeIdentityEvent } from "../../lib/stripe-identity.js";
+import { applyExtraChargeIntent, findExtraByIntent, handleExtraChargeRefunded, handleExtraDispute, isExtraIntent } from "../../lib/extra-charges.js";
 import { stripeClient, stripeIsLive, webhookSecrets } from "../../lib/stripe.js";
 
 export const config = { api: { bodyParser: false } };
@@ -49,7 +50,12 @@ export default async function handler(req, res) {
   }
   const db = adminDb();
   try {
-    if (event.type === "payment_intent.succeeded" || event.type === "payment_intent.payment_failed") {
+    const extraIntentEvent = (event.type === "payment_intent.succeeded" || event.type === "payment_intent.payment_failed") && isExtraIntent(event.data.object);
+    if (extraIntentEvent) {
+      // Tilläggsbelopp: its own PaymentIntent, recorded on the extra, never on the job's payment fields.
+      await applyExtraChargeIntent(db, stripe, event.data.object, event.type === "payment_intent.succeeded" ? "succeeded" : "failed");
+    }
+    if (!extraIntentEvent && (event.type === "payment_intent.succeeded" || event.type === "payment_intent.payment_failed")) {
       const intent = event.data.object;
       const status = event.type === "payment_intent.succeeded" ? "succeeded" : "failed";
       const jobId = intent.metadata?.jobId;
@@ -137,16 +143,32 @@ export default async function handler(req, res) {
       }
     }
     if (event.type === "charge.dispute.created" || event.type === "charge.dispute.updated" || event.type === "charge.dispute.closed") {
-      await handleDisputeEvent(db, stripe, event);
+      const disputed = event.data.object;
+      const disputedIntent = typeof disputed.payment_intent === "string" ? disputed.payment_intent : disputed.payment_intent?.id;
+      const extraFound = await findExtraByIntent(db, disputedIntent);
+      if (extraFound) await handleExtraDispute(db, stripe, event, extraFound);
+      else await handleDisputeEvent(db, stripe, event);
     }
     if (event.type === "charge.refunded") {
-      await handleChargeRefunded(db, stripe, event.data.object);
+      const refunded = event.data.object;
+      const refundedIntent = typeof refunded.payment_intent === "string" ? refunded.payment_intent : refunded.payment_intent?.id;
+      const extraFound = await findExtraByIntent(db, refundedIntent);
+      if (extraFound) await handleExtraChargeRefunded(db, stripe, refunded, extraFound);
+      else await handleChargeRefunded(db, stripe, refunded);
     }
     if (event.type === "transfer.created" || event.type === "transfer.updated" || event.type === "transfer.reversed") {
       const transfer = event.data.object;
       // transfer_group is also set on the PaymentIntent, so it is not a payout id.
       const jobId = transfer.metadata?.jobId;
-      if (jobId) {
+      const extraTransferId = transfer.metadata?.extraId;
+      if (jobId && extraTransferId) {
+        // A Tilläggsbelopp transfer: update the extra, never the job's own transferId.
+        await db.collection("jobs").doc(jobId).collection("extraCharges").doc(extraTransferId).set(
+          { transferId: transfer.id, payoutStatus: transfer.reversed ? "reversed" : "paid" },
+          { merge: true },
+        );
+      }
+      if (jobId && !extraTransferId) {
         const jobSnap = await db.collection("jobs").doc(jobId).get();
         const job = jobSnap.exists ? jobSnap.data() : {};
         const frozen = ["reversed", "canceled", "reversal_failed"].includes(job.payoutStatus)

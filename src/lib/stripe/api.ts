@@ -1,7 +1,7 @@
 import { firebaseAuth } from "@/lib/firebase/client";
 import { paymentsApiBase } from "@/lib/stripe/config";
 
-async function post<T>(path: string, body: Record<string, string>) {
+async function post<T>(path: string, body: Record<string, string | number>) {
   const base = paymentsApiBase();
   if (!base) throw new Error("Betaltjänsten är inte kopplad ännu");
   const token = await firebaseAuth().currentUser?.getIdToken();
@@ -22,6 +22,15 @@ async function post<T>(path: string, body: Record<string, string>) {
 export function createPaymentIntent(offerId: string) {
   return post<{ clientSecret: string; paymentIntentId: string; amount: number; currency: string }>("/api/create-payment-intent", {
     offerId,
+  });
+}
+
+/** Customer approves a Tilläggsbelopp: returns the PaymentIntent for it (same endpoint, action "extra_pay"). */
+export function payExtraCharge(jobId: string, extraId: string) {
+  return post<{ clientSecret: string; paymentIntentId: string; amount: number; currency: string }>("/api/create-payment-intent", {
+    action: "extra_pay",
+    jobId,
+    extraId,
   });
 }
 
@@ -52,6 +61,35 @@ export function connectOnboardingLink() {
 
 export function createAccountSession() {
   return post<{ clientSecret: string; livemode?: boolean }>("/api/connect/account-session", {});
+}
+
+export type WalletBalance = {
+  connected: boolean;
+  accountId: string;
+  onboardingStatus: string;
+  accountState?: string;
+  available: number;
+  pending: number;
+  last4: string;
+  accountKind: "bank" | "card" | "";
+  bankName: string;
+};
+
+/** Withdrawable and pending kr plus the payout account (last 4 digits). */
+export function walletBalance() {
+  return post<WalletBalance>("/api/connect/account", { action: "balance" });
+}
+
+export type WithdrawalResult = { payoutId: string; method: "standard" | "instant"; amount: number; fee: number; net: number; status: string };
+
+/** One withdrawal. "instant" costs 15 kr, taken from the amount. requestId makes a retry safe. */
+export function withdraw(amountSek: number, method: "standard" | "instant", requestId: string) {
+  return post<WithdrawalResult>("/api/connect/account", { action: "payout", amountSek, method, requestId });
+}
+
+/** Stripe dashboard link to change the payout account or card. */
+export function manageConnectAccount() {
+  return post<{ url: string }>("/api/connect/account", { action: "manage" });
 }
 
 export function releasePayout(jobId: string) {

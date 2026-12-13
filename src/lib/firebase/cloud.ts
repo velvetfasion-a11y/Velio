@@ -24,6 +24,7 @@ import { errorCode, takeSignupName } from "@/lib/firebase/auth";
 import { chooseDisplayName } from "@/lib/firebase/display-name";
 import { setCloudActive, setPreferCustomer, prefersCustomer } from "@/lib/firebase/session";
 import { isCompanyFormId, type CompanyFormId } from "@/lib/velio/company";
+import { emptyWallet, normalizeWallet } from "@/lib/velio/wallet";
 import {
   areaCoords,
   deprecatedServiceMap,
@@ -40,7 +41,7 @@ import {
   type ServiceId,
 } from "@/lib/velio/data";
 import { messageFromFirestore } from "@/lib/velio/chat-codec";
-import { normalizeJobPrice, servicePriceType, type ServiceOffer, type ServicePriceType } from "@/lib/velio/price";
+import { jobPriceIsLocked, normalizeJobPrice, servicePriceType, type ServiceOffer, type ServicePriceType } from "@/lib/velio/price";
 import { useVelio, type ChatMsg, type PostedJob, type SavedAddress, type VelioInvoice } from "@/lib/velio/store";
 
 export type CloudOffer = {
@@ -415,6 +416,7 @@ function jobFromDoc(id: string, data: DocumentData): PostedJob {
     ...(normalized.estHours ? { estHours: normalized.estHours } : {}),
     ownerId: asString(data.ownerId),
     status: asString(data.status) || "open",
+    ...(jobPriceIsLocked(data) ? { priceLocked: true } : {}),
     ...(typeof data.fuzzLat === "number" && typeof data.fuzzLng === "number"
       ? { lat: data.fuzzLat, lng: data.fuzzLng }
       : typeof data.lat === "number" && typeof data.lng === "number"
@@ -671,7 +673,7 @@ export function startCloudSession(uid: string) {
     peers: {},
     conversationByProvider: {},
     addresses: [],
-    wallet: { available: 0, pending: 0, bank: null, txs: [] },
+    wallet: emptyWallet(),
   });
   const database = db();
 
@@ -806,24 +808,30 @@ export function startCloudSession(uid: string) {
 
   unsubs.push(
     onSnapshot(query(collection(database, "payouts"), where("ownerId", "==", uid)), (snap) => {
-      useVelio.setState({
-        wallet: {
-          available: 0,
-          pending: 0,
-          bank: null,
-          txs: snap.docs.map((item) => {
-            const data = item.data();
-            return {
+      // payouts/ amounts are in öre. A withdrawal is money leaving VELIO, a transfer is money from a job.
+      const stamp = (value: unknown) =>
+        value && typeof value === "object" && "toMillis" in value && typeof value.toMillis === "function" ? (value.toMillis() as number) : 0;
+      const txs = snap.docs
+        .map((item) => {
+          const data = item.data();
+          const withdrawal = asString(data.kind) === "withdrawal";
+          const kr = Math.round(asNumber(data.amount)) / 100;
+          return {
+            at: stamp(data.createdAt),
+            tx: {
               id: item.id,
-              title: asString(data.title) || "Utbetalning",
-              amount: asNumber(data.amount),
-              bucket: "available" as const,
+              title: withdrawal ? "Uttag" : asString(data.title) || "Betalning för jobb",
+              amount: withdrawal ? -kr : kr,
+              bucket: withdrawal ? ("sent" as const) : ("available" as const),
               at: whenStamp(data.createdAt) || "Sparad",
-              note: "Läst från Firestore. Appen kan inte skapa utbetalningar.",
-            };
-          }),
-        },
-      });
+              note: withdrawal ? (asString(data.method) === "instant" ? "Direkt · avgift 15 kr" : "24 timmar") : "",
+            },
+          };
+        })
+        .sort((left, right) => right.at - left.at)
+        .map((row) => row.tx);
+      useVelio.setState({ wallet: { ...normalizeWallet(useVelio.getState().wallet), txs } });
+      void import("@/lib/velio/wallet-sync").then((m) => m.refreshWalletBalance());
     }),
   );
 
@@ -1188,6 +1196,114 @@ export async function deleteCloudJob(jobId: string) {
       throw new Error("Uppdraget kan inte tas bort. Ett betalt uppdrag sparas för kvitto och bokföring.");
     }
     throw error;
+  }
+}
+
+export type CloudJobEdit = {
+  subcategoryId?: string;
+  /** Custom title. Empty clears it, so the card shows the service name. */
+  title: string;
+  text: string;
+  when: string;
+  /** Exact address. Only written when addressChanged is true. */
+  address: string;
+  addressChanged: boolean;
+  lat?: number;
+  lng?: number;
+  priceType: "quote" | "budget" | "fixed" | "hourly";
+  price: number;
+  estHours?: number;
+  priceLocked?: boolean;
+};
+
+/** Owner edits a posted job. Writes only fields the job create form sets (allowed by isValidJob). */
+export async function updateCloudJob(jobId: string, input: CloudJobEdit) {
+  const uid = uidOrThrow();
+  const ref = doc(db(), "jobs", jobId);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) throw new Error("Uppdraget finns inte längre.");
+  const data = snap.data();
+  if (asString(data.ownerId) !== uid) throw new Error("Du kan bara redigera dina egna uppdrag.");
+  const schedule = data.schedule && typeof data.schedule === "object" ? { ...(data.schedule as Record<string, unknown>) } : {};
+  const service = resolveServiceId(asString(schedule.serviceId));
+  const serviceName = service?.name ?? "Uppdrag";
+  const customTitle = input.title.trim().slice(0, 120);
+  if (customTitle) schedule.jobTitle = customTitle;
+  else delete schedule.jobTitle;
+  if (input.subcategoryId) schedule.subcategoryId = input.subcategoryId.slice(0, 40);
+  const when = input.when.trim().slice(0, 300);
+  if (when) schedule.when = when;
+  // Paid job: the price is locked (firestore.rules jobPriceIsLocked). Leave every price field as it is.
+  const priceLocked = input.priceLocked === true || jobPriceIsLocked(data);
+  if (!priceLocked) schedule.rate = input.priceType === "hourly" ? "hour" : "fixed";
+
+  const patch: Record<string, unknown> = {
+    title: (customTitle || serviceName).slice(0, 120),
+    description: input.text.trim().slice(0, 8000),
+    schedule,
+    updatedAt: serverTimestamp(),
+  };
+  if (!priceLocked) {
+    patch.priceType = input.priceType;
+    if (input.priceType !== "quote" && input.price > 0) {
+      patch.price = input.price;
+      patch.budget = input.price;
+    } else {
+      patch.price = deleteField();
+      patch.budget = deleteField();
+    }
+    patch.estHours = input.priceType === "hourly" && input.estHours && input.estHours > 0 ? input.estHours : deleteField();
+  }
+
+  const exactAddress = input.address.trim().slice(0, 300);
+  let point: { lat: number; lng: number } | null =
+    typeof input.lat === "number" && typeof input.lng === "number" && Number.isFinite(input.lat) && Number.isFinite(input.lng)
+      ? { lat: input.lat, lng: input.lng }
+      : null;
+  if (input.addressChanged && exactAddress) {
+    if (!point) point = await import("@/lib/velio/geo").then(({ locateAddress }) => locateAddress(exactAddress)).catch(() => null);
+    const areaLabel = publicAreaLabel(exactAddress);
+    if (areaLabel) patch.areaLabel = areaLabel;
+    if (point) Object.assign(patch, fuzzCircle(point));
+  }
+
+  try {
+    await updateDoc(ref, patch);
+  } catch (error) {
+    if (errorCode(error) === "permission-denied") {
+      throw new Error("Uppdraget kan inte ändras just nu. Ett betalt eller avslutat uppdrag går inte att redigera.");
+    }
+    throw error;
+  }
+
+  if (input.addressChanged && exactAddress) {
+    const address: Record<string, unknown> = {
+      ownerId: uid,
+      formattedAddress: exactAddress,
+      updatedAt: serverTimestamp(),
+    };
+    if (point) {
+      address.lat = point.lat;
+      address.lng = point.lng;
+    }
+    try {
+      await setDoc(jobAddressRef(jobId), address);
+    } catch (error) {
+      console.warn("VELIO: private job address not saved", error);
+    }
+    privateAddress.set(jobId, {
+      formattedAddress: exactAddress,
+      ...(point ? { lat: point.lat, lng: point.lng } : {}),
+    });
+  }
+
+  // Refresh the local copy right away; the snapshot listener confirms it.
+  const current = jobBuffer.get(jobId);
+  if (current) {
+    const fresh = await getDoc(ref).catch(() => null);
+    const next = fresh?.exists() ? jobFromDoc(jobId, fresh.data()) : current;
+    jobBuffer.set(jobId, { ...next, ...(current.ownerName ? { ownerName: current.ownerName } : {}) });
+    emitJobs();
   }
 }
 
@@ -1565,4 +1681,109 @@ export async function deleteMyCloudData() {
   const userRef = doc(database, "users", uid);
   if ((await getDoc(userRef)).exists()) await deleteDoc(userRef);
   return chats.docs.map((item) => item.id);
+}
+
+/* ---------- Tilläggsbelopp (jobs/{id}/extraCharges) ---------- */
+
+export type ExtraCharge = {
+  id: string;
+  workerId: string;
+  customerId: string;
+  amount: number;
+  reason: string;
+  status: "pending" | "approved" | "declined";
+  paymentStatus: string;
+  createdAtMs: number;
+};
+
+export type JobMoney = {
+  ownerId: string;
+  workerId: string;
+  offerId: string;
+  title: string;
+  status: string;
+  paymentStatus: string;
+  payoutStarted: boolean;
+  startSek: number;
+};
+
+/** The booked job's money state for the Tilläggsbelopp panel. null when missing or not allowed. */
+export function watchJobMoney(jobId: string, onChange: (value: JobMoney | null) => void): Unsubscribe {
+  if (!jobId) {
+    onChange(null);
+    return () => undefined;
+  }
+  return onSnapshot(
+    doc(db(), "jobs", jobId),
+    (snap) => {
+      const data = snap.exists() ? snap.data() : null;
+      if (!data) return onChange(null);
+      const workOre = typeof data.workOre === "number" ? data.workOre : 0;
+      const payout = asString(data.payoutStatus);
+      onChange({
+        ownerId: asString(data.ownerId),
+        workerId: asString(data.workerId),
+        offerId: asString(data.offerId),
+        title: asString(data.title),
+        status: asString(data.status),
+        paymentStatus: asString(data.paymentStatus),
+        payoutStarted: Boolean(asString(data.transferId)) || ["paid", "paying", "scheduled"].includes(payout),
+        startSek: Math.round(workOre / 100),
+      });
+    },
+    () => onChange(null),
+  );
+}
+
+export function watchExtraCharges(jobId: string, onChange: (items: ExtraCharge[]) => void): Unsubscribe {
+  if (!jobId) {
+    onChange([]);
+    return () => undefined;
+  }
+  return onSnapshot(
+    collection(db(), "jobs", jobId, "extraCharges"),
+    (snap) => {
+      const items = snap.docs.map((item) => {
+        const data = item.data();
+        const status = asString(data.status);
+        const created = data.createdAt as { toMillis?: () => number } | undefined;
+        return {
+          id: item.id,
+          workerId: asString(data.workerId),
+          customerId: asString(data.customerId),
+          amount: typeof data.amount === "number" ? data.amount : 0,
+          reason: asString(data.reason),
+          status: status === "approved" || status === "declined" ? status : "pending",
+          paymentStatus: asString(data.paymentStatus),
+          createdAtMs: typeof created?.toMillis === "function" ? created.toMillis() : Date.now(),
+        } satisfies ExtraCharge;
+      });
+      onChange(items.sort((a, b) => a.createdAtMs - b.createdAtMs));
+    },
+    () => onChange([]),
+  );
+}
+
+/** The assigned worker asks for an extra amount (whole kronor) with a short reason. */
+export async function createExtraCharge(input: { jobId: string; customerId: string; amount: number; reason: string }) {
+  const uid = uidOrThrow();
+  const amount = Math.round(input.amount);
+  const reason = input.reason.trim().slice(0, 200);
+  if (!input.jobId || !input.customerId) throw new Error("Bokningen hittades inte");
+  if (!Number.isInteger(amount) || amount < 1 || amount > 100000) throw new Error("Ange ett belopp mellan 1 och 100 000 kr");
+  if (!reason) throw new Error("Skriv en kort anledning");
+  await addDoc(collection(db(), "jobs", input.jobId, "extraCharges"), {
+    jobId: input.jobId,
+    workerId: uid,
+    customerId: input.customerId,
+    amount,
+    reason,
+    status: "pending",
+    createdAt: serverTimestamp(),
+  });
+}
+
+/** Customer says no. Approving goes through the payments API so the charge starts right away. */
+export async function declineExtraCharge(jobId: string, extraId: string) {
+  await updateDoc(doc(db(), "jobs", jobId, "extraCharges", extraId), { status: "declined", decidedAt: serverTimestamp() });
 }

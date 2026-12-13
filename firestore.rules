@@ -895,6 +895,15 @@ service cloud.firestore {
         (!('paymentStatus' in resource.data) || resource.data.paymentStatus in ['requires_payment', 'processing', 'failed', 'canceled']);
     }
 
+    // Owner edits of a job's content (schedule, description, and the price fields price,
+    // priceType, budget, estHours) need the job open for change. Price lock: once it is paid
+    // (succeeded, partially_refunded, disputed), paid out, or past open/assigned, the agreed price
+    // stays; the job can only grow through an approved Tilläggsbelopp (jobs/{id}/extraCharges).
+    // Kept to one jobIsOpenForChange() evaluation: the update rule is near the 1000-expression cap.
+    function ownerContentChangeAllowed(changed) {
+      return !changed.hasAny(['schedule', 'description', 'price', 'priceType', 'budget', 'estHours']) || jobIsOpenForChange();
+    }
+
     function canApplyBookingChange() {
       return jobIsOpenForChange() &&
         request.resource.data.status == resource.data.status &&
@@ -985,6 +994,35 @@ service cloud.firestore {
         );
     }
 
+    // Tilläggsbelopp (jobs/{jobId}/extraCharges/{id}). The assigned worker asks for an extra
+    // amount on a paid, ongoing job; only the customer answers. Charge, payout and refund fields
+    // are written by the payments API only.
+    function isValidExtraCharge(data, jobId) {
+      let job = jobDoc(jobId);
+      return data.keys().hasAll(['jobId', 'workerId', 'customerId', 'amount', 'reason', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['jobId', 'workerId', 'customerId', 'amount', 'reason', 'status', 'createdAt']) &&
+        data.jobId == jobId &&
+        data.workerId == request.auth.uid &&
+        job.get('workerId', '') == request.auth.uid &&
+        data.customerId == job.ownerId &&
+        data.customerId != request.auth.uid &&
+        job.status == 'assigned' &&
+        job.get('paymentStatus', '') == 'succeeded' &&
+        job.get('transferId', '') == '' &&
+        data.amount is int && data.amount >= 1 && data.amount <= 100000 &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 200 &&
+        data.status == 'pending' &&
+        data.createdAt == request.time;
+    }
+
+    function canAnswerExtraCharge() {
+      return resource.data.customerId == request.auth.uid &&
+        resource.data.status == 'pending' &&
+        request.resource.data.status in ['approved', 'declined'] &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt']) &&
+        request.resource.data.decidedAt == request.time;
+    }
+
     match /jobs/{jobId} {
       allow read: if isAuthenticated();
       allow create: if isAuthenticated() && accountIsOpen() &&
@@ -1005,7 +1043,7 @@ service cloud.firestore {
           // worker_completed starts the 48 h auto-release; only the payments API sets it.
           !(resource.data.status != 'worker_completed' && request.resource.data.status == 'worker_completed') &&
           !(resource.data.status != 'cancelled' && request.resource.data.status == 'cancelled') &&
-          !(request.resource.data.diff(resource.data).affectedKeys().hasAny(['schedule', 'description']) && !jobIsOpenForChange()) &&
+          ownerContentChangeAllowed(request.resource.data.diff(resource.data).affectedKeys()) &&
           workerIdOk() &&
           areImmutableFieldsUnchanged(['ownerId', 'createdAt', 'paymentStatus', 'paymentIntentId', 'paidAt', 'payoutStatus', 'transferId', 'offerId', 'amountOre', 'feeOre', 'workOre', 'currency', 'refundedOre', 'disputeId', 'disputeStatus'])
         )
@@ -1021,6 +1059,13 @@ service cloud.firestore {
         allow create, update: if (isJobOwner(jobId) || (isAssignedWorker(jobId) && jobIsBooked(jobId))) &&
           isValidJobAddress(request.resource.data, jobId);
         allow delete: if isJobOwner(jobId);
+      }
+
+      match /extraCharges/{extraId} {
+        allow read: if isJobOwner(jobId) || isAssignedWorker(jobId);
+        allow create: if isAuthenticated() && accountIsOpen() && isValidExtraCharge(request.resource.data, jobId);
+        allow update: if isAuthenticated() && canAnswerExtraCharge();
+        allow delete: if false;
       }
 
       // Live worker GPS while the job is underway. Only the assigned worker writes it.

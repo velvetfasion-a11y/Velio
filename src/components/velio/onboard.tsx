@@ -933,7 +933,7 @@ function StepPay(props: {
           <Wallet className="size-5 shrink-0" />
           <span className="min-w-0 flex-1">
             <span className="block font-semibold">Automatisk utbetalning</span>
-            <span className="block text-xs text-muted">Pengarna betalas ut till ditt bankkonto 3 timmar efter avslutat arbete.</span>
+            <span className="block text-xs text-muted">Du tar själv ut pengarna under Saldo när du vill.</span>
           </span>
           <span className={cn("relative h-6 w-11 shrink-0 rounded-full", props.payout ? "bg-bronze" : "bg-line")}>
             <span className={cn("absolute top-0.5 size-5 rounded-full bg-white", props.payout ? "right-0.5" : "left-0.5")} />

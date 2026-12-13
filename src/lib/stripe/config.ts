@@ -5,6 +5,8 @@ export type CheckoutOrder = {
   workerName: string;
   whenLabel?: string;
   priceSek: number;
+  /** Set when paying an approved Tilläggsbelopp instead of the offer. */
+  extraChargeId?: string;
 };
 
 /** In-app payments. Live keys charge real cards, test keys use Stripe test mode, no key stays in the local demo. */

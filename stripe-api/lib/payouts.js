@@ -3,6 +3,7 @@ import { upsertAlert } from "./alerts.js";
 import { adminDb } from "./firebase.js";
 import { stripeClient } from "./stripe.js";
 import { PayoutAmountError, payoutAmountOre, workerPartOfRefundOre } from "./money.js";
+import { transferPaidExtras } from "./extra-charges.js";
 
 const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
 export const AUTO_RELEASE_MS = 48 * 60 * 60 * 1000;
@@ -262,7 +263,9 @@ export async function transferJob(stripe, db, jobId) {
     status: "paid",
     createdAt: FieldValue.serverTimestamp(),
   });
-  return { jobId, payoutStatus: "paid", transferId: transfer.id, amount };
+  // Approved and paid Tilläggsbelopp go out with the job, each from its own charge.
+  const extras = raced ? [] : await transferPaidExtras(stripe, db, jobId, job, destination);
+  return { jobId, payoutStatus: "paid", transferId: transfer.id, amount, ...(extras.length ? { extras } : {}) };
 }
 
 export function stampNow() {

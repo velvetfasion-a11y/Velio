@@ -110,6 +110,9 @@ export function BusinessHome() {
       window.removeEventListener("focus", tick);
     };
   }, []);
+  useEffect(() => {
+    if (loggedIn) void import("@/lib/velio/wallet-sync").then((m) => m.refreshWalletBalance());
+  }, [loggedIn]);
   const updateSchedule = (next: WorkSchedule) => {
     setSchedule(next);
     saveSchedule(next);
@@ -333,9 +336,9 @@ export function BusinessHome() {
               <p className="mt-1 font-sans text-[2.4rem] leading-none font-extrabold tracking-[-0.03em] tabular-nums">
                 {wallet.available.toLocaleString("sv-SE")} <span className="text-[1.4rem] font-bold text-white/80">kr</span>
               </p>
-              <p className="mt-2 text-[12px] font-medium text-white/60 tabular-nums">
-                {wallet.pending > 0 ? `${wallet.pending.toLocaleString("sv-SE")} kr väntar · släpps 3 h efter jobbet` : "Väntande belopp släpps 3 h efter jobbet"}
-              </p>
+              {wallet.pending > 0 ? (
+                <p className="mt-2 text-[12px] font-medium text-white/60 tabular-nums">{wallet.pending.toLocaleString("sv-SE")} kr väntar</p>
+              ) : null}
             </button>
 
             <div className="mt-3.5 grid grid-cols-2 gap-3.5">

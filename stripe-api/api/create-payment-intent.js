@@ -1,5 +1,6 @@
 import { applyCors } from "../lib/cors.js";
 import { preparePaymentIntent } from "../lib/checkout.js";
+import { prepareExtraChargePayment } from "../lib/extra-charges.js";
 import { adminDb, userFromRequest } from "../lib/firebase.js";
 import { stripeClient } from "../lib/stripe.js";
 
@@ -12,6 +13,17 @@ export default async function handler(req, res) {
     const account = await db.collection("users").doc(user.uid).get();
     if (account.exists && (account.data().status === "suspended" || account.data().status === "blocked")) {
       return res.status(403).json({ error: "Kontot är pausat" });
+    }
+    // action "extra_pay": the customer approves a Tilläggsbelopp and pays it (same endpoint, 12-function limit).
+    if (req.body?.action === "extra_pay") {
+      const extra = await prepareExtraChargePayment({
+        db,
+        stripe: stripeClient(),
+        uid: user.uid,
+        jobId: String(req.body?.jobId || ""),
+        extraId: String(req.body?.extraId || ""),
+      });
+      return res.status(200).json(extra);
     }
     const result = await preparePaymentIntent({
       db,

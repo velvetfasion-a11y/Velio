@@ -2,6 +2,7 @@ import { applyCors } from "../../lib/cors.js";
 import { adminDb, userFromRequest } from "../../lib/firebase.js";
 import { ensureConnectAccount, onboardingLink, refreshConnectStatus } from "../../lib/connect-account.js";
 import { stripeClient, stripeIsLive, stripeV2 } from "../../lib/stripe.js";
+import { createWithdrawal, manageLink, walletBalance } from "../../lib/wallet.js";
 
 /**
  * POST /api/connect/account
@@ -9,6 +10,11 @@ import { stripeClient, stripeIsLive, stripeV2 } from "../../lib/stripe.js";
  *                          (a stale test-mode account is replaced) and return its live status.
  *   { action: "status" } -> pull the status from Stripe and sync it to Firestore.
  *   { action: "link" }   -> hosted onboarding URL (works without a publishable key) back to velio.nu.
+ *   { action: "balance" } -> withdrawable kr, pending kr and the payout account (last 4) of the worker.
+ *   { action: "manage" }  -> Stripe Express dashboard link to change the payout account or card.
+ *   { action: "payout", amountSek, method: "standard"|"instant", requestId } -> one withdrawal.
+ *                          "instant" costs 15 kr, taken from the amount sent and pulled to
+ *                          the platform with an Account Debit (lib/wallet.js collectInstantFee).
  * (One function file: the Vercel Hobby plan caps the project at 12 functions.)
  */
 export default async function handler(req, res) {
@@ -29,6 +35,23 @@ export default async function handler(req, res) {
         requirements: status.stripeRequirements,
         livemode,
       });
+    }
+    if (action === "balance") {
+      return res.status(200).json({ ...(await walletBalance({ db, stripe, uid: user.uid })), livemode });
+    }
+    if (action === "manage") {
+      return res.status(200).json(await manageLink({ db, stripe, uid: user.uid }));
+    }
+    if (action === "payout") {
+      const result = await createWithdrawal({
+        db,
+        stripe,
+        uid: user.uid,
+        amountSek: req.body?.amountSek,
+        method: String(req.body?.method || ""),
+        requestId: req.body?.requestId,
+      });
+      return res.status(200).json(result);
     }
     const ensured = await ensureConnectAccount({ db, stripe, stripeV2, user });
     const status = await refreshConnectStatus({ db, stripe, uid: user.uid, account: ensured.account || undefined });
