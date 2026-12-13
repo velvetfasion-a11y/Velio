@@ -608,11 +608,7 @@ export function BusinessSetup() {
                     </li>
                   ))}
                 </ul>
-                {seller === "private" ? (
-                  <p className="mt-3 text-sm leading-relaxed text-muted">
-                    Privatperson. Kunden kan behöva hantera skatt och RUT på ett annat sätt än mot ett företag. Texten är en platshållare, inte juridisk vägledning.
-                  </p>
-                ) : (
+                {seller !== "private" ? (
                   <>
                     <p className="mt-3 text-sm font-semibold">{companyFormLabel(companyForm) || "Företag"}</p>
                     {isPersonnummerShaped(org) ? (
@@ -621,7 +617,7 @@ export function BusinessSetup() {
                       <p className="mt-1 text-sm text-muted">Org.nr {formatOrg(orgDigits(company?.orgNumber || org))}</p>
                     )}
                   </>
-                )}
+                ) : null}
                 <div className="mt-4">
                   <ProfileVisibilityChoice value={visibility} onChange={setVisibility} />
                 </div>
