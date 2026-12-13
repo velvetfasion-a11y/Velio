@@ -106,15 +106,9 @@ export default function AdminPage() {
           <p className="font-serif text-2xl tracking-[0.22em]">VELIO</p>
           <h1 className="mt-4 text-[28px] font-semibold">Ingen behörighet</h1>
           <p className="mt-2 text-[14px] text-[#8A8178]">Den här sidan är bara för VELIO-administratörer. Logga in med ett administratörskonto.</p>
-          {demoAllowed ? (
-            <button type="button" onClick={() => setGate("demo")} className="mt-6 h-11 rounded-full bg-[#1A1A1A] px-5 text-[14px] font-semibold text-white">
-              Visa demo
-            </button>
-          ) : (
-            <a href="/?app=1" className="mt-6 inline-flex h-11 items-center rounded-full bg-[#1A1A1A] px-5 text-[14px] font-semibold text-white">
-              Till Velio
-            </a>
-          )}
+          <a href="/?app=1" className="mt-6 inline-flex h-11 items-center rounded-full bg-[#1A1A1A] px-5 text-[14px] font-semibold text-white">
+            Till Velio
+          </a>
         </div>
       </div>
     );
@@ -142,7 +136,6 @@ export default function AdminPage() {
         <main className="min-w-0 flex-1 px-5 py-6 md:px-8">
           <div className="flex items-center justify-between gap-3">
             <h1 className="text-[28px] font-semibold tracking-[-0.03em]">{titleFor(tab)}</h1>
-            <span className="rounded-full bg-[#F3EBE3] px-3 py-1 text-[12px] text-[#6B4226]">Demo</span>
           </div>
           <div className="mt-3 flex gap-2 overflow-x-auto md:hidden">
             {nav.map((item) => (

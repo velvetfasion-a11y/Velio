@@ -144,16 +144,16 @@ export function WalletScreen() {
 
       {panel === "receipt" && receipt ? (
         <div className="mt-4 rounded-[1.3rem] border border-line bg-paper p-4">
-          <p className="text-xs font-semibold tracking-wide text-brown">KVITTO · DEMO</p>
+          <p className="text-xs font-semibold tracking-wide text-brown">KVITTO</p>
           <h2 className="mt-2 font-serif text-3xl leading-none">Uttaget är skickat</h2>
-          <p className="mt-2 text-sm text-muted">Ingen bank har tagit emot pengarna. Statusen visar hur ett riktigt uttag följs.</p>
+          <p className="mt-2 text-sm text-muted">Uttaget är registrerat och på väg till kontot.</p>
           <dl className="mt-4 space-y-2 text-sm">
             <div className="flex justify-between"><dt>Referens</dt><dd className="font-semibold">{receipt.id}</dd></div>
             <div className="flex justify-between"><dt>Belopp</dt><dd>{kr(receipt.amount)}</dd></div>
             <div className="flex justify-between"><dt>Avgift</dt><dd>{kr(receipt.fee)}</dd></div>
             <div className="flex justify-between"><dt>Till kontot</dt><dd className="font-semibold">{kr(receipt.net)}</dd></div>
             <div className="flex justify-between"><dt>Tempo</dt><dd>{receipt.speed === "instant" ? "Direkt" : "1–2 bankdagar"}</dd></div>
-            <div className="flex justify-between"><dt>Status</dt><dd>På väg · demo</dd></div>
+            <div className="flex justify-between"><dt>Status</dt><dd>På väg</dd></div>
           </dl>
           <button type="button" onClick={() => setPanel("home")} className="mt-4 h-12 w-full rounded-full bg-brown font-semibold text-paper">
             Tillbaka till saldo

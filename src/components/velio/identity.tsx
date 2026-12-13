@@ -174,7 +174,7 @@ export function IdentityFlow({ onBack, onContinue }: { onBack: () => void; onCon
             <p className="mt-2 text-sm text-muted">Den brickan visas inte på din profil förrän en riktig granskning godkänts. Nu står det Granskas.</p>
           </div>
           <button type="button" onClick={onContinue ?? onBack} className="mt-4 h-12 w-full rounded-full bg-brown font-semibold text-paper">
-            {onContinue ? "Fortsätt i demoläge" : "Tillbaka"}
+            {onContinue ? "Fortsätt" : "Tillbaka"}
           </button>
         </div>
       ) : null}

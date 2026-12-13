@@ -554,10 +554,10 @@ export function ProfileScreens() {
     const own = ownBusiness({ accountId, directory, loggedIn: true });
     const activeListing = listing ?? (own ? { serviceId: own.serviceId, desc: own.about, price: own.price } : null);
     const listed = activeListing ? serviceById(activeListing.serviceId) : null;
-    const demo = Boolean(own?.demo || idMethod === "demo");
-    const verifyLabel = demo ? "Demo, inte verifierad" : !idVerified ? "Identitet krävs" : liveIdentityLabel(idMethod);
+    const unverified = !idVerified || Boolean(own?.demo || idMethod === "demo");
+    const verifyLabel = unverified ? "Ej verifierad" : liveIdentityLabel(idMethod);
     const points = [
-      { icon: ShieldCheck, title: verifyLabel, text: "Kunder ser att du är på riktigt.", emoji: "🛡️", bg: "#EFF6FF" },
+      { icon: ShieldCheck, title: verifyLabel, text: unverified ? "Du kan verifiera identiteten senare." : "Kunder ser att du är på riktigt.", emoji: "🛡️", bg: "#EFF6FF" },
       { icon: Layers, title: "Få uppdrag direkt", text: "Nya jobb i ditt område landar i appen.", emoji: "⚡", bg: "#FEF9C3" },
       { icon: TrendingUp, title: "Bygg ditt företag", text: "Betyg, stamkunder och säkra utbetalningar.", emoji: "📈", bg: "#E8F8EE" },
     ];
@@ -599,7 +599,7 @@ export function ProfileScreens() {
         {!own ? (
           <p className="velio-card-in mt-3 flex gap-2 rounded-[1.1rem] bg-[#F3F4F6] px-4 py-3 text-[13px] leading-relaxed text-[#5B6168]" style={{ ["--stagger" as string]: 4 }}>
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#2563EB]" />
-            Identiteten ingår i stegen. Utan ID-handling och selfie publiceras profilen som Demo, inte som verifierad.
+            Identiteten ingår i stegen. Du granskar profilen innan du publicerar och kan verifiera dig när du vill.
           </p>
         ) : null}
         {activeListing && listed ? (
@@ -614,7 +614,6 @@ export function ProfileScreens() {
             </p>
             {own ? (
               <div className="mt-4">
-                <p className="mb-2 text-sm font-semibold">Vilka kan hitta dig?</p>
                 <ProfileVisibilityChoice
                   value={own.profileVisibility === "private" ? "private" : "public"}
                   disabled={visibilityBusy}

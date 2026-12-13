@@ -32,7 +32,7 @@ export function GetPaidCard() {
   const start = async () => {
     setError("");
     if (mode === "demo") {
-      setOpen(true);
+      setError("Utbetalningar öppnas när kontot är kopplat.");
       return;
     }
     setBusy(true);
@@ -127,11 +127,6 @@ export function GetPaidCard() {
         </>
       )}
       {error ? <p className="mt-2 text-sm text-[#9B2C2C]">{error}</p> : null}
-      {open && mode === "demo" ? (
-        <p className="mt-3 rounded-2xl bg-sand px-3 py-3 text-sm leading-relaxed text-muted">
-          Testläge. Kontokopplingen visas här i appen när testnyckeln och betaltjänsten är på plats. Ingen uppgift lämnar den här sidan.
-        </p>
-      ) : null}
       {open && mode !== "demo" && !complete ? <div className="mt-4">{panel}</div> : null}
     </section>
   );

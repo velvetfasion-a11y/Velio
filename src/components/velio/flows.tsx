@@ -383,9 +383,7 @@ export function ProviderSheet() {
           <div className="min-w-0">
             <h2 className="ios-title flex items-center gap-2 text-[1.85rem]">
               {provider.name}
-              {provider.demo ? (
-                <span className="rounded-full bg-brown px-2 py-0.5 text-xs font-semibold tracking-wide text-paper">Demo</span>
-              ) : (
+              {provider.demo ? null : (
                 <BadgeCheck className="size-6 shrink-0 fill-gold text-paper" aria-label="Verifierad profil" />
               )}
             </h2>
