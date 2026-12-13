@@ -1,0 +1,21 @@
+{
+  "name": "velio-ios",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "VELIO iOS app (Capacitor) bundling the static velio.nu export",
+  "scripts": {
+    "prepare:www": "node scripts/prepare-www.mjs",
+    "assets": "capacitor-assets generate --ios --iconBackgroundColor '#0a0a0a' --splashBackgroundColor '#FAF8F5' --splashBackgroundColorDark '#0a0a0a'",
+    "sync": "npm run prepare:www && cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0",
+    "@capacitor/splash-screen": "^9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.2.0"
+  }
+}

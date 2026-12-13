@@ -1,0 +1,10 @@
+node_modules/
+www/
+ios/App/build/
+ios/App/output/
+ios/DerivedData/
+*.p8
+*.p12
+*.mobileprovision
+.env
+.env.*
