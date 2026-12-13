@@ -18,7 +18,6 @@ import {
   Laptop,
   Leaf,
   MapPin,
-  Navigation,
   Paperclip,
   Search,
   Shield,
@@ -34,7 +33,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { coordsForArea, distanceKm, distanceLabel, greetingName, providerCoords, providerById, providerTradeNames, resolveServiceId, serviceById, services, subcategoryById, type ServiceIcon, type ServiceId } from "@/lib/velio/data";
+import { distanceKm, distanceLabel, greetingName, isDiscoverable, providerCoords, providerById, providerTradeNames, resolveServiceId, serviceById, services, subcategoryById, type ServiceIcon, type ServiceId } from "@/lib/velio/data";
 import { runWithBankId } from "@/lib/velio/bankid-gate";
 import { useVelio } from "@/lib/velio/store";
 import { jobPriceDetail } from "@/lib/velio/price";
@@ -44,7 +43,7 @@ import { cn } from "@/lib/cn";
 import { BottomSheet, Btn, RatingOrNew, StepProgress, TrustNote } from "@/components/velio/ui";
 import { asset } from "@/lib/velio/asset";
 import { badgeFor } from "@/lib/velio/category-badge";
-import { resolveCurrentLocation, searchAddresses, type AddressHit } from "@/lib/velio/geo";
+import type { AddressHit } from "@/lib/velio/geo";
 import { AddressSearch } from "@/components/velio/address-search";
 
 const icons: Record<ServiceIcon, LucideIcon> = {
@@ -146,12 +145,13 @@ export function Home() {
   const people = directory
     .filter(
       (person) =>
-        !query ||
-        person.name.toLowerCase().includes(query) ||
-        person.area.toLowerCase().includes(query) ||
-        serviceById(person.serviceId)?.name.toLowerCase().includes(query) ||
-        person.serviceIds?.some((id) => serviceById(id)?.name.toLowerCase().includes(query)) ||
-        person.otherTrade?.toLowerCase().includes(query),
+        isDiscoverable(person) &&
+        (!query ||
+          person.name.toLowerCase().includes(query) ||
+          person.area.toLowerCase().includes(query) ||
+          serviceById(person.serviceId)?.name.toLowerCase().includes(query) ||
+          person.serviceIds?.some((id) => serviceById(id)?.name.toLowerCase().includes(query)) ||
+          person.otherTrade?.toLowerCase().includes(query)),
     )
     .sort((a, b) => {
       if (!origin) return 0;
@@ -563,10 +563,11 @@ function ProviderHits({ query, onOpen }: { query: string; onOpen: (id: string) =
   if (!query) return null;
   const hits = directory.filter(
     (provider) =>
-      provider.name.toLowerCase().includes(query) ||
-      serviceById(provider.serviceId)?.name.toLowerCase().includes(query) ||
-      provider.serviceIds?.some((id) => serviceById(id)?.name.toLowerCase().includes(query)) ||
-      provider.otherTrade?.toLowerCase().includes(query),
+      isDiscoverable(provider) &&
+      (provider.name.toLowerCase().includes(query) ||
+        serviceById(provider.serviceId)?.name.toLowerCase().includes(query) ||
+        provider.serviceIds?.some((id) => serviceById(id)?.name.toLowerCase().includes(query)) ||
+        provider.otherTrade?.toLowerCase().includes(query)),
   );
   if (!hits.length) return <p className="mt-4 text-sm text-muted">Inga träffar bland publicerade profiler.</p>;
   return (
@@ -828,12 +829,7 @@ function JobSheet() {
   const [endDate, setEndDate] = useState<Date | null>(null);
   const [timeWindow, setTimeWindow] = useState<TimeWindow>("");
   const [clock, setClock] = useState("");
-  const [addressQuery, setAddressQuery] = useState(() => currentJobAddress()?.label ?? "");
   const [pickedAddress, setPickedAddress] = useState<AddressHit | null>(() => currentJobAddress());
-  const [addressHits, setAddressHits] = useState<AddressHit[]>([]);
-  const [addressBusy, setAddressBusy] = useState(false);
-  const [placeError, setPlaceError] = useState("");
-  const [locating, setLocating] = useState(false);
   const [budget, setBudget] = useState("");
   const [priceMode, setPriceMode] = useState<"quote" | "budget" | "fixed" | "hourly">("quote");
   const [estHours, setEstHours] = useState("");
@@ -887,50 +883,10 @@ function JobSheet() {
     return () => window.clearTimeout(timer);
   }, [done, closeSheet]);
 
-  useEffect(() => {
-    if (pickedAddress || addressQuery.trim().length < 2) {
-      setAddressHits([]);
-      setAddressBusy(false);
-      return;
-    }
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      setAddressBusy(true);
-      void searchAddresses(addressQuery.trim(), controller.signal)
-        .then((hits) => {
-          if (!controller.signal.aborted) setAddressHits(hits);
-        })
-        .catch((error: unknown) => {
-          if (error instanceof DOMException && error.name === "AbortError") return;
-          if (!controller.signal.aborted) setAddressHits([]);
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setAddressBusy(false);
-        });
-    }, 320);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [addressQuery, pickedAddress]);
-
   const pickDate = (date: Date) => {
     const day = startOfDay(date);
     setStartDate(day);
     setEndDate(null);
-  };
-
-  const useMyPlace = () => {
-    setLocating(true);
-    setPlaceError("");
-    void resolveCurrentLocation()
-      .then((place) => {
-        setPickedAddress({ id: "gps", label: place.label, detail: "Din plats just nu" });
-        setAddressQuery(place.label);
-        setAddressHits([]);
-      })
-      .catch(() => setPlaceError("Platsen gick inte att hämta. Skriv adressen och välj ett förslag."))
-      .finally(() => setLocating(false));
   };
 
   const needsDetail = serviceId === "annat" || subcategoryId === "annat";
@@ -1194,7 +1150,7 @@ function JobSheet() {
 
         {step === 3 ? (
           <section className="relative z-10 rounded-[1.3rem] border border-line bg-paper p-3 shadow-soft">
-            <AddressSearch picked={pickedAddress} onPick={(hit) => { setPickedAddress(hit); setAddressQuery(hit.label); }} onClear={() => { setPickedAddress(null); setAddressQuery(""); }} />
+            <AddressSearch picked={pickedAddress} onPick={setPickedAddress} onClear={() => setPickedAddress(null)} />
           </section>
         ) : null}
 

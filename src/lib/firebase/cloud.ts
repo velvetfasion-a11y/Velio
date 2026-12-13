@@ -25,6 +25,7 @@ import { chooseDisplayName } from "@/lib/firebase/display-name";
 import { setCloudActive, setPreferCustomer, prefersCustomer } from "@/lib/firebase/session";
 import { isCompanyFormId, type CompanyFormId } from "@/lib/velio/company";
 import {
+  areaCoords,
   deprecatedServiceMap,
   fuzzCircle,
   fuzzCoords,
@@ -199,6 +200,7 @@ function businessToProvider(id: string, data: DocumentData): Provider {
     sellerKind,
     // Verified only when the BankID API wrote businesses/{uid}.idVerified (clients cannot set it).
     demo: data.idVerified !== true,
+    profileVisibility: data.profileVisibility === "private" ? "private" : "public",
     ...geoOf(data, serviceArea),
   };
 }
@@ -476,13 +478,63 @@ async function loadOwnJobAddress(jobId: string, data: DocumentData) {
     const current = jobBuffer.get(jobId);
     const exact = privateAddress.get(jobId);
     if (current && exact) {
-      jobBuffer.set(jobId, { ...current, address: exact.formattedAddress });
+      let next = { ...current, address: exact.formattedAddress };
+      if (typeof exact.lat === "number" && typeof exact.lng === "number") {
+        const circle = fuzzCircle({ lat: exact.lat, lng: exact.lng });
+        next = { ...next, lat: circle.fuzzLat, lng: circle.fuzzLng };
+        if (typeof data.fuzzLat !== "number") {
+          void updateDoc(doc(db(), "jobs", jobId), { ...circle, updatedAt: serverTimestamp() }).catch(() => undefined);
+        }
+      }
+      jobBuffer.set(jobId, next);
       emitJobs();
+      if (typeof next.lat !== "number") scheduleJobCoords(jobId);
     }
   } catch (error) {
     console.warn("VELIO: private address not loaded", error);
   }
   // privateAddressLoading doubles as "already checked" so a snapshot does not refetch every time.
+}
+
+const coordFilled = new Set<string>();
+
+/** Give a job a map position when the document has an address but no coordinates. */
+function scheduleJobCoords(id: string) {
+  if (coordFilled.has(id)) return;
+  const job = jobBuffer.get(id);
+  if (!job) return;
+  if (typeof job.lat === "number" && typeof job.lng === "number") {
+    coordFilled.add(id);
+    return;
+  }
+  coordFilled.add(id);
+  void (async () => {
+    const { locateAddress } = await import("@/lib/velio/geo");
+    const exact = privateAddress.get(id);
+    let point: { lat: number; lng: number } | null =
+      typeof exact?.lat === "number" && typeof exact.lng === "number" ? { lat: exact.lat, lng: exact.lng } : null;
+    if (!point && job.address) point = await locateAddress(job.address);
+    if (!point) {
+      const text = (job.address || "").toLowerCase();
+      const district = Object.keys(areaCoords).find((name) => name !== "Stockholm" && text.includes(name.toLowerCase()));
+      if (district) point = areaCoords[district];
+    }
+    if (!point) {
+      const uid = firebaseAuth().currentUser?.uid;
+      const user = useVelio.getState().userLocation;
+      if (uid && job.ownerId === uid && user) point = { lat: user.lat, lng: user.lng };
+    }
+    if (!point) return;
+    const current = jobBuffer.get(id);
+    if (!current || (typeof current.lat === "number" && typeof current.lng === "number")) return;
+    const circle = fuzzCircle(point);
+    jobBuffer.set(id, { ...current, lat: circle.fuzzLat, lng: circle.fuzzLng });
+    emitJobs();
+    const uid = firebaseAuth().currentUser?.uid;
+    if (uid && current.ownerId === uid) {
+      await updateDoc(doc(db(), "jobs", id), { ...circle, updatedAt: serverTimestamp() }).catch(() => undefined);
+    }
+  })();
 }
 
 function emitJobs() {
@@ -557,6 +609,7 @@ export function stopCloudSession() {
   messageUnsubs.clear();
   chatByPeer.clear();
   jobBuffer.clear();
+  coordFilled.clear();
   openJobsReady = false;
   ownJobsReady = false;
   lastDirectory = [];
@@ -579,7 +632,10 @@ export function startGuestSession() {
         query(collection(database, "businesses"), where("published", "==", true)),
         (snap) => {
           businesses.clear();
-          for (const item of snap.docs) businesses.set(item.id, businessToProvider(item.id, item.data()));
+          for (const item of snap.docs) {
+            if (item.data().profileVisibility === "private") continue;
+            businesses.set(item.id, businessToProvider(item.id, item.data()));
+          }
           emitDirectory([...businesses.values()]);
         },
         () => {
@@ -642,7 +698,10 @@ export function startCloudSession(uid: string) {
       for (const key of [...businesses.keys()]) {
         if (key !== uid) businesses.delete(key);
       }
-      for (const item of snap.docs) businesses.set(item.id, businessToProvider(item.id, item.data()));
+      for (const item of snap.docs) {
+        if (item.data().profileVisibility === "private" && item.id !== uid) continue;
+        businesses.set(item.id, businessToProvider(item.id, item.data()));
+      }
       emitBusinesses();
     }),
   );
@@ -674,7 +733,10 @@ export function startCloudSession(uid: string) {
       for (const [id, job] of jobBuffer) {
         if (job.ownerId !== uid) jobBuffer.delete(id);
       }
-      for (const item of snap.docs) jobBuffer.set(item.id, jobFromDoc(item.id, item.data()));
+      for (const item of snap.docs) {
+        jobBuffer.set(item.id, jobFromDoc(item.id, item.data()));
+        scheduleJobCoords(item.id);
+      }
       openJobsReady = true;
       emitJobs();
     }),
@@ -686,6 +748,7 @@ export function startCloudSession(uid: string) {
       }
       for (const item of snap.docs) {
         jobBuffer.set(item.id, jobFromDoc(item.id, item.data()));
+        scheduleJobCoords(item.id);
         void loadOwnJobAddress(item.id, item.data());
       }
       ownJobsReady = true;
@@ -893,6 +956,7 @@ export async function publishWorkerProfile(input: {
   lat?: number;
   lng?: number;
   radiusKm?: number;
+  profileVisibility?: "public" | "private";
 }) {
   const uid = uidOrThrow();
   const displayName = cleanName(input.displayName, cleanName(input.companyName, "VELIO"));
@@ -908,6 +972,7 @@ export async function publishWorkerProfile(input: {
   const businessPatch: Record<string, unknown> = {
     companyName,
     published: true,
+    profileVisibility: input.profileVisibility === "private" ? "private" : "public",
     updatedAt: serverTimestamp(),
   };
   if (description) businessPatch.description = description;
@@ -949,11 +1014,25 @@ async function writeBusinessDoc(ref: ReturnType<typeof doc>, exists: boolean, ui
   try {
     await write(patch);
   } catch (error) {
-    if (!("companyForm" in patch)) throw error;
-    const rest = { ...patch };
-    delete rest.companyForm;
-    await write(rest);
+    const withoutVisibility = { ...patch };
+    delete withoutVisibility.profileVisibility;
+    try {
+      await write(withoutVisibility);
+    } catch (again) {
+      if (!("companyForm" in withoutVisibility)) throw error ?? again;
+      const rest = { ...withoutVisibility };
+      delete rest.companyForm;
+      await write(rest);
+    }
   }
+}
+
+export async function setWorkerVisibility(visibility: "public" | "private") {
+  const uid = uidOrThrow();
+  await updateDoc(doc(db(), "businesses", uid), {
+    profileVisibility: visibility,
+    updatedAt: serverTimestamp(),
+  });
 }
 
 /** Separate write so publishing still works if the server rules do not know these fields yet. */
@@ -1053,6 +1132,32 @@ export async function createCloudJob(input: {
     }
   }
   return ref.id;
+}
+
+export async function deleteCloudJob(jobId: string) {
+  const uid = uidOrThrow();
+  const existing = jobBuffer.get(jobId);
+  if (existing?.ownerId && existing.ownerId !== uid) {
+    throw new Error("Du kan bara ta bort dina egna uppdrag.");
+  }
+  jobBuffer.delete(jobId);
+  privateAddress.delete(jobId);
+  coordFilled.delete(jobId);
+  emitJobs();
+  try {
+    await deleteDoc(doc(db(), "jobs", jobId, "private", "address")).catch(() => undefined);
+    await deleteDoc(doc(db(), "jobs", jobId, "private", "liveLocation")).catch(() => undefined);
+    await deleteDoc(doc(db(), "jobs", jobId));
+  } catch (error) {
+    if (existing) {
+      jobBuffer.set(jobId, existing);
+      emitJobs();
+    }
+    if (errorCode(error) === "permission-denied") {
+      throw new Error("Uppdraget kan inte tas bort. Ett betalt uppdrag sparas för kvitto och bokföring.");
+    }
+    throw error;
+  }
 }
 
 export async function sendCloudOffer(input: { jobId: string; jobOwnerId: string; amount: number; message: string }) {
