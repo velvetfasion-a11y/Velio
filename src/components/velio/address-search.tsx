@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { MapPin, Navigation, Search } from "lucide-react";
-import { resolveCurrentLocation, searchAddresses, type AddressHit } from "@/lib/velio/geo";
+import { locationErrorSv, resolveCurrentLocation, searchAddresses, type AddressHit } from "@/lib/velio/geo";
+import { useVelio } from "@/lib/velio/store";
 
 export function AddressSearch({
   picked,
@@ -53,10 +54,17 @@ export function AddressSearch({
     setError("");
     void resolveCurrentLocation()
       .then((place) => {
+        useVelio.setState({
+          locationOn: true,
+          userLocation: place,
+          locationError: null,
+          locationBusy: false,
+          activeAddressId: null,
+        });
         onPick({ id: "gps", label: place.label, detail: "Din plats just nu", lat: place.lat, lng: place.lng });
         setHits([]);
       })
-      .catch(() => setError("Platsen gick inte att hämta. Skriv adressen och välj ett förslag."))
+      .catch((error: unknown) => setError(locationErrorSv(error)))
       .finally(() => setLocating(false));
   };
 

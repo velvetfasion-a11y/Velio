@@ -15,7 +15,7 @@ import {
   type Slot,
   type SortKey,
 } from "@/lib/velio/data";
-import { resolveCurrentLocation, type UserLocation } from "@/lib/velio/geo";
+import { locateAddress, locationErrorSv, resolveCurrentLocation, type UserLocation } from "@/lib/velio/geo";
 import {
   createAccountRemote,
   fetchMe,
@@ -225,6 +225,8 @@ export type Listing = {
   lat?: number;
   lng?: number;
   radiusKm?: number;
+  /** Missing means public. Private hides the worker from customer search and the map. */
+  profileVisibility?: "public" | "private";
 };
 
 export type BusinessForm = {
@@ -353,6 +355,10 @@ function listingToProvider(input: {
   fTax?: "yes" | "no" | "unsure";
   sellerKind?: "company" | "private";
   demo?: boolean;
+  lat?: number;
+  lng?: number;
+  radiusKm?: number;
+  profileVisibility?: "public" | "private";
 }): Provider {
   return {
     id: input.id,
@@ -387,6 +393,9 @@ function listingToProvider(input: {
     fTax: input.fTax,
     sellerKind: input.sellerKind,
     demo: input.demo,
+    ...(typeof input.lat === "number" && typeof input.lng === "number" ? { lat: input.lat, lng: input.lng } : {}),
+    ...(typeof input.radiusKm === "number" ? { radiusKm: input.radiusKm } : {}),
+    profileVisibility: input.profileVisibility === "private" ? "private" : "public",
   };
 }
 
@@ -604,6 +613,8 @@ type VelioState = {
   saveBusinessForm: (form: BusinessForm) => void;
   setAccountMode: (mode: "customer" | "business") => void;
   addPosted: (job: Omit<PostedJob, "id">) => Promise<boolean>;
+  removePosted: (jobId: string) => Promise<boolean>;
+  setProfileVisibility: (visibility: "public" | "private") => Promise<void>;
   takePostedJob: (job: PostedJob) => void;
   answerTakeRequest: (peerKey: string, messageId: string, status: "accepted" | "declined") => void;
   submitReview: (rating: number, tip: number) => void;
@@ -1316,22 +1327,12 @@ export const useVelio = create<VelioState>()(
             locationBusy: false,
             locationError: null,
             addressOpen: false,
+            activeAddressId: null,
           });
           get().showToast(`Plats: ${userLocation.label}`);
         } catch (error) {
           if (request !== locationRequest) return;
-          const code = error && typeof error === "object" && "code" in error ? Number((error as GeolocationPositionError).code) : 0;
-          const locationError =
-            code === 1
-              ? "Plats är blockerad för den här sidan. I Safari: tryck aA i adressfältet, välj Webbplatsinställningar och slå på Plats. Tryck sedan Dela plats igen."
-              : code === 2
-                ? "Telefonen hittade ingen plats. Slå på platstjänster och prova igen, eller lägg in önskad plats i arbetsinformationen."
-                : code === 3
-                  ? "Telefonen hann inte svara. Slå på platstjänster och tryck Dela plats igen."
-                  : code === 0 || String(error).includes("unsupported")
-                    ? "Den här enheten har ingen platstjänst. Lägg in önskad plats i arbetsinformationen."
-                    : "Ingen plats kom fram. Slå på platstjänster för VELIO och tryck Dela plats igen.";
-          set({ locationBusy: false, locationError, addressOpen: true });
+          set({ locationBusy: false, locationError: locationErrorSv(error), addressOpen: true });
         }
       },
       clearLocation: () => {
@@ -1497,14 +1498,41 @@ export const useVelio = create<VelioState>()(
       selectAddress: (id) => {
         const item = get().addresses.find((address) => address.id === id);
         if (!item) return;
+        const apply = (lat: number, lng: number) => {
+          if (get().activeAddressId !== id) return;
+          set({
+            locationOn: true,
+            locationError: null,
+            userLocation: { lat, lng, label: item.line, accuracy: null },
+            addresses: get().addresses.map((address) => (address.id === id ? { ...address, lat, lng } : address)),
+          });
+        };
         set({
           activeAddressId: id,
           addressOpen: false,
+          locationError: null,
           ...(item.lat != null && item.lng != null
-            ? { locationOn: true, userLocation: { lat: item.lat, lng: item.lng, label: item.line, accuracy: null }, locationError: null }
+            ? { locationOn: true, userLocation: { lat: item.lat, lng: item.lng, label: item.line, accuracy: null } }
             : {}),
         });
         get().showToast(`${item.label} är vald`);
+        if (item.lat != null && item.lng != null) return;
+        void locateAddress(item.line).then((point) => {
+          if (!point) {
+            const text = item.line.toLowerCase();
+            const district = Object.keys(areaCoords).find((name) => name !== "Stockholm" && text.includes(name.toLowerCase()));
+            const user = get().userLocation;
+            const fallback = district ? areaCoords[district] : user ? { lat: user.lat, lng: user.lng } : null;
+            if (!fallback || get().activeAddressId !== id) return;
+            apply(fallback.lat, fallback.lng);
+            return;
+          }
+          apply(point.lat, point.lng);
+          if (!isCloudActive()) return;
+          void import("@/lib/firebase/cloud").then(({ updateCloudAddress }) =>
+            updateCloudAddress(id, { label: item.label, line: item.line, lat: point.lat, lng: point.lng }).catch(() => undefined),
+          );
+        });
       },
       removeAddress: (id) => {
         if (isCloudActive()) {
@@ -2102,6 +2130,7 @@ export const useVelio = create<VelioState>()(
               lat: listing.lat,
               lng: listing.lng,
               radiusKm: listing.radiusKm,
+              profileVisibility: listing.profileVisibility === "private" ? "private" : "public",
             });
             if (verified) {
               const { syncBankIdBadge } = await import("@/lib/velio/bankid-gate");
@@ -2136,6 +2165,10 @@ export const useVelio = create<VelioState>()(
               companyForm: listing.sellerKind === "company" ? listing.companyForm : undefined,
               sellerKind: listing.sellerKind,
               demo: !verified,
+              lat: listing.lat,
+              lng: listing.lng,
+              radiusKm: listing.radiusKm,
+              profileVisibility: listing.profileVisibility === "private" ? "private" : "public",
             });
             published.rating = 0;
             published.reviews = 0;
@@ -2228,13 +2261,76 @@ export const useVelio = create<VelioState>()(
       addPosted: async (job) => {
         try {
           const { createCloudJob } = await import("@/lib/firebase/cloud");
-          await createCloudJob(job);
+          let lat = job.lat;
+          let lng = job.lng;
+          if (typeof lat !== "number" || typeof lng !== "number") {
+            const found = await locateAddress(job.address);
+            if (found) {
+              lat = found.lat;
+              lng = found.lng;
+            } else {
+              const text = job.address.toLowerCase();
+              const district = Object.keys(areaCoords).find((name) => name !== "Stockholm" && text.includes(name.toLowerCase()));
+              const user = get().userLocation;
+              const point = district ? areaCoords[district] : user ? { lat: user.lat, lng: user.lng } : null;
+              if (point) {
+                lat = point.lat;
+                lng = point.lng;
+              }
+            }
+          }
+          await createCloudJob({
+            ...job,
+            ...(typeof lat === "number" && typeof lng === "number" ? { lat, lng } : {}),
+          });
           get().showToast("Uppdraget är publicerat");
           return true;
         } catch (error) {
           const { cloudErrorSv } = await import("@/lib/firebase/cloud");
           get().showToast(cloudErrorSv(error));
           return false;
+        }
+      },
+      removePosted: async (jobId) => {
+        const previous = get().posted;
+        const job = previous.find((item) => item.id === jobId);
+        const accountId = get().accountId;
+        if (!job || (accountId && job.ownerId && job.ownerId !== accountId)) {
+          get().showToast("Du kan bara ta bort dina egna uppdrag");
+          return false;
+        }
+        set({ posted: previous.filter((item) => item.id !== jobId) });
+        try {
+          const { deleteCloudJob } = await import("@/lib/firebase/cloud");
+          await deleteCloudJob(jobId);
+          get().showToast("Uppdraget är borttaget");
+          return true;
+        } catch (error) {
+          set({ posted: get().posted.some((item) => item.id === jobId) ? get().posted : [...get().posted, job] });
+          const { cloudErrorSv } = await import("@/lib/firebase/cloud");
+          get().showToast(cloudErrorSv(error));
+          return false;
+        }
+      },
+      setProfileVisibility: async (visibility) => {
+        const own = ownBusiness({ accountId: get().accountId, directory: get().directory, loggedIn: get().loggedIn });
+        if (!own) {
+          get().showToast("Publicera VELIO Business först");
+          return;
+        }
+        const previous = get().directory;
+        const directory = previous.map((item) => (item.id === own.id ? { ...item, profileVisibility: visibility } : item));
+        syncDirectory(directory);
+        set({ directory });
+        try {
+          const { setWorkerVisibility } = await import("@/lib/firebase/cloud");
+          await setWorkerVisibility(visibility);
+          get().showToast(visibility === "public" ? "Profilen är offentlig" : "Profilen är privat");
+        } catch (error) {
+          syncDirectory(previous);
+          set({ directory: previous });
+          const { cloudErrorSv } = await import("@/lib/firebase/cloud");
+          get().showToast(cloudErrorSv(error));
         }
       },
     }),

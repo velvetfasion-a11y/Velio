@@ -11,16 +11,17 @@ import "leaflet/dist/leaflet.css";
 
 /** 40px circular category pin: vibrant category colour, crisp emoji, white ring, soft elevation. */
 const iconCache = new Map<string, L.DivIcon>();
-export function categoryPin(serviceId: string | null | undefined, active = false) {
-  const key = `${serviceId ?? "annat"}:${active ? 1 : 0}`;
+export function categoryPin(serviceId: string | null | undefined, active = false, own = false) {
+  const key = `${serviceId ?? "annat"}:${active ? 1 : 0}:${own ? 1 : 0}`;
   const hit = iconCache.get(key);
   if (hit) return hit;
   const badge = badgeFor(serviceId);
+  const pin = `<span class="velio-cat-pin${active ? " is-active" : ""}${own ? " is-own" : ""}" style="background:${badge.bg}"><span aria-hidden="true">${badge.emoji}</span></span>`;
   const icon = L.divIcon({
     className: "velio-cat-pin-wrap",
-    html: `<span class="velio-cat-pin${active ? " is-active" : ""}" style="background:${badge.bg}"><span aria-hidden="true">${badge.emoji}</span></span>`,
-    iconSize: [40, 40],
-    iconAnchor: [20, 20],
+    html: own ? `<span class="velio-own-pin">${pin}<span class="velio-own-tag">Ditt</span></span>` : pin,
+    iconSize: own ? [48, 58] : [40, 40],
+    iconAnchor: own ? [24, 20] : [20, 20],
   });
   iconCache.set(key, icon);
   return icon;
@@ -35,17 +36,20 @@ function FitView({
 }) {
   const map = useMap();
   useEffect(() => {
+    if (userLocation) {
+      map.setView([userLocation.lat, userLocation.lng], 14);
+      return;
+    }
     const points: [number, number][] = people.map((person) => {
       const c = providerCoords(person);
       return [c.lat, c.lng];
     });
-    if (userLocation) points.push([userLocation.lat, userLocation.lng]);
     if (!points.length) {
       map.setView([59.33, 18.068], 12);
       return;
     }
     if (points.length === 1) {
-      map.setView(points[0], userLocation ? 15 : 13);
+      map.setView(points[0], 13);
       return;
     }
     map.fitBounds(L.latLngBounds(points).pad(0.35));
@@ -169,7 +173,7 @@ export function CityMap({
   );
 }
 
-export type JobPin = { id: string; serviceId?: string; lat: number; lng: number };
+export type JobPin = { id: string; serviceId?: string; lat: number; lng: number; own?: boolean };
 
 function FitPins({ pins }: { pins: JobPin[] }) {
   const map = useMap();
@@ -219,10 +223,16 @@ export function JobMap({
               />
               <Marker
                 position={[pin.lat, pin.lng]}
-                icon={categoryPin(pin.serviceId, active)}
-                zIndexOffset={active ? 1000 : 0}
+                icon={categoryPin(pin.serviceId, active, pin.own)}
+                zIndexOffset={pin.own ? 1200 : active ? 1000 : 0}
                 eventHandlers={{ click: () => onSelect?.(pin.id) }}
-              />
+              >
+                {pin.own ? (
+                  <Popup>
+                    <span className="font-semibold">Ditt uppdrag</span>
+                  </Popup>
+                ) : null}
+              </Marker>
             </Fragment>
           );
         })}

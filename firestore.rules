@@ -55,6 +55,7 @@ service cloud.firestore {
     //   - serviceArea: string (optional, <= 120)
     //   - photoURL: string (optional, http(s) URL)
     //   - published: bool (required)
+    //   - profileVisibility: string (optional, 'public' | 'private'). Missing means public.
     //   - createdAt: timestamp (required on create)
     //   - updatedAt: timestamp (required)
     //
@@ -454,7 +455,7 @@ service cloud.firestore {
 
     function isValidBusiness(data) {
       return hasRequiredFields(['uid', 'companyName', 'published', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['uid', 'companyName', 'companyForm', 'description', 'services', 'serviceArea', 'photoURL', 'published', 'createdAt', 'updatedAt', 'lat', 'lng', 'radiusKm', 'idVerified']) &&
+        hasOnlyAllowedFields(['uid', 'companyName', 'companyForm', 'description', 'services', 'serviceArea', 'photoURL', 'published', 'profileVisibility', 'createdAt', 'updatedAt', 'lat', 'lng', 'radiusKm', 'idVerified']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         data.companyName is string &&
@@ -462,6 +463,7 @@ service cloud.firestore {
         data.companyName.size() <= 120 &&
         (!('companyForm' in data) || data.companyForm in ['aktiebolag', 'enskild_firma', 'handelsbolag', 'kommanditbolag', 'ekonomisk_forening']) &&
         data.published is bool &&
+        (!('profileVisibility' in data) || data.profileVisibility in ['public', 'private']) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt) &&
         isValidOptionalString(data, 'description', 0, 4000) &&

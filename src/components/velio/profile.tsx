@@ -24,7 +24,7 @@ import {
   User,
   Wallet,
 } from "lucide-react";
-import { contactEmail, isSignInEmail, kr, providerTradeNames, publicDisplayName, serviceById } from "@/lib/velio/data";
+import { contactEmail, isDiscoverable, isSignInEmail, kr, providerTradeNames, publicDisplayName, serviceById } from "@/lib/velio/data";
 import { HistoryCard } from "@/components/velio/history";
 import { VerifyIdScreen } from "@/components/velio/verify-id";
 import { GetPaidCard } from "@/components/velio/get-paid";
@@ -38,6 +38,7 @@ import { Btn, Field, ProfilePhoto, ScreenHeader, SecurePayNote } from "@/compone
 import { asset } from "@/lib/velio/asset";
 import type { AddressHit } from "@/lib/velio/geo";
 import { AddressSearch } from "@/components/velio/address-search";
+import { ProfileVisibilityChoice } from "@/components/velio/profile-visibility";
 
 const faqs: { q: string; a: string; settings?: boolean }[] = [
   {
@@ -278,6 +279,11 @@ export function ProfileScreens() {
   const openCheckout = useVelio((state) => state.openCheckout);
   const markJobDone = useVelio((state) => state.markJobDone);
   const declineOffer = useVelio((state) => state.declineOffer);
+  const removePosted = useVelio((state) => state.removePosted);
+  const setProfileVisibility = useVelio((state) => state.setProfileVisibility);
+  const [openJobId, setOpenJobId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [visibilityBusy, setVisibilityBusy] = useState(false);
   const accountId = useVelio((state) => state.accountId);
   const directory = useVelio((state) => state.directory);
   const favorites = useVelio((state) => state.favorites);
@@ -380,7 +386,8 @@ export function ProfileScreens() {
   if (screen === "favorites") {
     const people = favorites
       .map((id) => directory.find((person) => person.id === id))
-      .filter((person): person is NonNullable<typeof person> => Boolean(person));
+      .filter((person): person is NonNullable<typeof person> => Boolean(person))
+      .filter((person) => isDiscoverable(person));
     return (
       <div className="px-4 pt-4">
         <ScreenHeader title="Favoriter" />
@@ -442,8 +449,10 @@ export function ProfileScreens() {
           <div className="space-y-3">
             {mine.map((job) => {
               const service = serviceById(job.serviceId);
+              const open = openJobId === job.id;
               return (
-                <article key={job.id} className="flex gap-3 rounded-[1.3rem] border border-line bg-paper/80 backdrop-blur-xl p-3">
+                <article key={job.id} className="rounded-[1.3rem] border border-line bg-paper/80 backdrop-blur-xl p-3">
+                  <button type="button" onClick={() => { setOpenJobId(open ? null : job.id); setConfirmDeleteId(null); }} className="flex w-full gap-3 text-left">
                   <img src={service?.imageThumb ?? asset("/velio/categories/stad-thumb.webp")} alt="" className="size-16 rounded-xl object-cover" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
@@ -458,6 +467,38 @@ export function ProfileScreens() {
                     <p className="mt-1 text-sm font-semibold">{jobPriceDetail(job)}</p>
                     {job.status && job.status !== "open" ? (
                       <p className="mt-1 text-xs font-semibold text-brown">{job.status === "assigned" ? "Tilldelat" : job.status === "completed" ? "Klart" : job.status === "cancelled" ? "Avbrutet" : job.status}</p>
+                    ) : null}
+                  </div>
+                  </button>
+                  <div className="mt-2 pl-[4.75rem]">
+                    {open ? (
+                      confirmDeleteId === job.id ? (
+                        <div className="rounded-2xl bg-sand px-3 py-3">
+                          <p className="text-sm leading-snug">Vill du ta bort uppdraget? Det försvinner från kartan och Mina uppdrag.</p>
+                          <div className="mt-3 flex gap-2">
+                            <button type="button" onClick={() => setConfirmDeleteId(null)} className="h-9 flex-1 rounded-full border border-line text-sm font-semibold">
+                              Avbryt
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void removePosted(job.id).then((ok) => {
+                                  if (!ok) return;
+                                  setOpenJobId(null);
+                                  setConfirmDeleteId(null);
+                                });
+                              }}
+                              className="h-9 flex-1 rounded-full bg-[#111111] text-sm font-semibold text-white"
+                            >
+                              Ta bort
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button type="button" onClick={() => setConfirmDeleteId(job.id)} className="h-10 rounded-full bg-[#111111] px-4 text-sm font-semibold text-white">
+                          Ta bort uppdrag
+                        </button>
+                      )
                     ) : null}
                     {job.status === "assigned" ? (
                       <button type="button" onClick={() => markJobDone(job.id)} className="mt-2 h-9 rounded-full border border-line px-3 text-sm font-semibold">
@@ -563,11 +604,28 @@ export function ProfileScreens() {
         ) : null}
         {activeListing && listed ? (
           <div className="velio-card-in mt-4 rounded-[1.3rem] border border-[#ECEEF1] bg-white p-4" style={{ ["--stagger" as string]: 4 }}>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8F8EE] px-2.5 py-1 text-[11px] font-bold text-[#15803D]">
-              <span className="velio-live size-1.5 text-[#16A34A]" /> PUBLICERAD
+            <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold", own?.profileVisibility === "private" ? "bg-[#F3F4F6] text-[#374151]" : "bg-[#E8F8EE] text-[#15803D]")}>
+              <span className={cn("velio-live size-1.5", own?.profileVisibility === "private" ? "text-[#6B7280]" : "text-[#16A34A]")} />
+              {own?.profileVisibility === "private" ? "PRIVAT" : "PUBLICERAD"}
             </span>
             <p className="mt-2 text-[17px] font-bold">{own?.name || listed.name}</p>
-            <p className="mt-0.5 text-sm text-muted">från {kr(activeListing.price)} · syns på hemsidan</p>
+            <p className="mt-0.5 text-sm text-muted">
+              från {kr(activeListing.price)} · {own?.profileVisibility === "private" ? "dold från sök och kartan" : "syns på hemsidan"}
+            </p>
+            {own ? (
+              <div className="mt-4">
+                <p className="mb-2 text-sm font-semibold">Vilka kan hitta dig?</p>
+                <ProfileVisibilityChoice
+                  value={own.profileVisibility === "private" ? "private" : "public"}
+                  disabled={visibilityBusy}
+                  onChange={(next) => {
+                    if (next === (own.profileVisibility === "private" ? "private" : "public")) return;
+                    setVisibilityBusy(true);
+                    void setProfileVisibility(next).finally(() => setVisibilityBusy(false));
+                  }}
+                />
+              </div>
+            ) : null}
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button
                 type="button"

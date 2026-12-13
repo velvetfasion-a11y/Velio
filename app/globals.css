@@ -402,6 +402,22 @@ html[data-velio="app"] #velio-boot {
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
   animation: velio-pin-bounce 520ms var(--ease-pop);
 }
+.velio-own-pin { display: flex; flex-direction: column; align-items: center; }
+.velio-cat-pin.is-own {
+  border-color: #111111;
+  box-shadow: 0 0 0 3px #fff, 0 6px 16px rgba(17, 17, 17, 0.35);
+}
+.velio-own-tag {
+  margin-top: 2px;
+  border-radius: 999px;
+  background: #111111;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  padding: 1px 6px;
+}
 @keyframes velio-pin-bounce {
   0% { transform: scale(1); }
   45% { transform: scale(1.26) translateY(-4px); }

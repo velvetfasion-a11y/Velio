@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeftRight, Briefcase, Calendar, Check, ChevronLeft, ChevronRight, Clock, Coffee, MapPin, MessageCircle } from "lucide-react";
-import { areaCoords, distanceKm, greetingName, serviceById, SERVICE_IDS, type ServiceId } from "@/lib/velio/data";
+import { approximateJobCoords, distanceKm, greetingName, serviceById, SERVICE_IDS, type ServiceId } from "@/lib/velio/data";
 import { jobPriceCard, jobPriceDetail } from "@/lib/velio/price";
 import { hoursOn, loadSchedule, sameLocalDay, saveSchedule, weekDates, withDateHours, type DayHours, type WorkSchedule } from "@/lib/velio/schedule";
 import { ownBusiness, useVelio, type PostedJob } from "@/lib/velio/store";
@@ -33,21 +33,14 @@ type Offer = {
   /** Approximate (~500 m grid) job position, when the job has one. */
   lat?: number;
   lng?: number;
+  own?: boolean;
 };
 
 const seedOffers: Offer[] = [];
 
-/** Map position for a job: its own fuzzed coords, else its district centre, else a gentle spread around central Stockholm. */
+/** Map position for a job: saved coordinates, otherwise the district or a stable spread. */
 function jobPoint(job: { id: string; place?: string; lat?: number; lng?: number }) {
-  if (typeof job.lat === "number" && typeof job.lng === "number" && Number.isFinite(job.lat) && Number.isFinite(job.lng)) return { lat: job.lat, lng: job.lng };
-  const text = (job.place ?? "").toLowerCase();
-  const district = Object.keys(areaCoords).find((name) => name !== "Stockholm" && text.includes(name.toLowerCase()));
-  const base = areaCoords[district ?? "Stockholm"];
-  let hash = 0;
-  for (const char of job.id) hash = (hash * 31 + char.charCodeAt(0)) | 0;
-  const angle = ((hash >>> 0) % 360) * (Math.PI / 180);
-  const spread = district ? 0.004 : 0.012 + (((hash >>> 8) % 100) / 100) * 0.012;
-  return { lat: base.lat + Math.sin(angle) * spread, lng: base.lng + Math.cos(angle) * spread * 1.8 };
+  return approximateJobCoords({ id: job.id, address: job.place, lat: job.lat, lng: job.lng });
 }
 
 function jobImage(serviceId: string) {
@@ -79,6 +72,7 @@ export function BusinessHome() {
   const showToast = useVelio((state) => state.showToast);
   const go = useVelio((state) => state.go);
   const takePostedJob = useVelio((state) => state.takePostedJob);
+  const removePosted = useVelio((state) => state.removePosted);
   const accountId = useVelio((state) => state.accountId);
   const loggedIn = useVelio((state) => state.loggedIn);
   const directory = useVelio((state) => state.directory);
@@ -88,6 +82,7 @@ export function BusinessHome() {
   const [open, setOpen] = useState(true);
   const [editing, setEditing] = useState(false);
   const [offersOpen, setOffersOpen] = useState(false);
+  const [mapFocus, setMapFocus] = useState<string | null>(null);
   const [offers, setOffers] = useState<Offer[]>(seedOffers);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [schedule, setSchedule] = useState<WorkSchedule>({ days: [0, 1, 2, 3, 4], from: "08:00", to: "17:00", dates: {} });
@@ -134,10 +129,16 @@ export function BusinessHome() {
   const workerLng = own?.lng;
   const radiusKm = own?.radiusKm ?? listing?.radiusKm ?? 0;
   const canFilterDistance = typeof workerLat === "number" && typeof workerLng === "number" && radiusKm > 0;
+  const workerPoint = canFilterDistance ? { lat: workerLat as number, lng: workerLng as number } : null;
+  const ownOpen = posted.filter((job) => {
+    if (!accountId || job.ownerId !== accountId) return false;
+    return job.status !== "cancelled" && job.status !== "completed" && job.status !== "worker_completed";
+  });
   const openJobs = posted.filter((job) => {
     if (skipped.includes(job.id) || job.ownerId === accountId || !tradeIds.includes(job.serviceId)) return false;
-    if (!canFilterDistance || typeof job.lat !== "number" || typeof job.lng !== "number") return !canFilterDistance;
-    return distanceKm({ lat: workerLat, lng: workerLng }, { lat: job.lat, lng: job.lng }) <= radiusKm + 0.5;
+    if (!workerPoint) return true;
+    const point = jobPoint({ id: job.id, place: job.address, lat: job.lat, lng: job.lng });
+    return distanceKm(workerPoint, point) <= radiusKm + 0.5;
   });
   const listedJobs = open ? openJobs : [];
   const first = greetingName(profile.name);
@@ -185,6 +186,31 @@ export function BusinessHome() {
           if (offers.some((offer) => offer.id === id)) setOffers(offers.filter((offer) => offer.id !== id));
           else setSkipped([...skipped, id]);
           showToast("Uppdraget är avböjt");
+        }}
+        ownPosted={ownOpen.map((job) => ({
+          id: job.id,
+          title: job.text,
+          place: job.address,
+          when: job.when,
+          tag: "Ditt uppdrag",
+          price: jobPriceCard(job),
+          priceDetail: jobPriceDetail(job),
+          category: serviceById(job.serviceId)?.name ?? "Uppdrag",
+          image: jobImage(job.serviceId),
+          serviceId: job.serviceId,
+          status: "new" as const,
+          ownerId: job.ownerId,
+          lat: job.lat,
+          lng: job.lng,
+          own: true,
+        }))}
+        initialPicked={mapFocus}
+        onDeleteOwn={(id) => {
+          void removePosted(id);
+        }}
+        onManageOwn={() => {
+          setOffersOpen(false);
+          go("posted");
         }}
       />
     );
@@ -386,7 +412,10 @@ export function BusinessHome() {
             {/* Hero CTA */}
             <button
               type="button"
-              onClick={() => setOffersOpen(true)}
+              onClick={() => {
+                setMapFocus(null);
+                setOffersOpen(true);
+              }}
               style={{ ["--stagger" as string]: 5 }}
               className="velio-card-in velio-tap velio-nudge-parent mt-6 flex h-14 w-full items-center gap-3 rounded-full bg-[#111111] pr-2 pl-5 text-left text-white shadow-[0_10px_24px_rgba(17,17,17,0.18)] lg:mt-0"
             >
@@ -400,21 +429,32 @@ export function BusinessHome() {
             </button>
 
             {/* Neighbourhood job map preview */}
-            {listedJobs.length ? (
+            {listedJobs.length || ownOpen.length ? (
               <section style={{ ["--stagger" as string]: 6 }} className="velio-card-in -mx-4 mt-6 sm:mx-0">
                 <div className="relative h-56 overflow-hidden sm:rounded-[1.5rem]">
                   <JobMap
-                    pins={listedJobs.map((job) => ({ id: job.id, serviceId: job.serviceId, ...jobPoint({ id: job.id, place: job.address, lat: job.lat, lng: job.lng }) }))}
-                    onSelect={() => setOffersOpen(true)}
+                    pins={[...ownOpen, ...listedJobs].map((job) => ({
+                      id: job.id,
+                      serviceId: job.serviceId,
+                      own: job.ownerId === accountId,
+                      ...jobPoint({ id: job.id, place: job.address, lat: job.lat, lng: job.lng }),
+                    }))}
+                    onSelect={(id) => {
+                      setMapFocus(id);
+                      setOffersOpen(true);
+                    }}
                   />
                   <div className="pointer-events-none absolute inset-x-0 top-0 z-[500] flex items-center justify-between gap-2 p-3">
                     <span className="pointer-events-auto inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-3.5 text-[13px] font-bold text-[#111111] shadow-[0_4px_12px_rgba(0,0,0,0.12)]">
-                      <span className="velio-live text-[#2563EB]" /> {listedJobs.length} uppdrag {canFilterDistance ? "nära dig" : "i dina kategorier"}
+                      <span className="velio-live text-[#2563EB]" /> {listedJobs.length + ownOpen.length} uppdrag {canFilterDistance ? "nära dig" : "i dina kategorier"}
                     </span>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setOffersOpen(true)}
+                    onClick={() => {
+                      setMapFocus(null);
+                      setOffersOpen(true);
+                    }}
                     className="velio-tap absolute right-3 bottom-3 z-[500] inline-flex h-10 items-center gap-1.5 rounded-full bg-[#111111] px-4 text-[13px] font-bold text-white shadow-[0_8px_20px_rgba(0,0,0,0.25)]"
                   >
                     <MapIcon className="size-4" /> Öppna karta
@@ -536,15 +576,23 @@ function JobFeedCard({ job, index, onOpen }: { job: PostedJob; index: number; on
 function OffersPage({
   offers,
   posted,
+  ownPosted,
+  initialPicked,
   onBack,
   onTake,
   onDecline,
+  onDeleteOwn,
+  onManageOwn,
 }: {
   offers: Offer[];
   posted: Offer[];
+  ownPosted: Offer[];
+  initialPicked?: string | null;
   onBack: () => void;
   onTake: (id: string) => void;
   onDecline: (id: string) => void;
+  onDeleteOwn: (id: string) => void;
+  onManageOwn: () => void;
 }) {
   const [tab, setTab] = useState<"new" | "active" | "done">("new");
   const [confirm, setConfirm] = useState<Offer | null>(null);
@@ -554,7 +602,8 @@ function OffersPage({
   const base = tab === "new" ? fresh : tab === "active" ? active : done;
   const [filter, setFilter] = useState<string>("alla");
   const [view, setView] = useState<"map" | "list">("map");
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(initialPicked ?? null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   // "Handla och hjälp" is always the first category pill; the rest follow the catalogue order.
   const cats = Array.from(new Set(["handla", ...base.map((job) => job.serviceId).filter((id): id is string => Boolean(id))])).sort(
     (a, b) => catalogIndex(a) - catalogIndex(b),
@@ -564,8 +613,17 @@ function OffersPage({
     if (filter === "idag") return /idag|snart|asap|nu/i.test(job.when);
     return job.serviceId === filter;
   });
-  const pins = useMemo(() => list.map((job) => ({ id: job.id, serviceId: job.serviceId, ...jobPoint(job) })), [list]);
-  const preview = picked ? list.find((job) => job.id === picked) ?? null : null;
+  const ownVisible = ownPosted.filter((job) => {
+    if (tab !== "new") return false;
+    if (filter === "alla") return true;
+    if (filter === "idag") return /idag|snart|asap|nu/i.test(job.when);
+    return job.serviceId === filter;
+  });
+  const pins = useMemo(
+    () => [...ownVisible, ...list].map((job) => ({ id: job.id, serviceId: job.serviceId, own: job.own, ...jobPoint(job) })),
+    [ownVisible, list],
+  );
+  const preview = picked ? ownVisible.find((job) => job.id === picked) ?? list.find((job) => job.id === picked) ?? null : null;
   const chips = [{ id: "alla", label: "Alla" }, { id: "idag", label: "Idag" }, ...cats.map((id) => ({ id, label: `${badgeFor(id).emoji} ${badgeFor(id).short}` }))];
   const pill = (active: boolean) =>
     cn(
@@ -609,15 +667,15 @@ function OffersPage({
 
       {view === "map" ? (
         <div style={{ ["--stagger" as string]: 2 }} className="velio-card-in relative mt-5 h-[24rem] overflow-hidden sm:mx-6 sm:rounded-[1.5rem] lg:h-[28rem]">
-          <JobMap pins={pins} activeId={picked} onSelect={(id) => setPicked(id)} />
+          <JobMap pins={pins} activeId={picked} onSelect={(id) => { setPicked(id); setConfirmDelete(false); }} />
           <div className="biz-scroll absolute inset-x-0 top-0 z-[500] flex gap-2 overflow-x-auto p-3">
             {chips.map((chip) => (
-              <button key={chip.id} type="button" aria-pressed={filter === chip.id} onClick={() => { setFilter(chip.id); setPicked(null); }} className={pill(filter === chip.id)}>
+              <button key={chip.id} type="button" aria-pressed={filter === chip.id} onClick={() => { setFilter(chip.id); setPicked(null); setConfirmDelete(false); }} className={pill(filter === chip.id)}>
                 {chip.label}
               </button>
             ))}
           </div>
-          {!list.length ? (
+          {!pins.length ? (
             <div className="velio-scale-in absolute inset-x-4 bottom-4 z-[500] rounded-[1.3rem] bg-white px-4 py-3.5 text-center text-[14px] font-semibold text-[#111111] shadow-[0_8px_24px_rgba(0,0,0,0.16)]">
               Inga uppdrag på kartan just nu
               <span className="mt-0.5 block text-[13px] font-normal text-[#6B7280]">Nya jobb i dina yrken dyker upp här direkt.</span>
@@ -637,6 +695,7 @@ function OffersPage({
                       <X className="size-4" />
                     </button>
                   </div>
+                  {preview.own ? <p className="mt-1 text-[12px] font-bold tracking-wide text-[#111111]">Ditt uppdrag</p> : null}
                   <p className="mt-1 text-[16px] font-extrabold text-[#111111] tabular-nums">{bizPrice(preview.price)}</p>
                   <p className="mt-1 flex items-center gap-1.5 truncate text-[13px] text-[#6B7280]">
                     <MapPin className="size-3.5 shrink-0 text-[#111111]" /> <span className="truncate">{preview.place}</span>
@@ -646,12 +705,31 @@ function OffersPage({
                   </p>
                 </div>
               </div>
-              <div className="grid grid-cols-[1fr_1.6fr] gap-2.5 px-3.5 pb-3.5">
-                <button type="button" onClick={() => { setView("list"); setPicked(null); }} className="velio-tap h-12 rounded-full border border-[#E5E7EB] bg-white text-[14px] font-bold text-[#111111]">Visa</button>
-                {tab === "new" ? (
-                  <button type="button" onClick={() => setConfirm(preview)} className="velio-tap h-12 rounded-full bg-[#111111] text-[15px] font-bold text-white">Ta uppdrag</button>
+              <div className="px-3.5 pb-3.5">
+                {preview.own ? (
+                  confirmDelete ? (
+                    <div>
+                      <p className="mb-2 text-[14px] leading-snug text-[#374151]">Vill du ta bort uppdraget? Det försvinner från kartan och Mina uppdrag.</p>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <button type="button" onClick={() => setConfirmDelete(false)} className="velio-tap h-12 rounded-full border border-[#E5E7EB] bg-white text-[14px] font-bold text-[#111111]">Avbryt</button>
+                        <button type="button" onClick={() => { onDeleteOwn(preview.id); setPicked(null); setConfirmDelete(false); }} className="velio-tap h-12 rounded-full bg-[#111111] text-[15px] font-bold text-white">Ta bort</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button type="button" onClick={onManageOwn} className="velio-tap h-12 rounded-full border border-[#E5E7EB] bg-white text-[14px] font-bold text-[#111111]">Hantera</button>
+                      <button type="button" onClick={() => setConfirmDelete(true)} className="velio-tap h-12 rounded-full bg-[#111111] text-[15px] font-bold text-white">Ta bort uppdrag</button>
+                    </div>
+                  )
                 ) : (
-                  <button type="button" onClick={() => setPicked(null)} className="velio-tap h-12 rounded-full bg-[#111111] text-[15px] font-bold text-white">Stäng</button>
+                  <div className="grid grid-cols-[1fr_1.6fr] gap-2.5">
+                    <button type="button" onClick={() => { setView("list"); setPicked(null); }} className="velio-tap h-12 rounded-full border border-[#E5E7EB] bg-white text-[14px] font-bold text-[#111111]">Visa</button>
+                    {tab === "new" ? (
+                      <button type="button" onClick={() => setConfirm(preview)} className="velio-tap h-12 rounded-full bg-[#111111] text-[15px] font-bold text-white">Ta uppdrag</button>
+                    ) : (
+                      <button type="button" onClick={() => setPicked(null)} className="velio-tap h-12 rounded-full bg-[#111111] text-[15px] font-bold text-white">Stäng</button>
+                    )}
+                  </div>
                 )}
               </div>
             </article>

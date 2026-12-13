@@ -185,7 +185,17 @@ export type Provider = {
   lng?: number;
   /** How far the helper travels from that position. */
   radiusKm?: number;
+  /**
+   * Marketplace visibility. Missing means public so existing workers stay findable.
+   * Private workers are hidden from search, lists and the customer map.
+   */
+  profileVisibility?: "public" | "private";
 };
+
+/** Customers can find and book this worker. A missing value stays public. */
+export function isDiscoverable(provider: Pick<Provider, "profileVisibility">) {
+  return provider.profileVisibility !== "private";
+}
 
 /** Public “Om” text. Prices and F-skatt stay off the profile even if an older text still contains them. */
 export function providerDescription(provider: { name: string; about: string }) {
@@ -238,6 +248,21 @@ export const areaCoords: Record<string, { lat: number; lng: number }> = {
 export function coordsForArea(area: string | null | undefined) {
   if (!area) return areaCoords.Stockholm;
   return areaCoords[area] ?? areaCoords.Stockholm;
+}
+
+/** Pin position when a job has no saved coordinates: its district, otherwise a stable spread around Stockholm. */
+export function approximateJobCoords(job: { id: string; address?: string; lat?: number; lng?: number }) {
+  if (typeof job.lat === "number" && typeof job.lng === "number" && Number.isFinite(job.lat) && Number.isFinite(job.lng)) {
+    return { lat: job.lat, lng: job.lng };
+  }
+  const text = (job.address ?? "").toLowerCase();
+  const district = Object.keys(areaCoords).find((name) => name !== "Stockholm" && text.includes(name.toLowerCase()));
+  const base = areaCoords[district ?? "Stockholm"];
+  let hash = 0;
+  for (const char of job.id) hash = (hash * 31 + char.charCodeAt(0)) | 0;
+  const angle = ((hash >>> 0) % 360) * (Math.PI / 180);
+  const spread = district ? 0.004 : 0.012 + (((hash >>> 8) % 100) / 100) * 0.012;
+  return { lat: base.lat + Math.sin(angle) * spread, lng: base.lng + Math.cos(angle) * spread * 1.8 };
 }
 
 /** Snap a position to a ~500 m grid so a public pin never shows a home address. */
@@ -474,6 +499,7 @@ export function filterProviders(options: {
   const query = options.query?.trim().toLowerCase() ?? "";
   const source = options.list ?? providers;
   const list = source.filter((provider) => {
+    if (!isDiscoverable(provider)) return false;
     if (options.serviceId) {
       const ids = provider.serviceIds ?? [provider.serviceId];
       if (!ids.includes(options.serviceId as ServiceId)) return false;

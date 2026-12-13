@@ -29,6 +29,7 @@ const RadiusMap = dynamic(() => import("@/components/velio/radius-map").then((mo
   loading: () => <div className="h-52 rounded-[1.3rem] bg-sand" />,
 });
 import { cn } from "@/lib/cn";
+import { ProfileVisibilityChoice, type ProfileVisibility } from "@/components/velio/profile-visibility";
 
 function presetPrice(min?: number, max?: number) {
   if (min == null || max == null) return 500;
@@ -125,6 +126,7 @@ export function BusinessSetup() {
   const [area, setArea] = useState<AddressHit | null>(null);
   const [km, setKm] = useState(15);
   const [photos, setPhotos] = useState<string[]>([]);
+  const [visibility, setVisibility] = useState<ProfileVisibility>("public");
 
   const flow = stepsFor(seller);
   const index = flow.indexOf(step);
@@ -182,8 +184,9 @@ export function BusinessSetup() {
       lat: area?.lat ?? null,
       lng: area?.lng ?? null,
       km,
+      profileVisibility: visibility,
     });
-  }, [step, identityVia, seller, companyForm, org, company, fTax, trades, offers, area, km, saveSetupDraft]);
+  }, [step, identityVia, seller, companyForm, org, company, fTax, trades, offers, area, km, visibility, saveSetupDraft]);
 
   const resumeSetup = () => {
     const draft = setupDraft;
@@ -202,6 +205,7 @@ export function BusinessSetup() {
     if (Array.isArray(draft.trades)) setTrades(draft.trades as ServiceId[]);
     if (Array.isArray(draft.offers)) setOffers(draft.offers as Offer[]);
     if (typeof draft.km === "number") setKm(draft.km);
+    if (draft.profileVisibility === "private" || draft.profileVisibility === "public") setVisibility(draft.profileVisibility);
     if (typeof draft.place === "string" && draft.place) {
       setArea({
         id: "draft",
@@ -290,6 +294,7 @@ export function BusinessSetup() {
       areas: [`${where} · ${km} km`],
       radiusKm: km,
       ...(typeof area?.lat === "number" && typeof area?.lng === "number" ? { lat: area.lat, lng: area.lng } : {}),
+      profileVisibility: visibility,
       sellerKind: seller === "private" ? "private" : "company",
       demo: !idVerified,
       ...(seller === "private"
@@ -319,18 +324,6 @@ export function BusinessSetup() {
           <p className="mt-4 text-[15px] leading-relaxed text-muted">
             Några korta steg. Du ser profilen innan den publiceras. Utan ID-handling och selfie blir den märkt Demo, inte verifierad.
           </p>
-          <ul className="mt-6 space-y-3">
-            {[
-              ["Identitet", "Pass, körkort eller ID-kort med en live-selfie."],
-              ["Företag eller privat", "Aktiebolag, enskild firma eller annan bolagsform. Enskild firma använder personnummer."],
-              ["Syns för kunder", "Tjänster, pris, område och en förhandsvisning."],
-            ].map(([title, body]) => (
-              <li key={title} className="rounded-[1.2rem] border border-line bg-paper/80 px-4 py-3 backdrop-blur-xl">
-                <p className="font-semibold">{title}</p>
-                <p className="mt-1 text-sm text-muted">{body}</p>
-              </li>
-            ))}
-          </ul>
         </div>
         <div className="px-5 pt-2 pb-4">
           <button type="button" onClick={() => setStep("identity")} className="h-14 w-full rounded-full bg-brown text-base font-semibold text-paper">
@@ -632,6 +625,10 @@ export function BusinessSetup() {
                     )}
                   </>
                 )}
+                <div className="mt-4">
+                  <p className="mb-2 text-sm font-semibold">Vilka kan hitta dig?</p>
+                  <ProfileVisibilityChoice value={visibility} onChange={setVisibility} />
+                </div>
                 <p className="mt-4 flex gap-2 rounded-2xl bg-sand px-3 py-3 text-sm leading-snug">
                   <Shield className="mt-0.5 size-4 shrink-0" />
                   Pengarna blir tillgängliga 3 timmar efter att jobbet är klart. Sedan tar du ut dem under Saldo.
