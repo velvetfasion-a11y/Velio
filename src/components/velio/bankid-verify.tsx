@@ -5,6 +5,12 @@ import { paymentsApiBase } from "@/lib/stripe/config";
 import { firebaseAuth } from "@/lib/firebase/client";
 import { useVelio } from "@/lib/velio/store";
 import { identityPrimaryButtonClass, identitySecondaryButtonClass } from "@/components/velio/ui";
+import { peekReferralCode } from "@/lib/velio/referral";
+
+function storedRef(): Record<string, string> {
+  const ref = peekReferralCode();
+  return ref ? { ref } : {};
+}
 
 type Start = {
   configured?: boolean;
@@ -122,7 +128,7 @@ export function BankIdVerify({
     let stopped = false;
     const tick = async () => {
       try {
-        const result = await postIdentity<Collect>("/api/identity/bankid/collect");
+        const result = await postIdentity<Collect>("/api/identity/bankid/collect", storedRef());
         if (stopped) return;
         if (result.qrImage) setQrImage(result.qrImage);
         if (result.autoStartUrl) setAutoStartUrl(result.autoStartUrl);
@@ -300,7 +306,7 @@ export function BankIdLogin({ onSignedIn }: { onSignedIn?: () => void }) {
       if (busy) return;
       busy = true;
       try {
-        const result = await postLogin<LoginCollect>("/api/identity/bankid/collect", { sessionId });
+        const result = await postLogin<LoginCollect>("/api/identity/bankid/collect", { sessionId, ...storedRef() });
         if (stopped) return;
         if (result.qrImage) setQrImage(result.qrImage);
         if (result.autoStartUrl) setAutoStartUrl(result.autoStartUrl);

@@ -87,7 +87,7 @@ async function collectLogin(req, res) {
     if (!won) {
       return res.status(200).json(clientStatusBody({ mode: "login" }, { kind: "expired" }));
     }
-    const signedIn = await signInWithBankIdClaims(result.claims);
+    const signedIn = await signInWithBankIdClaims(result.claims, { ref: String(req.body?.ref || "") });
     await ref.delete().catch(() => undefined);
     return res.status(200).json(
       clientStatusBody(
@@ -135,7 +135,7 @@ export default async function handler(req, res) {
       return finishFailure(ref, res, {}, result.message);
     }
     if (result.kind === "complete") {
-      const { name, ageBand } = await saveVerifiedIdentity(user.uid, result.claims);
+      const { name, ageBand } = await saveVerifiedIdentity(user.uid, result.claims, { ref: String(req.body?.ref || "") });
       await ref.delete().catch(() => undefined);
       return res.status(200).json(clientStatusBody({}, { kind: "verified", name, ageBand }));
     }

@@ -97,6 +97,17 @@ function asString(value: unknown) {
   return typeof value === "string" ? value : "";
 }
 
+function rememberRewardToast(id: string) {
+  try {
+    const key = `velio-ref-toast:${id}`;
+    if (sessionStorage.getItem(key)) return false;
+    sessionStorage.setItem(key, "1");
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 function asNumber(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
@@ -688,7 +699,29 @@ export function startCloudSession(uid: string) {
           ? (asString(data.ageBand) as "adult" | "youth_16_17" | "minor_13_15" | "under_13")
           : null,
       });
+      void import("@/lib/velio/referral-client").then(({ applyReferralUser }) => applyReferralUser(data, uid));
     }),
+  );
+
+  unsubs.push(
+    onSnapshot(query(collection(database, "userNotifications"), where("ownerId", "==", uid)), (snap) => {
+      const state = useVelio.getState();
+      for (const item of snap.docs) {
+        const data = item.data();
+        if (data.kind !== "referral_reward") continue;
+        if (state.appNotifications.some((note) => note.id === item.id)) continue;
+        const read = data.read === true;
+        state.pushNotification({
+          id: item.id,
+          kind: "referral_reward",
+          title: asString(data.title) || "Du fick 10 kr i värvningsbonus!",
+          body: asString(data.body) || "En vän har verifierat sin identitet. Bonusen ligger på ditt saldo.",
+          createdAt: asString(data.createdAt) || new Date().toISOString(),
+          read,
+        });
+        if (!read && rememberRewardToast(item.id)) state.showRewardToast();
+      }
+    }, () => undefined),
   );
 
   const businesses = new Map<string, Provider>();

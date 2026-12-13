@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Building2, ChevronRight, Clock, Wallet } from "lucide-react";
 import { payoutFee, type PayoutSpeed } from "@/lib/velio/wallet";
 import { useVelio } from "@/lib/velio/store";
 import { ScreenHeader } from "@/components/velio/ui";
+import { ReferralSaldo } from "@/components/velio/referral-ui";
+import { referralSummary, requestReferralWithdrawal, subscribeReferral } from "@/lib/velio/referral-client";
 import { cn } from "@/lib/cn";
 
 function kr(value: number) {
@@ -15,7 +17,18 @@ export function WalletScreen() {
   const connectPayoutBank = useVelio((state) => state.connectPayoutBank);
   const requestPayout = useVelio((state) => state.requestPayout);
   const showToast = useVelio((state) => state.showToast);
+  const referralFocus = useVelio((state) => state.referralFocus);
+  const referral = useSyncExternalStore(subscribeReferral, referralSummary, referralSummary);
   const [panel, setPanel] = useState<"home" | "bank" | "withdraw" | "receipt">("home");
+  const [swishOpen, setSwishOpen] = useState(false);
+  const [referralBusy, setReferralBusy] = useState(false);
+  const [referralError, setReferralError] = useState("");
+  useEffect(() => {
+    if (referralFocus !== "withdraw") return;
+    setPanel("home");
+    setSwishOpen(true);
+    useVelio.setState({ referralFocus: "home" });
+  }, [referralFocus]);
   const [clearing, setClearing] = useState(wallet.bank?.clearing ?? "");
   const [account, setAccount] = useState(wallet.bank?.account ?? "");
   const [amount, setAmount] = useState("500");
@@ -27,13 +40,13 @@ export function WalletScreen() {
 
   return (
     <div className="px-5 pt-4 pb-8">
-      <ScreenHeader title="Utbetalningar" onBack={() => (panel === "home" ? go("profile") : setPanel("home"))} />
+      <ScreenHeader title="Saldo" onBack={() => (panel === "home" ? go("profile") : setPanel("home"))} />
       <p className="text-xs font-semibold tracking-wide text-brown">INTE KOPPLAT</p>
 
       {panel === "home" ? (
         <>
           <p className="mt-3 text-sm text-muted">Tillgängligt att ta ut</p>
-          <p className="font-serif text-5xl leading-none">{kr(wallet.available)}</p>
+          <p className="font-sans text-5xl leading-none font-extrabold tracking-[-0.04em]">{kr(wallet.available)}</p>
           <div className="mt-4 rounded-[1.3rem] border border-line bg-paper/80 p-4 backdrop-blur-xl">
             <p className="flex items-center gap-2 font-semibold">
               <Clock className="size-4" /> {kr(wallet.pending)} väntar
@@ -45,6 +58,34 @@ export function WalletScreen() {
           <button type="button" onClick={() => setPanel("withdraw")} className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-full bg-brown text-base font-semibold text-paper">
             <Wallet className="size-5" /> Ta ut pengar
           </button>
+          <ReferralSaldo
+            summary={referral}
+            withdrawOpen={swishOpen}
+            busy={referralBusy}
+            error={referralError}
+            onCopy={(url) => {
+              void navigator.clipboard?.writeText(url).then(
+                () => showToast("Länken är kopierad"),
+                () => showToast(url),
+              );
+            }}
+            onOpenWithdraw={() => {
+              setReferralError("");
+              setSwishOpen(true);
+            }}
+            onCloseWithdraw={() => setSwishOpen(false)}
+            onSubmit={(phone) => {
+              setReferralBusy(true);
+              setReferralError("");
+              void requestReferralWithdrawal(phone)
+                .then(() => {
+                  showToast("Uttaget är registrerat. VELIO betalar via Swish.");
+                  setSwishOpen(false);
+                })
+                .catch((reason: unknown) => setReferralError(reason instanceof Error ? reason.message : "Uttaget kunde inte skickas"))
+                .finally(() => setReferralBusy(false));
+            }}
+          />
           <button type="button" onClick={() => setPanel("bank")} className="mt-3 flex w-full items-center gap-3 rounded-[1.2rem] border border-line bg-paper px-4 py-3 text-left">
             <Building2 className="size-5 text-brown" />
             <span className="min-w-0 flex-1">

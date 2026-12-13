@@ -7,6 +7,7 @@ import dynamic from "next/dynamic";
 import { AppHeader } from "@/components/velio/header";
 import { Toast } from "@/components/velio/ui";
 import { paymentsConnected } from "@/lib/stripe/config";
+import { rememberReferralParam } from "@/lib/velio/referral";
 
 /*
  * Only the shell, Home and Toast ship in the first app chunk. Every other screen and sheet is its own
@@ -32,6 +33,7 @@ const ServiceScreen = dynamic(() => loadService().then((m) => m.ServiceScreen), 
 const ProfileScreens = dynamic(() => loadProfile().then((m) => m.ProfileScreens), { ssr: false });
 const BusinessSetup = dynamic(() => loadBusinessSetup().then((m) => m.BusinessSetup), { ssr: false });
 const WalletScreen = dynamic(() => loadWallet().then((m) => m.WalletScreen), { ssr: false });
+const ReferralHost = dynamic(() => import("@/components/velio/referral-host").then((m) => m.ReferralHost), { ssr: false });
 const LoginScreen = dynamic(() => loadLogin().then((m) => m.LoginScreen), { ssr: false });
 const BusinessHome = dynamic(() => loadBusinessHome().then((m) => m.BusinessHome), { ssr: false });
 const PaymentSheet = dynamic(() => loadPayment().then((m) => m.PaymentSheet), { ssr: false });
@@ -106,6 +108,16 @@ function takeDeepLink(): ServiceId | null {
 
 /** Screens and sheets a visitor may open without an account. Everything else asks them to sign in. */
 /** Stripe hosted onboarding returns to /?connect=klar (done) or /?connect=igen (link expired). Read once, then strip. */
+function takeReferralParam() {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  const ref = url.searchParams.get("ref");
+  if (!ref) return;
+  url.searchParams.delete("ref");
+  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  rememberReferralParam(ref);
+}
+
 function takeConnectReturn(): boolean {
   if (typeof window === "undefined") return false;
   const url = new URL(window.location.href);
@@ -149,6 +161,7 @@ export function VelioApp() {
 
   useEffect(() => {
     const deepLink = takeDeepLink();
+    takeReferralParam();
     const connectReturn = takeConnectReturn();
     const fast = guestFastPath();
     void Promise.resolve(useVelio.persist.rehydrate())
@@ -227,6 +240,7 @@ export function VelioApp() {
         ]
       : [
           { id: "home", label: "Hem", icon: Home },
+          { id: "wallet", label: "Saldo", icon: Wallet },
           { id: "inbox", label: "Meddelanden", icon: MessageCircle },
           { id: "profile", label: "Profil", icon: User },
         ];
@@ -326,6 +340,7 @@ export function VelioApp() {
             )}
 
             <Toast />
+            <ReferralHost />
             {sheet === "provider" ? <ProviderSheet /> : null}
             {sheet === "chat" ? <ChatSheet /> : null}
             {sheet === "book" ? <BookSheet /> : null}

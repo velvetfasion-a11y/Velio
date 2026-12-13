@@ -75,7 +75,7 @@ export type Screen =
 
 export type AppNotification = {
   id: string;
-  kind: "booking_accepted" | "booking_declined" | "booking_requested" | "booking_done" | "message" | "info";
+  kind: "booking_accepted" | "booking_declined" | "booking_requested" | "booking_done" | "message" | "info" | "referral_reward";
   title: string;
   body: string;
   bookingId?: string;
@@ -539,6 +539,8 @@ type VelioState = {
   markJobDone: (jobId: string) => void;
   activeBookingId: string | null;
   toast: string | null;
+  rewardToast: boolean;
+  referralFocus: "home" | "withdraw";
   go: (screen: Screen, opts?: { replace?: boolean }) => void;
   goBack: () => void;
   openService: (serviceId: ServiceId) => void;
@@ -552,6 +554,9 @@ type VelioState = {
   setTime: (time: Slot | "anytime") => void;
   setArea: (area: string | null) => void;
   showToast: (toast: string) => void;
+  showRewardToast: () => void;
+  dismissRewardToast: () => void;
+  openReferral: (focus?: "home" | "withdraw") => void;
   bootstrapAuth: () => Promise<void>;
   applyMe: (me: Extract<MeResponse, { authenticated: true }>, opts?: { keepPlace?: boolean }) => void;
   setAuthError: (error: string | null) => void;
@@ -627,6 +632,7 @@ const memoryStorage = {
 };
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
+let rewardTimer: ReturnType<typeof setTimeout> | undefined;
 
 function clock() {
   return new Date().toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" });
@@ -795,9 +801,11 @@ export const useVelio = create<VelioState>()(
       checkoutAfter: null,
       activeBookingId: null,
       toast: null,
+      rewardToast: false,
+      referralFocus: "home",
       go: (screen, opts) => {
         const current = get().screen;
-        const tabRoot = screen === "home" || screen === "inbox" || screen === "profile";
+        const tabRoot = screen === "home" || screen === "inbox" || screen === "profile" || screen === "wallet";
         const replace = Boolean(opts?.replace) || tabRoot;
         const navStack =
           replace || screen === current
@@ -926,6 +934,19 @@ export const useVelio = create<VelioState>()(
         set({ toast });
         toastTimer = setTimeout(() => set({ toast: null }), 2600);
       },
+      showRewardToast: () => {
+        if (rewardTimer) clearTimeout(rewardTimer);
+        set({ rewardToast: true, toast: null });
+        rewardTimer = setTimeout(() => set({ rewardToast: false }), 9000);
+      },
+      dismissRewardToast: () => {
+        if (rewardTimer) clearTimeout(rewardTimer);
+        set({ rewardToast: false });
+      },
+      openReferral: (focus = "home") => {
+        set({ referralFocus: focus, rewardToast: false });
+        get().go("wallet");
+      },
       bootstrapAuth: async () => {
         try {
           const { authErrorSv, authReady, consumeRedirect, redirectMissMessage, takeRedirectMiss, watchAuth } = await import("@/lib/firebase/auth");
@@ -968,6 +989,7 @@ export const useVelio = create<VelioState>()(
                   }
                   const displayName = await ensureAccount(user);
                   startCloudSession(user.uid);
+                  void import("@/lib/velio/referral-client").then(({ syncReferralAccount }) => syncReferralAccount());
                   const name = publicDisplayName(displayName) || publicDisplayName(user.displayName) || publicDisplayName(user.email?.split("@")[0]);
                   set({
                     loggedIn: true,

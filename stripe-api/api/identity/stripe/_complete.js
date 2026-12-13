@@ -14,7 +14,7 @@ export default async function handler(req, res) {
     } catch {
       return res.status(200).json(stripeIdentityNotReadyBody());
     }
-    const result = await completeStripeIdentity(stripe, adminDb(), user.uid, { live: stripeIsLive() });
+    const result = await completeStripeIdentity(stripe, adminDb(), user.uid, { live: stripeIsLive(), ref: String(req.body?.ref || "") });
     return res.status(200).json(result);
   } catch (error) {
     const status = error.status || 500;

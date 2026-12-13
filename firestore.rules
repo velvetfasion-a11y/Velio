@@ -246,6 +246,20 @@ service cloud.firestore {
         'ageBand', 'dob', 'guardian', 'youthApproval', 'dac7Status', 'fSkattStatus'];
     }
 
+    // Referral money is written only by the payments API.
+    function referralServerFields() {
+      return ['referralCode', 'referredByUid', 'referredByCode', 'referralBalanceKr', 'referralReservedKr',
+        'referralEarnedKr', 'referralPaidCount', 'referralPendingCount', 'referralWithdrawnKr'];
+    }
+
+    function omitsReferralFields() {
+      return !request.resource.data.keys().hasAny(referralServerFields());
+    }
+
+    function referralKrOk(data, field, max) {
+      return !(field in data) || (data[field] is number && data[field] >= 0 && data[field] <= max);
+    }
+
     function omitsServerIdentityFields() {
       return !request.resource.data.keys().hasAny(serverIdentityFields());
     }
@@ -388,7 +402,7 @@ service cloud.firestore {
 
     function isValidUser(data) {
       return hasRequiredFields(['uid', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'companyForm', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'verifiedName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'guardian', 'youthApproval', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'companyForm', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'verifiedName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'guardian', 'youthApproval', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'referralCode', 'referredByUid', 'referredByCode', 'referralBalanceKr', 'referralReservedKr', 'referralEarnedKr', 'referralPaidCount', 'referralPendingCount', 'referralWithdrawnKr', 'createdAt', 'updatedAt']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         isValidTimestamp(data.createdAt) &&
@@ -414,7 +428,16 @@ service cloud.firestore {
         isValidOptionalString(data, 'personnummerHash', 64, 64) &&
         (!('ageBand' in data) || data.ageBand in ['adult', 'youth_16_17', 'minor_13_15', 'under_13']) &&
         (!('disabledAt' in data) || isValidTimestamp(data.disabledAt)) &&
-        (!('stripeRequirements' in data) || data.stripeRequirements is list);
+        (!('stripeRequirements' in data) || data.stripeRequirements is list) &&
+        isValidOptionalString(data, 'referralCode', 4, 128) &&
+        isValidOptionalString(data, 'referredByUid', 1, 128) &&
+        isValidOptionalString(data, 'referredByCode', 4, 128) &&
+        referralKrOk(data, 'referralBalanceKr', 990) &&
+        referralKrOk(data, 'referralReservedKr', 990) &&
+        referralKrOk(data, 'referralEarnedKr', 990) &&
+        referralKrOk(data, 'referralWithdrawnKr', 990) &&
+        referralKrOk(data, 'referralPaidCount', 99) &&
+        referralKrOk(data, 'referralPendingCount', 500);
     }
 
     function isValidProfile(data) {
@@ -822,12 +845,14 @@ service cloud.firestore {
         omitsStripeAccountFields() &&
         omitsAdminUserFields() &&
         omitsServerIdentityFields() &&
+        omitsReferralFields() &&
         !('nationalId' in request.resource.data);
       allow update: if isOwner(userId) &&
         isValidUser(request.resource.data) &&
         nationalIdOnlyRemoved() &&
         areImmutableFieldsUnchanged(['uid', 'createdAt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'emailLower', 'phoneE164']) &&
-        areImmutableFieldsUnchanged(serverIdentityFields());
+        areImmutableFieldsUnchanged(serverIdentityFields()) &&
+        areImmutableFieldsUnchanged(referralServerFields());
     }
 
     // BankID results: encrypted personnummer, lookup hash, birth date, sessions.
@@ -1266,6 +1291,35 @@ service cloud.firestore {
         isValidReview(request.resource.data, reviewId) &&
         request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if isAuthenticated() && resource.data.reviewerId == request.auth.uid;
+    }
+
+    match /config/referralCampaign {
+      allow read: if isAuthenticated();
+      allow write: if false;
+    }
+
+    match /referralCodes/{code} {
+      allow read: if isAuthenticated();
+      allow write: if false;
+    }
+
+    match /referrals/{referredId} {
+      allow read: if isAuthenticated() && (resource.data.referrerUid == request.auth.uid || resource.data.referredUid == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    match /referralWithdrawals/{withdrawalId} {
+      allow read: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    match /userNotifications/{notificationId} {
+      allow read: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow update: if isAuthenticated() &&
+        resource.data.ownerId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']) &&
+        request.resource.data.read == true;
+      allow create, delete: if false;
     }
 
     match /payouts/{payoutId} {

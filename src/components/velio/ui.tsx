@@ -1,5 +1,6 @@
 import { useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 import { ArrowLeft, Camera, Lock, Pencil, Plus, ShieldCheck, Star } from "lucide-react";
+import { ReferralRewardToast } from "@/components/velio/referral-ui";
 import { cn } from "@/lib/cn";
 import { initialsOf, publicDisplayName, ratingLabel } from "@/lib/velio/data";
 import { useVelio } from "@/lib/velio/store";
@@ -217,6 +218,18 @@ export function BottomSheet({
 
 export function Toast() {
   const toast = useVelio((state) => state.toast);
+  const rewardToast = useVelio((state) => state.rewardToast);
+  const dismissRewardToast = useVelio((state) => state.dismissRewardToast);
+  const openReferral = useVelio((state) => state.openReferral);
+  if (rewardToast) {
+    return (
+      <ReferralRewardToast
+        onDismiss={dismissRewardToast}
+        onBalance={() => openReferral("home")}
+        onWithdraw={() => openReferral("withdraw")}
+      />
+    );
+  }
   if (!toast) return null;
   return (
     <div className="pointer-events-none absolute inset-x-0 top-3 z-50 flex justify-center px-6">

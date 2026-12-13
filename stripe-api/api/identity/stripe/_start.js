@@ -1,6 +1,7 @@
 import { applyCors } from "../../../lib/cors.js";
 import { adminDb, userFromRequest } from "../../../lib/firebase.js";
 import { beginStripeIdentity, stripeIdentityNotReadyBody, stripeIdentityUnavailableError } from "../../../lib/stripe-identity.js";
+import { prepareReferral } from "../../../lib/referral.js";
 import { stripeClient, stripeIsLive } from "../../../lib/stripe.js";
 
 export default async function handler(req, res) {
@@ -8,6 +9,8 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
   try {
     const user = await userFromRequest(req);
+    const ref = String(req.body?.ref || "");
+    if (ref) await prepareReferral(adminDb(), user.uid, ref);
     let stripe;
     try {
       stripe = stripeClient();

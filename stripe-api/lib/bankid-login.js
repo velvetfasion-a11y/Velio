@@ -61,7 +61,7 @@ export async function claimPersonnummerUid(db, lookupRef, newUid) {
  * Finds the VELIO account already tied to this personnummer (identityLookup) or creates one,
  * stores the verified identity server-side, and returns a Firebase custom token for it.
  */
-export async function signInWithBankIdClaims(claims) {
+export async function signInWithBankIdClaims(claims, { ref = "" } = {}) {
   const pn = normalizePersonalNumber(claims.ssn || claims.socialno || claims.personalNumber);
   if (!pn) {
     const error = new Error("BankID gav inget personnummer. Försök igen.");
@@ -93,7 +93,7 @@ export async function signInWithBankIdClaims(claims) {
       }
     }
   }
-  const { name, ageBand } = await saveVerifiedIdentity(uid, claims);
+  const { name, ageBand } = await saveVerifiedIdentity(uid, claims, { ref });
   const customToken = await adminAuth().createCustomToken(uid, { bankid: true });
   return { uid, created, name, ageBand, customToken };
 }

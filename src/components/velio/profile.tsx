@@ -22,6 +22,7 @@ import {
   ShieldAlert,
   TrendingUp,
   User,
+  Gift,
   Wallet,
 } from "lucide-react";
 import { contactEmail, isDiscoverable, isSignInEmail, kr, providerTradeNames, publicDisplayName, serviceById } from "@/lib/velio/data";
@@ -1003,6 +1004,7 @@ export function ProfileScreens() {
   const rows = [
     { icon: User, label: "Redigera profil", onClick: () => go("settings") },
     { icon: Wallet, label: "Utbetalningar", note: "Saldo, väntande belopp och uttag.", onClick: () => go("wallet") },
+    { icon: Gift, label: "Bjud in vänner", note: "10 kr per person. Länk och uttag ligger under Saldo.", onClick: () => go("wallet") },
     { icon: CreditCard, label: "Betalningsmetoder", onClick: () => go("payments") },
     { icon: Clock, label: "Bokningshistorik", onClick: () => go("bookings") },
     { icon: Briefcase, label: "VELIO Business", note: own ? "Din profil är publicerad. Öppna den här." : "Erbjud dina tjänster, få uppdrag och tjäna pengar.", onClick: () => go("business") },

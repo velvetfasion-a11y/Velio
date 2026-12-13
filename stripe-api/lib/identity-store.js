@@ -1,5 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "./firebase.js";
+import { maybeAwardReferral, prepareReferral } from "./referral.js";
 import {
   ageBandFor,
   birthDateFromPersonalNumber,
@@ -15,7 +16,7 @@ import {
  * - identityPrivate/{uid}: AES-256-GCM personnummer and HMAC lookup hash. No client access.
  * The plaintext number is never kept on users/{uid} and never returned by the HTTP API.
  */
-export async function saveVerifiedIdentity(uid, claims) {
+export async function saveVerifiedIdentity(uid, claims, { ref = "" } = {}) {
   const name = String(claims.name || [claims.given_name, claims.family_name].filter(Boolean).join(" ")).slice(0, 80);
   const pn = normalizePersonalNumber(claims.ssn || claims.socialno || claims.personalNumber);
   if (!pn) {
@@ -33,6 +34,18 @@ export async function saveVerifiedIdentity(uid, claims) {
   }
   const lookupHash = personalNumberLookupHash(pn, secret);
   const db = adminDb();
+  if (ref) {
+    const existing = await db.collection("users").doc(uid).get();
+    if (!existing.exists) {
+      await db.collection("users").doc(uid).set({
+        uid,
+        accountType: "private",
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    await prepareReferral(db, uid, ref);
+  }
   const userRef = db.collection("users").doc(uid);
   const privateRef = db.collection("identityPrivate").doc(uid);
   const lookupRef = db.collection("identityLookup").doc(lookupHash);
@@ -83,6 +96,11 @@ export async function saveVerifiedIdentity(uid, claims) {
       { merge: true },
     );
   });
+  try {
+    await maybeAwardReferral(db, uid);
+  } catch (error) {
+    console.error("referral award failed", error);
+  }
   return { name, ageBand };
 }
 

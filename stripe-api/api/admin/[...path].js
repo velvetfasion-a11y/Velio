@@ -5,6 +5,7 @@ import { writeAudit } from "../../lib/audit.js";
 import { workerPartOfRefundOre } from "../../lib/money.js";
 import { scheduleOrTransfer } from "../../lib/payouts.js";
 import { stripeClient } from "../../lib/stripe.js";
+import { listReferralWithdrawals, reviewWithdrawal } from "../../lib/referral.js";
 
 function parts(req) {
   const value = req.query.path;
@@ -278,6 +279,16 @@ export default async function handler(req, res) {
       await db.collection("reports").doc(id).set({ status, resolutionNote: note, resolvedBy: admin.uid, resolvedAt: FieldValue.serverTimestamp() }, { merge: true });
       await writeAudit(db, admin.uid, "report.resolve", "report", id, { status });
       return res.status(200).json({ ok: true });
+    }
+
+    if (req.method === "GET" && root === "referral-withdrawals") {
+      return res.status(200).json(await listReferralWithdrawals(db));
+    }
+
+    if (req.method === "POST" && root === "referral-withdrawals" && id && (action === "paid" || action === "reject")) {
+      const result = await reviewWithdrawal(db, id, action === "paid" ? "paid" : "rejected", admin.uid);
+      await writeAudit(db, admin.uid, action === "paid" ? "referral.paid" : "referral.reject", "referralWithdrawal", id, { amountKr: result.amountKr });
+      return res.status(200).json(result);
     }
 
     if (req.method === "GET" && root === "analytics") {

@@ -1,6 +1,7 @@
 import { ArrowLeft, Bell, CheckCircle2, CircleX, ClipboardList, Info } from "lucide-react";
 import { useVelio, type AppNotification } from "@/lib/velio/store";
 import { PlaceLink } from "@/components/velio/header";
+import { ReferralNoticeActions } from "@/components/velio/referral-ui";
 import { cn } from "@/lib/cn";
 import { Btn } from "@/components/velio/ui";
 
@@ -14,6 +15,7 @@ function iconFor(kind: AppNotification["kind"]) {
 function toneFor(kind: AppNotification["kind"]) {
   if (kind === "booking_accepted") return "text-ok";
   if (kind === "booking_declined") return "text-red-800";
+  if (kind === "referral_reward") return "text-[#2563EB]";
   return "text-bronze";
 }
 
@@ -35,6 +37,7 @@ export function NotificationsScreen() {
   const notes = useVelio((state) => state.appNotifications);
   const markNotificationRead = useVelio((state) => state.markNotificationRead);
   const openBookingFromNotification = useVelio((state) => state.openBookingFromNotification);
+  const openReferral = useVelio((state) => state.openReferral);
 
   const sorted = [...notes].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
@@ -77,7 +80,20 @@ export function NotificationsScreen() {
                     </div>
                     <p className="mt-1 text-sm leading-relaxed text-muted">{note.body}</p>
                     <p className="mt-1.5 text-xs text-muted">{timeLabel(note.createdAt)}</p>
-                    {note.bookingId ? (
+                    {note.kind === "referral_reward" ? (
+                      <ReferralNoticeActions
+                        onBalance={() => {
+                          markNotificationRead(note.id);
+                          void import("@/lib/velio/referral-client").then(({ markReferralNotificationRead }) => markReferralNotificationRead(note.id));
+                          openReferral("home");
+                        }}
+                        onWithdraw={() => {
+                          markNotificationRead(note.id);
+                          void import("@/lib/velio/referral-client").then(({ markReferralNotificationRead }) => markReferralNotificationRead(note.id));
+                          openReferral("withdraw");
+                        }}
+                      />
+                    ) : note.bookingId ? (
                       <Btn
                         className="mt-3 py-2.5 text-sm"
                         onClick={() => {

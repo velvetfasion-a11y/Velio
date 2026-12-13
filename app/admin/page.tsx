@@ -232,8 +232,55 @@ function LiveDesk({ alerts }: { alerts: { id: string; title: string; body: strin
             <p className="mt-4 text-[14px]">Status {picked.status}. Personnummer är dolt.</p>
           </div>
         ) : null}
-        {tab !== "hem" && tab !== "users" && tab !== "user" ? <p className="mt-4 text-[14px] text-[#8A8178]">Listan hämtas från VELIO.</p> : null}
+        {tab === "payments" ? <ReferralPayouts /> : null}
+        {tab !== "hem" && tab !== "users" && tab !== "user" && tab !== "payments" ? <p className="mt-4 text-[14px] text-[#8A8178]">Listan hämtas från VELIO.</p> : null}
       </div>
+    </div>
+  );
+}
+
+function ReferralPayouts() {
+  const [rows, setRows] = useState<{ id: string; amountKr: number; swishPhone: string; status: string; ownerId?: string }[]>([]);
+  const [note, setNote] = useState("");
+  const load = async () => {
+    const base = paymentsApiBase();
+    const user = firebaseAuth().currentUser;
+    if (!base || !user) return;
+    const token = await user.getIdToken();
+    const response = await fetch(`${base}/api/admin/referral-withdrawals`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok) return;
+    const body = (await response.json()) as { pending?: { id: string; amountKr: number; swishPhone: string; status: string; ownerId?: string }[] };
+    setRows(body.pending || []);
+  };
+  useEffect(() => {
+    void load();
+  }, []);
+  const review = async (id: string, action: "paid" | "reject") => {
+    const base = paymentsApiBase();
+    const user = firebaseAuth().currentUser;
+    if (!base || !user) return;
+    const token = await user.getIdToken();
+    const response = await fetch(`${base}/api/admin/referral-withdrawals/${id}/${action}`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+    setNote(response.ok ? (action === "paid" ? "Markerat som betalt." : "Uttaget avvisades och saldot är tillbaka.") : "Det gick inte att uppdatera.");
+    await load();
+  };
+  return (
+    <div className="mt-4 space-y-3">
+      <p className="text-[14px] leading-relaxed text-[#5C534C]">
+        Betala beloppet med Swish från VELIO till numret nedan. Markera sedan som betald. Avvisa om numret är fel, så går saldot tillbaka till personen.
+      </p>
+      {note ? <p className="text-[14px] font-semibold">{note}</p> : null}
+      {rows.length === 0 ? <p className="text-[14px] text-[#8A8178]">Inga väntande Swish-uttag.</p> : null}
+      {rows.map((row) => (
+        <div key={row.id} className="rounded-2xl border border-[#E6E1DB] bg-white px-4 py-3">
+          <p className="font-semibold">{row.amountKr} kr · {row.swishPhone}</p>
+          <p className="text-[13px] text-[#8A8178]">{row.ownerId}</p>
+          <div className="mt-3 flex gap-2">
+            <button type="button" onClick={() => void review(row.id, "paid")} className="h-10 rounded-full bg-[#111111] px-4 text-[13px] font-bold text-white">Markera som betald</button>
+            <button type="button" onClick={() => void review(row.id, "reject")} className="h-10 rounded-full border border-[#E6E1DB] px-4 text-[13px] font-semibold">Avvisa</button>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

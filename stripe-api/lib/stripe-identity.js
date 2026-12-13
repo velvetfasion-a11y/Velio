@@ -1,4 +1,5 @@
 import { FieldValue } from "firebase-admin/firestore";
+import { maybeAwardReferral, prepareReferral } from "./referral.js";
 import {
   ageBandFor,
   birthDateFromPersonalNumber,
@@ -319,18 +320,30 @@ async function writeVerifiedDocument(db, uid, session, assessed) {
   return { name: assessed.name, ageBand: assessed.ageBand };
 }
 
-export async function saveStripeDocumentIdentity(uid, session, { db, live, created = null, now = new Date() } = {}) {
+async function awardQuietly(db, uid) {
+  try {
+    await maybeAwardReferral(db, uid);
+  } catch (error) {
+    console.error("referral award failed", error);
+  }
+}
+
+export async function saveStripeDocumentIdentity(uid, session, { db, live, created = null, now = new Date(), ref = "" } = {}) {
+  if (ref) await prepareReferral(db, uid, ref, now);
   const assessed = assessVerifiedDocument(session, { uid, live, created, now });
   const userSnap = await db.collection("users").doc(uid).get();
   const current = userSnap.exists ? userSnap.data() : {};
   if (!assessed.name) assessed.name = await fallbackProfileName(db, uid, current);
   if (current.idVerified === true && current.idMethod === "stripe_identity" && current.stripeVerificationSessionId === assessed.sessionId) {
+    await awardQuietly(db, uid);
     return { name: current.verifiedName || assessed.name, ageBand: current.ageBand || assessed.ageBand, already: true };
   }
-  return writeVerifiedDocument(db, uid, session, assessed);
+  const saved = await writeVerifiedDocument(db, uid, session, assessed);
+  await awardQuietly(db, uid);
+  return saved;
 }
 
-export async function completeStripeIdentity(stripe, db, uid, { live, now = new Date() } = {}) {
+export async function completeStripeIdentity(stripe, db, uid, { live, now = new Date(), ref = "" } = {}) {
   const created = await readStripeCreation(db, uid);
   if (!created?.sessionId) throw fail(400, "missing_session", "Ingen ID-kontroll är startad. Försök igen.");
   const session = await stripe.identity.verificationSessions.retrieve(created.sessionId, {
@@ -346,7 +359,7 @@ export async function completeStripeIdentity(stripe, db, uid, { live, now = new 
     }
     return clientIdentityStatus(session);
   }
-  const saved = await saveStripeDocumentIdentity(uid, session, { db, live, created, now });
+  const saved = await saveStripeDocumentIdentity(uid, session, { db, live, created, now, ref });
   return clientIdentityStatus(session, { status: "verified", name: saved.name, ageBand: saved.ageBand });
 }
 

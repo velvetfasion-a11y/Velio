@@ -83,6 +83,14 @@ Miljövariabler på Vercel:
 
 Deploya `firestore.rules` innan fakturorna ska gå att läsa i appen.
 
+## Värvning
+
+30 dagar, 10 kr per verifierad vän, högst 990 kr per person, minst 50 kr för uttag, kampanjpott 10 000 kr. Datum och tak kan ändras i Firestore-dokumentet `config/referralCampaign` (`startsAt`, `endsAt`, `campaignPotKr`, `rewardKr`, `minWithdrawalKr`). Taket per person kan inte sättas över 990 kr.
+
+En vän ger bonus först när kontot finns och identiteten är verifierad (BankID eller Stripe Identity). Uttag är en Swish-förfrågan. Julia betalar från VELIO och markerar den som betald under Admin → Betalningar, eller `POST /api/admin/referral-withdrawals/{id}/paid`. Avvisa med `.../reject` om numret är fel, så saldot går tillbaka.
+
+Jobbutbetalningar till utförare går fortfarande via Stripe Connect. Värvningsbonusen är ett eget saldo, eftersom de flesta som bjuder in inte har ett Connect-konto. Connect kan kopplas på senare för utförare som redan är onboardade.
+
 ## Admin
 
 `/admin/` är skrivbordet. Utan behörighet syns bara Ingen behörighet. Demo läget är märkt Demo och innehåller inga riktiga personer.

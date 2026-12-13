@@ -4,6 +4,7 @@ import { adminDb, userFromRequest } from "../../lib/firebase.js";
 import { upsertAlert } from "../../lib/alerts.js";
 import { cancelJobForUser } from "../../lib/cancel-job.js";
 import { applyBookingChangeForUser } from "../../lib/booking-change.js";
+import { ensureReferralAccount, requestSwishWithdrawal } from "../../lib/referral.js";
 
 function parts(req) {
   const value = req.query.p || req.query.path;
@@ -25,6 +26,15 @@ export default async function handler(req, res) {
     if (req.method === "POST" && root === "jobs" && id && action === "change") {
       const result = await applyBookingChangeForUser(db, user.uid, id, req.body?.messageId);
       return res.status(200).json(result);
+    }
+    if (root === "referral") {
+      const action = String(req.body?.action || "ensure");
+      if (action === "withdraw") {
+        const result = await requestSwishWithdrawal(db, user.uid, req.body?.phone);
+        return res.status(200).json(result);
+      }
+      const summary = await ensureReferralAccount(db, user.uid, { ref: String(req.body?.code || "") });
+      return res.status(200).json(summary);
     }
     if (root === "threads" && !id) {
       const text = String(req.body?.text || "").trim().slice(0, 4000);

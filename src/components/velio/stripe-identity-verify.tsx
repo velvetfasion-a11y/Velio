@@ -6,6 +6,7 @@ import { firebaseAuth } from "@/lib/firebase/client";
 import { paymentsApiBase, stripePublishableKey } from "@/lib/stripe/config";
 import { useVelio } from "@/lib/velio/store";
 import { identityPrimaryButtonClass, identitySecondaryButtonClass } from "@/components/velio/ui";
+import { peekReferralCode } from "@/lib/velio/referral";
 
 const STRIPE_IDENTITY_UNAVAILABLE = "ID-kontrollen är inte aktiverad ännu. Inget dokument har skickats.";
 
@@ -43,9 +44,11 @@ async function postStripe<T>(path: string): Promise<T> {
   if (!base) throw new Error("ID-kontroll kommer snart");
   const token = await firebaseAuth().currentUser?.getIdToken();
   if (!token) throw new Error("Logga in igen");
+  const ref = peekReferralCode();
   const response = await fetch(`${base}${path}`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(ref ? { ref } : {}),
   });
   const data = (await response.json().catch(() => ({}))) as T & { error?: string; code?: string };
   if (!response.ok) throw new Error(readableIdentityError({ code: data.code, message: data.error }, "ID-kontrollen kunde inte startas"));
