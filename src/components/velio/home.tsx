@@ -259,7 +259,8 @@ export function Home() {
           </button>
         </div>
         {cards.length ? (
-          <div lang="sv" className="grid grid-cols-4 gap-2.5 sm:gap-3 md:grid-cols-6 md:gap-3.5 lg:grid-cols-8">
+          // Three-up through the phone frame (max-w-phone until lg). Wider columns only once the shell opens up.
+          <div lang="sv" className="grid grid-cols-3 gap-2.5 sm:gap-3 lg:grid-cols-6 lg:gap-3.5 xl:grid-cols-8">
             {cards.map((item, index) => (
               <PhotoTile key={item.id} index={index} label={item.label} image={item.image} icon={item.icon} onClick={() => openService(item.id)} />
             ))}
@@ -280,12 +281,12 @@ export function Home() {
               <button
                 type="button"
                 onClick={() => openService(annat.id)}
-                className="velio-card-in velio-tap velio-lift relative flex aspect-[4/5] flex-col items-center justify-center gap-2 overflow-hidden rounded-2xl border border-[#ECEEF1] bg-[#F7F8FA] px-1.5 text-center"
+                className="velio-card-in velio-tap velio-lift relative flex aspect-[4/5] min-w-0 flex-col items-center justify-center gap-2.5 overflow-hidden rounded-2xl border border-[#ECEEF1] bg-[#F7F8FA] px-2 text-center"
               >
-                <span className="grid size-11 place-items-center rounded-full bg-white text-[#111111] shadow-[0_4px_12px_rgba(0,0,0,0.08)]" aria-hidden>
+                <span className="grid size-12 place-items-center rounded-full bg-white text-[#111111] shadow-[0_4px_12px_rgba(0,0,0,0.08)]" aria-hidden>
                   <span className="flex gap-1"><span className="size-1.5 rounded-full bg-current" /><span className="size-1.5 rounded-full bg-current" /><span className="size-1.5 rounded-full bg-current" /></span>
                 </span>
-                <span className="text-[12px] leading-tight font-semibold text-[#111111]">{annat.name}</span>
+                <span className="text-[13px] leading-tight font-semibold text-[#111111] lg:text-sm">{annat.name}</span>
               </button>
             ) : null}
           </div>
@@ -425,27 +426,27 @@ function PhotoTile({
   icon: LucideIcon;
   onClick: () => void;
 }) {
-  // Tiles are ~90-140 px wide: use the 360w/600w category thumbs instead of the full-size photo.
+  // Phone tiles are ~110px wide (3-up). Use the 360w/600w category thumbs instead of the full-size photo.
   const thumb = /\/categories\/[^/]+\.webp$/.test(image) && !/-thumb(-360)?\.webp$/.test(image) ? image.replace(/\.webp$/, "-thumb-360.webp") : null;
   return (
     <button
       type="button"
       onClick={onClick}
       style={{ ["--stagger" as string]: Math.min(index, 10) }}
-      className="velio-card-in velio-tap group relative aspect-[4/5] overflow-hidden rounded-2xl text-left"
+      className="velio-card-in velio-tap group relative aspect-[4/5] min-w-0 overflow-hidden rounded-2xl text-left"
     >
       <img
         src={thumb ?? image}
         srcSet={thumb ? `${thumb} 360w, ${image.replace(/\.webp$/, "-thumb.webp")} 600w` : undefined}
-        sizes={thumb ? "(min-width: 1024px) 140px, (min-width: 768px) 16vw, 25vw" : undefined}
+        sizes={thumb ? "(min-width: 1280px) 140px, (min-width: 1024px) 16vw, 34vw" : undefined}
         alt=""
         loading={index > 7 ? "lazy" : undefined}
         decoding="async"
         className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
       />
       <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-ink/80 via-ink/35 to-transparent" />
-      <span className="scrim-text absolute right-1 bottom-2 left-1.5 flex flex-col items-start gap-1 text-[12px] leading-tight font-semibold break-words hyphens-auto text-paper sm:text-[13px]">
-        <Icon className="size-5 shrink-0" />
+      <span className="scrim-text absolute inset-x-1.5 bottom-2.5 flex flex-col items-start gap-1.5 text-[13px] leading-tight font-semibold break-words text-paper lg:text-sm">
+        <Icon className="size-[22px] shrink-0" />
         {label}
       </span>
     </button>
@@ -548,7 +549,7 @@ export function SearchScreen() {
           className="w-full bg-transparent text-sm outline-none placeholder:text-muted"
         />
       </label>
-      <div className="grid grid-cols-4 gap-2.5 md:grid-cols-6 lg:grid-cols-8">
+      <div lang="sv" className="grid grid-cols-3 gap-2.5 sm:gap-3 lg:grid-cols-6 lg:gap-3.5 xl:grid-cols-8">
         {matched.map((item, index) => (
           <PhotoTile key={item.id} index={index} label={item.label} image={item.image} icon={item.icon} onClick={() => openService(item.id)} />
         ))}
