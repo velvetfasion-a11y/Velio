@@ -171,7 +171,10 @@ test("a verified session with no Stripe name is still a verification", () => {
   assert.equal(ok.name, "");
   assert.equal(ok.ageBand, "adult");
   const dateless = session({ verified_outputs: { first_name: "Anna", last_name: "Svensson" } });
-  assert.throws(() => assessVerifiedDocument(dateless, { uid: "user-1", live: false, now: NOW }), /Födelsedatumet/);
+  const redactedDob = assessVerifiedDocument(dateless, { uid: "user-1", live: false, now: NOW });
+  assert.equal(redactedDob.name, "Anna Svensson");
+  assert.equal(redactedDob.birth, null);
+  assert.equal(redactedDob.ageBand, null);
   const child = assessVerifiedDocument(
     session({ verified_outputs: { first_name: "Bo", last_name: "Berg", dob: { year: 2016, month: 6, day: 1 } } }),
     { uid: "user-1", live: false, now: NOW },
@@ -354,6 +357,68 @@ test("complete confirms the stored session with Stripe and does not trust a clie
   assert.equal(done.name, "Anna Svensson");
   assert.equal(JSON.stringify(done).includes("vs_1_secret"), false);
   assert.equal(db.raw("users", "user-1").idMethod, "stripe_identity");
+});
+
+test("a verified session with redacted dob and no Swedish id number still verifies", async () => {
+  const db = fakeDb();
+  const redacted = session({
+    livemode: true,
+    verified_outputs: { first_name: "Anna", last_name: "Svensson", dob: null, id_number: null },
+    last_verification_report: {
+      id: "vr_1",
+      document: { first_name: "Anna", last_name: "Svensson", type: "passport", dob: null, number: null },
+    },
+  });
+  const saved = await saveStripeDocumentIdentity("user-1", redacted, { db, live: true, now: NOW });
+  assert.equal(saved.name, "Anna Svensson");
+  assert.equal(saved.ageBand, null);
+  const user = db.raw("users", "user-1");
+  assert.equal(user.idVerified, true);
+  assert.equal(user.idMethod, "stripe_identity");
+  assert.equal(user.idStatus, "verified");
+  assert.equal(user.ageBand, undefined);
+  assert.equal(user.verifiedName, "Anna Svensson");
+  assert.equal(user.stripeVerificationSessionId, "vs_1");
+  const priv = db.raw("identityPrivate", "user-1");
+  assert.equal(priv.method, "stripe_identity");
+  assert.equal(priv.dob, undefined);
+  assert.equal(priv.ageBand, undefined);
+  assert.equal(priv.verificationSessionId, "vs_1");
+});
+
+test("a verified session with redacted dob derives dob and ageBand from a Swedish id number", async () => {
+  const db = fakeDb();
+  const fromOutputs = session({
+    verified_outputs: { first_name: "Anna", last_name: "Svensson", dob: null, id_number: PN },
+    last_verification_report: { id: "vr_1", document: { type: "id_card", dob: null, number: null } },
+  });
+  const assessed = assessVerifiedDocument(fromOutputs, { uid: "user-1", live: false, now: NOW });
+  assert.equal(assessed.personalNumber, PN);
+  assert.equal(assessed.birth.iso, "1990-01-01");
+  assert.equal(assessed.ageBand, "adult");
+  const saved = await saveStripeDocumentIdentity("user-1", fromOutputs, { db, live: false, now: NOW });
+  assert.equal(saved.name, "Anna Svensson");
+  assert.equal(saved.ageBand, "adult");
+  const user = db.raw("users", "user-1");
+  assert.equal(user.idVerified, true);
+  assert.equal(user.idStatus, "verified");
+  assert.equal(user.idMethod, "stripe_identity");
+  assert.equal(user.ageBand, "adult");
+  const priv = db.raw("identityPrivate", "user-1");
+  assert.equal(priv.dob, "1990-01-01");
+  assert.equal(priv.ageBand, "adult");
+  assert.equal(priv.personnummerEnc.startsWith("v1."), true);
+
+  const fromReport = session({
+    id: "vs_report",
+    verified_outputs: { first_name: "Erik", last_name: "Lind", dob: null, id_number: null },
+    last_verification_report: { id: "vr_2", document: { dob: null, number: PN } },
+  });
+  const derived = assessVerifiedDocument(fromReport, { uid: "user-1", live: false, now: NOW });
+  assert.equal(derived.personalNumber, PN);
+  assert.equal(derived.birth.iso, "1990-01-01");
+  assert.equal(derived.ageBand, "adult");
+  assert.equal(derived.name, "Erik Lind");
 });
 
 test("a verified session with no Stripe name uses the Firestore profile name", async () => {

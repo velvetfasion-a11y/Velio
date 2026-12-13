@@ -111,6 +111,22 @@ function dobFromSession(session) {
   return readDob(session?.verified_outputs?.dob) || readDob(reportDocument(session)?.dob);
 }
 
+/** birthDateFromPersonalNumber returns { year, month, day, iso }, or a Date in older shapes. */
+function birthRecordFromPersonalNumber(personalNumber) {
+  if (!personalNumber) return null;
+  const fromNumber = birthDateFromPersonalNumber(personalNumber);
+  if (!fromNumber) return null;
+  if (fromNumber instanceof Date) {
+    if (Number.isNaN(fromNumber.getTime())) return null;
+    return readDob({
+      year: fromNumber.getUTCFullYear(),
+      month: fromNumber.getUTCMonth() + 1,
+      day: fromNumber.getUTCDate(),
+    });
+  }
+  return readDob(fromNumber);
+}
+
 function profileName(data) {
   if (!data || typeof data !== "object") return "";
   return usableName(data.displayName || data.name);
@@ -173,11 +189,16 @@ export function assessVerifiedDocument(session, { uid, live, created = null, now
   // A verified session can omit the name when Stripe redacts outputs or OCR finds none.
   // saveStripeDocumentIdentity then uses the profile name, or stores no name.
   const name = verifiedName(session);
-  const birth = dobFromSession(session);
-  const ageBand = ageBandFor(birth, now);
-  if (!ageBand) throw fail(502, "missing_dob", "Födelsedatumet från ID-handlingen kunde inte läsas.");
-  const personalNumber = swedishPersonalNumberOrNull(session.verified_outputs?.id_number, now);
-  return { name, birth, ageBand, personalNumber, sessionId: String(session.id || "") };
+  // Live Stripe Identity redacts dob the same way it redacts the name. A Swedish
+  // personnummer still yields a birth date. When both are redacted, the verified
+  // document plus matching live selfie is enough — do not reject the session.
+  const personalNumber = swedishPersonalNumberOrNull(
+    session.verified_outputs?.id_number || reportDocument(session)?.number,
+    now,
+  );
+  const birth = dobFromSession(session) || birthRecordFromPersonalNumber(personalNumber);
+  const ageBand = birth ? ageBandFor(birth, now) : null;
+  return { name, birth: birth || null, ageBand, personalNumber, sessionId: String(session.id || "") };
 }
 
 export function statusMessage(session) {
@@ -202,6 +223,7 @@ export function clientIdentityStatus(session, extra = {}) {
   if (status === "verified") {
     if (extra.name) body.name = String(extra.name).slice(0, 80);
     if (extra.ageBand) body.ageBand = extra.ageBand;
+    else delete body.ageBand;
   } else {
     body.message = extra.message || statusMessage(session);
   }
@@ -285,8 +307,8 @@ async function writeVerifiedDocument(db, uid, session, assessed) {
       method: "stripe_identity",
       provider: "stripe",
       verificationSessionId: assessed.sessionId,
-      dob: assessed.birth.iso,
-      ageBand: assessed.ageBand,
+      ...(assessed.birth?.iso ? { dob: assessed.birth.iso } : {}),
+      ...(assessed.ageBand ? { ageBand: assessed.ageBand } : {}),
       ...(assessed.name ? { verifiedName: assessed.name } : {}),
       verifiedAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
@@ -306,7 +328,7 @@ async function writeVerifiedDocument(db, uid, session, assessed) {
         idMethod: "stripe_identity",
         idStatus: "verified",
         ...(assessed.name ? { verifiedName: assessed.name } : {}),
-        ageBand: assessed.ageBand,
+        ...(assessed.ageBand ? { ageBand: assessed.ageBand } : {}),
         stripeVerificationSessionId: assessed.sessionId,
         idVerifiedAt: FieldValue.serverTimestamp(),
         nationalId: FieldValue.delete(),
@@ -316,7 +338,7 @@ async function writeVerifiedDocument(db, uid, session, assessed) {
       { merge: true },
     );
   });
-  return { name: assessed.name, ageBand: assessed.ageBand };
+  return { name: assessed.name, ageBand: assessed.ageBand || null };
 }
 
 export async function saveStripeDocumentIdentity(uid, session, { db, live, created = null, now = new Date() } = {}) {
@@ -325,7 +347,7 @@ export async function saveStripeDocumentIdentity(uid, session, { db, live, creat
   const current = userSnap.exists ? userSnap.data() : {};
   if (!assessed.name) assessed.name = await fallbackProfileName(db, uid, current);
   if (current.idVerified === true && current.idMethod === "stripe_identity" && current.stripeVerificationSessionId === assessed.sessionId) {
-    return { name: current.verifiedName || assessed.name, ageBand: current.ageBand || assessed.ageBand, already: true };
+    return { name: current.verifiedName || assessed.name, ageBand: current.ageBand || assessed.ageBand || null, already: true };
   }
   return writeVerifiedDocument(db, uid, session, assessed);
 }
