@@ -30,6 +30,9 @@ const NATIVE_CSS =
   "html[data-velio-native] .max-w-phone{max-width:none;padding-top:env(safe-area-inset-top);background-color:#fff}" +
   "html[data-velio-native] .max-w-phone header.sticky{padding-top:.5rem}" +
   "html[data-velio-native] .max-w-phone nav.absolute.bottom-3{bottom:max(.75rem,calc(env(safe-area-inset-bottom) - .25rem))}";
+// App-only: route <input type="file"> clicks to the native photo picker (ios/App/App/VelioImagePicker.swift).
+const IMAGE_PICKER_JS = "(function(){function toast(m){try{var t=document.createElement(\"div\");t.textContent=m;t.setAttribute(\"role\",\"alert\");t.style.cssText=\"position:fixed;left:16px;right:16px;top:calc(env(safe-area-inset-top) + 12px);z-index:2147483647;background:#111;color:#fff;padding:12px 14px;border-radius:14px;font:500 14px/1.35 -apple-system,system-ui,sans-serif;text-align:center\";document.body.appendChild(t);setTimeout(function(){t.remove()},5000)}catch(e){}}function toFile(im){var bin=atob(im.base64),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new File([u],im.name||\"foto.jpg\",{type:im.type||\"image/jpeg\"})}document.addEventListener(\"click\",function(ev){var t=ev.target;if(!t||t.tagName!==\"INPUT\"||t.type!==\"file\")return;var c=window.Capacitor,p=c&&c.Plugins&&c.Plugins.VelioImagePicker;if(!p)return;ev.preventDefault();ev.stopPropagation();p.pick({multiple:!!t.multiple,limit:6}).then(function(r){var files=((r&&r.images)||[]).map(toFile);if(!files.length)return;var dt=new DataTransfer();files.forEach(function(f){dt.items.add(f)});t.files=dt.files;t.dispatchEvent(new Event(\"input\",{bubbles:true}));t.dispatchEvent(new Event(\"change\",{bubbles:true}))}).catch(function(e){if(e&&e.code===\"CANCELLED\")return;toast(\"Kunde inte l\\u00e4gga till bilden: \"+((e&&e.message)||\"ok\\u00e4nt fel\"))})},true);window.addEventListener(\"unhandledrejection\",function(e){var m=e&&e.reason&&e.reason.message;if(m===\"bild\"||m===\"Bilden kunde inte l\\u00e4sas\")toast(\"Bilden kunde inte l\\u00e4sas. Prova en annan bild.\")});})();";
+
 const SNIPPET =
   '<script>(function(){var d=document.documentElement;d.setAttribute("data-velio","app");' +
   'd.setAttribute("data-velio-native","ios");try{localStorage.setItem("velio-entered","1")}catch(e){}' +
@@ -37,6 +40,7 @@ const SNIPPET =
   'window.__velioTimeout=function(p,ms){return Promise.race([p,new Promise(function(_r,j){setTimeout(function(){' +
   'var e=new Error("Inloggningen tog f\\u00f6r l\\u00e5ng tid. Kontrollera anslutningen och f\\u00f6rs\\u00f6k igen.");e.code="auth/timeout";j(e)},ms)})])};' +
   '})();<\/script>' +
+  "<script>" + IMAGE_PICKER_JS.replace(/<\/script/gi, "<\\/script") + "<\/script>" +
   "<style>" + NATIVE_CSS + "</style>";
 
 let pages = 0;

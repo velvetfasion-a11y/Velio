@@ -16,6 +16,7 @@ final class VelioBridgeViewController: CAPBridgeViewController {
     /// Native Google sign-in (Google blocks OAuth inside web views). See VelioGoogleAuth.swift.
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(VelioGoogleAuthPlugin())
+        bridge?.registerPluginInstance(VelioImagePickerPlugin())
     }
 
     /// SwiftUI's .ignoresSafeArea() also zeroes the safe area the web view sees, so the page's

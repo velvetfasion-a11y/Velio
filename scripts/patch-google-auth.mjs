@@ -44,7 +44,7 @@ export function patchGoogleAuth(wwwDir) {
 
   // 6. e-post sign-in / sign-up: never leave the buttons disabled forever in the app.
   const RX_EMAIL = /"up"===e\?await \(0,(\w+)\.bk\)\((\w),(\w),(\w)\):await \(0,\1\.Ru\)\(\2,\3\)/g;
-  let email = 0;
+  let email = 0, photoTweak = 0;
   let sic = 0, reexport = 0, google = 0, getauth = 0, redirect = 0;
   for (const f of files) {
     let s = readFileSync(f, "utf8");
@@ -90,6 +90,10 @@ export function patchGoogleAuth(wwwDir) {
       return '"up"===e?await window.__velioTimeout((0,' + m + ".bk)(" + a + "," + b + "," + c + "),45000):await window.__velioTimeout((0," + m + ".Ru)(" + a + "," + b + "),45000)";
     });
 
+    // Portfolio photos must stay under Firestore's 150 KB rule (photos/{uid}, isPhotoData): shrink them a bit more in the app.
+    const small = s.replace(/720\/Math\.max\((\w)\.width,\1\.height\)/g, "640/Math.max($1.width,$1.height)").replace(/toDataURL\("image\/jpeg",\.72\)/g, 'toDataURL("image/jpeg",.6)');
+    if (small !== s) { s = small; photoTweak++; changed = true; }
+
     if (changed) writeFileSync(f, s);
   }
   if (!google) throw new Error("patch-google-auth: Google sign-in code not found in the site bundle");
@@ -97,5 +101,5 @@ export function patchGoogleAuth(wwwDir) {
   if (!getauth) throw new Error("patch-google-auth: getAuth options not found");
   if (!redirect) throw new Error("patch-google-auth: getRedirectResult call not found");
   if (!sic || !reexport) throw new Error("patch-google-auth: firebase auth exports not found (sic=" + sic + ", reexport=" + reexport + ")");
-  console.log("google auth patched: " + google + " sign-in function(s), " + sic + " auth module(s), " + reexport + " re-export(s), " + getauth + " getAuth, " + redirect + " redirect check(s), " + email + " e-post call(s)");
+  console.log("google auth patched: " + google + " sign-in function(s), " + sic + " auth module(s), " + reexport + " re-export(s), " + getauth + " getAuth, " + redirect + " redirect check(s), " + email + " e-post call(s), " + photoTweak + " photo-size tweak(s)");
 }
