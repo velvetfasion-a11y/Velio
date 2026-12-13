@@ -1,7 +1,7 @@
 import { applyCors } from "../../../lib/cors.js";
 import { adminDb, userFromRequest } from "../../../lib/firebase.js";
 import { beginStripeIdentity, stripeIdentityNotReadyBody, stripeIdentityUnavailableError } from "../../../lib/stripe-identity.js";
-import { stripeClient } from "../../../lib/stripe.js";
+import { stripeClient, stripeIsLive } from "../../../lib/stripe.js";
 
 export default async function handler(req, res) {
   if (applyCors(req, res)) return;
@@ -14,7 +14,7 @@ export default async function handler(req, res) {
     } catch {
       return res.status(200).json(stripeIdentityNotReadyBody());
     }
-    const started = await beginStripeIdentity(stripe, adminDb(), user.uid);
+    const started = await beginStripeIdentity(stripe, adminDb(), user.uid, { live: stripeIsLive() });
     return res.status(200).json(started);
   } catch (error) {
     const unavailable = stripeIdentityUnavailableError(error);

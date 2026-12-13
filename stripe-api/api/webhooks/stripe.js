@@ -39,7 +39,10 @@ export default async function handler(req, res) {
       lastError = error;
     }
   }
-  if (!event) return res.status(400).json({ error: lastError?.message || "Invalid signature" });
+  if (!event) {
+    console.error("stripe webhook signature verification failed", safeWebhookDetail(lastError));
+    return res.status(400).json({ error: lastError?.message || "Invalid signature" });
+  }
   // A test-mode event must not write live payment state, and the reverse.
   if (Boolean(event.livemode) !== stripeIsLive()) {
     return res.status(200).json({ received: true, ignored: "livemode" });
@@ -187,6 +190,14 @@ export default async function handler(req, res) {
     }
     return res.status(200).json({ received: true });
   } catch (error) {
+    console.error("stripe webhook handler failed", safeWebhookDetail(error));
     return res.status(500).json({ error: error.message || "Webhook failed" });
   }
+}
+
+/** Log a short failure reason. Never include secrets, signatures, or document data. */
+function safeWebhookDetail(error) {
+  const message = String(error?.message || "unknown").replace(/\s+/g, " ").slice(0, 240);
+  if (/sk_(live|test)_|whsec_|rk_(live|test)_|client_secret|id_number/i.test(message)) return "redacted";
+  return message;
 }

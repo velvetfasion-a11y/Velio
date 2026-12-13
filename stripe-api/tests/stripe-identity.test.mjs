@@ -218,6 +218,70 @@ test("begin does not clear an identity that is already verified", async () => {
   assert.equal(db.raw("users", "user-1").stripeVerificationSessionId, "vs_1");
 });
 
+test("begin returns a verified session instead of creating another", async () => {
+  const db = fakeDb({
+    identitySessions: {
+      "user-1": { provider: "stripe", sessionId: "vs_1", uid: "user-1", requireMatchingSelfie: true, requireLiveCapture: true, kept: true },
+    },
+  });
+  const stripe = stripeDouble({ vs_1: session({ client_secret: "vs_1_secret" }) });
+  const started = await beginStripeIdentity(stripe, db, "user-1", { live: false, now: NOW });
+  assert.equal(stripe.calls.create.length, 0);
+  assert.equal(stripe.calls.retrieve.length, 1);
+  assert.equal(started.status, "verified");
+  assert.equal(started.name, "Anna Svensson");
+  assert.equal(started.ageBand, "adult");
+  assert.equal(started.clientSecret, undefined);
+  assert.equal(JSON.stringify(started).includes("vs_1_secret"), false);
+  assert.equal(db.raw("identitySessions", "user-1").kept, true);
+  assert.equal(db.raw("identitySessions", "user-1").sessionId, "vs_1");
+  assert.equal(db.raw("users", "user-1").idVerified, true);
+  assert.equal(db.raw("users", "user-1").idMethod, "stripe_identity");
+});
+
+test("begin does not replace a session Stripe is still processing", async () => {
+  const db = fakeDb({
+    identitySessions: { "user-1": { provider: "stripe", sessionId: "vs_1", uid: "user-1", kept: true } },
+    users: { "user-1": { idStatus: "pending" } },
+  });
+  const stripe = stripeDouble({ vs_1: session({ status: "processing", client_secret: "vs_1_secret", verified_outputs: null }) });
+  const started = await beginStripeIdentity(stripe, db, "user-1", { live: false, now: NOW });
+  assert.equal(stripe.calls.create.length, 0);
+  assert.equal(started.status, "processing");
+  assert.equal(started.clientSecret, undefined);
+  assert.equal(JSON.stringify(started).includes("vs_1_secret"), false);
+  assert.equal(db.raw("identitySessions", "user-1").sessionId, "vs_1");
+  assert.equal(db.raw("identitySessions", "user-1").kept, true);
+  assert.equal(db.raw("users", "user-1").idStatus, "pending");
+});
+
+test("begin replaces a requires_input, canceled, or expired session", async () => {
+  for (const status of ["requires_input", "canceled", "expired"]) {
+    const db = fakeDb({
+      identitySessions: { "user-1": { provider: "stripe", sessionId: "vs_old", uid: "user-1", kept: true } },
+    });
+    const stripe = stripeDouble({ vs_old: session({ id: "vs_old", status, verified_outputs: null }) });
+    const started = await beginStripeIdentity(stripe, db, "user-1", { live: false, now: NOW });
+    assert.equal(stripe.calls.create.length, 1, status);
+    assert.equal(started.clientSecret, "vs_1_secret", status);
+    assert.equal(started.sessionId, "vs_1", status);
+    assert.equal(db.raw("identitySessions", "user-1").sessionId, "vs_1", status);
+    assert.equal(db.raw("identitySessions", "user-1").kept, undefined, status);
+  }
+});
+
+test("begin starts over when the stored session cannot be retrieved", async () => {
+  const db = fakeDb({
+    identitySessions: { "user-1": { provider: "stripe", sessionId: "vs_missing", uid: "user-1" } },
+  });
+  const stripe = stripeDouble();
+  const started = await beginStripeIdentity(stripe, db, "user-1", { live: false, now: NOW });
+  assert.equal(stripe.calls.retrieve.length, 1);
+  assert.equal(stripe.calls.create.length, 1);
+  assert.equal(started.clientSecret, "vs_1_secret");
+  assert.equal(db.raw("identitySessions", "user-1").sessionId, "vs_1");
+});
+
 test("save marks stripe_identity and encrypts a real personnummer", async () => {
   const db = fakeDb({ businesses: { "user-1": { published: true, idVerified: false } } });
   const verified = session({
@@ -340,6 +404,32 @@ test("complete reports processing without marking the account verified", async (
   assert.equal(done.status, "processing");
   assert.equal(done.message.includes("behandlas"), true);
   assert.equal(db.raw("users", "user-1").idVerified, undefined);
+  assert.equal(db.raw("users", "user-1").idStatus, "processing");
+});
+
+test("complete stores requires_input and canceled on the user when webhooks are missing", async () => {
+  for (const status of ["requires_input", "canceled"]) {
+    const db = fakeDb();
+    const stripe = stripeDouble({ vs_1: session({ status, verified_outputs: null }) });
+    await beginStripeIdentity(stripe, db, "user-1");
+    const done = await completeStripeIdentity(stripe, db, "user-1", { live: false, now: NOW });
+    assert.equal(done.status, status);
+    assert.equal(db.raw("users", "user-1").idStatus, status);
+    assert.equal(db.raw("users", "user-1").idVerified, undefined);
+  }
+});
+
+test("complete does not downgrade an account that is already verified", async () => {
+  const db = fakeDb({
+    users: { "user-1": { idVerified: true, idMethod: "bankid", idStatus: "verified" } },
+    identitySessions: { "user-1": { provider: "stripe", sessionId: "vs_1", uid: "user-1" } },
+  });
+  const stripe = stripeDouble({ vs_1: session({ status: "processing", verified_outputs: null }) });
+  const done = await completeStripeIdentity(stripe, db, "user-1", { live: false, now: NOW });
+  assert.equal(done.status, "processing");
+  assert.equal(db.raw("users", "user-1").idVerified, true);
+  assert.equal(db.raw("users", "user-1").idMethod, "bankid");
+  assert.equal(db.raw("users", "user-1").idStatus, "verified");
 });
 
 test("cancel leaves an existing BankID verification in place", async () => {
