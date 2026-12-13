@@ -192,7 +192,8 @@ export async function reverseGeocode(lat: number, lng: number): Promise<string> 
   const photon = new URL("https://photon.komoot.io/reverse");
   photon.searchParams.set("lat", String(lat));
   photon.searchParams.set("lon", String(lng));
-  photon.searchParams.set("lang", "sv");
+  // Photon only accepts lang=default|de|en|fr. `sv` is HTTP 400, so lang is omitted
+  // (same as lang=default) on this reverse call and on the search URL above.
   const cloud = new URL("https://api.bigdatacloud.net/data/reverse-geocode-client");
   cloud.searchParams.set("latitude", String(lat));
   cloud.searchParams.set("longitude", String(lng));

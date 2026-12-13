@@ -14,7 +14,11 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
   const bankIdConfigured = useBankIdConfigured();
   // Real users never see a dead BankID button: hidden on velio.nu until the API reports BankID ready.
   const sandboxHost = typeof window !== "undefined" && !isProductionHost();
-  const showBankId = bankIdConfigured === true || sandboxHost;
+  // Hidden while Swedbank reviews Production BankID (Idura is still test mode).
+  // The button and helper text stay in this file. Re-enable once Production BankID
+  // is approved by setting this to true.
+  const bankIdLoginVisible = false;
+  const showBankId = bankIdLoginVisible && (bankIdConfigured === true || sandboxHost);
   const bankIdSandbox = sandboxHost && bankIdConfigured !== true;
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<Step>(start);
