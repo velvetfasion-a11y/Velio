@@ -17,10 +17,8 @@ import {
   isOpenAt,
   kr,
   providerById,
-  priceDisclaimer,
   serviceById,
   sortLabels,
-  taxReliefDisclaimer,
   providerDistanceKm,
   servesLocation,
   type Provider,
@@ -41,6 +39,14 @@ function shiftDate(offset: number) {
 function dayStamp(date: Date) {
   const month = date.toLocaleDateString("sv-SE", { month: "short" }).replace(".", "");
   return `${date.getDate()} ${month}`;
+}
+
+function dateTimeChipLabel(quick: "today" | "tomorrow" | null, picked: Date | null, hour: string | null) {
+  const datePart = quick === "today" ? "Idag" : quick === "tomorrow" ? "Imorgon" : picked ? dayStamp(picked) : null;
+  if (datePart && hour) return `${datePart} · ${hour}`;
+  if (datePart) return datePart;
+  if (hour) return hour;
+  return "Datum & tid";
 }
 
 function tagsOf(person: Provider) {
@@ -78,6 +84,15 @@ export function ServiceScreen() {
   const [hour, setHour] = useState<string | null>(null);
   const [custom, setCustom] = useState(false);
   const chosenDate = quick === "today" ? shiftDate(0) : quick === "tomorrow" ? shiftDate(1) : picked;
+  const dateFilterOn = Boolean(quick || picked || hour);
+  const dateChipLabel = dateTimeChipLabel(quick, picked, hour);
+  const clearDateTime = () => {
+    setQuick(null);
+    setPicked(null);
+    setHour(null);
+    setCustom(false);
+    setMenu(null);
+  };
   const people = filterProviders({ serviceId, time, sort, area, list: directory }).filter((person) =>
     isOpenAt(person, chosenDate, hour),
   );
@@ -104,8 +119,6 @@ export function ServiceScreen() {
 
   if (!service) return null;
   const hero = service.image;
-  const chosen = service.subcategories.find((item) => item.id === subId) ?? null;
-  const relief = chosen?.taxRelief ?? service.taxRelief;
 
   const book = (id: string) => {
     useVelio.setState({ providerId: id, sheet: "book" });
@@ -142,24 +155,6 @@ export function ServiceScreen() {
             </button>
           ))}
         </div>
-        {chosen ? (
-          <div className="velio-scale-in mt-4 rounded-[1.4rem] border border-[#ECEEF1] bg-white p-4">
-            <p className="font-semibold">{chosen.name}</p>
-            <p className="mt-1 text-sm text-muted">{chosen.desc}</p>
-            {chosen.priceEstimate ? (
-              <p className="mt-2 text-sm">
-                Uppskattning {chosen.priceEstimate.min}–{chosen.priceEstimate.max} {chosen.priceEstimate.unit}
-              </p>
-            ) : null}
-            <p className="mt-2 text-sm">
-              <span className="rounded-full bg-sand px-2 py-0.5 text-xs font-semibold">{relief.label}</span>
-            </p>
-            <p className="mt-2 text-xs leading-relaxed text-muted">{relief.note}</p>
-            <a href={relief.source} className="mt-1 inline-block text-xs text-brown underline">Skatteverket</a>
-            <p className="mt-2 text-[11px] leading-relaxed text-muted">{taxReliefDisclaimer}</p>
-            {chosen.priceEstimate ? <p className="mt-1 text-[11px] leading-relaxed text-muted">{priceDisclaimer}</p> : null}
-          </div>
-        ) : null}
       </div>
       <div className="relative px-4 pt-5 sm:px-6">
         <div className="flex items-center gap-3">
@@ -196,18 +191,28 @@ export function ServiceScreen() {
             ) : null}
         </div>
         <div className="mt-4 flex items-center gap-2">
-          <Chip icon={Calendar} label="Datum & tid" open={menu === "time"} onClick={() => setMenu(menu === "time" ? null : "time")} />
-          <Chip
-            icon={MapPin}
-            label={area ?? "Plats"}
-            open={menu === "place"}
-            onClick={() => setMenu(menu === "place" ? null : "place")}
-          />
+          <div className="biz-scroll flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+            <Chip
+              icon={Calendar}
+              label={dateChipLabel}
+              open={menu === "time"}
+              active={dateFilterOn}
+              onClick={() => setMenu(menu === "time" ? null : "time")}
+              className="max-w-none"
+            />
+            <Chip
+              icon={MapPin}
+              label={area ?? "Plats"}
+              open={menu === "place"}
+              onClick={() => setMenu(menu === "place" ? null : "place")}
+              className="max-w-[11.5rem]"
+            />
+          </div>
           <button
             type="button"
             onClick={() => setMenu(menu === "tags" ? null : "tags")}
             className={cn(
-              "velio-tap ml-auto flex h-10 items-center gap-1.5 rounded-full border border-[#ECEEF1] bg-white px-4 text-sm font-semibold text-[#111111] transition-colors duration-200",
+              "velio-tap flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-[#ECEEF1] bg-white px-4 text-sm font-semibold text-[#111111] transition-colors duration-200",
               tag && "border-[#111111] bg-[#111111] text-white",
             )}
           >
@@ -237,12 +242,8 @@ export function ServiceScreen() {
               setHour(next);
               setCustom(true);
             }}
-            onReset={() => {
-              setQuick(null);
-              setPicked(null);
-              setHour(null);
-              setCustom(false);
-            }}
+            onReset={clearDateTime}
+            onConfirm={() => setMenu(null)}
           />
         ) : null}
         {menu === "place" ? (
@@ -409,10 +410,7 @@ export function ServiceScreen() {
                   <button
                     type="button"
                     onClick={() => {
-                      setQuick(null);
-                      setPicked(null);
-                      setHour(null);
-                      setCustom(false);
+                      clearDateTime();
                       setTag(null);
                     }}
                     className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[15px] font-bold text-white"
@@ -511,6 +509,7 @@ function DateTimeCard({
   onHour,
   onCustom,
   onReset,
+  onConfirm,
 }: {
   quick: "today" | "tomorrow" | null;
   picked: Date | null;
@@ -521,6 +520,7 @@ function DateTimeCard({
   onHour: (hour: string) => void;
   onCustom: (hour: string) => void;
   onReset: () => void;
+  onConfirm: () => void;
 }) {
   const [calendar, setCalendar] = useState(false);
   const [clock, setClock] = useState(false);
@@ -538,7 +538,15 @@ function DateTimeCard({
           <Calendar className="size-4" />
           Välj datum
         </div>
-        <button type="button" onClick={onReset} className="text-sm font-medium text-muted">
+        <button
+          type="button"
+          onClick={() => {
+            setCalendar(false);
+            setClock(false);
+            onReset();
+          }}
+          className="text-sm font-medium text-muted"
+        >
           Nollställ
         </button>
       </div>
@@ -627,6 +635,20 @@ function DateTimeCard({
           </div>
         </div>
       ) : null}
+      <button
+        type="button"
+        onClick={() => {
+          if (clock) {
+            onCustom(`${String(draftHour).padStart(2, "0")}:${String(draftMinute).padStart(2, "0")}`);
+            setClock(false);
+          }
+          setCalendar(false);
+          onConfirm();
+        }}
+        className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[15px] font-bold text-white"
+      >
+        Bekräfta
+      </button>
     </div>
   );
 }
@@ -785,25 +807,33 @@ function Chip({
   icon: Icon,
   label,
   open,
+  active = false,
   onClick,
+  className,
 }: {
   icon: typeof Calendar;
   label: string;
   open: boolean;
+  active?: boolean;
   onClick: () => void;
+  className?: string;
 }) {
+  const on = open || active;
   return (
     <button
       type="button"
       onClick={onClick}
+      aria-expanded={open}
+      aria-pressed={on}
       className={cn(
-        "velio-tap flex h-10 max-w-[46%] items-center gap-1.5 rounded-full border border-[#ECEEF1] bg-white px-3.5 text-sm font-semibold text-[#111111] transition-colors duration-200",
-        open && "border-[#111111] bg-[#111111] text-white",
+        "velio-tap flex h-10 max-w-[46%] shrink-0 items-center gap-1.5 rounded-full border border-[#ECEEF1] bg-white px-3.5 text-sm font-semibold text-[#111111] transition-colors duration-200",
+        on && "border-[#111111] bg-[#111111] text-white",
+        className,
       )}
     >
       <Icon className="size-4 shrink-0" />
       <span className="truncate">{label}</span>
-      <ChevronDown className="size-4 shrink-0 text-muted" />
+      <ChevronDown className={cn("size-4 shrink-0", on ? "text-white" : "text-muted")} />
     </button>
   );
 }
