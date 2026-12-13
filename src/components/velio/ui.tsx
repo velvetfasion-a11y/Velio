@@ -219,7 +219,7 @@ export function Toast() {
   const toast = useVelio((state) => state.toast);
   if (!toast) return null;
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-3 z-50 flex justify-center px-6">
+    <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--velio-safe-top)+0.75rem)] z-50 flex justify-center px-6">
       <div
         role="status"
         aria-live="polite"

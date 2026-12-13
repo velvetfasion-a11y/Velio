@@ -5,7 +5,7 @@ import { asset } from "@/lib/velio/asset";
 
 export default function CreditsPage() {
   return (
-    <main className="mx-auto min-h-screen max-w-lg bg-[#FAF8F5] px-5 py-8 text-[#1C1410]">
+    <main className="velio-safe-pad mx-auto min-h-screen max-w-lg bg-[#FAF8F5] px-5 py-8 text-[#1C1410]">
       <a href={asset("/")} className="text-sm font-semibold text-[#6B4226]">
         Tillbaka till VELIO
       </a>

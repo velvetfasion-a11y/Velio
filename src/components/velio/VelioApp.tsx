@@ -259,7 +259,7 @@ export function VelioApp() {
     // Distinct keys: React must mount a fresh app frame instead of growing the splash's text node into it,
     // which Chrome counted as one huge layout shift (CLS 0.38–0.48 on /?app=1).
     <div key="app" className="flex min-h-dvh justify-center bg-stage md:items-center md:p-4">
-      <div className={cn("relative flex h-dvh w-full max-w-phone flex-col overflow-hidden bg-cream md:h-[calc(100dvh-2rem)] md:rounded-[2rem] md:shadow-2xl lg:max-w-5xl lg:rounded-[1.75rem] lg:shadow-[0_24px_60px_rgba(17,17,17,0.10)] xl:max-w-6xl", accountMode === "business" && "velio-biz")}>
+      <div className={cn("velio-frame relative flex h-dvh w-full max-w-phone flex-col overflow-hidden bg-cream md:h-[calc(100dvh-2rem)] md:rounded-[2rem] md:shadow-2xl lg:max-w-5xl lg:rounded-[1.75rem] lg:shadow-[0_24px_60px_rgba(17,17,17,0.10)] xl:max-w-6xl", accountMode === "business" && "velio-biz")}>
         {!loggedIn && loginOpen ? (
           <LoginScreen key={loginOpen} start={loginOpen} onClose={closeLogin} />
         ) : (

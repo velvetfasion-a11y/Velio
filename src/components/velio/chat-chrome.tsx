@@ -34,7 +34,7 @@ export function ChatHeader({
 }) {
   const Person = onProfile ? "button" : "div";
   return (
-    <header className="sticky top-0 z-10 flex shrink-0 items-center gap-1.5 border-b border-[#ECEEF1] bg-white px-2 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+    <header className="sticky top-0 z-10 flex shrink-0 items-center gap-1.5 border-b border-[#ECEEF1] bg-white px-2 py-2">
       <button type="button" aria-label="Tillbaka" onClick={onBack} className="grid size-10 shrink-0 place-items-center rounded-full active:bg-[#F3F4F6]">
         <ArrowLeft className="size-[22px] text-[#0B0B0C]" />
       </button>

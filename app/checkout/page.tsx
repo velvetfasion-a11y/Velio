@@ -14,7 +14,7 @@ export default function CheckoutPage() {
     if (/[?&](redirect_status|payment_intent)=/.test(search)) window.location.replace(`${asset("/")}${search}`);
   }, []);
   return (
-    <main className="grid min-h-dvh place-items-center bg-white px-6 text-center text-ink">
+    <main className="velio-safe-pad grid min-h-dvh place-items-center bg-white px-6 text-center text-ink">
       <div className="max-w-sm">
         <p className="font-serif text-2xl tracking-[0.22em]">VELIO</p>
         <h1 className="mt-4 text-[26px] font-semibold tracking-[-0.02em]">Betalning sker i din bokning</h1>

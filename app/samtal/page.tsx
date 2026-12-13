@@ -78,7 +78,7 @@ function DemoRoom() {
 
   return (
     <div className="relative flex min-h-dvh justify-center bg-[#E8E2DA] md:items-center md:p-8">
-      <div className="relative flex min-h-dvh w-full max-w-[420px] flex-col bg-[#FAF8F5] md:min-h-[760px] md:rounded-[2rem] md:shadow-2xl">
+      <div className="velio-frame relative flex min-h-dvh w-full max-w-[420px] flex-col bg-[#FAF8F5] md:min-h-[760px] md:rounded-[2rem] md:shadow-2xl">
         <p className="pt-8 text-center font-serif text-[1.4rem] tracking-[0.28em]">VELIO</p>
         <div className="px-5 pt-6">
           <p className="text-[13px] text-[#8A8178]">Du är</p>

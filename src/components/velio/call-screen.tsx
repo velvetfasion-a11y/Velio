@@ -113,7 +113,7 @@ export function CallOverlay({ contained = false }: { contained?: boolean }) {
   }, [view.phase]);
   if (view.phase === "idle") return null;
   return (
-    <div className={`${contained ? "absolute" : "fixed"} inset-0 z-[90] flex flex-col bg-[#FAF8F5] text-[#1A1A1A]`}>
+    <div className={`${contained ? "absolute" : "fixed"} velio-safe-top inset-0 z-[90] flex flex-col bg-[#FAF8F5] text-[#1A1A1A]`}>
       <CallStage view={view} />
     </div>
   );

@@ -11,7 +11,7 @@ export function JsonLd({ data }: { data: Record<string, unknown> | Record<string
 
 export function PublicHeader() {
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-white/95 backdrop-blur">
+    <header className="velio-safe-pad sticky top-0 z-20 border-b border-line bg-white/95 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-5">
         <a href={href("/")} className="font-serif text-[1.45rem] font-semibold tracking-[0.28em] text-ink" aria-label="Velio startsida">
           VELIO

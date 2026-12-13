@@ -16,7 +16,7 @@ const chips = [
 
 export default function NotFound() {
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-white px-6 py-12 text-[#111111]">
+    <main className="velio-safe-pad flex min-h-dvh items-center justify-center bg-white px-6 py-12 text-[#111111]">
       <div className="velio-screen-in w-full max-w-sm text-center">
         <p className="font-serif text-[1.4rem] tracking-[0.28em]">VELIO</p>
         <div className="mx-auto mt-8 flex w-fit gap-2" aria-hidden>
