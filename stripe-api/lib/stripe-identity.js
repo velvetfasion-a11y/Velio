@@ -218,7 +218,25 @@ export async function readStripeCreation(db, uid, sessionId) {
   return data;
 }
 
-export async function beginStripeIdentity(stripe, db, uid) {
+export async function beginStripeIdentity(stripe, db, uid, { live, now = new Date() } = {}) {
+  const created = await readStripeCreation(db, uid);
+  if (created?.sessionId) {
+    let existing = null;
+    try {
+      existing = await stripe.identity.verificationSessions.retrieve(created.sessionId, {
+        expand: VERIFICATION_SESSION_EXPAND,
+      });
+    } catch {
+      existing = null;
+    }
+    // A verified or in-progress check must not be replaced by a new session.
+    if (existing?.status === "verified") {
+      const saved = await saveStripeDocumentIdentity(uid, existing, { db, live, created, now });
+      return clientIdentityStatus(existing, { status: "verified", name: saved.name, ageBand: saved.ageBand });
+    }
+    if (existing?.status === "processing") return clientIdentityStatus(existing);
+  }
+
   const params = verificationSessionParams(uid);
   const session = await stripe.identity.verificationSessions.create(params);
   if (!session?.id || !session.client_secret) {
@@ -319,6 +337,13 @@ export async function completeStripeIdentity(stripe, db, uid, { live, now = new 
     expand: VERIFICATION_SESSION_EXPAND,
   });
   if (session?.status !== "verified") {
+    if (["processing", "requires_input", "canceled"].includes(session?.status)) {
+      const userRef = db.collection("users").doc(uid);
+      const userSnap = await userRef.get();
+      if (userSnap.data()?.idVerified !== true) {
+        await userRef.set({ idStatus: session.status, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      }
+    }
     return clientIdentityStatus(session);
   }
   const saved = await saveStripeDocumentIdentity(uid, session, { db, live, created, now });
