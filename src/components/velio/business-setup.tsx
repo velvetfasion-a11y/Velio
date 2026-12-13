@@ -322,7 +322,7 @@ export function BusinessSetup() {
           <p className="text-xs font-semibold tracking-[0.22em] text-brown">VELIO BUSINESS</p>
           <h1 className="ios-title mt-3 text-[2.15rem] leading-none">Ta emot uppdrag. Få betalt när jobbet är klart.</h1>
           <p className="mt-4 text-[15px] leading-relaxed text-muted">
-            Några korta steg. Du ser profilen innan den publiceras. Utan ID-handling och selfie blir den märkt Demo, inte verifierad.
+            Några korta steg. Du granskar din profil innan du publicerar.
           </p>
         </div>
         <div className="px-5 pt-2 pb-4">
@@ -383,7 +383,7 @@ export function BusinessSetup() {
             ? idMethod === "stripe_identity"
               ? "Identiteten är verifierad med ID-handling och selfie. Personnumret visas inte för kunder."
               : "BankID har redan bekräftat din identitet. Personnumret sparas krypterat och visas inte för kunder."
-            : "Personnumret sparas inte i det här formuläret. Verifiera dig med ID-handling och selfie, eller gå vidare och publicera som Demo."
+            : "Personnumret sparas inte i det här formuläret. Verifiera dig med ID-handling och selfie. Du kan också verifiera senare."
           : step === "trades"
             ? "Välj upp till tre. Förslagen på nästa steg följer det du väljer."
             : step === "price"
@@ -398,7 +398,7 @@ export function BusinessSetup() {
                       ? idMethod === "stripe_identity"
                         ? "Profilen publiceras som verifierad med ID-handling."
                         : "Profilen publiceras som verifierad med BankID."
-                      : "Demo betyder att identiteten inte är verifierad. Du kan ändå publicera och se resultatet.";
+                      : "Identiteten är inte verifierad ännu. Du kan publicera profilen och verifiera senare.";
 
   return (
     <div className="absolute inset-0 z-40 flex flex-col bg-cream">
@@ -585,10 +585,7 @@ export function BusinessSetup() {
                 {idVerified ? (
                   <span className="rounded-full bg-[#111111] px-2.5 py-1 text-xs font-semibold text-white">{liveIdentityLabel(idMethod)}</span>
                 ) : (
-                  <>
-                    <span className="rounded-full bg-brown px-2.5 py-1 text-xs font-semibold text-paper">Demo</span>
-                    <p className="mt-2 text-xs text-muted">Inte verifierad</p>
-                  </>
+                  <span className="rounded-full bg-[#F3F4F6] px-2.5 py-1 text-xs font-medium text-[#6B7280]">Ej verifierad</span>
                 )}
               </div>
               <div className="px-4 py-4">
@@ -626,7 +623,6 @@ export function BusinessSetup() {
                   </>
                 )}
                 <div className="mt-4">
-                  <p className="mb-2 text-sm font-semibold">Vilka kan hitta dig?</p>
                   <ProfileVisibilityChoice value={visibility} onChange={setVisibility} />
                 </div>
                 <p className="mt-4 flex gap-2 rounded-2xl bg-sand px-3 py-3 text-sm leading-snug">
@@ -675,7 +671,7 @@ export function BusinessSetup() {
             }}
             className="h-14 w-full rounded-full bg-brown text-base font-semibold text-paper disabled:opacity-50"
           >
-            {step === "work" && photos.length === 0 ? "Hoppa över" : step === "preview" ? (idVerified ? "Publicera" : "Publicera som Demo") : "Nästa"}
+            {step === "work" && photos.length === 0 ? "Hoppa över" : step === "preview" ? "Publicera profil" : "Nästa"}
           </button>
         )}
       </div>

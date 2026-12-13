@@ -65,14 +65,14 @@ function DemoRoom() {
     setBridge(nextBridge);
     const signal = nextBridge ? bridgeSignaling(nextBridge) : firestoreSignaling();
     const selfId = nextRole === "kund" ? "demo-customer" : "demo-worker";
-    const selfName = nextRole === "kund" ? "Demo-kund" : "Demo-utförare";
+    const selfName = nextRole === "kund" ? "Kund" : "Utförare";
     const stop = callEngine.watchDemo({ room: nextRoom, selfId, selfName, signal });
     setReady(true);
     return stop;
   }, []);
 
-  const peerName = role === "kund" ? "Demo-utförare" : "Demo-kund";
-  const selfName = role === "kund" ? "Demo-kund" : "Demo-utförare";
+  const peerName = role === "kund" ? "Utförare" : "Kund";
+  const selfName = role === "kund" ? "Kund" : "Utförare";
   const otherRole = role === "kund" ? "utforare" : "kund";
   const otherHref = room ? `?roll=${otherRole}&rum=${room}${bridge ? `&bridge=${encodeURIComponent(bridge)}` : ""}` : "";
 
@@ -96,7 +96,6 @@ function DemoRoom() {
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-[16px] font-semibold">{peerName}</p>
-              <p className="text-[13px] text-[#8A8178]">Demo</p>
             </div>
             <button type="button" aria-label="Ring" disabled={!ready} onClick={() => setSheet(true)} className="grid size-11 place-items-center rounded-full bg-white active:scale-[0.96]">
               <Phone className="size-5" />

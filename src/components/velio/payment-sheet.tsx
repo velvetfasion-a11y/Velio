@@ -260,7 +260,7 @@ export function PaymentSheet({
               </p>
               {showTestBadge() ? (
                 <span className="mt-2 text-center text-[10px] tracking-wide text-[#A39890]">
-                  {mode === "test" ? "Testläge – inga riktiga kort debiteras ännu" : "Demoläge – ingen betalning görs"}
+                  Testläge – inga riktiga kort debiteras ännu
                 </span>
               ) : null}
             </div>
@@ -383,7 +383,7 @@ function DemoCard({ method, total, onPay }: { method: Method; total: number; onP
           </div>
         </div>
       ) : (
-        <p className="text-[13px] text-[#6E6560]">Klarna öppnar sin bekräftelse. I testläget stannar du här.</p>
+        <p className="text-[13px] text-[#6E6560]">Klarna öppnar sin bekräftelse.</p>
       )}
       <button type="submit" className="mt-4 h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[16px] font-semibold text-white active:scale-[0.98]">
         Betala {sek(total)}

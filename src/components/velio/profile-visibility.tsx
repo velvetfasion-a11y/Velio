@@ -1,17 +1,18 @@
+import { useId } from "react";
 import { cn } from "@/lib/cn";
 
 export type ProfileVisibility = "public" | "private";
 
-const options: { id: ProfileVisibility; title: string; body: string }[] = [
+const options: { id: ProfileVisibility; label: string; caption: string }[] = [
   {
     id: "public",
-    title: "Offentlig profil",
-    body: "Synlig i sök och på kartan så kunder kan hitta och boka dig, och du kan även ta uppdrag.",
+    label: "Offentlig",
+    caption: "Syns för kunder och kan ta uppdrag.",
   },
   {
     id: "private",
-    title: "Privat profil",
-    body: "Dold från sök och kundlistor. Du bläddrar och ansöker själv till uppdrag.",
+    label: "Privat",
+    caption: "Dold i sök — du väljer själv uppdrag.",
   },
 ];
 
@@ -24,28 +25,37 @@ export function ProfileVisibilityChoice({
   onChange: (value: ProfileVisibility) => void;
   disabled?: boolean;
 }) {
+  const labelId = useId();
+  const active = options.find((option) => option.id === value) ?? options[0];
   return (
-    <div className="space-y-2" role="radiogroup" aria-label="Profilsynlighet">
-      {options.map((option) => {
-        const selected = value === option.id;
-        return (
-          <button
-            key={option.id}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            disabled={disabled}
-            onClick={() => onChange(option.id)}
-            className={cn(
-              "w-full rounded-2xl border px-4 py-3 text-left disabled:opacity-60",
-              selected ? "border-[#111111] bg-white ring-2 ring-[#111111]" : "border-[#ECEEF1] bg-white",
-            )}
-          >
-            <span className="block text-[15px] font-semibold">{option.title}</span>
-            <span className="mt-1 block text-sm leading-snug text-muted">{option.body}</span>
-          </button>
-        );
-      })}
+    <div>
+      <div className="flex items-center gap-3">
+        <span id={labelId} className="shrink-0 text-[13px] font-semibold text-[#374151]">
+          Synlighet
+        </span>
+        <div role="radiogroup" aria-labelledby={labelId} className="grid min-w-0 flex-1 grid-cols-2 rounded-full bg-[#F3F4F6] p-0.5">
+          {options.map((option) => {
+            const selected = value === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                disabled={disabled}
+                onClick={() => onChange(option.id)}
+                className={cn(
+                  "h-8 rounded-full text-[13px] font-semibold transition-colors disabled:opacity-60",
+                  selected ? "bg-white text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-[#6B7280]",
+                )}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <p className="mt-1.5 text-[12px] leading-snug text-[#6B7280]">{active.caption}</p>
     </div>
   );
 }

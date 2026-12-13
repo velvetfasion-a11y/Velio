@@ -708,9 +708,7 @@ export function InboxScreen() {
                     <span className="flex items-center justify-between gap-2">
                       <span className="flex min-w-0 items-center gap-1">
                         <span className={cn("truncate text-[15px] text-[#0B0B0C]", unread ? "font-bold" : "font-semibold")}>{name}</span>
-                        {provider?.demo ? (
-                          <span className="shrink-0 rounded-full bg-[#F3F4F6] px-1.5 py-0.5 text-[10px] font-semibold text-[#5B6168]">Demo</span>
-                        ) : provider ? (
+                        {provider && !provider.demo ? (
                           <BadgeCheck aria-label="Verifierad" className="size-4 shrink-0 fill-[#2563EB] text-white" />
                         ) : null}
                       </span>

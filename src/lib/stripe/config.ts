@@ -30,8 +30,9 @@ export function paymentsConnected() {
   return paymentsMode() !== "demo";
 }
 
+/** Only a real Stripe test key (pk_test_) may show test-mode copy. Live keys and an unconfigured checkout stay unlabeled. */
 export function showTestBadge() {
-  return paymentsMode() !== "live";
+  return paymentsMode() === "test";
 }
 
 /** The offer is what the worker is paid. The customer also pays a 10% VELIO fee. */

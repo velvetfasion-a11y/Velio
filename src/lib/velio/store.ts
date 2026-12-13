@@ -2186,7 +2186,7 @@ export const useVelio = create<VelioState>()(
               providerId: id,
               wallet: emptyWallet(),
             });
-            get().showToast(verified ? liveIdentityPublishToast(get().idMethod) : "Profilen är publicerad som Demo. Den är inte verifierad.");
+            get().showToast(verified ? liveIdentityPublishToast(get().idMethod) : "Profilen är publicerad. Du kan verifiera identiteten senare.");
           } catch (error) {
             const { cloudErrorSv } = await import("@/lib/firebase/cloud");
             get().showToast(cloudErrorSv(error));
