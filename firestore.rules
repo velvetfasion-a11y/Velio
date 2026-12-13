@@ -242,7 +242,7 @@ service cloud.firestore {
 
     // Identity fields written only by the BankID API with the Admin SDK.
     function serverIdentityFields() {
-      return ['idVerified', 'idMethod', 'idStatus', 'verifiedName', 'idVerifiedAt', 'personnummerHash',
+      return ['idVerified', 'idMethod', 'idStatus', 'stripeVerificationSessionId', 'verifiedName', 'idVerifiedAt', 'personnummerHash',
         'ageBand', 'dob', 'guardian', 'youthApproval', 'dac7Status', 'fSkattStatus'];
     }
 
@@ -388,7 +388,7 @@ service cloud.firestore {
 
     function isValidUser(data) {
       return hasRequiredFields(['uid', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'companyForm', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'verifiedName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'guardian', 'youthApproval', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'companyForm', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'stripeVerificationSessionId', 'verifiedName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'guardian', 'youthApproval', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'createdAt', 'updatedAt']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         isValidTimestamp(data.createdAt) &&
@@ -409,7 +409,9 @@ service cloud.firestore {
         isValidOptionalString(data, 'stripeAccountState', 0, 40) &&
         isValidOptionalString(data, 'idMethod', 0, 20) &&
         (!('idVerified' in data) || data.idVerified is bool) &&
-        (!('idStatus' in data) || data.idStatus in ['pending', 'verified', 'canceled', 'requires_input']) &&
+        // Server-only (serverIdentityFields): Stripe Identity also writes processing/failed/error codes.
+        (!('idStatus' in data) || (data.idStatus is string && data.idStatus.size() <= 40)) &&
+        isValidOptionalString(data, 'stripeVerificationSessionId', 1, 255) &&
         isValidOptionalString(data, 'verifiedName', 1, 80) &&
         isValidOptionalString(data, 'personnummerHash', 64, 64) &&
         (!('ageBand' in data) || data.ageBand in ['adult', 'youth_16_17', 'minor_13_15', 'under_13']) &&
