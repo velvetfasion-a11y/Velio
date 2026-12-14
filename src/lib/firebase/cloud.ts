@@ -44,6 +44,7 @@ import { messageFromFirestore } from "@/lib/velio/chat-codec";
 import { jobPriceIsLocked, normalizeJobPrice, servicePriceType, type ServiceOffer, type ServicePriceType } from "@/lib/velio/price";
 import { useVelio, type ChatMsg, type PostedJob, type SavedAddress, type VelioInvoice } from "@/lib/velio/store";
 import { safeError } from "@/lib/velio/safe-error";
+import { acceptDecision, isJobOpenToWorkers, JOB_TAKEN_MESSAGE } from "@/lib/velio/job-availability";
 
 export type CloudOffer = {
   id: string;
@@ -747,17 +748,28 @@ export function startCloudSession(uid: string) {
   });
 
   unsubs.push(
-    onSnapshot(query(collection(database, "jobs"), where("status", "==", "open")), (snap) => {
-      for (const [id, job] of jobBuffer) {
-        if (job.ownerId !== uid && !workerJobIds.has(id)) jobBuffer.delete(id);
-      }
-      for (const item of snap.docs) {
-        jobBuffer.set(item.id, jobFromDoc(item.id, item.data()));
-        scheduleJobCoords(item.id);
-      }
-      openJobsReady = true;
-      emitJobs();
-    }),
+    onSnapshot(
+      query(collection(database, "jobs"), where("status", "==", "open")),
+      (snap) => {
+        for (const [id, job] of jobBuffer) {
+          if (job.ownerId !== uid && !workerJobIds.has(id)) jobBuffer.delete(id);
+        }
+        for (const item of snap.docs) {
+          const data = item.data();
+          // Taken by someone else (payment going through) or not open: other workers must not see it.
+          if (asString(data.ownerId) !== uid && asString(data.workerId) !== uid && !isJobOpenToWorkers(data)) continue;
+          jobBuffer.set(item.id, jobFromDoc(item.id, data));
+          scheduleJobCoords(item.id);
+        }
+        openJobsReady = true;
+        emitJobs();
+      },
+      (error) => {
+        console.warn("VELIO: open jobs not loaded", error);
+        openJobsReady = true;
+        emitJobs();
+      },
+    ),
   );
   unsubs.push(
     onSnapshot(query(collection(database, "jobs"), where("workerId", "==", uid)), (snap) => {
@@ -783,6 +795,10 @@ export function startCloudSession(uid: string) {
         scheduleJobCoords(item.id);
         void loadOwnJobAddress(item.id, item.data());
       }
+      ownJobsReady = true;
+      emitJobs();
+    }, (error) => {
+      console.warn("VELIO: own jobs not loaded", error);
       ownJobsReady = true;
       emitJobs();
     }),
@@ -1342,8 +1358,31 @@ export async function sendCloudOffer(input: { jobId: string; jobOwnerId: string;
   };
   const message = input.message.trim().slice(0, 4000);
   if (message) payload.message = message;
-  const ref = await addDoc(collection(db(), "offers"), payload);
-  return ref.id;
+  // Read the job and write the offer in one transaction: a job somebody else already got cannot be taken.
+  // Once the job is taken the rules hide it from this worker, so the read itself is refused.
+  const offerRef = doc(collection(db(), "offers"));
+  try {
+    await runTransaction(db(), async (tx) => {
+      const job = await tx.get(doc(db(), "jobs", input.jobId));
+      if (!job.exists() || !isJobOpenToWorkers(job.data())) throw new Error(JOB_TAKEN_MESSAGE);
+      tx.set(offerRef, payload);
+    });
+  } catch (error) {
+    if (errorCode(error) === "permission-denied" || errorCode(error) === "not-found") throw new Error(JOB_TAKEN_MESSAGE);
+    throw error;
+  }
+  return offerRef.id;
+}
+
+/** Throws a friendly Swedish error unless the job can still be taken. Used before a worker messages the customer about it. */
+export async function assertJobAvailable(jobId: string) {
+  try {
+    const job = await getDoc(doc(db(), "jobs", jobId));
+    if (!job.exists() || !isJobOpenToWorkers(job.data())) throw new Error(JOB_TAKEN_MESSAGE);
+  } catch (error) {
+    if (errorCode(error) === "permission-denied" || errorCode(error) === "not-found") throw new Error(JOB_TAKEN_MESSAGE);
+    throw error;
+  }
 }
 
 export async function completeCloudJob(jobId: string) {
@@ -1355,16 +1394,49 @@ export async function completeCloudJob(jobId: string) {
 }
 
 export async function setCloudOfferStatus(id: string, status: CloudOffer["status"]) {
-  await updateDoc(doc(db(), "offers", id), { status, updatedAt: serverTimestamp() });
-  if (status !== "accepted") return;
-  const offerSnap = await getDoc(doc(db(), "offers", id));
-  const jobId = asString(offerSnap.data()?.jobId);
-  const jobOwnerId = asString(offerSnap.data()?.jobOwnerId);
-  if (!jobId || jobOwnerId !== uidOrThrow()) return;
-  const workerId = asString(offerSnap.data()?.ownerId);
-  const jobPatch: Record<string, unknown> = { status: "assigned", updatedAt: serverTimestamp() };
-  if (workerId && workerId !== jobOwnerId) jobPatch.workerId = workerId;
-  await updateDoc(doc(db(), "jobs", jobId), jobPatch);
+  const uid = uidOrThrow();
+  const offerRef = doc(db(), "offers", id);
+  if (status !== "accepted") {
+    await updateDoc(offerRef, { status, updatedAt: serverTimestamp() });
+    return;
+  }
+  // Accepting is one transaction on the offer and the job: if another worker already got the job, nothing is written.
+  const accepted = await runTransaction(db(), async (tx) => {
+    const offerSnap = await tx.get(offerRef);
+    if (!offerSnap.exists()) throw new Error("Offerten finns inte längre.");
+    const offer = offerSnap.data();
+    const jobId = asString(offer.jobId);
+    const jobOwnerId = asString(offer.jobOwnerId);
+    const workerId = asString(offer.ownerId);
+    if (!jobId || jobOwnerId !== uid) {
+      tx.update(offerRef, { status, updatedAt: serverTimestamp() });
+      return null;
+    }
+    const jobRef = doc(db(), "jobs", jobId);
+    const jobSnap = await tx.get(jobRef);
+    if (!jobSnap.exists()) throw new Error("Uppdraget finns inte längre.");
+    const decision = acceptDecision(jobSnap.data(), workerId);
+    if (decision === "taken") throw new Error(JOB_TAKEN_MESSAGE);
+    if (asString(offer.status) !== "accepted") tx.update(offerRef, { status, updatedAt: serverTimestamp() });
+    if (decision === "ok") {
+      const jobPatch: Record<string, unknown> = { status: "assigned", updatedAt: serverTimestamp() };
+      if (workerId && workerId !== jobOwnerId) jobPatch.workerId = workerId;
+      tx.update(jobRef, jobPatch);
+    }
+    return { jobId };
+  });
+  if (!accepted) return;
+  // The other workers' offers on the same job can no longer be won: close them so they do not linger.
+  try {
+    const others = await getDocs(query(collection(db(), "offers"), where("jobOwnerId", "==", uid)));
+    await Promise.all(
+      others.docs
+        .filter((item) => item.id !== id && asString(item.data().jobId) === accepted.jobId && asString(item.data().status) === "pending")
+        .map((item) => updateDoc(item.ref, { status: "declined", updatedAt: serverTimestamp() }).catch(() => undefined)),
+    );
+  } catch {
+    /* Closing the other offers is optional. */
+  }
 }
 
 export function chatForPeer(peerUid: string) {

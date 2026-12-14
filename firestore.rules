@@ -592,6 +592,11 @@ service cloud.firestore {
         (!('workerEtaMin' in data) || (data.workerEtaMin is number && data.workerEtaMin >= 0 && data.workerEtaMin <= 240));
     }
 
+    function offerJobFreeFor(jobId, workerId) {
+      let job = get(/databases/$(database)/documents/jobs/$(jobId)).data;
+      return job.status == 'open' || job.get('workerId', '') == workerId;
+    }
+
     function offerStatusChangeOk() {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status']) ||
         (
@@ -602,7 +607,9 @@ service cloud.firestore {
         (
           request.auth.uid == resource.data.jobOwnerId &&
           resource.data.status == 'pending' &&
-          request.resource.data.status in ['accepted', 'declined']
+          request.resource.data.status in ['accepted', 'declined'] &&
+          // Accepting needs a job that is still open, or one this worker already holds (payment came first).
+          (request.resource.data.status == 'declined' || offerJobFreeFor(resource.data.jobId, resource.data.ownerId))
         );
     }
 
@@ -1042,7 +1049,15 @@ service cloud.firestore {
     }
 
     match /jobs/{jobId} {
-      allow read: if isAuthenticated();
+      // A job is public to workers only while it is open. Once it is accepted (assigned) and through
+      // the work (worker_completed, completed, cancelled) only the customer, the assigned worker and
+      // admins can read it. Queries must carry the same filter: status == 'open', ownerId == uid or workerId == uid.
+      allow read: if isAuthenticated() && (
+        resource.data.status == 'open' ||
+        resource.data.ownerId == request.auth.uid ||
+        resource.data.get('workerId', '') == request.auth.uid ||
+        isAdmin()
+      );
       allow create: if isAuthenticated() && accountIsOpen() &&
         request.resource.data.ownerId == request.auth.uid &&
         isValidJob(request.resource.data) &&
@@ -1105,6 +1120,7 @@ service cloud.firestore {
         request.resource.data.jobOwnerId != request.auth.uid &&
         exists(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)) &&
         get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data.ownerId == request.resource.data.jobOwnerId &&
+        get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data.status == 'open' &&
         isValidOffer(request.resource.data) &&
         omitsServerPaymentFields();
       allow update: if isAuthenticated() &&

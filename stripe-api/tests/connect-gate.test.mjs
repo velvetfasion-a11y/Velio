@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { entityTypeFor, isLegalEntityOrgNumber, workerNotPayableReason } from "../lib/connect-gate.js";
-import { preparePaymentIntent } from "../lib/checkout.js";
+import { JOB_TAKEN_MESSAGE, jobIsTakenFor, preparePaymentIntent } from "../lib/checkout.js";
 import { fakeDb, fakeStripe } from "./fakes.mjs";
 
 const COMPLETE = { stripeAccountId: "acct_ok", stripeOnboardingStatus: "complete", stripeAccountState: "enabled" };
@@ -102,4 +102,37 @@ test("entity_type: company sellers vs individuals", () => {
   assert.equal(entityTypeFor({ accountType: "private", fSkatt: true }), "individual");
   assert.equal(entityTypeFor({}), "individual");
   assert.equal(entityTypeFor(undefined), "individual");
+});
+
+test("checkout refuses an offer on a job another worker already holds, and says so in Swedish", async () => {
+  for (const job of [
+    { ownerId: "cust", status: "assigned", workerId: "w2", paymentStatus: "succeeded" },
+    { ownerId: "cust", status: "assigned", workerId: "w2" },
+    { ownerId: "cust", status: "open", workerId: "w2", paymentStatus: "processing" },
+    { ownerId: "cust", status: "completed", workerId: "w2" },
+    { ownerId: "cust", status: "cancelled" },
+  ]) {
+    const db = fakeDb({
+      offers: { o1: { jobId: "j1", jobOwnerId: "cust", ownerId: "w1", status: "pending", amount: 500 } },
+      users: { w1: COMPLETE },
+      jobs: { j1: job },
+    });
+    const stripe = fakeStripe();
+    await assert.rejects(preparePaymentIntent({ db, stripe, uid: "cust", offerId: "o1" }), (error) => {
+      assert.equal(error.status, 409);
+      assert.equal(error.code, ["succeeded", "processing"].includes(job.paymentStatus) ? "already_paid" : "job_taken");
+      return true;
+    });
+    assert.equal(stripe.calls.create.length, 0, "no PaymentIntent may be created");
+  }
+  assert.match(JOB_TAKEN_MESSAGE, /redan tagits/);
+});
+
+test("jobIsTakenFor lets the holder through and open jobs", () => {
+  assert.equal(jobIsTakenFor(null, "w1"), false);
+  assert.equal(jobIsTakenFor({ status: "open" }, "w1"), false);
+  assert.equal(jobIsTakenFor({ status: "open", workerId: "w1", paymentStatus: "requires_payment" }, "w1"), false);
+  assert.equal(jobIsTakenFor({ status: "open", workerId: "w2", paymentStatus: "requires_payment" }, "w1"), false);
+  assert.equal(jobIsTakenFor({ status: "assigned", workerId: "w1" }, "w1"), false);
+  assert.equal(jobIsTakenFor({ status: "assigned", workerId: "w2" }, "w1"), true);
 });

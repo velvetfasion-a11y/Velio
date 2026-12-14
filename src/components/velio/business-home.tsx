@@ -145,6 +145,8 @@ export function BusinessHome() {
     return job.status !== "cancelled" && job.status !== "completed" && job.status !== "worker_completed";
   });
   const openJobs = posted.filter((job) => {
+    // Only jobs nobody has taken. Jobs assigned to me (or anyone) are not up for grabs, they are in my own list.
+    if (job.status && job.status !== "open") return false;
     if (skipped.includes(job.id) || job.ownerId === accountId || !tradeIds.includes(job.serviceId)) return false;
     if (!workerPoint) return true;
     const point = jobPoint({ id: job.id, place: job.address, lat: job.lat, lng: job.lng });
@@ -188,7 +190,11 @@ export function BusinessHome() {
           }
           const job = posted.find((entry) => entry.id === id);
           if (!job?.ownerId) {
-            showToast("Kunde inte hitta kunden");
+            showToast("Uppdraget finns inte längre. Någon annan har redan tagit det.");
+            return;
+          }
+          if (job.status && job.status !== "open") {
+            showToast("Uppdraget har redan tagits av någon annan.");
             return;
           }
           setSkipped([...skipped, id]);

@@ -1813,7 +1813,9 @@ export const useVelio = create<VelioState>()(
         if (isCloudActive()) {
           void (async () => {
             try {
-              const { sendCloudOffer, sendPeerMessage } = await import("@/lib/firebase/cloud");
+              const { sendCloudOffer, sendPeerMessage, assertJobAvailable } = await import("@/lib/firebase/cloud");
+              // Someone else may have got the job while this one was on screen: stop before anything is sent.
+              await assertJobAvailable(job.id);
               const priced = job.priceType === "hourly" && job.estHours && job.price > 0
                 ? Math.round(job.price * job.estHours)
                 : job.priceType === "fixed" && job.price > 0

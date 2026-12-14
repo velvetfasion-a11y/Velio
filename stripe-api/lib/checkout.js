@@ -5,6 +5,21 @@ import { breakdownFromSek } from "./money.js";
 
 const CANCELABLE = new Set(["requires_payment_method", "requires_confirmation", "requires_action", "requires_capture"]);
 
+export const JOB_TAKEN_MESSAGE = "Uppdraget har redan tagits av någon annan.";
+
+/**
+ * True when `workerId` can no longer be given this job: it is cancelled or finished, or another worker already holds it
+ * (assigned, or being paid for). Mirrors acceptDecision() in the app and the jobs rules in firestore.rules.
+ */
+export function jobIsTakenFor(job, workerId) {
+  if (!job) return false;
+  const status = job.status || "open";
+  const holder = job.workerId || job.assignedWorkerId || "";
+  if (status === "cancelled" || status === "completed" || status === "worker_completed") return true;
+  if (status === "assigned") return holder !== workerId;
+  return Boolean(holder) && holder !== workerId && ["processing", "succeeded", "partially_refunded", "disputed"].includes(job.paymentStatus);
+}
+
 function fail(status, message, extra = {}) {
   const error = new Error(message);
   error.status = status;
@@ -37,6 +52,16 @@ export async function preparePaymentIntent({ db, stripe, uid, offerId }) {
   if (offer.jobOwnerId !== uid) fail(403, "Bara kunden kan betala offerten");
   if (offer.status !== "pending" && offer.status !== "accepted") fail(409, "Offerten kan inte betalas");
 
+  // One job, one worker: refuse an offer on a job that somebody else already got, or that is over.
+  const jobSnap = await db.collection("jobs").doc(offer.jobId).get();
+  const job = jobSnap.exists ? jobSnap.data() : null;
+  if (job && ["succeeded", "processing", "partially_refunded", "disputed"].includes(job.paymentStatus)) {
+    fail(409, "Uppdraget är redan betalt eller behandlas", { code: "already_paid" });
+  }
+  if (jobIsTakenFor(job, offer.ownerId)) {
+    fail(409, JOB_TAKEN_MESSAGE, { code: "job_taken" });
+  }
+
   const workerSnap = offer.ownerId ? await db.collection("users").doc(offer.ownerId).get() : null;
   let reason = workerNotPayableReason(workerSnap?.exists ? workerSnap.data() : null);
   if ((reason === "onboarding_incomplete" || reason === "account_restricted") && stripe.accounts?.retrieve) {
@@ -53,11 +78,6 @@ export async function preparePaymentIntent({ db, stripe, uid, offerId }) {
   const { totalOre, feeOre, workOre } = breakdownFromSek(offer.amount);
   if (!Number.isFinite(totalOre) || totalOre < 300) fail(400, "Beloppet är för lågt");
 
-  const jobSnap = await db.collection("jobs").doc(offer.jobId).get();
-  const job = jobSnap.exists ? jobSnap.data() : null;
-  if (job && ["succeeded", "processing", "partially_refunded", "disputed"].includes(job.paymentStatus)) {
-    fail(409, "Uppdraget är redan betalt eller behandlas", { code: "already_paid" });
-  }
   if (job?.paymentIntentId && job.offerId && job.offerId !== offerId && ["requires_payment", "processing"].includes(job.paymentStatus)) {
     fail(409, "En annan offert på uppdraget betalas redan", { code: "other_offer" });
   }
