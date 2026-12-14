@@ -17,6 +17,7 @@ final class VelioBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(VelioGoogleAuthPlugin())
         bridge?.registerPluginInstance(VelioImagePickerPlugin())
+        bridge?.registerPluginInstance(VelioPushPlugin())
     }
 
     /// SwiftUI's .ignoresSafeArea() also zeroes the safe area the web view sees, so the page's

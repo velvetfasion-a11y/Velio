@@ -61,3 +61,15 @@ Google blocks OAuth in embedded web views, so in the app "Fortsätt med Google" 
 ## Layout in the app
 `scripts/prepare-www.mjs` injects CSS (only when `data-velio-native` is set) that drops the 420px phone-frame cap, pads for the status bar and lifts the bottom bar above the home indicator.
 `VelioBridgeViewController` passes the device safe-area insets to the web view (SwiftUI's ignoresSafeArea had zeroed env(safe-area-inset-*)).
+
+## Push notifications
+Real notifications that show when the app is in the background or closed (APNs, no Firebase Messaging SDK):
+- Bundle ID `nu.velio.app` has the Push Notifications capability; `ios/App/App/App.entitlements` sets `aps-environment=production`
+  (automatic signing regenerates the App Store profile with it).
+- `ios/App/App/VelioPush.swift`: `VelioPush.register()` asks for permission and returns the APNs device token; taps hand the
+  notification's `velio` payload (peer, chatId, jobId) to the site, which opens that chat. `capacitor.config.json` sets
+  `ios.handleApplicationNotifications=false` so the app's own delegate (installed at launch) receives cold-start taps.
+- The site (`src/lib/velio/push.ts` on the source branch) registers the token with velio-api after sign-in, unregisters on sign-out,
+  and tells velio-api after it writes a chat message, offer or job change. velio-api (`stripe-api/lib/push.js`) checks the write
+  in Firestore and sends to the other person's devices. Payment, "klart" and cancellations are pushed by velio-api itself.
+- velio-api needs `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_KEY_P8` (an APNs auth key from developer.apple.com > Keys). Without them nothing is sent.
