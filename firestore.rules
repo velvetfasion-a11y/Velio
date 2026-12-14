@@ -652,6 +652,13 @@ service cloud.firestore {
       );
     }
 
+    // A worker whose profile is private cannot be contacted through a new direct chat.
+    // (Chats about a job, and chats that already exist, are not affected.)
+    function isPrivateWorker(uid) {
+      return exists(/databases/$(database)/documents/businesses/$(uid)) &&
+        get(/databases/$(database)/documents/businesses/$(uid)).data.get('profileVisibility', 'public') == 'private';
+    }
+
     function isValidNewChat(data) {
       return isValidChat(data) &&
         data.participantIds.size() == 2 &&
@@ -659,6 +666,7 @@ service cloud.firestore {
         data.participantIds[1] is string &&
         data.participantIds[0] != data.participantIds[1] &&
         isKnownAccount(data.participantIds[0] == request.auth.uid ? data.participantIds[1] : data.participantIds[0]) &&
+        (('jobId' in data) || !isPrivateWorker(data.participantIds[0] == request.auth.uid ? data.participantIds[1] : data.participantIds[0])) &&
         chatJobOk(data, data.participantIds[0] == request.auth.uid ? data.participantIds[1] : data.participantIds[0]);
     }
 
@@ -670,11 +678,12 @@ service cloud.firestore {
 
     function isTextMessage(data) {
       return hasRequiredFields(['senderId', 'text', 'createdAt']) &&
-        hasOnlyAllowedFields(['senderId', 'text', 'createdAt']) &&
+        hasOnlyAllowedFields(['senderId', 'text', 'createdAt', 'jobId']) &&
         data.senderId == request.auth.uid &&
         data.text is string &&
         data.text.size() >= 1 &&
         data.text.size() <= 4000 &&
+        isValidOptionalString(data, 'jobId', 1, 128) &&
         isValidTimestamp(data.createdAt);
     }
 
@@ -684,7 +693,7 @@ service cloud.firestore {
 
     function isTimeConfirmation(data) {
       return hasRequiredFields(['senderId', 'type', 'date', 'time', 'place', 'service', 'status', 'createdAt']) &&
-        hasOnlyAllowedFields(['senderId', 'type', 'date', 'time', 'place', 'service', 'status', 'createdAt']) &&
+        hasOnlyAllowedFields(['senderId', 'type', 'date', 'time', 'place', 'service', 'status', 'createdAt', 'jobId']) &&
         data.senderId == request.auth.uid &&
         data.type == 'time_confirmation' &&
         data.status == 'waiting' &&
@@ -692,12 +701,13 @@ service cloud.firestore {
         data.time is string && data.time.matches('^[0-2][0-9]:[0-5][0-9]$') &&
         isShort(data, 'place', 200) &&
         isShort(data, 'service', 80) &&
+        isValidOptionalString(data, 'jobId', 1, 128) &&
         isValidTimestamp(data.createdAt);
     }
 
     function isFinalPrice(data) {
       return hasRequiredFields(['senderId', 'type', 'service', 'amount', 'when', 'place', 'status', 'createdAt']) &&
-        hasOnlyAllowedFields(['senderId', 'type', 'service', 'amount', 'when', 'place', 'hours', 'rate', 'status', 'createdAt']) &&
+        hasOnlyAllowedFields(['senderId', 'type', 'service', 'amount', 'when', 'place', 'hours', 'rate', 'status', 'createdAt', 'jobId']) &&
         data.senderId == request.auth.uid &&
         data.type == 'final_price' &&
         data.status == 'waiting' &&
@@ -707,12 +717,13 @@ service cloud.firestore {
         data.place is string && data.place.size() <= 200 &&
         (!('hours' in data) || (data.hours is number && data.hours > 0 && data.hours <= 1000)) &&
         (!('rate' in data) || (data.rate is number && data.rate >= 1 && data.rate <= 1000000)) &&
+        isValidOptionalString(data, 'jobId', 1, 128) &&
         isValidTimestamp(data.createdAt);
     }
 
     function isOnTheWay(data) {
       return hasRequiredFields(['senderId', 'type', 'place', 'etaMin', 'approximate', 'status', 'createdAt']) &&
-        hasOnlyAllowedFields(['senderId', 'type', 'place', 'etaMin', 'etaMax', 'distanceM', 'approximate', 'status', 'createdAt']) &&
+        hasOnlyAllowedFields(['senderId', 'type', 'place', 'etaMin', 'etaMax', 'distanceM', 'approximate', 'status', 'createdAt', 'jobId']) &&
         data.senderId == request.auth.uid &&
         data.type == 'on_the_way' &&
         data.status == 'enroute' &&
@@ -721,12 +732,13 @@ service cloud.firestore {
         data.etaMin is number && data.etaMin >= 0 && data.etaMin <= 240 &&
         (!('etaMax' in data) || (data.etaMax is number && data.etaMax >= 0 && data.etaMax <= 240)) &&
         (!('distanceM' in data) || (data.distanceM is number && data.distanceM >= 0)) &&
+        isValidOptionalString(data, 'jobId', 1, 128) &&
         isValidTimestamp(data.createdAt);
     }
 
     function isBookingChange(data) {
       return hasRequiredFields(['senderId', 'type', 'date', 'time', 'place', 'service', 'status', 'createdAt']) &&
-        hasOnlyAllowedFields(['senderId', 'type', 'date', 'time', 'place', 'description', 'service', 'status', 'createdAt']) &&
+        hasOnlyAllowedFields(['senderId', 'type', 'date', 'time', 'place', 'description', 'service', 'status', 'createdAt', 'jobId']) &&
         data.senderId == request.auth.uid &&
         data.type == 'booking_change' &&
         data.status == 'pending' &&
@@ -735,6 +747,7 @@ service cloud.firestore {
         data.place is string && data.place.size() <= 200 &&
         isShort(data, 'service', 80) &&
         (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
+        isValidOptionalString(data, 'jobId', 1, 128) &&
         isValidTimestamp(data.createdAt);
     }
 
@@ -755,10 +768,15 @@ service cloud.firestore {
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
     }
 
+    // A price card is paid when the job it belongs to is paid: the job named on the message itself
+    // (a chat can hold several jobs), else the job the chat was created for. The job must belong to this chat.
     function chatJobPaid(chatId) {
       let chat = get(/databases/$(database)/documents/chats/$(chatId)).data;
-      return ('jobId' in chat) &&
-        get(/databases/$(database)/documents/jobs/$(chat.jobId)).data.get('paymentStatus', '') == 'succeeded';
+      let jobId = ('jobId' in resource.data) ? resource.data.jobId : (('jobId' in chat) ? chat.jobId : '');
+      return jobId != '' &&
+        exists(/databases/$(database)/documents/jobs/$(jobId)) &&
+        get(/databases/$(database)/documents/jobs/$(jobId)).data.ownerId in chat.participantIds &&
+        get(/databases/$(database)/documents/jobs/$(jobId)).data.get('paymentStatus', '') == 'succeeded';
     }
 
     function canMarkPaid(chatId) {

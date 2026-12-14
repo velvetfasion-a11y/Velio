@@ -6,6 +6,7 @@ import { connectOnboardingLink, createAccountSession, createConnectAccount, mana
 import { paymentsMode, stripePublishableKey } from "@/lib/stripe/config";
 import { refreshWalletBalance } from "@/lib/velio/wallet-sync";
 import type { WalletState } from "@/lib/velio/wallet";
+import { safeError } from "@/lib/velio/safe-error";
 
 /**
  * "Utbetalningskonto & kort". Three states:
@@ -69,7 +70,7 @@ export function PayoutAccountCard({ account }: { account: WalletState["account"]
       }
       await onboard();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Det gick inte att öppna Stripe");
+      setError(safeError(reason, "Det gick inte att öppna Stripe", "payout"));
     } finally {
       setBusy(false);
     }

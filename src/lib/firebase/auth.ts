@@ -16,6 +16,7 @@ import {
   type User,
 } from "firebase/auth";
 import { firebaseAuth } from "@/lib/firebase/client";
+import { safeError } from "@/lib/velio/safe-error";
 
 let persistenceReady: Promise<void> | null = null;
 let pendingSignupName = "";
@@ -175,6 +176,5 @@ export function authErrorSv(error: unknown) {
     return "Google-inloggningen kom tillbaka utan att kunna slutföras i Safari. Tryck på Fortsätt med Google igen, så öppnas ett fönster ovanpå sidan.";
   }
   if (code === "auth/requires-recent-login") return "Logga in igen och prova att radera kontot direkt efteråt.";
-  if (error instanceof Error && error.message) return error.message;
-  return "Inloggningen misslyckades.";
+  return safeError(error, "Inloggningen misslyckades.");
 }

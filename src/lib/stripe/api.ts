@@ -1,5 +1,6 @@
 import { firebaseAuth } from "@/lib/firebase/client";
 import { paymentsApiBase } from "@/lib/stripe/config";
+import { safeError } from "@/lib/velio/safe-error";
 
 async function post<T>(path: string, body: Record<string, string | number>) {
   const base = paymentsApiBase();
@@ -15,7 +16,7 @@ async function post<T>(path: string, body: Record<string, string | number>) {
     body: JSON.stringify(body),
   });
   const data = (await response.json().catch(() => ({}))) as T & { error?: string };
-  if (!response.ok) throw new Error(data.error || "Något gick fel");
+  if (!response.ok) throw new Error(safeError(data.error, "Något gick fel. Försök igen om en stund.", path.startsWith("/api/connect") ? "payout" : "general"));
   return data;
 }
 

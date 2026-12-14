@@ -6,6 +6,7 @@ import { useVelio } from "@/lib/velio/store";
 import { PayoutAccountCard } from "@/components/velio/payout-account";
 import { ScreenHeader } from "@/components/velio/ui";
 import { cn } from "@/lib/cn";
+import { safeError } from "@/lib/velio/safe-error";
 
 function kr(value: number) {
   return `${value.toLocaleString("sv-SE")} kr`;
@@ -55,15 +56,15 @@ export function WalletScreen() {
       setAmount("");
       await refreshWalletBalance();
     } catch (reason) {
-      showToast(reason instanceof Error ? reason.message : "Uttaget gick inte att genomföra");
+      showToast(safeError(reason, "Uttaget gick inte att genomföra", "payout"));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="px-5 pt-4 pb-8">
-      <ScreenHeader title="Utbetalningar" onBack={() => go("profile")} />
+    <div className="px-5 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))]">
+      <ScreenHeader title="Utbetalningar" />
 
       <section className="rounded-[1.5rem] bg-[#111111] px-5 py-5 text-white shadow-[0_12px_30px_rgba(17,17,17,0.18)]">
         <div className="grid grid-cols-2 gap-4">

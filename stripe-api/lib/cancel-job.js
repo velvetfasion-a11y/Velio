@@ -66,6 +66,7 @@ export async function cancelJobForUser(db, uid, jobId, reason) {
       senderId: uid,
       type: "cancelled",
       text: "Uppdraget är avbokat.",
+      jobId,
       createdAt: FieldValue.serverTimestamp(),
     });
     await chatRef.set({ updatedAt: FieldValue.serverTimestamp() }, { merge: true });

@@ -4,6 +4,7 @@ import { useVelio, bookingStatusLabel, type Booking, type VelioInvoice } from "@
 import { downloadInvoicePdf } from "@/lib/invoices";
 import { AppHeader } from "@/components/velio/header";
 import { cn } from "@/lib/cn";
+import { safeError } from "@/lib/velio/safe-error";
 
 const again = services.filter((service) => ["el", "stad", "trad", "rep", "sak"].includes(service.id)).map((service) => ({
   id: service.id as ServiceId,
@@ -83,7 +84,7 @@ function InvoiceRow({ invoice }: { invoice: VelioInvoice }) {
       </div>
       <button
         type="button"
-        onClick={() => void downloadInvoicePdf(invoice.id, `${invoice.number || "kvitto"}.pdf`).catch((reason: unknown) => showToast(reason instanceof Error ? reason.message : "Kvittot kunde inte hämtas"))}
+        onClick={() => void downloadInvoicePdf(invoice.id, `${invoice.number || "kvitto"}.pdf`).catch((reason: unknown) => showToast(safeError(reason, "Kvittot kunde inte hämtas")))}
         className="shrink-0 rounded-full bg-[#1A1A1A] px-3 py-2 text-[13px] font-semibold text-white"
       >
         Ladda ner kvitto

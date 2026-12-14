@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Home, MessageCircle, User, Wallet } from "lucide-react";
+import { Home, MessageCircle, User } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useVelio, type Screen } from "@/lib/velio/store";
 import { Home as HomeScreen, HomeSheets, InboxScreen, SearchScreen } from "@/components/velio/home";
 import dynamic from "next/dynamic";
 import { AppHeader } from "@/components/velio/header";
+import { unreadCount } from "@/components/velio/chat-chrome";
 import { Toast } from "@/components/velio/ui";
 import { paymentsConnected } from "@/lib/stripe/config";
 
@@ -221,7 +222,6 @@ export function VelioApp() {
     accountMode === "business"
       ? [
           { id: "home", label: "Hem", icon: Home },
-          { id: "wallet", label: "Saldo", icon: Wallet },
           { id: "inbox", label: "Meddelanden", icon: MessageCircle },
           { id: "profile", label: "Profil", icon: User },
         ]
@@ -235,7 +235,7 @@ export function VelioApp() {
     if (id === "home") return screen === "home" || screen === "service";
     if (id === "inbox") return screen === "inbox";
     if (id === "wallet") return screen === "wallet";
-    if (id === "profile") return profileScreens.includes(screen) && screen !== "wallet";
+    if (id === "profile") return profileScreens.includes(screen);
     return screen === id;
   };
   const showChrome =
@@ -244,7 +244,7 @@ export function VelioApp() {
     screen !== "history" &&
     screen !== "inbox" &&
     screen !== "notifications";
-  const unread = useVelio((state) => Object.keys(state.chats).some((key) => (state.chats[key]?.length ?? 0) > 0));
+  const unread = useVelio((state) => Object.keys(state.chats).some((key) => unreadCount(key, state.chats[key] ?? []) > 0));
 
   if (!ready) {
     return (
@@ -283,7 +283,7 @@ export function VelioApp() {
             <main
               key={`${screen}-${accountMode}`}
               ref={mainRef}
-              className={cn("velio-screen-in min-h-0 flex-1", fullMap ? "flex flex-col overflow-hidden" : "overflow-y-auto pb-[calc(8rem+env(safe-area-inset-bottom))]")}
+              className={cn("velio-screen-in min-h-0 flex-1", fullMap ? "flex flex-col overflow-hidden" : "overflow-y-auto pb-[calc(10rem+env(safe-area-inset-bottom))]")}
             >
               {screen === "home" ? (accountMode === "business" ? <BusinessHome /> : <HomeScreen />) : null}
               {screen === "search" ? <SearchScreen /> : null}

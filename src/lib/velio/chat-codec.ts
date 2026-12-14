@@ -79,7 +79,7 @@ export function displayMessage(message: ChatMsg): ChatMsg {
   return { ...message, card, text: undefined };
 }
 
-export function messageFromFirestore(id: string, data: Record<string, unknown>, mine: boolean, time: string): ChatMsg {
+function baseMessageFromFirestore(id: string, data: Record<string, unknown>, mine: boolean, time: string): ChatMsg {
   const from = mine ? "me" : "them";
   const type = str(data.type);
   if (type === "time_confirmation") {
@@ -198,4 +198,10 @@ export function resolveTakeRequestStatuses(messages: ChatMsg[]): ChatMsg[] {
     }
     return message;
   });
+}
+
+export function messageFromFirestore(id: string, data: Record<string, unknown>, mine: boolean, time: string): ChatMsg {
+  const message = baseMessageFromFirestore(id, data, mine, time);
+  const job = str(data.jobId);
+  return job ? { ...message, job } : message;
 }

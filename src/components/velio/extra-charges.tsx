@@ -93,7 +93,7 @@ export function ExtraChargesPanel({ peerId, resolveJobId }: { peerId: string; re
       showToast("Tillägg skickat till kunden");
     } catch (error) {
       const cloud = await import("@/lib/firebase/cloud");
-      showToast(error instanceof Error && !/permission/i.test(error.message) ? error.message : cloud.cloudErrorSv(error));
+      showToast(cloud.cloudErrorSv(error));
     } finally {
       setBusy("");
     }

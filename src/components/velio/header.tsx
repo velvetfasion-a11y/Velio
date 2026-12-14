@@ -52,6 +52,8 @@ export function AppHeader({ tone = "cream", onBack }: { tone?: "cream" | "glass"
   const screen = useVelio((state) => state.screen);
   const atRoot = screen === "home" && !sheet && !onBack;
   const glass = tone === "glass";
+  // The place chip belongs on the home and search screens; on account pages it just floats above the title.
+  const hidePlace = ["profile", "edit", "payments", "bookings", "posted", "business", "verify-id", "settings", "help", "favorites", "addresses", "wallet", "checkout", "notifications", "history"].includes(screen);
 
   const back = () => {
     if (onBack) {
@@ -67,7 +69,7 @@ export function AppHeader({ tone = "cream", onBack }: { tone?: "cream" | "glass"
 
   return (
     <div className="px-4 pt-3 pb-1">
-      <PlaceLink tone={tone} />
+      {hidePlace ? null : <PlaceLink tone={tone} />}
       <div className="mt-1 grid grid-cols-[2.25rem_1fr_2.25rem] items-center">
         <button
           type="button"

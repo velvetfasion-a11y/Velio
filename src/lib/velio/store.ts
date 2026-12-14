@@ -33,6 +33,8 @@ import {
 } from "@/lib/velio/auth-api";
 import { chatDtoToMsg, previewMessageText, resolveTakeRequestStatuses } from "@/lib/velio/chat-codec";
 import { isStaticHost, localSetAccountMode } from "@/lib/velio/local-auth";
+import { bookingMessage } from "@/lib/velio/booking-message";
+import { lastSection } from "@/lib/velio/threads";
 import { isCloudActive, setPreferCustomer } from "@/lib/firebase/session";
 import { emptyWallet, type WalletState } from "@/lib/velio/wallet";
 import { isPersonnummerShaped, type CompanyFormId } from "@/lib/velio/company";
@@ -174,6 +176,8 @@ export type ChatMsg = {
   time?: string;
   day?: string;
   card?: ChatCard;
+  /** Which job (or direct booking, "bk-…") this message belongs to. Missing on older messages. */
+  job?: string;
 };
 
 export type CartItem = { id: string; serviceId: ServiceId; providerId: string };
@@ -201,6 +205,8 @@ export type Booking = {
   rating: number | null;
   status: "done" | "enroute" | "scheduled" | "requested" | "accepted" | "declined";
   holdKr?: number;
+  /** What the customer wrote when booking. */
+  note?: string;
 };
 
 export type Listing = {
@@ -500,6 +506,8 @@ type VelioState = {
   authProvider: string | null;
   conversationByProvider: Record<string, string>;
   peers: Record<string, PeerInfo>;
+  /** The job a chat was created for, by peer id (older messages without a job tag belong to it). Not persisted. */
+  chatJobs: Record<string, string>;
   locationOn: boolean;
   userLocation: UserLocation | null;
   locationBusy: boolean;
@@ -624,7 +632,7 @@ type VelioState = {
   sendChat: (text: string) => void;
   appendChat: (providerId: string, message: ChatMsg) => void;
   answerRebook: (providerId: string, messageId: string, status: "accepted" | "declined") => void;
-  confirmBook: (whenLabel: string, location?: string) => void;
+  confirmBook: (whenLabel: string, location?: string, note?: string) => void;
   openReceipt: (id: string) => void;
   rebook: (bookingId: string) => void;
   cancelActive: () => void;
@@ -654,6 +662,10 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
 function clock() {
   return new Date().toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" });
+}
+
+function errorCodeOf(error: unknown) {
+  return error && typeof error === "object" && "code" in error ? String((error as { code?: unknown }).code) : "";
 }
 
 function uid() {
@@ -767,6 +779,7 @@ export const useVelio = create<VelioState>()(
       authProvider: null,
       conversationByProvider: {},
       peers: {},
+      chatJobs: {},
       locationOn: false,
       userLocation: null,
       locationBusy: false,
@@ -1680,9 +1693,11 @@ export const useVelio = create<VelioState>()(
           const optimistic: ChatMsg = { id: uid(), from: "me", text: trimmed, time: clock() };
           const prev = get().chats[providerId] ?? [];
           set({ chats: { ...get().chats, [providerId]: [...prev, optimistic] } });
-          void import("@/lib/firebase/cloud").then(({ sendPeerMessage, cloudErrorSv }) =>
-            sendPeerMessage(providerId, trimmed).catch((error: unknown) => get().showToast(cloudErrorSv(error))),
-          );
+          void import("@/lib/firebase/cloud").then(({ sendPeerMessage, chatForPeer, cloudErrorSv }) => {
+            // A reply stays with the job the conversation is currently about.
+            const key = lastSection(prev, chatForPeer(providerId)?.jobId).key;
+            return sendPeerMessage(providerId, trimmed, key).catch((error: unknown) => get().showToast(cloudErrorSv(error)));
+          });
           return;
         }
         void (async () => {
@@ -1878,14 +1893,19 @@ export const useVelio = create<VelioState>()(
           get().showToast("Förfrågan skickad till kunden");
         })();
       },
-      confirmBook: (whenLabel, location) => {
+      confirmBook: (whenLabel, location, note) => {
         const provider = providerById(get().providerId);
         if (!provider) return;
+        if (get().accountId && provider.id === get().accountId) {
+          get().showToast("Du kan inte boka dig själv");
+          return;
+        }
         const primary = get().addresses.find((item) => item.primary) ?? get().addresses[0];
         const chosen = get().bookOffer;
         const price = chosen?.price || provider.price;
+        const text = note?.trim() ?? "";
         const booking: Booking = {
-          id: uid(),
+          id: `bk-${uid()}`,
           serviceId: provider.serviceId,
           providerId: provider.id,
           whenLabel: chosen ? `${chosen.name} · ${whenLabel}` : whenLabel,
@@ -1895,7 +1915,15 @@ export const useVelio = create<VelioState>()(
           location: location?.trim() || primary?.line || get().userLocation?.label || provider.area,
           rating: null,
           status: "requested",
+          ...(text ? { note: text } : {}),
         };
+        const message = bookingMessage({
+          note: text,
+          offerName: chosen?.name,
+          service: serviceById(provider.serviceId)?.name,
+          when: whenLabel,
+          place: booking.location,
+        });
         set({
           bookings: [booking, ...get().bookings],
           activeBookingId: booking.id,
@@ -1908,11 +1936,26 @@ export const useVelio = create<VelioState>()(
           body: `Väntar på att ${provider.name.split(" ")[0]} svarar.`,
           bookingId: booking.id,
         });
-        const note = `Hej! Jag skulle vilja boka ${whenLabel}${booking.location ? ` på ${booking.location}` : ""}.`;
         if (isCloudActive()) {
-          void import("@/lib/firebase/cloud").then(({ sendPeerMessage }) => sendPeerMessage(provider.id, note)).catch(() => undefined);
+          // The booking only counts once the first message has really been delivered.
+          void import("@/lib/firebase/cloud")
+            .then(({ sendPeerMessage }) => sendPeerMessage(provider.id, message, booking.id))
+            .catch((error: unknown) => {
+              set({
+                bookings: get().bookings.filter((item) => item.id !== booking.id),
+                activeBookingId: get().activeBookingId === booking.id ? null : get().activeBookingId,
+                sheet: get().sheet === "request" ? null : get().sheet,
+              });
+              void import("@/lib/firebase/cloud").then(({ cloudErrorSv }) =>
+                get().showToast(
+                  errorCodeOf(error) === "permission-denied"
+                    ? "Den här utföraren tar inte emot nya förfrågningar just nu."
+                    : cloudErrorSv(error),
+                ),
+              );
+            });
         } else {
-          get().appendChat(provider.id, { id: uid(), from: "me", text: note, time: clock() });
+          get().appendChat(provider.id, { id: uid(), from: "me", text: message, time: clock(), job: booking.id });
         }
       },
       openReceipt: (id) => set({ receiptId: id, sheet: "receipt" }),

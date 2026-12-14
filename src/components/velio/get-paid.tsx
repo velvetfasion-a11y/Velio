@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Wallet } from "lucide-react";
 import { connectOnboardingLink, connectStatus, createAccountSession, createConnectAccount, type ConnectStatus } from "@/lib/stripe/api";
 import { paymentsMode, showTestBadge, stripePublishableKey } from "@/lib/stripe/config";
+import { safeError } from "@/lib/velio/safe-error";
 
 export function GetPaidCard() {
   const [open, setOpen] = useState(false);
@@ -82,7 +83,7 @@ export function GetPaidCard() {
       );
       setOpen(true);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Utbetalningar kunde inte öppnas");
+      setError(safeError(reason, "Utbetalningar kunde inte öppnas", "payout"));
     } finally {
       setBusy(false);
     }

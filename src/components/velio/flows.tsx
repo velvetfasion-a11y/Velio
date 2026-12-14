@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { FileText, Star, Bell, Heart, BadgeCheck, Shield, Calendar, MessageCircle, Clock, ChevronDown, ChevronRight, MapPin, Camera, Wrench, Navigation, ClipboardCheck, Car, Check, Coins, CreditCard, Mic, Send, Briefcase, Pencil, Ban, ClipboardList, Headphones, X, Lock, ShieldCheck, Receipt, type LucideIcon } from "lucide-react";
 import { kr, providerById, providerDescription, providerTradeNames, ratingLabel, serviceById, sortLabels, whenOptions, type SortKey } from "@/lib/velio/data";
-import { ownBusiness, useVelio, bookingStatusLabel, type Booking, type ChatCard, type ChatMsg } from "@/lib/velio/store";
+import { ownBusiness, useVelio, bookingStatusLabel, type Booking, type ChatCard, type ChatMsg, type PostedJob } from "@/lib/velio/store";
 import { priceOrQuote, formatKr, normalizeJobPrice, jobPriceCard, formatListingFromPrice, formatPriceWithUnit, formatServiceOfferPrice } from "@/lib/velio/price";
 import { displayMessage } from "@/lib/velio/chat-codec";
 import { capturePosition } from "@/lib/velio/geo";
@@ -24,28 +24,37 @@ import { MISSED_CALL_TEXT } from "@/lib/calls/ice";
 import { paymentsConnected } from "@/lib/stripe/config";
 import { companyFormLabel, publicOrgNumber } from "@/lib/velio/company";
 import { ExtraChargesPanel } from "@/components/velio/extra-charges";
+import { isDirectBookingKey, sectionOf, splitSections, type ThreadSection } from "@/lib/velio/threads";
+import { parseBookingMessage } from "@/lib/velio/booking-message";
+import { safeError } from "@/lib/velio/safe-error";
 
 /**
  * One way into payment: the real Stripe PaymentSheet for the worker's offer.
  * With Stripe connected, nothing opens without a real offer, so a job can never be marked paid without a charge.
  */
-function openOfferCheckout(input: {
+async function openOfferCheckout(input: {
   peerId: string;
   peerName: string;
   title: string;
   when?: string;
   amount: number;
   onlyMyJobs?: boolean;
+  /** The card being paid: the offer must belong to the job that card sits in, never to an older job with the same person. */
+  messageId?: string;
   after?: () => void;
 }) {
   const state = useVelio.getState();
-  const offer = state.jobOffers.find(
-    (item) =>
-      item.ownerId === input.peerId &&
-      (!input.onlyMyJobs || item.jobOwnerId === state.accountId) &&
-      item.status !== "declined" &&
-      item.status !== "withdrawn",
-  );
+  const key = threadJobKey(input.peerId, input.messageId);
+  const offer = isDirectBookingKey(key)
+    ? undefined
+    : state.jobOffers.find(
+        (item) =>
+          item.ownerId === input.peerId &&
+          (!key || item.jobId === key) &&
+          (!input.onlyMyJobs || item.jobOwnerId === state.accountId) &&
+          item.status !== "declined" &&
+          item.status !== "withdrawn",
+      );
   if (!offer && paymentsConnected()) {
     state.showToast("Betalningen öppnas när utföraren har lagt ett erbjudande på uppdraget i appen.");
     return;
@@ -67,6 +76,52 @@ function openOfferCheckout(input: {
 }
 
 const EMPTY_CHAT: ChatMsg[] = [];
+
+function SectionDivider({ label }: { label: string }) {
+  return (
+    <div className="my-2 flex items-center gap-2 text-[11px] font-semibold tracking-wide text-[#8E95A0]">
+      <span className="h-px flex-1 bg-[#ECEEF1]" />
+      <span className="max-w-[78%] truncate">{label}</span>
+      <span className="h-px flex-1 bg-[#ECEEF1]" />
+    </div>
+  );
+}
+
+function sectionLabel(section: ThreadSection, index: number, total: number, posted: PostedJobLite[], bookings: Booking[]) {
+  const key = section.key;
+  if (key && isDirectBookingKey(key)) {
+    const booking = bookings.find((item) => item.id === key);
+    if (booking) return `Bokning: ${serviceById(booking.serviceId)?.name ?? "Uppdrag"} · ${booking.whenLabel}`;
+    const info = parseBookingMessage(section.messages.find((message) => message.text && /^När: /m.test(message.text))?.text);
+    return info.when ? `Bokning · ${info.when}` : "Bokning";
+  }
+  const job = key ? posted.find((item) => item.id === key) : undefined;
+  if (job) return `${job.title || serviceById(job.serviceId)?.name || "Uppdrag"}${job.when ? ` · ${job.when}` : ""}`;
+  for (const message of section.messages) {
+    const card = message.card ? displayMessage(message).card : undefined;
+    if (card && "service" in card && card.service && card.service !== "Uppdrag") return card.service;
+  }
+  return index < total - 1 ? "Tidigare uppdrag" : "Uppdrag";
+}
+
+type PostedJobLite = PostedJob;
+
+/** Splits a thread into one section per job. Everything about status, cancel, payment and time cards uses the last section. */
+function useThreadSections(peerId: string, messages: ChatMsg[]) {
+  const initialKey = useVelio((state) => (peerId ? state.chatJobs[peerId] : undefined));
+  const posted = useVelio((state) => state.posted);
+  const bookings = useVelio((state) => state.bookings);
+  const sections = useMemo(() => splitSections(messages, initialKey), [messages, initialKey]);
+  const section = sections[sections.length - 1];
+  const labels = new Map<string, string>();
+  if (sections.length > 1) {
+    sections.forEach((item, index) => {
+      const first = item.messages[0];
+      if (first) labels.set(first.id, sectionLabel(item, index, sections.length, posted, bookings));
+    });
+  }
+  return { sections, section, labels, posted, bookings };
+}
 
 function useChatBottom(scroller: RefObject<HTMLDivElement | null>, threadKey: string, revision: string) {
   const stick = useRef(true);
@@ -162,10 +217,16 @@ function progressStep(messages: ChatMsg[]) {
   return 0;
 }
 
-async function linkedJobId(peerId: string) {
-  const { chatForPeer } = await import("@/lib/firebase/cloud");
-  const fromChat = chatForPeer(peerId)?.jobId;
-  if (fromChat) return fromChat;
+/** Job key of the section a message (or the end of the thread) sits in. */
+function threadJobKey(peerId: string, messageId?: string): string | undefined {
+  const state = useVelio.getState();
+  return sectionOf(state.chats[peerId] ?? [], messageId, state.chatJobs[peerId]).key;
+}
+
+async function linkedJobId(peerId: string, messageId?: string) {
+  const key = threadJobKey(peerId, messageId);
+  // A direct booking has no job document yet, so nothing job-related (cancel, payment, change) may be applied to another job.
+  if (key) return isDirectBookingKey(key) ? "" : key;
   const state = useVelio.getState();
   const uid = state.accountId;
   const offer = state.jobOffers.find(
@@ -276,7 +337,8 @@ async function answerBookingChange(peerId: string, message: ChatMsg, status: "ac
     useVelio.getState().showToast("Förslaget är avböjt");
     return;
   }
-  const jobId = await linkedJobId(peerId);
+  const jobKey = threadJobKey(peerId, message.id);
+  const jobId = await linkedJobId(peerId, message.id);
   let remotePatched = false;
   if (jobId && isCloudActive() && !message.id.startsWith("card-")) {
     try {
@@ -286,7 +348,7 @@ async function answerBookingChange(peerId: string, message: ChatMsg, status: "ac
     } catch (error) {
       const text = error instanceof Error ? error.message : "";
       if (!/finns inte|inte kopplad|Failed to fetch|NetworkError|Load failed|Not found|Okänd väg/i.test(text)) {
-        useVelio.getState().showToast(text || "Tiden kunde inte ändras");
+        useVelio.getState().showToast(safeError(text, "Tiden kunde inte ändras"));
         return;
       }
     }
@@ -305,12 +367,17 @@ async function answerBookingChange(peerId: string, message: ChatMsg, status: "ac
   const label = `${card.date}, ${card.time}`;
   const state = useVelio.getState();
   useVelio.setState({
-    bookings: state.bookings.map((item) => (item.providerId === peerId && item.status !== "done" ? { ...item, whenLabel: label, location: card.place || item.location } : item)),
+    bookings: state.bookings.map((item) =>
+      (jobKey && isDirectBookingKey(jobKey) ? item.id === jobKey : !jobKey && item.providerId === peerId && item.status !== "done")
+        ? { ...item, whenLabel: label, location: card.place || item.location }
+        : item,
+    ),
   });
   useVelio.getState().showToast("Ny tid är bekräftad");
 }
 
 async function cancelThread(peerId: string, reason: string) {
+  const key = threadJobKey(peerId);
   const jobId = await linkedJobId(peerId);
   if (jobId && isCloudActive()) {
     try {
@@ -321,14 +388,29 @@ async function cancelThread(peerId: string, reason: string) {
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       if (!/finns inte|inte kopplad|Failed to fetch|NetworkError|Load failed/i.test(message)) {
-        useVelio.getState().showToast(message || "Kunde inte avboka");
+        useVelio.getState().showToast(safeError(message, "Kunde inte avboka"));
         return;
       }
     }
   }
-  const booking = useVelio.getState().bookings.find((item) => item.providerId === peerId && item.status !== "done");
+  // Direct booking (no job document): cancel that booking only, and tell the other person for real.
+  const booking = useVelio
+    .getState()
+    .bookings.find((item) => (isDirectBookingKey(key) ? item.id === key : item.providerId === peerId && item.status !== "done"));
   if (booking) useVelio.getState().cancelBooking(booking.id);
-  useVelio.getState().appendChat(peerId, { id: `cancel-${Date.now()}`, from: "system", time: clockNow(), card: { kind: "cancelled" } });
+  const text = reason ? `Uppdraget är avbokat. Anledning: ${reason.slice(0, 300)}` : "Uppdraget är avbokat.";
+  if (isCloudActive()) {
+    try {
+      const { sendPeerMessage } = await import("@/lib/firebase/cloud");
+      await sendPeerMessage(peerId, text, key);
+    } catch (error) {
+      const { cloudErrorSv } = await import("@/lib/firebase/cloud");
+      useVelio.getState().showToast(cloudErrorSv(error));
+      return;
+    }
+  } else {
+    useVelio.getState().appendChat(peerId, { id: `cancel-${Date.now()}`, from: "system", time: clockNow(), card: { kind: "cancelled" }, ...(key ? { job: key } : {}) });
+  }
   useVelio.getState().showToast("Uppdraget är avbokat. En reserverad betalning släpps.");
 }
 
@@ -587,6 +669,7 @@ export function ChatSheet() {
   const [changePlace, setChangePlace] = useState("");
   const [changeAbout, setChangeAbout] = useState("");
   const [rebookWhen, setRebookWhen] = useState<(typeof whenOptions)[number]>(whenOptions[0]);
+  const thread = useThreadSections(providerId || "", messages);
   const scroller = useRef<HTMLDivElement>(null);
   const lastId = messages[messages.length - 1]?.id;
   useChatBottom(scroller, providerId || "customer", `${lastId ?? ""}:${messages.length}`);
@@ -605,19 +688,28 @@ export function ChatSheet() {
     return <SyncedPeerChat peerId={peer.id} peerName={peer.name} messages={messages} draft={draft} setDraft={setDraft} onSend={() => { if (!draft.trim()) return; sendChat(draft); setDraft(""); }} onClose={backToInbox} />;
   }
   if (!provider) return null;
-  const status = presence(messages);
-  const paid = messages.some((message) => message.card?.kind === "paid");
-  const cancelled = messages.reduce((locked, message) => {
+  // Status, strip and actions follow the job the latest messages are about, not older jobs with the same person.
+  const secMessages = thread.section.messages.map(displayMessage);
+  const secKey = thread.section.key;
+  const direct = isDirectBookingKey(secKey);
+  const status = presence(secMessages);
+  const paid = secMessages.some((message) => message.card?.kind === "paid" || (message.card?.kind === "final_price" && message.card.status === "paid"));
+  const cancelled = secMessages.reduce((locked, message) => {
     if (message.card?.kind === "cancelled") return true;
     if (message.card?.kind === "rebook" && message.card.status === "accepted") return false;
     return locked;
   }, false);
-  const live = bookings.find((item) => item.providerId === provider.id && item.status !== "done");
-  const booking = live ?? bookings.find((item) => item.providerId === provider.id);
-  const finished = !cancelled && paid && !live;
-  const jobTitle = service?.name ?? "Uppdrag";
-  const jobWhen = (booking?.whenLabel ?? "Tid bestäms i chatten").replace(/\s*[–-]\s*\d{1,2}:\d{2}.*$/, "");
-  const jobPlace = booking?.location || provider.area;
+  const postedJob = secKey && !direct ? thread.posted.find((item) => item.id === secKey) : undefined;
+  const keyedBooking = direct ? bookings.find((item) => item.id === secKey) : undefined;
+  const parsedBooking = direct && !keyedBooking ? parseBookingMessage(thread.section.messages.find((message) => message.text && /^När: /m.test(message.text))?.text) : {};
+  const live = secKey ? (keyedBooking && keyedBooking.status !== "done" ? keyedBooking : undefined) : bookings.find((item) => item.providerId === provider.id && item.status !== "done");
+  const booking = secKey ? keyedBooking : live ?? bookings.find((item) => item.providerId === provider.id);
+  const finished = !cancelled && (paid || postedJob?.status === "completed") && !live;
+  const jobTitle = postedJob ? postedJob.title || serviceById(postedJob.serviceId)?.name || "Uppdrag" : service?.name ?? "Uppdrag";
+  const jobWhen = (postedJob?.when || booking?.whenLabel || parsedBooking.when || "Tid bestäms i chatten").replace(/\s*[–-]\s*\d{1,2}:\d{2}.*$/, "");
+  const jobPlace = postedJob?.address || booking?.location || parsedBooking.place || provider.area;
+  const jobAbout = booking?.note || postedJob?.text || "";
+  const hasJob = Boolean(booking || postedJob || parsedBooking.when);
   const issues = [
     { icon: Ban, label: "Utföraren kom inte", id: "noshow" },
     { icon: Clock, label: "Utföraren blev sen", id: "late" },
@@ -643,23 +735,24 @@ export function ChatSheet() {
         onCall={() => openCallSheet({ peerId: provider.id, peerName: provider.name })}
         onMore={() => setHelp("menu")}
       />
-      {booking || paid || cancelled ? (
+      {hasJob || paid || cancelled ? (
       <PinnedJobStrip
-        image={service?.imageThumb ?? asset("/velio/categories/stad-thumb.webp")}
+        image={(postedJob ? serviceById(postedJob.serviceId)?.imageThumb : undefined) ?? service?.imageThumb ?? asset("/velio/categories/stad-thumb.webp")}
         title={jobTitle}
         when={jobWhen}
         status={finished ? "Klar" : cancelled ? "Avbokad" : "Pågående"}
         tone={finished ? "done" : cancelled ? "muted" : "active"}
         details={
           <>
-            <p className="flex items-center gap-1.5"><Calendar className="size-3.5 shrink-0" /> {booking?.whenLabel ?? jobWhen}</p>
+            <p className="flex items-center gap-1.5"><Calendar className="size-3.5 shrink-0" /> {postedJob?.when || booking?.whenLabel || jobWhen}</p>
             <p className="flex items-center gap-1.5"><MapPin className="size-3.5 shrink-0" /> <span className="truncate">{jobPlace}</span></p>
+            {jobAbout ? <p className="line-clamp-2 text-[13px] leading-snug text-[#5B6168]">{jobAbout}</p> : null}
           </>
         }
         actions={
           finished || cancelled ? (
             <div className="col-span-2">
-              <StripAction primary onClick={() => setHelp("rebook")}>{cancelled ? "Boka om" : "Boka igen"}</StripAction>
+              <StripAction primary onClick={() => useVelio.setState({ bookOffer: null, sheet: "book" })}>{cancelled ? "Boka om" : "Boka igen"}</StripAction>
             </div>
           ) : (
             <>
@@ -675,6 +768,7 @@ export function ChatSheet() {
           const message = displayMessage(raw);
           return (
           <div key={message.id}>
+            {thread.labels.get(raw.id) ? <SectionDivider label={thread.labels.get(raw.id) ?? ""} /> : null}
             {message.day ? <DayDivider label={message.day} /> : null}
             {message.text === MISSED_CALL_TEXT ? (
               <MissedCallCard time={message.time} />
@@ -702,12 +796,13 @@ export function ChatSheet() {
                 onPay={() => {
                   if (message.card?.kind !== "final_price" || message.card.status === "paid") return;
                   const priceCard = message.card;
-                  openOfferCheckout({
+                  void openOfferCheckout({
                     peerId: provider.id,
                     peerName: provider.name,
                     title: priceCard.service,
                     when: priceCard.when,
                     amount: priceCard.amount,
+                    messageId: message.id,
                     onlyMyJobs: true,
                     after: () => {
                       // Shown as paid locally. Firestore accepts "paid" only after the server captured the job payment.
@@ -760,7 +855,7 @@ export function ChatSheet() {
                   }
                   const state = useVelio.getState();
                   const current = state.bookings.find((item) => item.providerId === provider.id && item.status !== "done") ?? state.bookings.find((item) => item.providerId === provider.id);
-                  openOfferCheckout({
+                  void openOfferCheckout({
                     peerId: provider.id,
                     peerName: provider.name,
                     title: service?.name || "Uppdrag",
@@ -1198,6 +1293,7 @@ function SyncedPeerChat({
   const [changeAbout, setChangeAbout] = useState("");
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
+  const thread = useThreadSections(peerId, messages);
   const lastId = messages[messages.length - 1]?.id;
   useChatBottom(scroller, peerId, `${lastId ?? ""}:${messages.length}`);
   const initials = peerName
@@ -1220,7 +1316,7 @@ function SyncedPeerChat({
         onMore={() => setMenuOpen(true)}
       />
       <div ref={scroller} className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 [overflow-anchor:none]">
-        {messages.map((raw) => {
+        {messages.map((raw) => <Fragment key={raw.id}>{thread.labels.get(raw.id) ? <SectionDivider label={thread.labels.get(raw.id) ?? ""} /> : null}{(() => {
           const message = displayMessage(raw);
           if (message.text === MISSED_CALL_TEXT) {
             return <div key={message.id}><MissedCallCard time={message.time} /></div>;
@@ -1261,12 +1357,13 @@ function SyncedPeerChat({
                   onPay={() => {
                     if (message.card?.kind !== "final_price") return;
                     const priceCard = message.card;
-                    openOfferCheckout({
+                    void openOfferCheckout({
                       peerId,
                       peerName,
                       title: priceCard.service,
                       when: priceCard.when,
                       amount: priceCard.amount,
+                      messageId: message.id,
                       after: () => {
                         void markPriceCardPaid(peerId, message.id);
                       },
@@ -1305,7 +1402,7 @@ function SyncedPeerChat({
               <Bubble mine={message.from === "me"} text={message.text} meta={message.time} />
             </div>
           ) : null;
-        })}
+        })()}</Fragment>)}
       </div>
       {menuOpen ? (
         <JobMenu
@@ -1321,7 +1418,7 @@ function SyncedPeerChat({
             <h3 className="font-serif text-[1.7rem] leading-none">Ändra bokning</h3>
             <BookingChangeForm
               role="customer"
-              locked={messages.some((message) => (message.card?.kind === "final_price" && message.card.status === "paid") || message.card?.kind === "paid")}
+              locked={thread.section.messages.map(displayMessage).some((message) => (message.card?.kind === "final_price" && message.card.status === "paid") || message.card?.kind === "paid")}
               date={changeDate}
               time={changeTime}
               place={changePlace}
@@ -1356,7 +1453,7 @@ function SyncedPeerChat({
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />
             <h3 className="mb-2 font-serif text-[1.7rem] leading-none">Avboka</h3>
             <CancelJobSheet
-              locked={messages.some((message) => (message.card?.kind === "final_price" && message.card.status === "paid") || message.card?.kind === "paid")}
+              locked={thread.section.messages.map(displayMessage).some((message) => (message.card?.kind === "final_price" && message.card.status === "paid") || message.card?.kind === "paid")}
               reason={cancelReason}
               onReason={setCancelReason}
               onClose={() => setCancelOpen(false)}
@@ -1386,7 +1483,11 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
   const marketplace = threadKey ? providerById(threadKey) : null;
   const customerName = peer?.name || marketplace?.name || "kunden";
   const messages = useVelio((state) => (threadKey ? state.chats[threadKey] ?? EMPTY_CHAT : EMPTY_CHAT));
-  const [panel, setPanel] = useState<"time" | "price" | null>(() => (progressStep(messages) < 1 ? "time" : null));
+  const tsec = useThreadSections(threadKey, messages);
+  const secMessages = tsec.section.messages;
+  const secKey = tsec.section.key;
+  const direct = isDirectBookingKey(secKey);
+  const [panel, setPanel] = useState<"time" | "price" | null>(() => (progressStep(secMessages) < 1 ? "time" : null));
   const [when, setWhen] = useState("Idag, 14:00");
   const [slotDate, setSlotDate] = useState<Date | null>(null);
   const [slotTime, setSlotTime] = useState("14:00");
@@ -1394,18 +1495,26 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
   const directory = useVelio((state) => state.directory);
   const postedJobs = useVelio((state) => state.posted);
   const jobOffers = useVelio((state) => state.jobOffers);
-  const linkedOffer = jobOffers.find(
+  const linkedOffer = direct ? undefined : jobOffers.find(
     (item) =>
       item.jobId &&
+      (!secKey || item.jobId === secKey) &&
       item.status !== "declined" &&
       item.status !== "withdrawn" &&
       ((item.ownerId === accountId && item.jobOwnerId === threadKey) || (item.jobOwnerId === accountId && item.ownerId === threadKey)),
   );
-  const linkedJob = (linkedOffer ? postedJobs.find((job) => job.id === linkedOffer.jobId) : undefined)
-    ?? postedJobs.find((job) => job.ownerId === threadKey && job.status !== "completed" && job.status !== "cancelled");
+  // Only the job this part of the conversation is about. Never guess another open job of the same customer.
+  const linkedJob = direct
+    ? undefined
+    : secKey
+      ? postedJobs.find((job) => job.id === secKey)
+      : (linkedOffer ? postedJobs.find((job) => job.id === linkedOffer.jobId) : undefined)
+        ?? postedJobs.find((job) => job.ownerId === threadKey && job.status !== "completed" && job.status !== "cancelled");
+  const booked = direct ? parseBookingMessage(secMessages.find((message) => message.from === "them" && message.text && /^När: /m.test(message.text))?.text) : {};
+  const ownService = direct ? ownBusiness({ accountId, directory, loggedIn: true })?.serviceId : undefined;
   const linkedPrice = normalizeJobPrice(linkedJob ?? { price: 0 });
-  const jobService = serviceById(linkedJob?.serviceId)?.name || "Uppdrag";
-  const jobPlace = linkedJob?.address || "Plats i uppdraget";
+  const jobService = serviceById(linkedJob?.serviceId ?? ownService)?.name || "Uppdrag";
+  const jobPlace = linkedJob?.address || booked.place || "Plats i uppdraget";
   const hourlyJob = linkedPrice.priceType === "hourly";
   const [billHours, setBillHours] = useState("");
   const [billRate, setBillRate] = useState("");
@@ -1421,14 +1530,14 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
   const [etaOpen, setEtaOpen] = useState(false);
   const [etaHint, setEtaHint] = useState<number | null>(null);
   const [busyRoute, setBusyRoute] = useState(false);
-  const shownMessages = messages.map(displayMessage);
+  const shownMessages = secMessages.map(displayMessage);
   const enrouteLive = shownMessages.find((message) => message.card?.kind === "on_the_way" && message.from === "me" && message.card.status === "enroute" && !message.card.approximate);
   const cancelled = shownMessages.reduce((locked, message) => {
     if (message.card?.kind === "cancelled") return true;
     if (message.card?.kind === "rebook" && message.card.status === "accepted") return false;
     return locked;
   }, false);
-  const step = progressStep(messages);
+  const step = progressStep(secMessages);
   const stages = [
     { icon: Check, label: "Accepterad" },
     { icon: Calendar, label: "Tid" },
@@ -1563,7 +1672,8 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
 
   const markArrived = async () => {
     if (!threadKey) return;
-    const current = (useVelio.getState().chats[threadKey] ?? []).map(displayMessage).find((message) => message.card?.kind === "on_the_way" && message.card.status === "enroute");
+    const latest = useVelio.getState();
+    const current = sectionOf(latest.chats[threadKey] ?? [], undefined, latest.chatJobs[threadKey]).messages.map(displayMessage).find((message) => message.card?.kind === "on_the_way" && message.card.status === "enroute");
     if (current?.card?.kind === "on_the_way") {
       await patchCard(threadKey, current.id, { status: "arrived", lat: undefined, lng: undefined });
     } else {
@@ -1594,7 +1704,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
       <PinnedJobStrip
         image={serviceById(linkedJob?.serviceId)?.imageThumb ?? asset("/velio/categories/annat-thumb.webp")}
         title={jobService}
-        when={linkedJob?.when || "Tid bestäms i chatten"}
+        when={linkedJob?.when || booked.when || "Tid bestäms i chatten"}
         price={linkedJob ? jobPriceCard(linkedJob) : "Pris i chatten"}
         status={cancelled ? "Avbokad" : stages[Math.min(step, stages.length - 1)].label}
         tone={cancelled ? "muted" : step >= stages.length - 1 ? "done" : "active"}
@@ -1635,6 +1745,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
           const message = displayMessage(raw);
           return (
           <div key={message.id}>
+            {tsec.labels.get(raw.id) ? <SectionDivider label={tsec.labels.get(raw.id) ?? ""} /> : null}
             {message.text === MISSED_CALL_TEXT ? (
               <MissedCallCard time={message.time} />
             ) : message.card?.kind === "time_confirmation" ? (
@@ -2637,14 +2748,14 @@ export function BookSheet() {
         <p className="mt-1.5 text-[15px] text-muted">
           {provider.name} · {provider.area}
         </p>
-        {bookOffer ? null : (
-          <textarea
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            placeholder="Beskriv vad du behöver hjälp med"
-            className="mt-4 h-24 w-full rounded-2xl border border-line px-3 py-3 text-sm outline-none"
-          />
-        )}
+        <textarea
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          maxLength={1000}
+          aria-label={bookOffer ? "Meddelande till utföraren (valfritt)" : "Beskriv vad du behöver hjälp med"}
+          placeholder={bookOffer ? "Något utföraren ska veta? (valfritt)" : "Beskriv vad du behöver hjälp med"}
+          className="mt-4 h-24 w-full rounded-2xl border border-line px-3 py-3 text-sm outline-none"
+        />
         <div className="mt-4 rounded-[1.15rem] bg-sand px-4 py-3.5">
           <div className="flex items-center justify-between">
             <span className="text-[15px] font-bold">{bookOffer ? "Från" : "Minimibelopp"}</span>
@@ -2703,7 +2814,15 @@ export function BookSheet() {
           type="button"
           onClick={() => {
             const line = addresses.find((item) => item.id === (placeId || primary?.id))?.line;
-            runWithBankId(() => confirmBook(when, line));
+            if (!bookOffer && note.trim().length < 5) {
+              useVelio.getState().showToast("Beskriv vad du behöver hjälp med");
+              return;
+            }
+            if (!line) {
+              useVelio.getState().showToast("Välj en adress");
+              return;
+            }
+            runWithBankId(() => confirmBook(when, line, note));
           }}
           className="mt-3.5 h-12 w-full rounded-full bg-brown text-[16px] font-semibold text-white"
         >

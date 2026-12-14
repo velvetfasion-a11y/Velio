@@ -50,6 +50,8 @@ export async function applyBookingChangeForUser(db, uid, jobId, messageId) {
   }
   if (!message || message.type !== "booking_change" || message.status !== "pending") fail(404, "Förslaget finns inte");
   if (message.senderId === uid) fail(403, "Du kan inte godkänna ditt eget förslag");
+  // The proposal must belong to this job, never to another job between the same two people.
+  if (message.jobId && message.jobId !== jobId) fail(409, "Förslaget hör till ett annat uppdrag");
 
   const when = `${String(message.date || "").slice(0, 40)}, ${String(message.time || "").slice(0, 8)}`.slice(0, 80);
   const schedule = { ...(job.schedule && typeof job.schedule === "object" ? job.schedule : {}), when };

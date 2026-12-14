@@ -43,6 +43,7 @@ import {
 import { messageFromFirestore } from "@/lib/velio/chat-codec";
 import { jobPriceIsLocked, normalizeJobPrice, servicePriceType, type ServiceOffer, type ServicePriceType } from "@/lib/velio/price";
 import { useVelio, type ChatMsg, type PostedJob, type SavedAddress, type VelioInvoice } from "@/lib/velio/store";
+import { safeError } from "@/lib/velio/safe-error";
 
 export type CloudOffer = {
   id: string;
@@ -60,6 +61,8 @@ const unsubs: Unsubscribe[] = [];
 const messageUnsubs = new Map<string, Unsubscribe>();
 const chatByPeer = new Map<string, { id: string; jobId?: string }>();
 const jobBuffer = new Map<string, PostedJob>();
+/** Jobs the signed-in helper was assigned to. They are no longer open, so they need their own listener. */
+const workerJobIds = new Set<string>();
 let openJobsReady = false;
 let ownJobsReady = false;
 let ownOrgNumber = "";
@@ -77,9 +80,8 @@ function uidOrThrow() {
 
 export function cloudErrorSv(error: unknown) {
   const code = errorCode(error);
-  if (code === "permission-denied") return "Firestore nekade ändringen. Kontrollera att du är inloggad.";
-  if (error instanceof Error && error.message) return error.message;
-  return "Det gick inte att spara.";
+  if (code === "permission-denied") return "Du har inte behörighet att göra det här. Kontrollera att du är inloggad.";
+  return safeError(error, "Det gick inte att spara.");
 }
 
 function cleanName(value: string | null | undefined, fallback: string, max = 80) {
@@ -567,7 +569,10 @@ function offerFromDoc(id: string, data: DocumentData): CloudOffer {
 }
 
 function rememberChat(peer: string, id: string, jobId?: string) {
-  if (peer) chatByPeer.set(peer, { id, jobId });
+  if (!peer) return;
+  chatByPeer.set(peer, { id, jobId });
+  const state = useVelio.getState();
+  if (jobId && state.chatJobs?.[peer] !== jobId) useVelio.setState({ chatJobs: { ...state.chatJobs, [peer]: jobId } });
 }
 
 export async function ensureAccount(user: User) {
@@ -620,6 +625,7 @@ export function stopCloudSession() {
   messageUnsubs.clear();
   chatByPeer.clear();
   jobBuffer.clear();
+  workerJobIds.clear();
   coordFilled.clear();
   openJobsReady = false;
   ownJobsReady = false;
@@ -670,6 +676,7 @@ export function startCloudSession(uid: string) {
     posted: [],
     jobOffers: [],
     chats: {},
+    chatJobs: {},
     peers: {},
     conversationByProvider: {},
     addresses: [],
@@ -742,7 +749,7 @@ export function startCloudSession(uid: string) {
   unsubs.push(
     onSnapshot(query(collection(database, "jobs"), where("status", "==", "open")), (snap) => {
       for (const [id, job] of jobBuffer) {
-        if (job.ownerId !== uid) jobBuffer.delete(id);
+        if (job.ownerId !== uid && !workerJobIds.has(id)) jobBuffer.delete(id);
       }
       for (const item of snap.docs) {
         jobBuffer.set(item.id, jobFromDoc(item.id, item.data()));
@@ -751,6 +758,20 @@ export function startCloudSession(uid: string) {
       openJobsReady = true;
       emitJobs();
     }),
+  );
+  unsubs.push(
+    onSnapshot(query(collection(database, "jobs"), where("workerId", "==", uid)), (snap) => {
+      for (const id of workerJobIds) {
+        if (jobBuffer.get(id)?.ownerId !== uid) jobBuffer.delete(id);
+      }
+      workerJobIds.clear();
+      for (const item of snap.docs) {
+        workerJobIds.add(item.id);
+        jobBuffer.set(item.id, jobFromDoc(item.id, item.data()));
+        scheduleJobCoords(item.id);
+      }
+      emitJobs();
+    }, () => undefined),
   );
   unsubs.push(
     onSnapshot(query(collection(database, "jobs"), where("ownerId", "==", uid)), (snap) => {
@@ -1375,28 +1396,47 @@ export type StructuredPayload =
       approximate: boolean;
     };
 
+const chatCreating = new Map<string, Promise<string>>();
+
+/** Direct-booking keys ("bk-…") are not jobs in Firestore. Only real job ids may be stored on a chat. */
+function realJobId(jobId?: string) {
+  return jobId && !jobId.startsWith("bk-") && jobId.length >= 1 && jobId.length <= 128 ? jobId : undefined;
+}
+
+function messageJob(jobId?: string) {
+  return jobId && jobId.length >= 1 && jobId.length <= 128 ? jobId : undefined;
+}
+
 async function ensureChat(peerUid: string, jobId?: string) {
   const uid = uidOrThrow();
-  let chatId = chatByPeer.get(peerUid)?.id;
-  if (!chatId) {
+  const known = chatByPeer.get(peerUid)?.id;
+  if (known) return known;
+  // Two messages sent at once must not create two chats with the same person.
+  const pending = chatCreating.get(peerUid);
+  if (pending) return pending;
+  const task = (async () => {
     const existing = await getDocs(query(collection(db(), "chats"), where("participantIds", "array-contains", uid)));
     const found = existing.docs.find((item) => stringList(item.data().participantIds).includes(peerUid));
     if (found) {
-      chatId = found.id;
       rememberChat(peerUid, found.id, asString(found.data().jobId) || undefined);
+      return found.id;
     }
-  }
-  if (!chatId) {
     const payload: Record<string, unknown> = {
       participantIds: [uid, peerUid],
       createdAt: serverTimestamp(),
     };
-    if (jobId && jobId.length >= 1 && jobId.length <= 128) payload.jobId = jobId;
+    const chatJob = realJobId(jobId);
+    if (chatJob) payload.jobId = chatJob;
     const created = await addDoc(collection(db(), "chats"), payload);
-    chatId = created.id;
-    rememberChat(peerUid, chatId, jobId);
+    rememberChat(peerUid, created.id, chatJob);
+    return created.id;
+  })();
+  chatCreating.set(peerUid, task);
+  try {
+    return await task;
+  } finally {
+    chatCreating.delete(peerUid);
   }
-  return chatId;
 }
 
 export async function sendStructuredMessage(peerUid: string, message: StructuredPayload, jobId?: string) {
@@ -1408,6 +1448,8 @@ export async function sendStructuredMessage(peerUid: string, message: Structured
     type: message.type,
     createdAt: serverTimestamp(),
   };
+  const taggedJob = messageJob(jobId);
+  if (taggedJob) payload.jobId = taggedJob;
   if (message.type === "time_confirmation") {
     payload.date = message.date.slice(0, 40);
     payload.time = message.time;
@@ -1549,30 +1591,15 @@ export async function sendPeerMessage(peerUid: string, text: string, jobId?: str
   const uid = uidOrThrow();
   const body = text.trim().slice(0, 4000);
   if (!body || !peerUid || peerUid === uid) return;
-  let chatId = chatByPeer.get(peerUid)?.id;
-  if (!chatId) {
-    const existing = await getDocs(query(collection(db(), "chats"), where("participantIds", "array-contains", uid)));
-    const found = existing.docs.find((item) => stringList(item.data().participantIds).includes(peerUid));
-    if (found) {
-      chatId = found.id;
-      rememberChat(peerUid, found.id, asString(found.data().jobId) || undefined);
-    }
-  }
-  if (!chatId) {
-    const payload: Record<string, unknown> = {
-      participantIds: [uid, peerUid],
-      createdAt: serverTimestamp(),
-    };
-    if (jobId && jobId.length >= 1 && jobId.length <= 128) payload.jobId = jobId;
-    const created = await addDoc(collection(db(), "chats"), payload);
-    chatId = created.id;
-    rememberChat(peerUid, chatId, jobId);
-  }
-  await addDoc(collection(db(), "chats", chatId, "messages"), {
+  const chatId = await ensureChat(peerUid, jobId);
+  const payload: Record<string, unknown> = {
     senderId: uid,
     text: body,
     createdAt: serverTimestamp(),
-  });
+  };
+  const taggedJob = messageJob(jobId);
+  if (taggedJob) payload.jobId = taggedJob;
+  await addDoc(collection(db(), "chats", chatId, "messages"), payload);
   try {
     await updateDoc(doc(db(), "chats", chatId), { updatedAt: serverTimestamp() });
   } catch {

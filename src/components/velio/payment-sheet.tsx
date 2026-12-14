@@ -15,6 +15,7 @@ import {
   stripePublishableKey,
   type CheckoutOrder,
 } from "@/lib/stripe/config";
+import { safeError } from "@/lib/velio/safe-error";
 
 type Method = "apple" | "google" | "card" | "klarna";
 type Phase = "form" | "processing" | "failed" | "success";
@@ -93,7 +94,7 @@ export function PaymentSheet({
         }
       })
       .catch((reason: unknown) => {
-        if (!cancelled) setError(reason instanceof Error ? reason.message : "Betalningen kunde inte startas");
+        if (!cancelled) setError(safeError(reason, "Betalningen kunde inte startas"));
       });
     return () => {
       cancelled = true;
@@ -227,7 +228,7 @@ export function PaymentSheet({
                 return;
               }
               void downloadInvoicePdf(paymentIntentId, "kvitto.pdf").catch((reason: unknown) => {
-                setPdfNote(reason instanceof Error ? reason.message : "Kvittot kunde inte hämtas");
+                setPdfNote(safeError(reason, "Kvittot kunde inte hämtas"));
               });
             }}
             onClose={onClose}
@@ -429,7 +430,7 @@ function WalletForm({ onPaid, onProcessing, onFail }: { onPaid: () => void; onPr
       redirect: "if_required",
     });
     if (error) {
-      onFail(error.message || "Betalningen gick inte igenom");
+      onFail(safeError(error.message, "Betalningen gick inte igenom"));
       return;
     }
     if (paymentIntent?.status === "succeeded") onPaid();
@@ -480,7 +481,7 @@ function CardForm({ total, onPaid, onProcessing, onFail }: { total: number; onPa
       redirect: "if_required",
     });
     if (error) {
-      onFail(error.message || "Betalningen gick inte igenom");
+      onFail(safeError(error.message, "Betalningen gick inte igenom"));
       return;
     }
     if (paymentIntent?.status === "succeeded") onPaid();
