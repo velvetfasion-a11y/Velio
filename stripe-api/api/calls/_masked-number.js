@@ -1,6 +1,7 @@
 import { applyCors } from "../../lib/cors.js";
 import { adminDb, userFromRequest } from "../../lib/firebase.js";
 import { bridgeId, httpError, normalizePhone, twilioConfigured, twilioForm, twilioNumbers } from "../../lib/twilio.js";
+import { clientError } from "../../lib/api-errors.js";
 
 const TWO_HOURS = 2 * 60 * 60 * 1000;
 
@@ -113,6 +114,6 @@ export default async function handler(req, res) {
     return res.status(200).json({ proxyNumber, expiresInSec: 7200 });
   } catch (error) {
     const status = error.status || 500;
-    return res.status(status).json({ error: error.message || "Numret kunde inte hämtas" });
+    return res.status(status).json({ error: clientError(error, "Numret kunde inte hämtas", { where: "calls/_masked-number" }).message });
   }
 }

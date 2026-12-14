@@ -4,6 +4,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { piiConfigured } from "../../../lib/personal-number.js";
 import { clientIp, clientOrderFields, iduraReadiness, startHeadless } from "../../../lib/idura.js";
 import { loginSessionKey, newLoginSessionId, wantsLogin } from "../../../lib/bankid-login.js";
+import { clientError } from "../../../lib/api-errors.js";
 
 const notReadyMessage = {
   idura: "BankID aktiveras när Idura-nycklarna är inlagda.",
@@ -67,6 +68,6 @@ export default async function handler(req, res) {
     });
   } catch (error) {
     const status = error.status || 500;
-    return res.status(status).json({ error: error.message || "BankID kunde inte startas" });
+    return res.status(status).json({ error: clientError(error, "BankID kunde inte startas", { where: "identity/bankid/_start" }).message });
   }
 }

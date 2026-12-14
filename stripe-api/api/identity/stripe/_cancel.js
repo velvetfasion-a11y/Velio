@@ -2,6 +2,7 @@ import { applyCors } from "../../../lib/cors.js";
 import { adminDb, userFromRequest } from "../../../lib/firebase.js";
 import { cancelStripeIdentity, stripeIdentityNotReadyBody } from "../../../lib/stripe-identity.js";
 import { stripeClient } from "../../../lib/stripe.js";
+import { clientError } from "../../../lib/api-errors.js";
 
 export default async function handler(req, res) {
   if (applyCors(req, res)) return;
@@ -18,6 +19,6 @@ export default async function handler(req, res) {
     return res.status(200).json(result);
   } catch (error) {
     const status = error.status || 500;
-    return res.status(status).json({ error: error.message || "ID-kontrollen kunde inte avbrytas" });
+    return res.status(status).json({ error: clientError(error, "ID-kontrollen kunde inte avbrytas", { where: "identity/stripe/_cancel" }).message });
   }
 }

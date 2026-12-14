@@ -1,6 +1,7 @@
 import { applyCors } from "../../../lib/cors.js";
 import { adminDb, userFromRequest } from "../../../lib/firebase.js";
 import { renderInvoicePdf } from "../../../lib/invoice.js";
+import { clientError } from "../../../lib/api-errors.js";
 
 async function isAdmin(db, user) {
   if (user.admin === true) return true;
@@ -28,6 +29,6 @@ export default async function handler(req, res) {
     res.status(200).send(pdf);
   } catch (error) {
     const status = error.status || 500;
-    res.status(status).json({ error: error.message || "Kvittot kunde inte skapas" });
+    res.status(status).json({ error: clientError(error, "Kvittot kunde inte skapas", { where: "invoices/[id]/pdf" }).message });
   }
 }

@@ -4,6 +4,7 @@ import { adminDb, userFromRequest } from "../../../lib/firebase.js";
 import { loginSessionKey, readLoginSessionId, signInWithBankIdClaims, wantsLogin } from "../../../lib/bankid-login.js";
 import { saveVerifiedIdentity } from "../../../lib/identity-store.js";
 import { clientOrderFields, clientStatusBody, iduraConfigured, pollHeadless } from "../../../lib/idura.js";
+import { clientError } from "../../../lib/api-errors.js";
 
 function wantsCancel(req) {
   const body = req.body && typeof req.body === "object" ? req.body : {};
@@ -145,6 +146,6 @@ export default async function handler(req, res) {
     if (error.code === "pii_not_configured" || error.code === "idura_not_configured") {
       return res.status(200).json({ configured: false, provider: "idura", status: "unavailable", message: "BankID aktiveras när nycklarna är inlagda." });
     }
-    return res.status(status).json({ error: error.message || "BankID kunde inte kontrolleras" });
+    return res.status(status).json({ error: clientError(error, "BankID kunde inte kontrolleras", { where: "identity/bankid/_collect" }).message });
   }
 }

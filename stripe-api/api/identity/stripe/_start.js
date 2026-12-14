@@ -2,6 +2,7 @@ import { applyCors } from "../../../lib/cors.js";
 import { adminDb, userFromRequest } from "../../../lib/firebase.js";
 import { beginStripeIdentity, stripeIdentityNotReadyBody, stripeIdentityUnavailableError } from "../../../lib/stripe-identity.js";
 import { stripeClient, stripeIsLive } from "../../../lib/stripe.js";
+import { clientError } from "../../../lib/api-errors.js";
 
 export default async function handler(req, res) {
   if (applyCors(req, res)) return;
@@ -20,6 +21,6 @@ export default async function handler(req, res) {
     const unavailable = stripeIdentityUnavailableError(error);
     if (unavailable) return res.status(unavailable.status).json({ error: unavailable.message, code: unavailable.code });
     const status = error.status || 500;
-    return res.status(status).json({ error: error.message || "ID-kontrollen kunde inte startas" });
+    return res.status(status).json({ error: clientError(error, "ID-kontrollen kunde inte startas", { where: "identity/stripe/_start" }).message });
   }
 }
