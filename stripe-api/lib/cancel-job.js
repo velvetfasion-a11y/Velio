@@ -1,5 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { stripeClient } from "./stripe.js";
+import { notifyJobStatus, safePush } from "./push.js";
 
 const RELEASABLE = new Set(["requires_payment_method", "requires_confirmation", "requires_action", "requires_capture", "processing"]);
 const CAPTURED = new Set(["succeeded", "refunded", "partially_refunded", "disputed"]);
@@ -72,5 +73,6 @@ export async function cancelJobForUser(db, uid, jobId, reason) {
     await chatRef.set({ updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   }
 
+  await safePush(() => notifyJobStatus(db, jobId, uid));
   return { ok: true, released };
 }

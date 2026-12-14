@@ -23,6 +23,7 @@ import { firebaseAuth, firebaseDb } from "@/lib/firebase/client";
 import { errorCode, takeSignupName } from "@/lib/firebase/auth";
 import { chooseDisplayName } from "@/lib/firebase/display-name";
 import { setCloudActive, setPreferCustomer, prefersCustomer } from "@/lib/firebase/session";
+import { notifyPush } from "@/lib/velio/push";
 import { isCompanyFormId, type CompanyFormId } from "@/lib/velio/company";
 import { emptyWallet, normalizeWallet } from "@/lib/velio/wallet";
 import {
@@ -1371,6 +1372,7 @@ export async function sendCloudOffer(input: { jobId: string; jobOwnerId: string;
     if (errorCode(error) === "permission-denied" || errorCode(error) === "not-found") throw new Error(JOB_TAKEN_MESSAGE);
     throw error;
   }
+  notifyPush({ kind: "offer", offerId: offerRef.id });
   return offerRef.id;
 }
 
@@ -1391,6 +1393,7 @@ export async function completeCloudJob(jobId: string) {
     completedAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  notifyPush({ kind: "job", jobId });
 }
 
 export async function setCloudOfferStatus(id: string, status: CloudOffer["status"]) {
@@ -1426,6 +1429,7 @@ export async function setCloudOfferStatus(id: string, status: CloudOffer["status
     return { jobId };
   });
   if (!accepted) return;
+  notifyPush({ kind: "offer", offerId: id });
   // The other workers' offers on the same job can no longer be won: close them so they do not linger.
   try {
     const others = await getDocs(query(collection(db(), "offers"), where("jobOwnerId", "==", uid)));
@@ -1453,6 +1457,7 @@ export async function sendMissedCall(peerUid: string, callId: string) {
     text: "Missat samtal",
     createdAt: serverTimestamp(),
   });
+  notifyPush({ kind: "message", chatId: meta.id, messageId: id });
 }
 
 export type StructuredPayload =
@@ -1552,6 +1557,7 @@ export async function sendStructuredMessage(peerUid: string, message: Structured
     if (message.distanceM) payload.distanceM = Math.round(message.distanceM);
   }
   const ref = await addDoc(collection(db(), "chats", chatId, "messages"), payload);
+  notifyPush({ kind: "message", chatId, messageId: ref.id });
   try {
     await updateDoc(doc(db(), "chats", chatId), { updatedAt: serverTimestamp() });
   } catch {
@@ -1573,6 +1579,8 @@ export async function patchStructuredMessage(peerUid: string, messageId: string,
     next[key] = value === undefined ? deleteField() : value;
   }
   await updateDoc(doc(db(), "chats", meta.id, "messages", messageId), next);
+  // Status flips (time confirmed, change answered, arrived) notify the other person. ETA ticks do not.
+  if (typeof patch.status === "string") notifyPush({ kind: "message", chatId: meta.id, messageId });
 }
 
 /** Applies an accepted booking change. Address and description are written only when the proposal includes them. */
@@ -1671,7 +1679,8 @@ export async function sendPeerMessage(peerUid: string, text: string, jobId?: str
   };
   const taggedJob = messageJob(jobId);
   if (taggedJob) payload.jobId = taggedJob;
-  await addDoc(collection(db(), "chats", chatId, "messages"), payload);
+  const sent = await addDoc(collection(db(), "chats", chatId, "messages"), payload);
+  notifyPush({ kind: "message", chatId, messageId: sent.id });
   try {
     await updateDoc(doc(db(), "chats", chatId), { updatedAt: serverTimestamp() });
   } catch {

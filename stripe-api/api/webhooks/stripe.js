@@ -7,6 +7,7 @@ import { handleChargeRefunded, handleDisputeEvent, shouldApplyPaymentUpdate, tru
 import { applyStripeIdentityEvent } from "../../lib/stripe-identity.js";
 import { applyExtraChargeIntent, findExtraByIntent, handleExtraChargeRefunded, handleExtraDispute, isExtraIntent } from "../../lib/extra-charges.js";
 import { stripeClient, stripeIsLive, webhookSecrets } from "../../lib/stripe.js";
+import { notifyJobPaid, safePush } from "../../lib/push.js";
 
 export const config = { api: { bodyParser: false } };
 
@@ -101,6 +102,7 @@ export default async function handler(req, res) {
             jobPatch.status = "assigned";
           }
           await db.collection("jobs").doc(jobId).set(jobPatch, { merge: true });
+          if (status === "succeeded") await safePush(() => notifyJobPaid(db, jobId));
         }
         if (offerId) {
           const offerPatch = { ...patch };

@@ -4,6 +4,7 @@ import { adminDb, userFromRequest } from "../../lib/firebase.js";
 import { upsertAlert } from "../../lib/alerts.js";
 import { cancelJobForUser } from "../../lib/cancel-job.js";
 import { applyBookingChangeForUser } from "../../lib/booking-change.js";
+import { notifyForUser, registerDevice, unregisterDevice } from "../../lib/push.js";
 
 function parts(req) {
   const value = req.query.p || req.query.path;
@@ -25,6 +26,13 @@ export default async function handler(req, res) {
     if (req.method === "POST" && root === "jobs" && id && action === "change") {
       const result = await applyBookingChangeForUser(db, user.uid, id, req.body?.messageId);
       return res.status(200).json(result);
+    }
+    // Real iOS push: device registration and "I just wrote something" events (see lib/push.js).
+    if (root === "push" && id === "register") return res.status(200).json(await registerDevice(db, user.uid, req.body || {}));
+    if (root === "push" && id === "unregister") return res.status(200).json(await unregisterDevice(db, user.uid, req.body || {}));
+    if (root === "push" && id === "notify") {
+      const result = await notifyForUser(db, user.uid, req.body || {});
+      return res.status(200).json({ ok: true, sent: result?.sent || 0 });
     }
     if (root === "threads" && !id) {
       const text = String(req.body?.text || "").trim().slice(0, 4000);

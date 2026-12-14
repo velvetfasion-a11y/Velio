@@ -1005,6 +1005,12 @@ export const useVelio = create<VelioState>()(
                   }
                   const displayName = await ensureAccount(user);
                   startCloudSession(user.uid);
+                  // iOS app: push permission, device registration, and taps that open the right chat.
+                  void import("@/lib/velio/push").then(({ startNativePush }) =>
+                    startNativePush(user.uid, (data) => {
+                      if (data.peer && get().accountId === user.uid) get().openThread(data.peer);
+                    }),
+                  );
                   const name = publicDisplayName(displayName) || publicDisplayName(user.displayName) || publicDisplayName(user.email?.split("@")[0]);
                   set({
                     loggedIn: true,
@@ -1253,6 +1259,8 @@ export const useVelio = create<VelioState>()(
         void (async () => {
           const { stopCloudSession } = await import("@/lib/firebase/cloud");
           const { signOutFirebase } = await import("@/lib/firebase/auth");
+          const { stopNativePush } = await import("@/lib/velio/push");
+          await stopNativePush();
           stopCloudSession();
           await signOutFirebase();
         })();
@@ -1313,6 +1321,8 @@ export const useVelio = create<VelioState>()(
           try {
             const { deleteMyCloudData, stopCloudSession } = await import("@/lib/firebase/cloud");
             const { deleteSignedInUser } = await import("@/lib/firebase/auth");
+            const { stopNativePush } = await import("@/lib/velio/push");
+            await stopNativePush();
             await deleteMyCloudData();
             stopCloudSession();
             await deleteSignedInUser();

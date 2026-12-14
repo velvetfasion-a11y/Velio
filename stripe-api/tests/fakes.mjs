@@ -21,6 +21,9 @@ export function fakeDb(seed = {}) {
         const prev = opts.merge ? coll(col).get(id) || {} : {};
         coll(col).set(id, { ...prev, ...patch });
       },
+      async delete() {
+        coll(col).delete(id);
+      },
       collection: (sub) => collection(`${col}/${id}/${sub}`),
     };
     return ref;

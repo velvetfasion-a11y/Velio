@@ -4,6 +4,7 @@ import { markWorkerCompleted } from "../lib/completion.js";
 import { adminDb, userFromRequest } from "../lib/firebase.js";
 import { scheduleOrTransfer } from "../lib/payouts.js";
 import { clientError } from "../lib/api-errors.js";
+import { notifyJobStatus, safePush } from "../lib/push.js";
 
 export default async function handler(req, res) {
   if (applyCors(req, res)) return;
@@ -20,7 +21,9 @@ export default async function handler(req, res) {
     if (job.ownerId !== user.uid) {
       // The assigned worker can mark the job as done; only the customer releases the money.
       if ((job.workerId || job.assignedWorkerId) === user.uid) {
-        return res.status(200).json(await markWorkerCompleted(db, user.uid, jobId));
+        const done = await markWorkerCompleted(db, user.uid, jobId);
+        await safePush(() => notifyJobStatus(db, jobId, user.uid));
+        return res.status(200).json(done);
       }
       return res.status(403).json({ error: "Bara kunden kan avsluta uppdraget" });
     }
@@ -40,6 +43,7 @@ export default async function handler(req, res) {
       { merge: true },
     );
     const result = await scheduleOrTransfer(jobId);
+    await safePush(() => notifyJobStatus(db, jobId, user.uid));
     return res.status(200).json(result);
   } catch (error) {
     const failure = clientError(error, "Utbetalningen kunde inte planeras. Försök igen.", { where: "release-payout", status: 500 });
