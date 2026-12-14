@@ -3,6 +3,7 @@ import { preparePaymentIntent } from "../lib/checkout.js";
 import { prepareExtraChargePayment } from "../lib/extra-charges.js";
 import { adminDb, userFromRequest } from "../lib/firebase.js";
 import { stripeClient } from "../lib/stripe.js";
+import { clientError } from "../lib/api-errors.js";
 
 export default async function handler(req, res) {
   if (applyCors(req, res)) return;
@@ -33,8 +34,9 @@ export default async function handler(req, res) {
     });
     return res.status(200).json(result);
   } catch (error) {
-    const status = error.status || 500;
-    const body = { error: error.message || "Betalningen kunde inte startas" };
+    const failure = clientError(error, "Betalningen kunde inte startas. Försök igen.", { where: "create-payment-intent", status: 500 });
+    const status = failure.status;
+    const body = { error: failure.message };
     if (error.code && typeof error.code === "string" && status < 500) body.code = error.code;
     if (error.reason) body.reason = error.reason;
     return res.status(status).json(body);

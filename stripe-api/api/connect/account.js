@@ -3,6 +3,7 @@ import { adminDb, userFromRequest } from "../../lib/firebase.js";
 import { ensureConnectAccount, onboardingLink, refreshConnectStatus } from "../../lib/connect-account.js";
 import { stripeClient, stripeIsLive, stripeV2 } from "../../lib/stripe.js";
 import { createWithdrawal, manageLink, walletBalance } from "../../lib/wallet.js";
+import { clientError } from "../../lib/api-errors.js";
 
 /**
  * POST /api/connect/account
@@ -67,7 +68,25 @@ export default async function handler(req, res) {
     if (action === "link") body.url = await onboardingLink({ stripe, accountId: ensured.accountId });
     return res.status(200).json(body);
   } catch (error) {
-    const status = error.status || (error.statusCode >= 400 && error.statusCode < 500 ? 400 : 500);
-    return res.status(status).json({ error: error.message || "Kontot kunde inte skapas" });
+    const failure = clientError(error, "Kontot kunde inte skapas. Försök igen.", { where: "connect/account" });
+    await logPlatformContext();
+    return res.status(failure.status).json({ error: failure.message });
+  }
+}
+
+/** Logs which Stripe account/mode the API key belongs to (ids only, never the key) to make failures traceable. */
+async function logPlatformContext() {
+  try {
+    const platform = await stripeClient().accounts.retrieve();
+    console.error("[connect/account] platform", JSON.stringify({
+      id: platform.id,
+      livemode: stripeIsLive(),
+      chargesEnabled: platform.charges_enabled,
+      payoutsEnabled: platform.payouts_enabled,
+      detailsSubmitted: platform.details_submitted,
+      due: platform.requirements?.currently_due || [],
+    }));
+  } catch (inner) {
+    console.error("[connect/account] platform lookup failed", String(inner?.message || inner).slice(0, 200));
   }
 }

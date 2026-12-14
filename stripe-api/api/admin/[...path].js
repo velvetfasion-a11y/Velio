@@ -5,6 +5,7 @@ import { writeAudit } from "../../lib/audit.js";
 import { workerPartOfRefundOre } from "../../lib/money.js";
 import { scheduleOrTransfer } from "../../lib/payouts.js";
 import { stripeClient } from "../../lib/stripe.js";
+import { clientError } from "../../lib/api-errors.js";
 
 function parts(req) {
   const value = req.query.path;
@@ -292,7 +293,8 @@ export default async function handler(req, res) {
 
     return res.status(404).json({ error: "Okänd adminväg" });
   } catch (error) {
-    return res.status(error.status || 500).json({ error: error.message || "Något gick fel" });
+    const failure = clientError(error, "Något gick fel", { where: "admin" });
+    return res.status(failure.status).json({ error: failure.message });
   }
 }
 

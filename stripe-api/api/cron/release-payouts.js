@@ -13,6 +13,7 @@ export default async function handler(req, res) {
     const stuck = await scanStuckJobs(adminDb());
     return res.status(200).json({ ok: true, count: results.length, results, stuck });
   } catch (error) {
-    return res.status(500).json({ error: error.message || "Cron failed" });
+    console.error("[cron/release-payouts]", String(error?.message || error).slice(0, 500));
+    return res.status(500).json({ error: "Cron failed" });
   }
 }

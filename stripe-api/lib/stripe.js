@@ -67,6 +67,9 @@ export async function stripeV2(method, path, body) {
   if (!response.ok) {
     const error = new Error(data?.error?.message || "Stripe request failed");
     error.status = response.status >= 500 ? 502 : 400;
+    error.stripe = true;
+    error.code = data?.error?.code;
+    error.statusCode = response.status;
     throw error;
   }
   return data;

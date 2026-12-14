@@ -3,6 +3,7 @@ import { applyCors } from "../lib/cors.js";
 import { markWorkerCompleted } from "../lib/completion.js";
 import { adminDb, userFromRequest } from "../lib/firebase.js";
 import { scheduleOrTransfer } from "../lib/payouts.js";
+import { clientError } from "../lib/api-errors.js";
 
 export default async function handler(req, res) {
   if (applyCors(req, res)) return;
@@ -41,7 +42,7 @@ export default async function handler(req, res) {
     const result = await scheduleOrTransfer(jobId);
     return res.status(200).json(result);
   } catch (error) {
-    const status = error.status || 500;
-    return res.status(status).json({ error: error.message || "Utbetalningen kunde inte planeras" });
+    const failure = clientError(error, "Utbetalningen kunde inte planeras. Försök igen.", { where: "release-payout", status: 500 });
+    return res.status(failure.status).json({ error: failure.message });
   }
 }
