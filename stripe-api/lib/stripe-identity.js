@@ -1,4 +1,5 @@
 import { FieldValue } from "firebase-admin/firestore";
+import { safeRefresh } from "./public-identity.js";
 import {
   ageBandFor,
   birthDateFromPersonalNumber,
@@ -129,7 +130,7 @@ function birthRecordFromPersonalNumber(personalNumber) {
 
 function profileName(data) {
   if (!data || typeof data !== "object") return "";
-  return usableName(data.displayName || data.name);
+  return usableName(data.firstName || data.displayName || data.name);
 }
 
 async function fallbackProfileName(db, uid, userData) {
@@ -327,7 +328,7 @@ async function writeVerifiedDocument(db, uid, session, assessed) {
         idVerified: true,
         idMethod: "stripe_identity",
         idStatus: "verified",
-        ...(assessed.name ? { verifiedName: assessed.name } : {}),
+        ...(assessed.name ? { verifiedName: assessed.name, verifiedNameSource: assessed.nameFromDocument ? "document" : "profile" } : {}),
         ...(assessed.ageBand ? { ageBand: assessed.ageBand } : {}),
         stripeVerificationSessionId: assessed.sessionId,
         idVerifiedAt: FieldValue.serverTimestamp(),
@@ -338,6 +339,7 @@ async function writeVerifiedDocument(db, uid, session, assessed) {
       { merge: true },
     );
   });
+  await safeRefresh(db, uid);
   return { name: assessed.name, ageBand: assessed.ageBand || null };
 }
 
@@ -345,6 +347,8 @@ export async function saveStripeDocumentIdentity(uid, session, { db, live, creat
   const assessed = assessVerifiedDocument(session, { uid, live, created, now });
   const userSnap = await db.collection("users").doc(uid).get();
   const current = userSnap.exists ? userSnap.data() : {};
+  // Only a name read from the ID document counts as the verified legal name. A profile name is kept as the first name only.
+  assessed.nameFromDocument = Boolean(assessed.name);
   if (!assessed.name) assessed.name = await fallbackProfileName(db, uid, current);
   if (current.idVerified === true && current.idMethod === "stripe_identity" && current.stripeVerificationSessionId === assessed.sessionId) {
     return { name: current.verifiedName || assessed.name, ageBand: current.ageBand || assessed.ageBand || null, already: true };

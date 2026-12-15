@@ -5,6 +5,7 @@ import { adminDb, userFromRequest } from "../lib/firebase.js";
 import { scheduleOrTransfer } from "../lib/payouts.js";
 import { clientError } from "../lib/api-errors.js";
 import { notifyJobStatus, safePush } from "../lib/push.js";
+import { safeRefresh } from "../lib/public-identity.js";
 
 export default async function handler(req, res) {
   if (applyCors(req, res)) return;
@@ -44,6 +45,9 @@ export default async function handler(req, res) {
     );
     const result = await scheduleOrTransfer(jobId);
     await safePush(() => notifyJobStatus(db, jobId, user.uid));
+    // Completed jobs count on both profile cards.
+    await safeRefresh(db, job.ownerId);
+    await safeRefresh(db, job.workerId || job.assignedWorkerId);
     return res.status(200).json(result);
   } catch (error) {
     const failure = clientError(error, "Utbetalningen kunde inte planeras. Försök igen.", { where: "release-payout", status: 500 });

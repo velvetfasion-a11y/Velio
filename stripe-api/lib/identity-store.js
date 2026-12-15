@@ -1,5 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "./firebase.js";
+import { safeRefresh } from "./public-identity.js";
 import {
   ageBandFor,
   birthDateFromPersonalNumber,
@@ -73,7 +74,7 @@ export async function saveVerifiedIdentity(uid, claims) {
         idVerified: true,
         idMethod: "bankid",
         idStatus: "verified",
-        ...(name ? { verifiedName: name } : {}),
+        ...(name ? { verifiedName: name, verifiedNameSource: "document" } : {}),
         ageBand,
         idVerifiedAt: FieldValue.serverTimestamp(),
         nationalId: FieldValue.delete(),
@@ -83,6 +84,7 @@ export async function saveVerifiedIdentity(uid, claims) {
       { merge: true },
     );
   });
+  await safeRefresh(db, uid);
   return { name, ageBand };
 }
 

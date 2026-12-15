@@ -1,5 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import PDFDocument from "pdfkit";
+import { fullNameOf } from "./public-identity.js";
 
 const BROWN = "#6B4226";
 const INK = "#1A1A1A";
@@ -41,13 +42,14 @@ function text(value, max) {
   return String(value || "").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
-export function buildInvoice({ intent, job, buyer, workerUser, business, now = new Date() }) {
+export function buildInvoice({ intent, job, buyer, workerUser, business, buyerFullName = "", workerFullName = "", now = new Date() }) {
   const seller = sellerConfig();
   const totalOre = Math.round(Number(intent.amount) || 0);
   const extra = intent.metadata?.feeModel === "extra";
   const workOre = extra ? Number(intent.metadata.workOre) || 0 : Math.max(0, totalOre - Math.round(totalOre * 0.1));
   const feeOre = extra ? Number(intent.metadata.feeOre) || 0 : Math.round(totalOre * 0.1);
-  const workerName = text(workerUser?.displayName || business?.companyName, 120) || "Utförare";
+  // The invoice carries the full legal names: the verified name, or the company name for a legal entity.
+  const workerName = text(workerFullName || workerUser?.verifiedName || business?.companyName || workerUser?.displayName, 120) || "Utförare";
   const when = text(job?.schedule?.when || job?.schedule?.date, 120);
   const address = text(job?.locationLabel, 200);
   const category = text(job?.category || job?.title, 80) || "Uppdrag";
@@ -60,7 +62,7 @@ export function buildInvoice({ intent, job, buyer, workerUser, business, now = n
     issuedAt: now.toISOString(),
     buyerId: text(intent.metadata?.customerId, 128),
     workerId: text(intent.metadata?.workerId, 128),
-    buyerName: text(buyer?.displayName, 80),
+    buyerName: text(buyerFullName || buyer?.verifiedName || buyer?.displayName, 80),
     buyerEmail: text(buyer?.email, 254),
     jobId: text(intent.metadata?.jobId, 128),
     offerId: text(intent.metadata?.offerId, 128),
@@ -117,12 +119,18 @@ export async function createInvoiceForIntent(db, stripe, intent) {
   const jobData = jobSnap?.exists ? { ...jobSnap.data() } : null;
   if (jobData && addressSnap?.exists && addressSnap.data()?.formattedAddress) jobData.locationLabel = addressSnap.data().formattedAddress;
   const label = await paymentMethodLabel(stripe, intent);
+  const [buyerFullName, workerFullName] = await Promise.all([
+    meta.customerId ? fullNameOf(db, meta.customerId) : "",
+    meta.workerId ? fullNameOf(db, meta.workerId) : "",
+  ]);
   const invoice = buildInvoice({
     intent: { ...intent, paymentMethodLabel: label },
     job: jobData,
     buyer: buyerSnap?.exists ? buyerSnap.data() : null,
     workerUser: workerSnap?.exists ? workerSnap.data() : null,
     business: businessSnap?.exists ? businessSnap.data() : null,
+    buyerFullName,
+    workerFullName,
   });
   const saved = await db.runTransaction(async (tx) => {
     const current = await tx.get(ref);

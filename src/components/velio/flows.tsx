@@ -8,6 +8,7 @@ import { capturePosition } from "@/lib/velio/geo";
 import { etaFromArea, geocodePlace, routeEta } from "@/lib/velio/route-eta";
 import { isCloudActive } from "@/lib/firebase/session";
 import { BookingChangeCard, CardActions, CardShell, ChatMeta, FinalPriceMessage, OnTheWayCard, TimeConfirmationCard } from "@/components/velio/chat-cards";
+import { CustomerCard, WorkerIdentityBlock } from "@/components/velio/identity-card";
 import { Bubble, ChatComposer, ChatHeader, DayDivider, PinnedJobStrip, StripAction, markThreadRead } from "@/components/velio/chat-chrome";
 import { cn } from "@/lib/cn";
 import { AppHeader } from "@/components/velio/header";
@@ -587,22 +588,27 @@ export function ProviderSheet() {
           </div>
         ) : null}
 
-        {provider.sellerKind === "private" ? (
-          <div className="mt-4 rounded-2xl border border-line bg-paper px-4 py-3 text-sm">
-            <p className="font-semibold">Privatperson</p>
-            <p className="mt-1 leading-relaxed text-muted">
-              Utföraren är privatperson. Skatt och RUT kan därför skilja sig mot ett uppdrag mot ett företag. VELIO har inte kontrollerat uppgifterna.
-            </p>
-          </div>
-        ) : provider.orgNumber || provider.companyName || provider.companyForm || provider.fTax ? (
-          <div className="mt-4 rounded-2xl border border-line bg-paper px-4 py-3 text-sm">
-            <p className="font-semibold">Företagsuppgifter</p>
-            <p className="mt-1 text-muted">Angivet av utföraren. VELIO har inte kontrollerat uppgifterna.</p>
-            {companyFormLabel(provider.companyForm) ? <p className="mt-2">{companyFormLabel(provider.companyForm)}</p> : null}
-            {provider.companyName ? <p className={companyFormLabel(provider.companyForm) ? "" : "mt-2"}>{provider.companyName}</p> : null}
-            {publicOrgNumber(provider.orgNumber) ? <p>Org.nr {publicOrgNumber(provider.orgNumber)}</p> : null}
-          </div>
-        ) : null}
+        <WorkerIdentityBlock
+          uid={provider.id}
+          fallback={
+            provider.sellerKind === "private" ? (
+              <div className="mt-4 rounded-2xl border border-line bg-paper px-4 py-3 text-sm">
+                <p className="font-semibold">Privatperson</p>
+                <p className="mt-1 leading-relaxed text-muted">
+                  Utföraren är privatperson. Skatt och RUT kan därför skilja sig mot ett uppdrag mot ett företag. VELIO har inte kontrollerat uppgifterna.
+                </p>
+              </div>
+            ) : provider.orgNumber || provider.companyName || provider.companyForm || provider.fTax ? (
+              <div className="mt-4 rounded-2xl border border-line bg-paper px-4 py-3 text-sm">
+                <p className="font-semibold">Företagsuppgifter</p>
+                <p className="mt-1 text-muted">Angivet av utföraren. VELIO har inte kontrollerat uppgifterna.</p>
+                {companyFormLabel(provider.companyForm) ? <p className="mt-2">{companyFormLabel(provider.companyForm)}</p> : null}
+                {provider.companyName ? <p className={companyFormLabel(provider.companyForm) ? "" : "mt-2"}>{provider.companyName}</p> : null}
+                {publicOrgNumber(provider.orgNumber) ? <p>Org.nr {publicOrgNumber(provider.orgNumber)}</p> : null}
+              </div>
+            ) : null
+          }
+        />
       </div>
       <div className="absolute inset-x-0 bottom-0 z-10 border-t border-line bg-cream/90 px-4 py-3 backdrop-blur-xl">
         {mine ? (
@@ -659,6 +665,12 @@ export function ChatSheet() {
   const peer = providerId ? peers[providerId] : null;
   const service = provider ? serviceById(provider.serviceId) : null;
   const messages = providerId ? (chats[providerId] ?? []) : [];
+  const chatJob = useVelio((state) => (providerId ? state.chatJobs[providerId] : undefined));
+  const chatParties = useVelio((state) => (chatJob ? state.bookingParties[chatJob] : undefined));
+  useEffect(() => {
+    // Full legal names appear once the booking is paid. The rules refuse the read before that, so a miss is normal.
+    if (chatJob) void import("@/lib/firebase/identity-cloud").then((m) => m.loadBookingParties(chatJob));
+  }, [chatJob, messages.length]);
   const [draft, setDraft] = useState("");
   const [help, setHelp] = useState<null | "menu" | "report" | "detail" | "change" | "rebook" | "problem" | "sure" | "cancel">(null);
   const [cancelReason, setCancelReason] = useState("");
@@ -723,12 +735,12 @@ export function ChatSheet() {
     <div className="absolute inset-0 z-30 flex h-full flex-col overflow-hidden bg-white">
       <ChatHeader
         name={provider.name}
-        subtitle={service?.name}
+        subtitle={[chatParties?.workerName && chatParties.workerName !== provider.name ? chatParties.workerName : "", service?.name].filter(Boolean).join(" · ")}
         status={cancelled ? "Avbokad" : finished ? "Klar" : status.label}
         statusTone={cancelled ? "muted" : "ok"}
         photo={provider.photo}
         initials={provider.initials}
-        verified
+        verified={!provider.demo}
         online={!cancelled && !finished}
         onBack={backToInbox}
         onProfile={() => setSheet("provider")}
@@ -1481,8 +1493,15 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
   const threadKey = providerId || "";
   const peer = threadKey ? peers[threadKey] : null;
   const marketplace = threadKey ? providerById(threadKey) : null;
-  const customerName = peer?.name || marketplace?.name || "kunden";
+  const customerIdentity = useVelio((state) => (threadKey ? state.identities[threadKey] ?? null : null));
+  const chatJobId = useVelio((state) => (threadKey ? state.chatJobs[threadKey] : undefined));
+  const parties = useVelio((state) => (chatJobId ? state.bookingParties[chatJobId] : undefined));
+  // A paid booking shows the customer's full name (jobs/{id}/private/parties). Before that only "Anna S.".
+  const customerName = parties?.customerName || customerIdentity?.publicName || peer?.name || marketplace?.name || "kunden";
   const messages = useVelio((state) => (threadKey ? state.chats[threadKey] ?? EMPTY_CHAT : EMPTY_CHAT));
+  useEffect(() => {
+    if (chatJobId) void import("@/lib/firebase/identity-cloud").then((m) => m.loadBookingParties(chatJobId));
+  }, [chatJobId, messages.length]);
   const tsec = useThreadSections(threadKey, messages);
   const secMessages = tsec.section.messages;
   const secKey = tsec.section.key;
@@ -1695,12 +1714,13 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
         status={cancelled ? "Avbokad" : "Aktiv nu"}
         statusTone={cancelled ? "muted" : "ok"}
         initials={initials}
-        verified
+        verified={customerIdentity?.verified === true}
         online={!cancelled}
         onBack={onClose}
         onCall={() => threadKey && openCallSheet({ peerId: threadKey, peerName: customerName })}
         onMore={() => { setCancelReason(""); setMoreOpen(true); }}
       />
+      <CustomerCard uid={threadKey} />
       <PinnedJobStrip
         image={serviceById(linkedJob?.serviceId)?.imageThumb ?? asset("/velio/categories/annat-thumb.webp")}
         title={jobService}
@@ -3192,7 +3212,7 @@ export function BankIdGateSheet() {
       >
         <div className="mx-auto mb-4 h-[3px] w-9 rounded-full bg-line" />
         <h2 className="font-serif text-[1.85rem] leading-none font-semibold tracking-tight">Verifiera dig</h2>
-        <p className="mt-2 text-sm leading-relaxed text-muted">Ett snabbt steg innan vi skickar. Det du har fyllt i finns kvar.</p>
+        <p className="mt-2 text-sm leading-relaxed text-muted">Ett snabbt steg innan vi skickar: du visar ID-handling och tar en selfie. Det du har fyllt i finns kvar. Andra ser bara ditt förnamn och första bokstaven i efternamnet.</p>
         <div className="mt-4">
           <IdentityChoice onStripeVerified={() => resumeBankIdGate()} onBankIdVerified={() => resumeBankIdGate()} />
         </div>

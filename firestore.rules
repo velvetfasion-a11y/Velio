@@ -242,7 +242,7 @@ service cloud.firestore {
 
     // Identity fields written only by the BankID API with the Admin SDK.
     function serverIdentityFields() {
-      return ['idVerified', 'idMethod', 'idStatus', 'stripeVerificationSessionId', 'verifiedName', 'idVerifiedAt', 'personnummerHash',
+      return ['idVerified', 'idMethod', 'idStatus', 'stripeVerificationSessionId', 'verifiedName', 'verifiedNameSource', 'idVerifiedAt', 'personnummerHash',
         'ageBand', 'dob', 'guardian', 'youthApproval', 'dac7Status', 'fSkattStatus'];
     }
 
@@ -388,7 +388,7 @@ service cloud.firestore {
 
     function isValidUser(data) {
       return hasRequiredFields(['uid', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'companyForm', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'stripeVerificationSessionId', 'verifiedName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'guardian', 'youthApproval', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'companyForm', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'stripeVerificationSessionId', 'verifiedName', 'verifiedNameSource', 'firstName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'guardian', 'youthApproval', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'createdAt', 'updatedAt']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         isValidTimestamp(data.createdAt) &&
@@ -397,6 +397,7 @@ service cloud.firestore {
         (!('email' in data) || data.email == '' || isValidEmail(data.email)) &&
         isValidOptionalString(data, 'phone', 0, 32) &&
         isValidOptionalString(data, 'displayName', 1, 80) &&
+        isValidOptionalString(data, 'firstName', 1, 40) &&
         (!('accountType' in data) || data.accountType in ['private', 'business']) &&
         isValidOptionalString(data, 'orgNumber', 0, 32) &&
         (!('companyForm' in data) || data.companyForm in ['aktiebolag', 'enskild_firma', 'handelsbolag', 'kommanditbolag', 'ekonomisk_forening']) &&
@@ -419,8 +420,34 @@ service cloud.firestore {
         (!('stripeRequirements' in data) || data.stripeRequirements is list);
     }
 
+    // ---- Public names. publicIdentity/{uid} is written by velio-api only (Admin SDK). ----
+    function publicIdentityDoc(uid) {
+      return get(/databases/$(database)/documents/publicIdentity/$(uid)).data;
+    }
+
+    function hasPublicIdentity() {
+      return exists(/databases/$(database)/documents/publicIdentity/$(request.auth.uid));
+    }
+
+    // A client can only carry the server-set public name: "Anna S." (or the company name for a legal entity).
+    function carriesPublicName(name) {
+      return hasPublicIdentity() && name == publicIdentityDoc(request.auth.uid).publicName;
+    }
+
+    // Finished ID check (Stripe Identity, or BankID when switched on), set server-side on users/{uid}.
+    function isIdVerified() {
+      let user = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return user.get('idVerified', false) == true && user.get('idMethod', '') in ['stripe_identity', 'bankid'];
+    }
+
+    // Publishing as a worker needs the ID check. Unpublished drafts do not.
+    function mayPublish(data) {
+      return data.published != true || isIdVerified();
+    }
+
     function isValidProfile(data) {
       return hasRequiredFields(['uid', 'displayName', 'published', 'createdAt', 'updatedAt']) &&
+        carriesPublicName(data.displayName) && mayPublish(data) &&
         hasOnlyAllowedFields(['uid', 'displayName', 'photoURL', 'bio', 'categories', 'city', 'published', 'createdAt', 'updatedAt', 'rating', 'reviewCount']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
@@ -440,6 +467,7 @@ service cloud.firestore {
 
     function isValidProfileUpdate(data) {
       return hasRequiredFields(['uid', 'displayName', 'published', 'createdAt', 'updatedAt']) &&
+        carriesPublicName(data.displayName) && mayPublish(data) &&
         hasOnlyAllowedFields(['uid', 'displayName', 'photoURL', 'bio', 'categories', 'city', 'published', 'createdAt', 'updatedAt', 'rating', 'reviewCount']) &&
         data.uid is string &&
         data.displayName is string &&
@@ -457,6 +485,7 @@ service cloud.firestore {
 
     function isValidBusiness(data) {
       return hasRequiredFields(['uid', 'companyName', 'published', 'createdAt', 'updatedAt']) &&
+        carriesPublicName(data.companyName) && mayPublish(data) &&
         hasOnlyAllowedFields(['uid', 'companyName', 'companyForm', 'description', 'services', 'serviceArea', 'photoURL', 'published', 'profileVisibility', 'createdAt', 'updatedAt', 'lat', 'lng', 'radiusKm', 'idVerified']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
@@ -535,6 +564,8 @@ service cloud.firestore {
         data.rating <= 5 &&
         isValidOptionalString(data, 'text', 0, 1000) &&
         isValidOptionalString(data, 'reviewerName', 0, 80) &&
+        (!('reviewerName' in data) || data.reviewerName == '' || (hasPublicIdentity() &&
+          (data.reviewerName == publicIdentityDoc(request.auth.uid).shortName || data.reviewerName == publicIdentityDoc(request.auth.uid).shortName.split(' ')[0]))) &&
         isValidOptionalString(data, 'jobId', 0, 128) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
@@ -876,6 +907,13 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // What other people may see of an account: shortName, verified badge, member since, completed jobs, rating.
+    // Written only by velio-api. Signed-in users read it; a company card (name + org nr) is public like the Bolagsverket record.
+    match /publicIdentity/{userId} {
+      allow read: if isAuthenticated() || resource.data.kind == 'company';
+      allow write: if false;
+    }
+
     match /profiles/{userId} {
       allow read: if (resource.data.published == true) || isOwner(userId) || isAdmin();
       allow create: if isOwner(userId) &&
@@ -1058,7 +1096,7 @@ service cloud.firestore {
         resource.data.get('workerId', '') == request.auth.uid ||
         isAdmin()
       );
-      allow create: if isAuthenticated() && accountIsOpen() &&
+      allow create: if isAuthenticated() && accountIsOpen() && isIdVerified() &&
         request.resource.data.ownerId == request.auth.uid &&
         isValidJob(request.resource.data) &&
         request.resource.data.status == 'open' &&
@@ -1087,6 +1125,12 @@ service cloud.firestore {
         jobDeletable();
 
       // Exact street address + exact position. Owner always; worker after the booking is confirmed.
+      // Full legal names of both sides, written by velio-api when the booking is paid. Owner and booked worker only.
+      match /private/parties {
+        allow read: if isJobOwner(jobId) || (isAssignedWorker(jobId) && jobIsBooked(jobId));
+        allow write: if false;
+      }
+
       match /private/address {
         allow read: if isJobOwner(jobId) || (isAssignedWorker(jobId) && jobIsBooked(jobId));
         allow create, update: if (isJobOwner(jobId) || (isAssignedWorker(jobId) && jobIsBooked(jobId))) &&

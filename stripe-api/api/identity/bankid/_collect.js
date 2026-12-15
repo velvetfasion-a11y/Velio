@@ -4,6 +4,7 @@ import { adminDb, userFromRequest } from "../../../lib/firebase.js";
 import { loginSessionKey, readLoginSessionId, signInWithBankIdClaims, wantsLogin } from "../../../lib/bankid-login.js";
 import { saveVerifiedIdentity } from "../../../lib/identity-store.js";
 import { clientOrderFields, clientStatusBody, iduraConfigured, pollHeadless } from "../../../lib/idura.js";
+import { bankidEnabled } from "../../../lib/idura-env.js";
 import { clientError } from "../../../lib/api-errors.js";
 
 function wantsCancel(req) {
@@ -58,7 +59,7 @@ async function pollOrder(ref, data) {
 }
 
 async function collectLogin(req, res) {
-  if (!iduraConfigured()) {
+  if (!bankidEnabled() || !iduraConfigured()) {
     return res.status(200).json({ configured: false, provider: "idura", status: "unavailable", message: "BankID kommer snart" });
   }
   const sessionId = readLoginSessionId(req);
@@ -113,7 +114,7 @@ export default async function handler(req, res) {
   try {
     if (wantsLogin(req)) return await collectLogin(req, res);
     const user = await userFromRequest(req);
-    if (!iduraConfigured()) {
+    if (!bankidEnabled() || !iduraConfigured()) {
       return res.status(200).json({ configured: false, provider: "idura", status: "unavailable", message: "BankID kommer snart" });
     }
     const ref = adminDb().collection("identitySessions").doc(user.uid);

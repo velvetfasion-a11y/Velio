@@ -5,6 +5,7 @@ import { upsertAlert } from "../../lib/alerts.js";
 import { cancelJobForUser } from "../../lib/cancel-job.js";
 import { applyBookingChangeForUser } from "../../lib/booking-change.js";
 import { notifyForUser, registerDevice, unregisterDevice } from "../../lib/push.js";
+import { syncIdentityForUser } from "../../lib/public-identity.js";
 
 function parts(req) {
   const value = req.query.p || req.query.path;
@@ -34,6 +35,8 @@ export default async function handler(req, res) {
       const result = await notifyForUser(db, user.uid, req.body || {});
       return res.status(200).json({ ok: true, sent: result?.sent || 0 });
     }
+    // Public name card (publicIdentity/{uid}): the app calls this after sign-in, after the first name is saved and before a worker publishes.
+    if (root === "identity" && id === "sync") return res.status(200).json(await syncIdentityForUser(db, user.uid, req.body || {}));
     if (root === "threads" && !id) {
       const text = String(req.body?.text || "").trim().slice(0, 4000);
       if (text.length < 2) return res.status(400).json({ error: "Skriv ett meddelande" });

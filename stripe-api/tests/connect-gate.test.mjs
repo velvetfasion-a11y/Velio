@@ -9,7 +9,7 @@ const COMPLETE = { stripeAccountId: "acct_ok", stripeOnboardingStatus: "complete
 function seed(worker, offerExtra = {}) {
   return fakeDb({
     offers: { o1: { jobId: "j1", jobOwnerId: "cust", ownerId: "w1", status: "accepted", amount: 500, ...offerExtra } },
-    users: worker ? { w1: worker } : {},
+    users: { cust: { idVerified: true, idMethod: "stripe_identity" }, ...(worker ? { w1: worker } : {}) },
     jobs: { j1: { ownerId: "cust", status: "open" } },
   });
 }
@@ -114,7 +114,7 @@ test("checkout refuses an offer on a job another worker already holds, and says 
   ]) {
     const db = fakeDb({
       offers: { o1: { jobId: "j1", jobOwnerId: "cust", ownerId: "w1", status: "pending", amount: 500 } },
-      users: { w1: COMPLETE },
+      users: { cust: { idVerified: true, idMethod: "stripe_identity" }, w1: COMPLETE },
       jobs: { j1: job },
     });
     const stripe = fakeStripe();

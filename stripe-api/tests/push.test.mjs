@@ -29,7 +29,9 @@ function recorder(status = 200, reason = "") {
 }
 
 const seed = (extra = {}) => ({
-  profiles: { cust: { displayName: "Anna" }, w1: { displayName: "Bo Bygg" } },
+  // Pushes carry the public name (shortName), never the full legal name kept in users/{uid}.
+  users: { cust: { displayName: "Anna Svensson", verifiedName: "Anna Svensson" }, w1: { displayName: "Bo Byggare" } },
+  publicIdentity: { cust: { shortName: "Anna S.", publicName: "Anna S." }, w1: { shortName: "Bo B.", publicName: "Bo B." } },
   pushTokens: { [T1]: { uid: "w1", env: "production" }, [T2]: { uid: "cust", env: "production" } },
   chats: { c1: { participantIds: ["cust", "w1"] } },
   "chats/c1/messages": {
@@ -68,7 +70,7 @@ test("a new booking message pushes the worker once, never the sender", async () 
   assert.equal(result.sent, 1);
   assert.deepEqual(rec.calls[0].devices.map((d) => d.token), [T1]);
   assert.equal(rec.calls[0].payload.aps.alert.title, "Ny bokningsförfrågan");
-  assert.equal(rec.calls[0].payload.aps.alert.body, "Anna: Tvätta fönstren på baksidan");
+  assert.equal(rec.calls[0].payload.aps.alert.body, "Anna S.: Tvätta fönstren på baksidan");
   assert.deepEqual(rec.calls[0].payload.velio, { kind: "chat", peer: "cust", chatId: "c1", jobId: "j1" });
   const again = await notifyForUser(db, "cust", { kind: "message", chatId: "c1", messageId: "m1" }, { send: rec.send });
   assert.equal(again.duplicate, true);

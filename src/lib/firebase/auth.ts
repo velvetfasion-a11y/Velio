@@ -31,7 +31,8 @@ export function authReady() {
 
 /** Remember the name typed on Skapa konto before Auth creates the user. */
 export function rememberSignupName(name: string) {
-  pendingSignupName = name.trim().slice(0, 80);
+  // Only the first name is kept. The public name comes from the verified ID, never from what is typed here.
+  pendingSignupName = name.trim().split(/\s+/)[0]?.slice(0, 40) ?? "";
 }
 
 export function takeSignupName() {
@@ -44,7 +45,7 @@ export async function signUpWithEmail(email: string, password: string, name: str
   rememberSignupName(name);
   await authReady();
   const cred = await createUserWithEmailAndPassword(firebaseAuth(), email.trim(), password);
-  const displayName = name.trim().slice(0, 80);
+  const displayName = name.trim().split(/\s+/)[0]?.slice(0, 40) ?? "";
   if (displayName) await updateProfile(cred.user, { displayName });
   return cred.user;
 }

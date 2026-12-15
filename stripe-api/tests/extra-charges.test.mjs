@@ -18,7 +18,7 @@ const job = (extra = {}) => ({
   amountOre: 55000, workOre: 50000, status: "assigned", ...extra,
 });
 const pending = (extra = {}) => ({ jobId: "j1", workerId: "w1", customerId: "cust", amount: 300, reason: "Byte av rör", status: "pending", ...extra });
-const seed = (jobExtra, exExtra) => ({ users: { w1: { stripeAccountId: "acct_w1" } }, jobs: { j1: job(jobExtra) }, [EX]: { e1: pending(exExtra) } });
+const seed = (jobExtra, exExtra) => ({ users: { w1: { stripeAccountId: "acct_w1" }, cust: { idVerified: true, idMethod: "stripe_identity" } }, jobs: { j1: job(jobExtra) }, [EX]: { e1: pending(exExtra) } });
 
 test("validExtra: whole kronor 1..100000 and a 1..200 char reason", () => {
   assert.equal(validExtra({ amount: 300, reason: "Rör" }), true);

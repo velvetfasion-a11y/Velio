@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { ArrowLeft, X } from "lucide-react";
 import { authErrorSv, sendReset, signInWithEmail, signInWithGoogle, signUpWithEmail } from "@/lib/firebase/auth";
 import { useVelio } from "@/lib/velio/store";
+import { firstNameOf } from "@/lib/velio/identity";
 import { isProductionHost, useBankIdConfigured } from "@/lib/velio/bankid-gate";
 import { BankIdLogin } from "@/components/velio/bankid-verify";
 
@@ -12,14 +13,11 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
   const setAuthError = useVelio((state) => state.setAuthError);
   const bankIdAfterLogin = useVelio((state) => state.bankIdAfterLogin);
   const bankIdConfigured = useBankIdConfigured();
-  // Real users never see a dead BankID button: hidden on velio.nu until the API reports BankID ready.
+  // Stripe Identity is the live ID check. BankID stays hidden until velio-api reports it ready:
+  // set BANKID_ENABLED=true (plus the Idura keys) on velio-api. No app change needed.
   const sandboxHost = typeof window !== "undefined" && !isProductionHost();
-  // Hidden while Swedbank reviews Production BankID (Idura is still test mode).
-  // The button and helper text stay in this file. Re-enable once Production BankID
-  // is approved by setting this to true.
-  const bankIdLoginVisible = false;
-  const showBankId = bankIdLoginVisible && (bankIdConfigured === true || sandboxHost);
-  const bankIdSandbox = sandboxHost && bankIdConfigured !== true;
+  const showBankId = bankIdConfigured === true;
+  const bankIdSandbox = sandboxHost && bankIdConfigured !== true && showBankId;
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<Step>(start);
   const [email, setEmail] = useState("");
@@ -62,7 +60,13 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
         setHint("Om adressen finns hos oss skickar vi en länk för att välja ett nytt lösenord.");
         return;
       }
-      if (mode === "up") await signUpWithEmail(chosen, password, name);
+      if (mode === "up") {
+        if (!firstNameOf(name)) {
+          setLocalError("Skriv ditt förnamn.");
+          return;
+        }
+        await signUpWithEmail(chosen, password, firstNameOf(name));
+      }
       else await signInWithEmail(chosen, password);
     } catch (error) {
       setLocalError(authErrorSv(error));
@@ -146,7 +150,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
               Skapa ett konto eller logga in med lösenord. Glömt lösenord skickar en återställningslänk.
             </p>
             <div className="mt-5 space-y-3">
-              <Field label="Namn" value={name} onChange={setName} placeholder="För- och efternamn" autoComplete="name" />
+              <Field label="Förnamn" value={name} onChange={setName} placeholder="Ditt förnamn" autoComplete="given-name" />
               <Field label="E-post" value={email} onChange={setEmail} placeholder="namn@example.com" type="email" autoComplete="email" />
               <Field label="Lösenord" value={password} onChange={setPassword} placeholder="Minst 6 tecken" type="password" autoComplete="current-password" />
             </div>

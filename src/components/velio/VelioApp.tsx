@@ -8,6 +8,7 @@ import { AppHeader } from "@/components/velio/header";
 import { unreadCount } from "@/components/velio/chat-chrome";
 import { Toast } from "@/components/velio/ui";
 import { paymentsConnected } from "@/lib/stripe/config";
+import { FirstNameSheet } from "@/components/velio/first-name";
 
 /*
  * Only the shell, Home and Toast ship in the first app chunk. Every other screen and sheet is its own
@@ -194,6 +195,8 @@ export function VelioApp() {
   // "Fortsätt med BankID" signs in with Google or e-mail first, then opens BankID verification.
   const bankIdAfterLogin = useVelio((state) => state.bankIdAfterLogin);
   const bankIdGate = useVelio((state) => state.bankIdGate);
+  // Signed in, public card loaded, and still no first name: ask for it once.
+  const needsFirstName = useVelio((state) => state.myIdentity?.shortName === "Medlem" && !state.firstName);
   useEffect(() => {
     if (!ready || !loggedIn || !bankIdAfterLogin) return;
     useVelio.setState({ bankIdAfterLogin: false, sheet: "bankid" });
@@ -343,6 +346,7 @@ export function VelioApp() {
             ) : null}
             {sheet === "bankid" ? <BankIdSheet /> : null}
             {bankIdGate && loggedIn ? <BankIdGateSheet /> : null}
+            {needsFirstName && loggedIn ? <FirstNameSheet /> : null}
             {sheet === "onboard" ? <BusinessSetup /> : null}
             <HomeSheets />
             <CallHost />

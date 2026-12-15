@@ -39,6 +39,7 @@ import { isCloudActive, setPreferCustomer } from "@/lib/firebase/session";
 import { emptyWallet, type WalletState } from "@/lib/velio/wallet";
 import { isPersonnummerShaped, type CompanyFormId } from "@/lib/velio/company";
 import { hasLiveIdentity, liveIdentityPublishToast } from "@/lib/velio/identity-label";
+import { firstNameOf, type BookingParties, type PublicIdentity } from "@/lib/velio/identity";
 import type { ServiceOffer, ServicePriceType } from "@/lib/velio/price";
 
 function mapSyncedMessages(
@@ -533,6 +534,12 @@ type VelioState = {
   idMethod: string | null;
   idStatus: string | null;
   verifiedName: string | null;
+  /** The first name the person gave at sign-up (users/{uid}.firstName). Null = not asked yet. */
+  firstName: string | null;
+  /** Own public card, other people's cards and the full names of paid bookings. Read from Firestore, never persisted. */
+  myIdentity: PublicIdentity | null;
+  identities: Record<string, PublicIdentity>;
+  bookingParties: Record<string, BookingParties>;
   /** Server-derived from BankID (users/{uid}.ageBand). Never set by the client. */
   ageBand: "adult" | "youth_16_17" | "minor_13_15" | "under_13" | null;
   /** Open BankID right after the person signs in. Never persisted. */
@@ -803,6 +810,10 @@ export const useVelio = create<VelioState>()(
       idMethod: null,
       idStatus: null,
       verifiedName: null,
+      firstName: null,
+      myIdentity: null,
+      identities: {},
+      bookingParties: {},
       ageBand: null,
       bankIdAfterLogin: false,
       bankIdGate: false,
@@ -1011,7 +1022,8 @@ export const useVelio = create<VelioState>()(
                       if (data.peer && get().accountId === user.uid) get().openThread(data.peer);
                     }),
                   );
-                  const name = publicDisplayName(displayName) || publicDisplayName(user.displayName) || publicDisplayName(user.email?.split("@")[0]);
+                  // Never the Google name or the mailbox prefix: the name comes from the first name the person gave.
+                  const name = firstNameOf(displayName);
                   set({
                     loggedIn: true,
                     authReady: true,
@@ -1846,7 +1858,7 @@ export const useVelio = create<VelioState>()(
                 sheet: "chat",
                 peers: {
                   ...get().peers,
-                  [ownerId]: { id: ownerId, name: job.ownerName || "Kund", providerId: null },
+                  [ownerId]: { id: ownerId, name: get().identities[ownerId]?.publicName || job.ownerName || "Kund", providerId: null },
                 },
               });
               get().showToast("Offerten är skickad");
@@ -2035,7 +2047,7 @@ export const useVelio = create<VelioState>()(
           void (async () => {
             try {
               const { saveCloudReview } = await import("@/lib/firebase/cloud");
-              await saveCloudReview({ workerId: providerId, rating, reviewerName: get().profile.name });
+              await saveCloudReview({ workerId: providerId, rating, reviewerName: get().myIdentity?.shortName || firstNameOf(get().profile.name) });
             } catch {
               get().showToast("Betyget sparades bara på den här enheten");
             }

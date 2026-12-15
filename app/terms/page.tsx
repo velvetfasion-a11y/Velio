@@ -25,7 +25,7 @@ export default function TermsPage() {
         <h2>2. Konto</h2>
         <ul>
           <li>Du ansvarar för att uppgifterna i ditt konto är korrekta och för att hålla dina inloggningsuppgifter hemliga.</li>
-          <li>Vissa funktioner, till exempel att boka eller publicera uppdrag, kan kräva att du verifierar dig med BankID.</li>
+          <li>Vissa funktioner, till exempel att boka eller publicera uppdrag, kan kräva att du verifierar dig med ID-handling och selfie (eller med BankID när det finns).</li>
           <li>Du kan radera ditt konto när du vill under Inställningar i appen.</li>
         </ul>
 

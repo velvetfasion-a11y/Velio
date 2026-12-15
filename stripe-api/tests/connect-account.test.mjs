@@ -121,7 +121,7 @@ test("onboarding link returns to velio.nu", async () => {
 test("checkout re-checks Stripe when the stored worker status is stale (missed webhook)", async () => {
   const db = fakeDb({
     offers: { o1: { jobId: "j1", jobOwnerId: "cust", ownerId: "w1", status: "accepted", amount: 500 } },
-    users: { w1: { uid: "w1", stripeAccountId: "acct_ok", stripeOnboardingStatus: "pending" } },
+    users: { cust: { idVerified: true, idMethod: "stripe_identity" }, w1: { uid: "w1", stripeAccountId: "acct_ok", stripeOnboardingStatus: "pending" } },
     jobs: { j1: { ownerId: "cust", status: "open" } },
   });
   const stripe = connectStripe({ acct_ok: ACTIVE });
@@ -161,7 +161,7 @@ test("enskild firma opens an individual Connect account, aktiebolag opens a comp
 test("checkout still refuses when the worker's account is missing in the active mode", async () => {
   const db = fakeDb({
     offers: { o1: { jobId: "j1", jobOwnerId: "cust", ownerId: "w1", status: "accepted", amount: 500 } },
-    users: { w1: { uid: "w1", stripeAccountId: "acct_test_old", stripeOnboardingStatus: "pending" } },
+    users: { cust: { idVerified: true, idMethod: "stripe_identity" }, w1: { uid: "w1", stripeAccountId: "acct_test_old", stripeOnboardingStatus: "pending" } },
     jobs: { j1: { ownerId: "cust", status: "open" } },
   });
   const stripe = connectStripe({});

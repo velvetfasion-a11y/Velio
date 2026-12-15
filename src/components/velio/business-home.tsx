@@ -79,6 +79,7 @@ export function BusinessHome() {
   const directory = useVelio((state) => state.directory);
   const listing = useVelio((state) => state.listing);
   const posted = useVelio((state) => state.posted);
+  const identities = useVelio((state) => state.identities);
   const wallet = useVelio((state) => state.wallet);
   const [open, setOpen] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -170,7 +171,7 @@ export function BusinessHome() {
           title: job.text,
           place: job.address,
           when: job.when,
-          tag: job.ownerName || "Kund",
+          tag: identities[job.ownerId ?? ""]?.verified ? (identities[job.ownerId ?? ""]?.shortName || "Kund") + " · Verifierad" : identities[job.ownerId ?? ""]?.shortName || job.ownerName || "Kund",
           price: jobPriceCard(job),
           priceDetail: jobPriceDetail(job),
           category: serviceById(job.serviceId)?.name ?? "Uppdrag",

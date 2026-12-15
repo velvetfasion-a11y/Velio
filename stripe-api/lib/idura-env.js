@@ -45,6 +45,14 @@ export function iduraAcrValues({ device = "", raw } = {}) {
   return ACR_BANKID;
 }
 
+/**
+ * BankID is hidden until BANKID_ENABLED=true is set on velio-api (Stripe Identity is the live method until Idura is approved).
+ * Flip the variable and redeploy; no code change.
+ */
+export function bankidEnabled(env = process.env) {
+  return /^(1|true|yes|on)$/i.test(String(env.BANKID_ENABLED || "").trim());
+}
+
 export function iduraReadiness(env = process.env) {
   if (!iduraConfigured(env)) return { ready: false, environment: "unconfigured", missing: "idura" };
   return { ready: true, environment: iduraEnvironment(env.IDURA_DOMAIN), missing: "" };

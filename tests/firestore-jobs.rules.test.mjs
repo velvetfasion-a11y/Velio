@@ -25,7 +25,7 @@ beforeEach(async () => {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
-    for (const uid of ["cust", "w1", "w2", "stranger"]) await setDoc(doc(db, "users", uid), { uid, status: "active" });
+    for (const uid of ["cust", "w1", "w2", "stranger"]) await setDoc(doc(db, "users", uid), { uid, status: "active", idVerified: true, idMethod: "stripe_identity" });
     await setDoc(doc(db, "jobs", "open1"), job());
     await setDoc(doc(db, "jobs", "open2"), job({ ownerId: "cust2" }));
     await setDoc(doc(db, "jobs", "assigned1"), job({ status: "assigned", workerId: "w1" }));

@@ -2,6 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { WORKER_NOT_PAYABLE, workerNotPayableReason } from "./connect-gate.js";
 import { refreshConnectStatus } from "./connect-account.js";
 import { breakdownFromSek } from "./money.js";
+import { requireVerifiedIdentity } from "./public-identity.js";
 
 const CANCELABLE = new Set(["requires_payment_method", "requires_confirmation", "requires_action", "requires_capture"]);
 
@@ -46,6 +47,8 @@ function reply(intent, feeOre, workOre) {
  */
 export async function preparePaymentIntent({ db, stripe, uid, offerId }) {
   if (!offerId) fail(400, "offerId saknas");
+  // Booking and paying need a finished ID check (Stripe Identity, or BankID when it is on).
+  await requireVerifiedIdentity(db, uid);
   const offerSnap = await db.collection("offers").doc(offerId).get();
   if (!offerSnap.exists) fail(404, "Offerten finns inte");
   const offer = offerSnap.data();

@@ -1,6 +1,7 @@
 import { connect } from "node:http2";
 import { createPrivateKey, sign } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
+import { publicNameOf } from "./public-identity.js";
 
 /**
  * Real iOS push notifications for VELIO, sent straight to Apple (APNs, token auth with a .p8 key).
@@ -158,17 +159,9 @@ function trim(text, max) {
   return value.length > max ? value.slice(0, max - 1).trimEnd() + "…" : value;
 }
 
+/** The name other people see: shortName ("Anna S."), or the company name. Never the full legal name. */
 export async function displayName(db, uid) {
-  for (const col of ["profiles", "users"]) {
-    try {
-      const snap = await db.collection(col).doc(uid).get();
-      const name = snap.exists ? trim(snap.data().displayName, 40) : "";
-      if (name) return name;
-    } catch {
-      /* Try the next source. */
-    }
-  }
-  return "VELIO";
+  return trim(await publicNameOf(db, uid, "VELIO"), 40);
 }
 
 /** Sends to every device of the given users (never the actor). Removes tokens Apple says are dead. */

@@ -1,6 +1,7 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { upsertAlert } from "./alerts.js";
 import { breakdownFromSek, workerPartOfRefundOre } from "./money.js";
+import { requireVerifiedIdentity } from "./public-identity.js";
 
 /**
  * Tilläggsbelopp: when a booked job grows, the assigned worker adds an extra amount
@@ -51,6 +52,7 @@ function reply(intent, extraId, feeOre, workOre) {
  * customer confirms this one in the same in-app payment sheet.
  */
 export async function prepareExtraChargePayment({ db, stripe, uid, jobId, extraId }) {
+  await requireVerifiedIdentity(db, uid);
   if (!jobId || !extraId) fail(400, "jobId och extraId krävs");
   const jobSnap = await db.collection("jobs").doc(jobId).get();
   if (!jobSnap.exists) fail(404, "Uppdraget finns inte");

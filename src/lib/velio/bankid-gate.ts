@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { paymentsApiBase } from "@/lib/stripe/config";
+import { hasLiveIdentity } from "@/lib/velio/identity-label";
 import { useVelio } from "@/lib/velio/store";
 
 export type BankIdStatus = {
@@ -81,26 +82,23 @@ export function isProductionHost() {
 let pending: (() => void) | null = null;
 
 /**
- * Runs `action` now, or first asks for BankID when the person is signed in, not verified,
- * and BankID is really configured. Unconfigured BankID never blocks bookings or posts.
+ * Runs `action` now, or first asks the person to verify their identity (Stripe Identity: ID document + live selfie;
+ * BankID too once BANKID_ENABLED is switched on in velio-api). There is no skip: posting, booking/paying and
+ * publishing as a worker all need a finished check, and velio-api and the Firestore rules enforce the same.
  * The caller's sheet stays mounted underneath, so nothing typed is lost.
  */
-export function runWithBankId(action: () => void) {
+export function runWithIdentity(action: () => void) {
   const state = useVelio.getState();
-  if (!state.loggedIn || state.idVerified) {
+  if (!state.loggedIn || hasLiveIdentity(state.idVerified, state.idMethod)) {
     action();
     return;
   }
-  void fetchBankIdConfigured().then((configured) => {
-    const now = useVelio.getState();
-    if (!configured || now.idVerified) {
-      action();
-      return;
-    }
-    pending = action;
-    useVelio.setState({ bankIdGate: true });
-  });
+  pending = action;
+  useVelio.setState({ bankIdGate: true });
 }
+
+/** Old name, same behaviour. */
+export const runWithBankId = runWithIdentity;
 
 export function resumeBankIdGate() {
   const action = pending;

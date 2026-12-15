@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminAuth, adminDb } from "./firebase.js";
 import { normalizePersonalNumber, personalNumberLookupHash, personalNumberSecret } from "./personal-number.js";
 import { saveVerifiedIdentity } from "./identity-store.js";
+import { firstNameOf } from "./public-identity.js";
 
 /**
  * Standalone "Fortsätt med BankID" login (no Firebase user yet).
@@ -75,7 +76,7 @@ export async function signInWithBankIdClaims(claims) {
   let created = false;
   if (!uid) {
     const name = String(claims.name || [claims.given_name, claims.family_name].filter(Boolean).join(" ")).slice(0, 80);
-    const user = await adminAuth().createUser({ ...(name ? { displayName: name } : {}) });
+    const user = await adminAuth().createUser({ ...(firstNameOf(name) ? { displayName: firstNameOf(name) } : {}) });
     const other = await claimPersonnummerUid(db, lookupRef, user.uid);
     if (!other) {
       uid = user.uid;

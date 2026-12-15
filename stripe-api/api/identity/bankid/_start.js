@@ -3,11 +3,12 @@ import { userFromRequest, adminDb } from "../../../lib/firebase.js";
 import { FieldValue } from "firebase-admin/firestore";
 import { piiConfigured } from "../../../lib/personal-number.js";
 import { clientIp, clientOrderFields, iduraReadiness, startHeadless } from "../../../lib/idura.js";
+import { bankidEnabled } from "../../../lib/idura-env.js";
 import { loginSessionKey, newLoginSessionId, wantsLogin } from "../../../lib/bankid-login.js";
 import { clientError } from "../../../lib/api-errors.js";
 
 const notReadyMessage = {
-  idura: "BankID aktiveras när Idura-nycklarna är inlagda.",
+  idura: "BankID är inte aktiverat ännu. Verifiera med ID-handling i stället.",
   pii_secret: "BankID aktiveras när krypteringsnyckeln är inlagd.",
 };
 
@@ -28,7 +29,7 @@ export default async function handler(req, res) {
   try {
     const login = wantsLogin(req);
     const user = login ? null : await userFromRequest(req);
-    const idura = iduraReadiness();
+    const idura = bankidEnabled() ? iduraReadiness() : { ready: false, missing: "idura" };
     if (!idura.ready) {
       return res.status(200).json({ configured: false, provider: "idura", reason: idura.missing, message: notReadyMessage[idura.missing] });
     }

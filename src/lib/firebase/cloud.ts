@@ -21,7 +21,8 @@ import {
 } from "firebase/firestore";
 import { firebaseAuth, firebaseDb } from "@/lib/firebase/client";
 import { errorCode, takeSignupName } from "@/lib/firebase/auth";
-import { chooseDisplayName } from "@/lib/firebase/display-name";
+import { ensureIdentities, forgetIdentities, syncPublicIdentity, watchOwnIdentity } from "@/lib/firebase/identity-cloud";
+import { firstNameOf } from "@/lib/velio/identity";
 import { setCloudActive, setPreferCustomer, prefersCustomer } from "@/lib/firebase/session";
 import { notifyPush } from "@/lib/velio/push";
 import { isCompanyFormId, type CompanyFormId } from "@/lib/velio/company";
@@ -354,8 +355,9 @@ export async function saveCloudReview(input: { workerId: string; rating: number;
   };
   const text = input.text?.trim().slice(0, 1000);
   if (text) payload.text = text;
-  const name = input.reviewerName?.trim().split(/\s+/)[0]?.slice(0, 80);
-  if (name) payload.reviewerName = name;
+  // The reviewer's public short name ("Anna S."), as the rules require.
+  const name = useVelio.getState().myIdentity?.shortName || firstNameOf(input.reviewerName);
+  if (name) payload.reviewerName = name.slice(0, 80);
   if (input.jobId) payload.jobId = input.jobId.slice(0, 128);
   await setDoc(ref, payload);
 }
@@ -555,6 +557,7 @@ function scheduleJobCoords(id: string) {
 function emitJobs() {
   if (!openJobsReady || !ownJobsReady) return;
   useVelio.setState({ posted: [...jobBuffer.values()] });
+  void ensureIdentities([...jobBuffer.values()].map((job) => job.ownerId ?? ""));
 }
 
 function offerFromDoc(id: string, data: DocumentData): CloudOffer {
@@ -577,47 +580,57 @@ function rememberChat(peer: string, id: string, jobId?: string) {
   if (jobId && state.chatJobs?.[peer] !== jobId) useVelio.setState({ chatJobs: { ...state.chatJobs, [peer]: jobId } });
 }
 
+/** Placeholder shown until the person has given a first name. Never the Google name or the mailbox prefix. */
+const NAME_PLACEHOLDER = "Medlem";
+
 export async function ensureAccount(user: User) {
   const uid = user.uid;
-  const typed = takeSignupName();
+  // The only name we accept is the first name the person typed at sign-up (or gives when asked). Not Google, not the email prefix.
+  const typedFirst = firstNameOf(takeSignupName());
   const email = user.email && EMAIL.test(user.email) ? user.email : "";
   const userRef = doc(db(), "users", uid);
-  const profileRef = doc(db(), "profiles", uid);
-  let resolved = chooseDisplayName({ typed, authName: user.displayName, email: user.email });
+  let resolved = typedFirst || NAME_PLACEHOLDER;
   await runTransaction(db(), async (tx) => {
     const userSnap = await tx.get(userRef);
-    const profileSnap = await tx.get(profileRef);
-    const storedUser = userSnap.exists() ? asString(userSnap.data().displayName) : "";
-    const storedProfile = profileSnap.exists() ? asString(profileSnap.data().displayName) : "";
-    const name = chooseDisplayName({ typed, authName: user.displayName, email: user.email, stored: storedUser });
-    const profileName = chooseDisplayName({ typed, authName: user.displayName, email: user.email, stored: storedProfile });
-    resolved = name;
+    const stored = userSnap.exists() ? userSnap.data() : null;
+    const storedFirst = stored ? firstNameOf(asString(stored.firstName)) || "" : "";
+    const verifiedFirst = stored && stored.idVerified === true ? firstNameOf(asString(stored.displayName)) : "";
+    const first = storedFirst || typedFirst;
+    resolved = first || verifiedFirst || firstNameOf(stored ? asString(stored.displayName) : "") || NAME_PLACEHOLDER;
     if (!userSnap.exists()) {
       const payload: Record<string, unknown> = {
         uid,
-        displayName: name,
+        displayName: first || NAME_PLACEHOLDER,
         accountType: "private",
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
+      if (first) payload.firstName = first;
       if (email) payload.email = email;
       tx.set(userRef, payload);
-    } else if (name !== storedUser) {
-      tx.update(userRef, { displayName: name, updatedAt: serverTimestamp() });
-    }
-    if (!profileSnap.exists()) {
-      tx.set(profileRef, {
-        uid,
-        displayName: profileName,
-        published: false,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else if (profileName !== storedProfile) {
-      tx.update(profileRef, { displayName: profileName, updatedAt: serverTimestamp() });
+    } else if (!storedFirst && typedFirst) {
+      tx.update(userRef, { firstName: typedFirst, displayName: typedFirst, updatedAt: serverTimestamp() });
     }
   });
+  // velio-api creates/updates publicIdentity/{uid} (shortName, verified badge). The public profile doc carries only that name.
+  try {
+    const identity = await syncPublicIdentity();
+    if (identity) await ensureProfileDoc(uid, identity.publicName);
+  } catch (error) {
+    console.warn("VELIO: public name not synced", error);
+  }
   return resolved;
+}
+
+/** profiles/{uid} always carries the server-set public name (rules enforce it). */
+async function ensureProfileDoc(uid: string, publicName: string) {
+  const profileRef = doc(db(), "profiles", uid);
+  const snap = await getDoc(profileRef);
+  if (!snap.exists()) {
+    await setDoc(profileRef, { uid, displayName: publicName, published: false, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  } else if (asString(snap.data().displayName) !== publicName) {
+    await updateDoc(profileRef, { displayName: publicName, updatedAt: serverTimestamp() }).catch(() => undefined);
+  }
 }
 
 export function stopCloudSession() {
@@ -633,6 +646,8 @@ export function stopCloudSession() {
   ownJobsReady = false;
   lastDirectory = [];
   reviewTotals.clear();
+  forgetIdentities();
+  useVelio.setState({ identities: {}, myIdentity: null, bookingParties: {}, firstName: null });
   ownOrgNumber = "";
   ownCompanyForm = "";
   setCloudActive(false);
@@ -704,12 +719,15 @@ export function startCloudSession(uid: string) {
         idMethod: asString(data.idMethod) || null,
         idStatus: asString(data.idStatus) || null,
         verifiedName: asString(data.verifiedName) || null,
+        firstName: firstNameOf(asString(data.firstName)) || null,
         ageBand: ["adult", "youth_16_17", "minor_13_15", "under_13"].includes(asString(data.ageBand))
           ? (asString(data.ageBand) as "adult" | "youth_16_17" | "minor_13_15" | "under_13")
           : null,
       });
     }),
   );
+
+  unsubs.push(watchOwnIdentity(uid));
 
   const businesses = new Map<string, Provider>();
   const emitBusinesses = () => emitDirectory([...businesses.values()]);
@@ -806,7 +824,10 @@ export function startCloudSession(uid: string) {
   );
 
   const offers = new Map<string, CloudOffer>();
-  const emitOffers = () => useVelio.setState({ jobOffers: [...offers.values()] });
+  const emitOffers = () => {
+    useVelio.setState({ jobOffers: [...offers.values()] });
+    void ensureIdentities([...offers.values()].flatMap((offer) => [offer.ownerId, offer.jobOwnerId]));
+  };
   const takeOffers = (snap: { docs: { id: string; data: () => DocumentData }[] }, mine: "author" | "owner") => {
     for (const [id, offer] of offers) {
       if (mine === "author" && offer.ownerId === uid) offers.delete(id);
@@ -899,7 +920,7 @@ export function startCloudSession(uid: string) {
                   ...state.peers,
                   [peer]: state.peers[peer] ?? {
                     id: peer,
-                    name: known?.name || "Kontakt",
+                    name: known?.name || state.identities[peer]?.publicName || "Kontakt",
                     providerId: known ? peer : null,
                   },
                 },
@@ -952,20 +973,33 @@ export function startCloudSession(uid: string) {
 
 export async function saveAccountProfile(input: { name: string; email: string; phone: string }) {
   const uid = uidOrThrow();
-  const displayName = cleanName(input.name, "VELIO");
+  // The name field is the first name. Once the ID check is done the public name comes from the verified name instead.
+  const firstName = firstNameOf(input.name);
   const email = input.email.trim();
   const phone = input.phone.trim().slice(0, 32);
   const userPatch: Record<string, unknown> = {
-    displayName,
     phone,
     updatedAt: serverTimestamp(),
   };
+  if (firstName) {
+    userPatch.firstName = firstName;
+    userPatch.displayName = firstName;
+  }
   userPatch.email = email && EMAIL.test(email) ? email : deleteField();
   await updateDoc(doc(db(), "users", uid), userPatch);
-  await updateDoc(doc(db(), "profiles", uid), {
-    displayName,
-    updatedAt: serverTimestamp(),
-  });
+  const identity = await syncPublicIdentity();
+  if (identity) await ensureProfileDoc(uid, identity.publicName);
+}
+
+/** The first-name question after sign-in (Google, Apple or email without a typed name). */
+export async function saveFirstName(value: string) {
+  const uid = uidOrThrow();
+  const firstName = firstNameOf(value);
+  if (!firstName) throw new Error("Skriv ditt förnamn.");
+  await updateDoc(doc(db(), "users", uid), { firstName, displayName: firstName, updatedAt: serverTimestamp() });
+  const identity = await syncPublicIdentity();
+  if (identity) await ensureProfileDoc(uid, identity.publicName);
+  return firstName;
 }
 
 export async function savePrivateIdentity(input: {
@@ -1014,8 +1048,21 @@ export async function publishWorkerProfile(input: {
   profileVisibility?: "public" | "private";
 }) {
   const uid = uidOrThrow();
-  const displayName = cleanName(input.displayName, cleanName(input.companyName, "VELIO"));
-  const companyName = cleanName(input.companyName, displayName, 120);
+  // The org number and company form go first so velio-api can decide what the public card shows.
+  await savePrivateIdentity({
+    accountType: input.sellerKind === "company" ? "business" : "private",
+    orgNumber: input.orgNumber,
+    companyForm: input.sellerKind === "company" ? input.companyForm : undefined,
+    fTax: input.fTax,
+  });
+  // The public name is set by velio-api: verified first name + initial, or the company name for a legal entity.
+  // The rules refuse any other value, so what the person typed is only a suggestion for a company name.
+  const legalEntity = input.sellerKind === "company" && input.companyForm !== "enskild_firma";
+  const identity = await syncPublicIdentity(legalEntity && input.companyName.trim() ? { companyName: input.companyName.trim() } : {});
+  if (!identity) throw new Error("Namnet kunde inte sparas just nu. Försök igen.");
+  if (!identity.verified) throw new Error("Verifiera din identitet först så att alla vet att du är den du säger.");
+  const displayName = identity.publicName;
+  const companyName = identity.publicName;
   const description = input.description.trim().slice(0, 4000);
   const serviceNames = input.services.map((item) => item.trim()).filter(Boolean).slice(0, 30);
   // Public and world-readable: district/city + radius only, never the street or house number.
@@ -1051,12 +1098,6 @@ export async function publishWorkerProfile(input: {
   } else {
     await updateDoc(profileRef, profilePatch);
   }
-  await savePrivateIdentity({
-    accountType: input.sellerKind === "company" ? "business" : "private",
-    orgNumber: input.orgNumber,
-    companyForm: input.sellerKind === "company" ? input.companyForm : undefined,
-    fTax: input.fTax,
-  });
   setPreferCustomer(false);
 }
 

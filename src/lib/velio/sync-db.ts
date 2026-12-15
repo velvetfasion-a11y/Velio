@@ -33,6 +33,10 @@ export type ConversationSummary = {
   lastAt: string;
 };
 
+export function firstWordOf(name: string | null | undefined) {
+  return (name ?? "").trim().split(/\s+/)[0]?.slice(0, 40) || "Kund";
+}
+
 function orderedPair(a: string, b: string): [string, string] {
   return a < b ? [a, b] : [b, a];
 }
@@ -63,7 +67,8 @@ export async function listJobs(): Promise<
   return rows.map((row) => ({
     id: row.id,
     ownerId: row.owner_id,
-    ownerName: row.owner_name,
+    // Legacy Postgres path: never expose a full account name to other people. First word only.
+    ownerName: firstWordOf(row.owner_name),
     serviceId: row.service_id,
     text: row.text,
     when: row.when_label,
