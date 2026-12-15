@@ -14,6 +14,10 @@ on:
       tester_email:
         description: Apple ID email to add as an internal tester (defaults to the ASC_TESTER_EMAIL secret)
         required: false
+      runner:
+        description: macOS runner image (use macos-15 if macos-26 has no capacity)
+        required: false
+        default: macos-26
 
 permissions:
   contents: read
@@ -51,7 +55,7 @@ jobs:
 
   testflight:
     if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 120
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
