@@ -170,6 +170,27 @@ export function ExtraChargesPanel({ peerId, resolveJobId }: { peerId: string; re
         </div>
       ))}
 
+      {role === "worker" && job.status === "assigned" && job.paymentStatus === "succeeded" ? (
+        <button
+          type="button"
+          disabled={busy === "done"}
+          onClick={() => {
+            setBusy("done");
+            void import("@/lib/stripe/api")
+              .then(({ releasePayout }) => releasePayout(jobId))
+              .then(() => showToast("Klart. Du får ett meddelande när kunden godkänt jobbet."))
+              .catch(() => showToast("Kunde inte markera jobbet som klart. Försök igen."))
+              .finally(() => setBusy(""));
+          }}
+          className="mt-3 w-full rounded-full bg-[#111111] py-2.5 text-[1rem] font-semibold text-white disabled:opacity-40"
+        >
+          Markera jobbet som klart
+        </button>
+      ) : null}
+      {role === "worker" && job.status === "worker_completed" ? (
+        <p className="mt-3 text-center text-[0.8125rem] text-[#5B6168]">Du får ett meddelande när kunden godkänt jobbet.</p>
+      ) : null}
+
       {canAdd && !formOpen ? (
         <button type="button" onClick={() => setFormOpen(true)} className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-full border border-[#D9DCE1] py-2.5 text-[1rem] font-semibold">
           <Plus className="size-4" /> Lägg till tillägg

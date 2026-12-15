@@ -456,7 +456,7 @@ export function ProfileScreens() {
                     <p className="text-[0.8125rem] text-muted">{job.address}</p>
                     <p className="mt-1 text-[1rem] font-semibold">{jobPriceDetail(job)}</p>
                     {job.status && job.status !== "open" ? (
-                      <p className="mt-1 text-[0.8125rem] font-semibold text-brown">{job.status === "assigned" ? "Tilldelat" : job.status === "completed" ? "Klart" : job.status === "cancelled" ? "Avbrutet" : job.status}</p>
+                      <p className="mt-1 text-[0.8125rem] font-semibold text-brown">{job.status === "assigned" ? "Tilldelat" : job.status === "worker_completed" ? "Väntar på kundens godkännande" : job.status === "completed" ? "Klart" : job.status === "cancelled" ? "Avbrutet" : ""}</p>
                     ) : null}
                   </div>
                   </button>
