@@ -23,7 +23,7 @@ export function StarPicker({ value, onChange }: { value: number; onChange: (star
           onClick={() => onChange(stars)}
           className="velio-tap grid size-14 place-items-center rounded-2xl"
         >
-          <Star className={cn("size-11", stars <= value ? "fill-gold text-gold" : "text-line")} strokeWidth={1.75} aria-hidden="true" />
+          <Star className={cn("size-11", stars <= value ? "fill-gold text-gold" : "text-[#8A9099]")} strokeWidth={1.75} aria-hidden="true" />
         </button>
       ))}
     </div>
