@@ -9,7 +9,7 @@
   },
   "ios": {
     "contentInset": "never",
-    "backgroundColor": "#FAF8F5",
+    "backgroundColor": "#FFFFFF",
     "scrollEnabled": true,
     "preferredContentMode": "mobile",
     "webContentsDebuggingEnabled": true,
@@ -19,7 +19,7 @@
     "SplashScreen": {
       "launchAutoHide": true,
       "launchShowDuration": 600,
-      "backgroundColor": "#FAF8F5",
+      "backgroundColor": "#FFFFFF",
       "showSpinner": false
     }
   }

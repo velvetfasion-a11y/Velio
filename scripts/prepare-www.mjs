@@ -29,7 +29,15 @@ const NATIVE_CSS =
   "html[data-velio-native]{background:#fff}" +
   "html[data-velio-native] .max-w-phone{max-width:none;padding-top:env(safe-area-inset-top);background-color:#fff}" +
   "html[data-velio-native] .max-w-phone header.sticky{padding-top:.5rem}" +
-  "html[data-velio-native] .max-w-phone nav.absolute.bottom-3{bottom:max(.75rem,calc(env(safe-area-inset-bottom) - .25rem))}";
+  "html[data-velio-native] .max-w-phone nav.absolute.bottom-3{bottom:max(.75rem,calc(env(safe-area-inset-bottom) - .25rem))}" +
+  // The VELIO wordmark is Cormorant Garamond. Bundle it so the logo is crisp and correct from the first frame and offline
+  // (Google Fonts alone gave a Georgia flash on launch and Georgia with no network). Same family name, so it just works.
+  "@font-face{font-family:'Cormorant Garamond';font-style:normal;font-weight:500 700;font-display:block;src:url(/_velio-fonts/cormorant-garamond-latin.woff2) format('woff2')}" +
+  // Letter-spacing adds a trailing gap after the last letter, which pushes a centered wordmark left. Pad the start with the same gap.
+  "html[data-velio-native] [class*='tracking-[0.22em]'].font-serif{padding-left:.22em}" +
+  "html[data-velio-native] [class*='tracking-[0.28em]'].font-serif{padding-left:.28em}" +
+  "html[data-velio-native] [class*='tracking-[0.32em]'].font-serif{padding-left:.32em}" +
+  "html[data-velio-native] .font-serif{-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision}";
 // App-only: route <input type="file"> clicks to the native photo picker (ios/App/App/VelioImagePicker.swift).
 const IMAGE_PICKER_JS = "(function(){function toast(m){try{var t=document.createElement(\"div\");t.textContent=m;t.setAttribute(\"role\",\"alert\");t.style.cssText=\"position:fixed;left:16px;right:16px;top:calc(env(safe-area-inset-top) + 12px);z-index:2147483647;background:#111;color:#fff;padding:12px 14px;border-radius:14px;font:500 14px/1.35 -apple-system,system-ui,sans-serif;text-align:center\";document.body.appendChild(t);setTimeout(function(){t.remove()},5000)}catch(e){}}function toFile(im){var bin=atob(im.base64),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new File([u],im.name||\"foto.jpg\",{type:im.type||\"image/jpeg\"})}document.addEventListener(\"click\",function(ev){var t=ev.target;if(!t||t.tagName!==\"INPUT\"||t.type!==\"file\")return;var c=window.Capacitor,p=c&&c.Plugins&&c.Plugins.VelioImagePicker;if(!p)return;ev.preventDefault();ev.stopPropagation();p.pick({multiple:!!t.multiple,limit:6}).then(function(r){var files=((r&&r.images)||[]).map(toFile);if(!files.length)return;var dt=new DataTransfer();files.forEach(function(f){dt.items.add(f)});t.files=dt.files;t.dispatchEvent(new Event(\"input\",{bubbles:true}));t.dispatchEvent(new Event(\"change\",{bubbles:true}))}).catch(function(e){if(e&&e.code===\"CANCELLED\")return;toast(\"Kunde inte l\\u00e4gga till bilden: \"+((e&&e.message)||\"ok\\u00e4nt fel\"))})},true);window.addEventListener(\"unhandledrejection\",function(e){var m=e&&e.reason&&e.reason.message;if(m===\"bild\"||m===\"Bilden kunde inte l\\u00e4sas\")toast(\"Bilden kunde inte l\\u00e4sas. Prova en annan bild.\")});})();";
 
@@ -58,6 +66,8 @@ const walk = (dir) => {
   }
 };
 walk(out);
+mkdirSync(join(out, "_velio-fonts"), { recursive: true });
+cpSync(join(root, "scripts", "fonts", "cormorant-garamond-latin.woff2"), join(out, "_velio-fonts", "cormorant-garamond-latin.woff2"));
 patchGoogleAuth(out);
 if (!readdirSync(out).includes("index.html")) throw new Error("www/index.html missing: static export not found");
 console.log("www ready: " + pages + " HTML pages in app mode");
