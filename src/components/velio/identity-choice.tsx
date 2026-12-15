@@ -29,13 +29,13 @@ export function IdentityChoice({
   const bankDone = idVerified && idMethod !== "stripe_identity" && idMethod !== "demo";
 
   if (bankDone) {
-    return <p className="rounded-2xl bg-sand px-3 py-3 text-sm">Identiteten är redan verifierad.</p>;
+    return <p className="rounded-2xl bg-sand px-3 py-3 text-[1rem]">Identiteten är redan verifierad.</p>;
   }
 
   return (
     <div>
-      <p className="text-sm font-semibold">ID-handling och selfie</p>
-      <p className="mt-1 text-sm leading-relaxed text-muted">{stripeHint}</p>
+      <p className="text-[1rem] font-semibold">ID-handling och selfie</p>
+      <p className="mt-1 text-[1rem] leading-relaxed text-muted">{stripeHint}</p>
       <div className="mt-3">
         <StripeIdentityVerify onVerified={onStripeVerified} emphasis="primary" />
       </div>

@@ -116,7 +116,7 @@ export function CityMap({
             >
               <Popup>
                 <span className="font-semibold">Du är här</span>
-                <span className="mt-0.5 block text-xs text-muted">{you.label}</span>
+                <span className="mt-0.5 block text-[0.8125rem] text-muted">{you.label}</span>
               </Popup>
             </CircleMarker>
           </>
@@ -146,12 +146,12 @@ export function CityMap({
               }}
             >
               <Popup>
-                <button type="button" className="text-left text-sm font-semibold" onClick={() => onSelect?.(person.id)}>
+                <button type="button" className="text-left text-[1rem] font-semibold" onClick={() => onSelect?.(person.id)}>
                   {person.name}
-                  <span className="mt-0.5 block text-xs font-normal text-muted">
+                  <span className="mt-0.5 block text-[0.8125rem] font-normal text-muted">
                     {person.area} · {formatListingFromPrice(person.price, person.offers)}{away ? ` · ${away}` : ""}
                   </span>
-                  {person.radiusKm ? <span className="mt-0.5 block text-xs font-normal text-muted">Tar jobb inom {person.radiusKm} km</span> : null}
+                  {person.radiusKm ? <span className="mt-0.5 block text-[0.8125rem] font-normal text-muted">Tar jobb inom {person.radiusKm} km</span> : null}
                 </button>
               </Popup>
             </Marker>
@@ -160,13 +160,13 @@ export function CityMap({
         })}
       </MapContainer>
       {you ? (
-        <div className="pointer-events-none absolute top-3 left-3 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#15803D] shadow-[0_4px_12px_rgba(0,0,0,0.12)]">
+        <div className="pointer-events-none absolute top-3 left-3 rounded-full bg-white px-3 py-1.5 text-[0.8125rem] font-semibold text-[#15803D] shadow-[0_4px_12px_rgba(0,0,0,0.12)]">
           <span className="mr-1.5 inline-block size-2 rounded-full bg-ok" />
           {you.label}
         </div>
       ) : null}
       {!people.length && !you ? (
-        <div className="pointer-events-none absolute inset-x-4 bottom-4 rounded-2xl bg-white px-3 py-2 text-center text-xs text-[#6B7280] shadow-[0_4px_12px_rgba(0,0,0,0.12)]">
+        <div className="pointer-events-none absolute inset-x-4 bottom-4 rounded-2xl bg-white px-3 py-2 text-center text-[0.8125rem] text-[#6B7280] shadow-[0_4px_12px_rgba(0,0,0,0.12)]">
           Dela din plats uppe till vänster för att se dig själv på kartan.
         </div>
       ) : null}

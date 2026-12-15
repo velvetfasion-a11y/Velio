@@ -12,7 +12,7 @@
   --color-muted: #5b6168;
   --color-line: #eceef1;
   --color-soft: #f3f4f6;
-  --color-ok: #16a34a;
+  --color-ok: #15803d;
   --color-bank: #183e4f;
   --color-stage: #f3f4f6;
   --color-cream: #ffffff;
@@ -191,7 +191,7 @@
   --color-muted: #6b7280;
   --color-line: #e5e7eb;
   --color-soft: #f3f4f6;
-  --color-ok: #16a34a;
+  --color-ok: #15803d;
   --color-stage: #f3f4f6;
   --color-cream: #ffffff;
   --color-sand: #f3f4f6;
@@ -379,6 +379,34 @@ html[data-velio="app"] #velio-boot {
   }
 }
 
+/*
+  Accessibility for people who are 80+ or new to phones:
+  - Every button, tab and select inside the app is at least 44 × 44 pt (Apple HIG / WCAG 2.5.5).
+  - On iPhone the app follows the text size chosen in Settings → Display & Text Size (Dynamic Type):
+    all app text and spacing is in rem, and the root size comes from the system body font (17 pt by default).
+*/
+:where(.velio-frame) :where(button, [role="button"], [role="tab"], select, summary) {
+  min-height: 44px;
+  min-width: 44px;
+}
+:where(.velio-frame) :where(.leaflet-container) :where(button, a) {
+  min-height: 0;
+  min-width: 0;
+}
+:where(.velio-frame) :where(button, a, [role="button"]) {
+  touch-action: manipulation;
+}
+@media (hover: none) and (pointer: coarse) {
+  @supports (font: -apple-system-body) {
+    html {
+      font: -apple-system-body;
+    }
+    body {
+      font-family: var(--font-sans);
+    }
+  }
+}
+
 /* Colourful circular category pins (Leaflet divIcon). */
 .velio-cat-pin-wrap { background: transparent; border: 0; }
 .velio-cat-pin {
@@ -412,7 +440,7 @@ html[data-velio="app"] #velio-boot {
   border-radius: 999px;
   background: #111111;
   color: #fff;
-  font-size: 9px;
+  font-size: 13px;
   font-weight: 700;
   line-height: 1.3;
   letter-spacing: 0.02em;

@@ -54,7 +54,7 @@ export function NotificationsScreen() {
       </div>
 
       <div className="px-4 pt-2 pb-8">
-        {sorted.length === 0 ? <p className="text-sm text-muted">Inga notiser ännu.</p> : null}
+        {sorted.length === 0 ? <p className="text-[1rem] text-muted">Inga notiser ännu.</p> : null}
         <div className="space-y-3">
           {sorted.map((note) => {
             const Icon = iconFor(note.kind);
@@ -75,11 +75,11 @@ export function NotificationsScreen() {
                       <h2 className="font-semibold leading-snug">{note.title}</h2>
                       {!note.read ? <span className="mt-1 size-2 shrink-0 rounded-full bg-gold" aria-label="Oläst" /> : null}
                     </div>
-                    <p className="mt-1 text-sm leading-relaxed text-muted">{note.body}</p>
-                    <p className="mt-1.5 text-xs text-muted">{timeLabel(note.createdAt)}</p>
+                    <p className="mt-1 text-[1rem] leading-relaxed text-muted">{note.body}</p>
+                    <p className="mt-1.5 text-[0.8125rem] text-muted">{timeLabel(note.createdAt)}</p>
                     {note.bookingId ? (
                       <Btn
-                        className="mt-3 py-2.5 text-sm"
+                        className="mt-3 py-2.5 text-[1rem]"
                         onClick={() => {
                           markNotificationRead(note.id);
                           openBookingFromNotification(note.bookingId!);
@@ -90,7 +90,7 @@ export function NotificationsScreen() {
                     ) : (
                       <button
                         type="button"
-                        className="mt-3 text-sm font-semibold"
+                        className="mt-3 text-[1rem] font-semibold"
                         onClick={() => markNotificationRead(note.id)}
                       >
                         Markera som läst

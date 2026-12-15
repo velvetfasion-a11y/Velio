@@ -46,19 +46,19 @@ export function ChatHeader({
           {photo ? (
             <img src={photo} alt="" className="size-10 rounded-full object-cover" />
           ) : (
-            <span className="grid size-10 place-items-center rounded-full bg-[#111111] text-[13px] font-semibold text-white">{initials}</span>
+            <span className="grid size-10 place-items-center rounded-full bg-[#111111] text-[0.8125rem] font-semibold text-white">{initials}</span>
           )}
           {online ? <span className="absolute right-0 bottom-0 size-3 rounded-full border-2 border-white bg-[#16A34A]" /> : null}
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1">
-            <span className="truncate text-[15px] leading-tight font-semibold text-[#0B0B0C]">{name}</span>
+            <span className="truncate text-[1rem] leading-tight font-semibold text-[#0B0B0C]">{name}</span>
             {verified ? <BadgeCheck aria-label="Verifierad" className="size-4 shrink-0 fill-[#2563EB] text-white" /> : null}
           </span>
-          <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[12px] leading-tight text-[#5B6168]">
+          <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[0.8125rem] leading-tight text-[#5B6168]">
             {subtitle ? <span className="truncate">{subtitle}</span> : null}
             {subtitle && status ? <span aria-hidden="true">·</span> : null}
-            {status ? <span className={cn("shrink-0", statusTone === "ok" ? "font-medium text-[#16A34A]" : "text-[#5B6168]")}>{status}</span> : null}
+            {status ? <span className={cn("shrink-0", statusTone === "ok" ? "font-medium text-[#15803D]" : "text-[#5B6168]")}>{status}</span> : null}
           </span>
         </span>
       </Person>
@@ -92,7 +92,7 @@ export function PinnedJobStrip({
   title: string;
   when: string;
   status: string;
-  tone?: "active" | "done" | "muted";
+  tone?: "active" | "done" | "muted" | "waiting";
   price?: string;
   details?: ReactNode;
   actions?: ReactNode;
@@ -109,16 +109,16 @@ export function PinnedJobStrip({
         className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left"
       >
         {image ? <img src={image} alt="" className="size-7 shrink-0 rounded-lg object-cover" /> : null}
-        <span className="min-w-0 flex-1 truncate text-[13px] text-[#5B6168]">
+        <span className="min-w-0 flex-1 truncate text-[0.8125rem] text-[#5B6168]">
           <span className="font-semibold text-[#0B0B0C]">{title}</span>
           <span aria-hidden="true"> · </span>
           {when}
         </span>
-        {price ? <span className="shrink-0 text-[13px] font-semibold text-[#0B0B0C]">{price}</span> : null}
+        {price ? <span className="shrink-0 text-[0.8125rem] font-semibold text-[#0B0B0C]">{price}</span> : null}
         <span
           className={cn(
-            "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold",
-            tone === "done" ? "bg-[#E8F8EE] text-[#16A34A]" : tone === "muted" ? "bg-[#ECEEF1] text-[#5B6168]" : "bg-[#111111] text-white",
+            "shrink-0 rounded-full px-2 py-0.5 text-[0.8125rem] font-semibold",
+            tone === "done" ? "bg-[#E8F8EE] text-[#166534]" : tone === "muted" ? "bg-[#ECEEF1] text-[#4B5563]" : tone === "waiting" ? "bg-[#FEF3C7] text-[#92400E]" : "bg-[#111111] text-white",
           )}
         >
           {status}
@@ -128,7 +128,7 @@ export function PinnedJobStrip({
       <div className={cn("grid transition-[grid-template-rows] duration-200 ease-out", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
         <div className="min-h-0 overflow-hidden">
           <div className="px-3.5 pb-2.5">
-            {details ? <div className="space-y-0.5 text-[13px] text-[#5B6168]">{details}</div> : null}
+            {details ? <div className="space-y-0.5 text-[0.8125rem] text-[#5B6168]">{details}</div> : null}
             {actions ? <div className="mt-2 grid grid-cols-2 gap-2">{actions}</div> : null}
           </div>
         </div>
@@ -143,7 +143,7 @@ export function StripAction({ children, onClick, primary = false }: { children: 
       type="button"
       onClick={onClick}
       className={cn(
-        "flex items-center justify-center gap-1.5 rounded-xl py-2 text-[13px] font-semibold",
+        "flex items-center justify-center gap-1.5 rounded-xl py-2 text-[0.8125rem] font-semibold",
         primary ? "bg-[#111111] text-white" : "border border-[#ECEEF1] bg-white text-[#0B0B0C]",
       )}
     >
@@ -158,19 +158,19 @@ export function Bubble({ mine, text, meta }: { mine: boolean; text: ReactNode; m
     <div className={cn("flex", mine ? "justify-end" : "justify-start")}>
       <div
         className={cn(
-          "max-w-[80%] rounded-2xl px-3.5 py-2.5 text-[15px] leading-snug",
+          "max-w-[80%] rounded-2xl px-3.5 py-2.5 text-[1rem] leading-snug",
           mine ? "rounded-br-sm bg-[#111111] text-white" : "rounded-bl-sm bg-[#F3F4F6] text-[#0B0B0C]",
         )}
       >
         <p className="whitespace-pre-line [overflow-wrap:anywhere]">{text}</p>
-        {meta ? <p className={cn("mt-0.5 text-right text-[11px]", mine ? "text-white/65" : "text-[#6B7280]")}>{meta}</p> : null}
+        {meta ? <p className={cn("mt-0.5 text-right text-[0.8125rem]", mine ? "text-white/65" : "text-[#6B7280]")}>{meta}</p> : null}
       </div>
     </div>
   );
 }
 
 export function DayDivider({ label }: { label: string }) {
-  return <p className="my-1.5 text-center text-[11px] font-medium text-[#8E95A0]">{label}</p>;
+  return <p className="my-1.5 text-center text-[0.8125rem] font-medium text-[#5B6168]">{label}</p>;
 }
 
 /** Slim safety caption + crisp composer, safe-area aware. */
@@ -189,7 +189,7 @@ export function ChatComposer({
 }) {
   return (
     <div className="shrink-0 border-t border-[#ECEEF1] bg-white">
-      <p className="pt-1 text-center text-[11px] text-[#6B7280]">🛡️ Betala alltid i VELIO för fullt skydd</p>
+      <p className="pt-1 text-center text-[0.8125rem] text-[#6B7280]">🛡️ Betala alltid i VELIO för fullt skydd</p>
       <form
         className="flex items-center gap-2 px-3 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
         onSubmit={(event) => {
@@ -207,7 +207,7 @@ export function ChatComposer({
           onChange={(event) => setDraft(event.target.value)}
           placeholder="Skriv ett meddelande..."
           enterKeyHint="send"
-          className="min-w-0 flex-1 rounded-full bg-[#F3F4F6] px-4 py-2.5 text-base text-[#0B0B0C] outline-none placeholder:text-[#8E95A0] focus:ring-2 focus:ring-[#111111]/10"
+          className="min-w-0 flex-1 rounded-full bg-[#F3F4F6] px-4 py-2.5 text-[1.0625rem] text-[#0B0B0C] outline-none placeholder:text-[#5B6168] focus:ring-2 focus:ring-[#111111]/10"
         />
         {trailing ?? (
           <button type="submit" aria-label="Skicka" disabled={!draft.trim()} className="grid size-10 shrink-0 place-items-center rounded-full bg-[#111111] text-white transition-opacity disabled:opacity-35">

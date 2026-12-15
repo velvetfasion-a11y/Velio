@@ -6,7 +6,7 @@ import { firstNameOf } from "@/lib/velio/identity";
 import { isProductionHost, useBankIdConfigured } from "@/lib/velio/bankid-gate";
 import { BankIdLogin } from "@/components/velio/bankid-verify";
 
-type Step = "methods" | "email" | "phone" | "bankid";
+type Step = "methods" | "email" | "signup" | "bankid";
 
 export function LoginScreen({ start = "methods", onClose }: { start?: Step; onClose?: () => void } = {}) {
   const authError = useVelio((state) => state.authError);
@@ -87,7 +87,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
           </button>
         ) : null}
         {step !== "methods" ? (
-          <button type="button" aria-label="Tillbaka" onClick={back} className="mb-2 grid size-9 place-items-center self-start">
+          <button type="button" aria-label="Tillbaka" onClick={back} className="mb-2 grid size-11 place-items-center self-start">
             <ArrowLeft className="size-5 text-ink" />
           </button>
         ) : null}
@@ -97,11 +97,11 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
         {step === "methods" ? (
           <>
             <h1 className="mt-8 text-center font-serif text-[2.7rem] leading-none font-medium text-ink">Logga in</h1>
-            <p className="mx-auto mt-3 max-w-[18rem] text-center text-sm leading-snug text-muted">
-              {showBankId ? "Logga in med Google eller e-post. BankID verifierar kontot direkt efter." : "Logga in med Google eller e-post."} Mobilnummer kommer snart.
+            <p className="mx-auto mt-3 max-w-[19rem] text-center text-[1rem] leading-snug text-[#4A4038]">
+              {showBankId ? "Har du redan ett konto? Logga in med BankID, Google eller e-post." : "Har du redan ett konto? Logga in med Google eller e-post."}
             </p>
             {bankIdAfterLogin && bankIdConfigured !== true ? (
-              <p className="mx-auto mt-3 max-w-[19rem] rounded-2xl bg-sand px-3 py-2.5 text-center text-sm leading-snug">
+              <p className="mx-auto mt-3 max-w-[19rem] rounded-2xl bg-sand px-3 py-2.5 text-center text-[1rem] leading-snug">
                 Välj Google eller e-post. BankID öppnas direkt när du är inloggad.
               </p>
             ) : null}
@@ -122,21 +122,26 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
                       }
                       useVelio.setState({ bankIdAfterLogin: true });
                     }}
-                    className="flex h-[3.4rem] w-full items-center justify-center gap-3 rounded-full bg-[#183E4F] px-5 text-[15px] font-semibold text-white disabled:opacity-60"
+                    className="flex h-[3.4rem] w-full items-center justify-center gap-3 rounded-full bg-[#183E4F] px-5 text-[1rem] font-semibold text-white disabled:opacity-60"
                   >
                     <BankIdMark />
                     <span>Fortsätt med BankID</span>
-                    {bankIdSandbox ? <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-semibold">Sandbox</span> : null}
+                    {bankIdSandbox ? <span className="rounded-full bg-white/20 px-2 py-0.5 text-[0.8125rem] font-semibold">Sandbox</span> : null}
                   </button>
                 ) : null}
                 <Method label="Fortsätt med Google" onClick={() => void onGoogle()} icon={<GoogleMark />} disabled={busy} />
-                <Method label="Fortsätt med e-post" onClick={() => { setLocalError(null); setStep("email"); }} icon={<MailMark />} disabled={busy} />
-                <Method label="Fortsätt med mobilnummer" onClick={() => { setLocalError(null); setStep("phone"); }} icon={<PhoneMark />} disabled={busy} />
+                <Method label="Logga in med e-post" onClick={() => { setLocalError(null); setStep("email"); }} icon={<MailMark />} disabled={busy} />
               </div>
             </div>
+            <div className="mt-6 rounded-[1.4rem] border border-line bg-white/80 p-4 text-center">
+              <p className="text-[1rem] text-ink">Ny på VELIO?</p>
+              <button type="button" onClick={() => { setLocalError(null); setStep("signup"); }} className="mt-2 h-12 w-full rounded-full bg-brown text-[1rem] font-semibold text-white">
+                Skapa konto
+              </button>
+            </div>
             {onClose ? (
-              <button type="button" onClick={onClose} className="mt-5 w-full text-center text-sm font-semibold text-brown">
-                Fortsätt utforska
+              <button type="button" onClick={onClose} className="mt-4 h-11 w-full text-center text-[1rem] font-semibold text-brown">
+                Fortsätt utan att logga in
               </button>
             ) : null}
           </>
@@ -144,54 +149,60 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
 
         {step === "email" ? (
           <>
-            <h1 className="mt-4 text-center font-serif text-[2.2rem] leading-none font-medium text-ink">E-post</h1>
-            <p className="mx-auto mt-3 max-w-[18rem] text-center text-sm leading-snug text-muted">
-              Skapa ett konto eller logga in med lösenord. Glömt lösenord skickar en återställningslänk.
+            <h1 className="mt-4 text-center font-serif text-[2.2rem] leading-none font-medium text-ink">Logga in</h1>
+            <p className="mx-auto mt-3 max-w-[19rem] text-center text-[1rem] leading-snug text-[#4A4038]">
+              Skriv e-postadressen och lösenordet du använde när du skapade kontot.
             </p>
             <div className="mt-5 space-y-3">
-              <Field label="Förnamn" value={name} onChange={setName} placeholder="Ditt förnamn" autoComplete="given-name" />
-              <Field label="E-post" value={email} onChange={setEmail} placeholder="namn@example.com" type="email" autoComplete="email" />
-              <Field label="Lösenord" value={password} onChange={setPassword} placeholder="Minst 6 tecken" type="password" autoComplete="current-password" />
+              <Field label="E-post" value={email} onChange={setEmail} placeholder="namn@exempel.se" type="email" autoComplete="email" />
+              <Field label="Lösenord" value={password} onChange={setPassword} placeholder="Ditt lösenord" type="password" autoComplete="current-password" />
             </div>
-            {hint ? <p className="mt-3 text-center text-sm text-muted">{hint}</p> : null}
-            <button type="button" disabled={busy} onClick={() => void onEmail("in")} className="mt-5 h-12 w-full rounded-full bg-brown text-[15px] font-semibold text-white disabled:opacity-60">
+            {hint ? <p className="mt-3 text-center text-[1rem] text-[#4A4038]">{hint}</p> : null}
+            <button type="button" disabled={busy} onClick={() => void onEmail("in")} className="mt-5 h-12 w-full rounded-full bg-brown text-[1rem] font-semibold text-white disabled:opacity-60">
               {busy ? "Vänta…" : "Logga in"}
             </button>
-            <button type="button" disabled={busy} onClick={() => void onEmail("up")} className="mt-2 h-12 w-full rounded-full border border-line text-[15px] font-semibold text-ink disabled:opacity-60">
-              Skapa konto
+            <button type="button" disabled={busy} onClick={() => void onEmail("reset")} className="mt-3 h-11 w-full text-center text-[1rem] font-semibold text-brown">
+              Glömt lösenordet?
             </button>
-            <button type="button" disabled={busy} onClick={() => void onEmail("reset")} className="mt-3 w-full text-center text-sm font-semibold text-brown">
-              Glömt lösenord
+            <button type="button" onClick={() => { setLocalError(null); setHint(null); setStep("signup"); }} className="mt-1 h-11 w-full text-center text-[1rem] font-semibold text-ink underline">
+              Ny på VELIO? Skapa konto
             </button>
-            {onClose ? (
-              <button type="button" onClick={onClose} className="mt-3 w-full text-center text-sm font-semibold text-muted">
-                Fortsätt utforska
-              </button>
-            ) : null}
+          </>
+        ) : null}
+
+        {step === "signup" ? (
+          <>
+            <h1 className="mt-4 text-center font-serif text-[2.2rem] leading-none font-medium text-ink">Skapa konto</h1>
+            <p className="mx-auto mt-3 max-w-[19rem] text-center text-[1rem] leading-snug text-[#4A4038]">
+              Det är gratis. Du behöver bara ditt förnamn, din e-post och ett lösenord.
+            </p>
+            <div className="mt-5 space-y-3">
+              <Method label="Skapa konto med Google" onClick={() => void onGoogle()} icon={<GoogleMark />} disabled={busy} />
+              <p className="text-center text-[1rem] text-[#4A4038]">eller med e-post</p>
+              <Field label="Förnamn" value={name} onChange={setName} placeholder="Ditt förnamn" autoComplete="given-name" />
+              <Field label="E-post" value={email} onChange={setEmail} placeholder="namn@exempel.se" type="email" autoComplete="email" />
+              <Field label="Välj ett lösenord" value={password} onChange={setPassword} placeholder="Minst 6 tecken" type="password" autoComplete="new-password" />
+            </div>
+            <button type="button" disabled={busy} onClick={() => void onEmail("up")} className="mt-5 h-12 w-full rounded-full bg-brown text-[1rem] font-semibold text-white disabled:opacity-60">
+              {busy ? "Vänta…" : "Skapa konto"}
+            </button>
+            <button type="button" onClick={() => { setLocalError(null); setStep("email"); }} className="mt-3 h-11 w-full text-center text-[1rem] font-semibold text-ink underline">
+              Har du redan ett konto? Logga in
+            </button>
           </>
         ) : null}
 
         {step === "bankid" ? (
           <>
             <h1 className="mt-4 text-center font-serif text-[2.2rem] leading-none font-medium text-ink">BankID</h1>
-            <p className="mx-auto mt-3 max-w-[18rem] text-center text-sm leading-snug text-muted">
+            <p className="mx-auto mt-3 max-w-[18rem] text-center text-[1rem] leading-snug text-muted">
               Logga in med BankID. Nytt hos VELIO? Kontot skapas och verifieras direkt.
             </p>
             <BankIdLogin onSignedIn={onClose} />
           </>
         ) : null}
 
-        {step === "phone" ? (
-          <>
-            <h1 className="mt-4 text-center font-serif text-[2.2rem] leading-none font-medium text-ink">Mobilnummer</h1>
-            <p className="mx-auto mt-3 max-w-[18rem] text-center text-sm leading-snug text-muted">
-              SMS-inloggning kommer snart. Telefonautentisering är inte aktiverad på kontot ännu.
-            </p>
-            <p className="mt-6 rounded-2xl bg-sand px-4 py-3 text-center text-sm font-semibold">Kommer snart</p>
-          </>
-        ) : null}
-
-        {localError || authError ? <p className="mt-4 text-center text-sm text-red-700">{localError || authError}</p> : null}
+        {localError || authError ? <p role="alert" className="mt-4 text-center text-[1rem] font-medium text-red-700">{localError || authError}</p> : null}
       </div>
     </div>
   );
@@ -214,7 +225,7 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-sm font-medium text-muted">{label}</span>
+      <span className="mb-1 block text-[1rem] font-medium text-[#4A4038]">{label}</span>
       <input
         type={type}
         value={value}
@@ -224,7 +235,7 @@ function Field({
         autoCorrect={type === "email" ? "off" : undefined}
         inputMode={type === "email" ? "email" : type === "password" ? "text" : undefined}
         onChange={(event) => onChange(event.target.value)}
-        className="h-12 w-full rounded-full border border-line bg-paper/80 px-4 text-[15px] outline-none backdrop-blur-xl"
+        className="h-12 w-full rounded-full border border-[#B8AEA4] bg-paper/80 px-4 text-[1rem] outline-none backdrop-blur-xl"
       />
     </label>
   );
@@ -246,7 +257,7 @@ function Method({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="flex h-12 w-full items-center rounded-full border border-white/90 bg-paper/80 px-4 text-[15px] font-medium text-ink backdrop-blur-xl disabled:opacity-60"
+      className="flex h-12 w-full items-center rounded-full border border-[#D8CFC6] bg-paper/80 px-4 text-[1rem] font-medium text-ink backdrop-blur-xl disabled:opacity-60"
     >
       <span className="grid size-6 shrink-0 place-items-center">{icon}</span>
       <span className="-ml-6 flex-1 text-center">{label}</span>
@@ -279,15 +290,6 @@ function MailMark() {
     <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true">
       <rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="#2a211c" strokeWidth="1.6" />
       <path d="M4 7l8 6 8-6" fill="none" stroke="#2a211c" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function PhoneMark() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true">
-      <rect x="7" y="2.5" width="10" height="19" rx="2.5" fill="none" stroke="#2a211c" strokeWidth="1.6" />
-      <circle cx="12" cy="18.2" r="0.8" fill="#2a211c" />
     </svg>
   );
 }

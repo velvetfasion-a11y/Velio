@@ -93,25 +93,25 @@ export function GetPaidCard() {
     <section className="mt-5 rounded-[1.2rem] border border-line bg-white p-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold tracking-wide text-[#6B4226]">FÅ BETALT</p>
+          <p className="text-[0.8125rem] font-semibold tracking-wide text-[#6B4226]">FÅ BETALT</p>
           <h3 className="mt-1 text-lg font-semibold">Utbetalning till ditt konto</h3>
         </div>
-        {showTestBadge() ? <span className="rounded-full bg-[#F3EEE8] px-2.5 py-1 text-[11px] font-semibold text-[#6B4226]">Testläge</span> : null}
+        {showTestBadge() ? <span className="rounded-full bg-[#F3EEE8] px-2.5 py-1 text-[0.8125rem] font-semibold text-[#6B4226]">Testläge</span> : null}
       </div>
       {complete ? (
-        <p className="mt-3 flex items-center gap-2 rounded-2xl bg-[#EEF7F0] px-3 py-3 text-sm font-semibold text-[#166534]">
+        <p className="mt-3 flex items-center gap-2 rounded-2xl bg-[#EEF7F0] px-3 py-3 text-[1rem] font-semibold text-[#166534]">
           <CheckCircle2 className="size-4" />
           Klart. Du kan ta emot betalningar och utbetalningar.
         </p>
       ) : (
         <>
-          <p className="mt-2 text-sm leading-relaxed text-muted">
-            {status?.accountId ? "Din Stripe-registrering är inte klar än. Fortsätt där du slutade." : "Du får betalt när jobbet är klart."}
+          <p className="mt-2 text-[1rem] leading-relaxed text-muted">
+            {status?.accountId ? "Din Stripe-registrering är inte klar än. Fortsätt där du slutade." : "Du får betalt när kunden har godkänt jobbet, eller automatiskt 48 timmar efter att du markerat det som klart."}
           </p>
           {status?.accountState === "rejected" ? (
-            <p className="mt-2 text-sm text-[#9B2C2C]">Stripe har stoppat kontot. Kontakta supporten så hjälper vi dig.</p>
+            <p className="mt-2 text-[1rem] text-[#9B2C2C]">Stripe har stoppat kontot. Kontakta supporten så hjälper vi dig.</p>
           ) : null}
-          <ol className="mt-3 space-y-1 text-sm text-muted">
+          <ol className="mt-3 space-y-1 text-[1rem] text-muted">
             <li>1. Koppla kontot</li>
             <li>2. Bekräfta uppgifterna</li>
             <li>3. Ta emot utbetalningar</li>
@@ -120,14 +120,14 @@ export function GetPaidCard() {
             type="button"
             disabled={busy}
             onClick={() => void start()}
-            className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#6B4226] text-sm font-semibold text-white disabled:opacity-60"
+            className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#6B4226] text-[1rem] font-semibold text-white disabled:opacity-60"
           >
             <Wallet className="size-4" />
             {busy ? "Öppnar Stripe…" : status?.accountId ? "Slutför registreringen" : "Få betalt"}
           </button>
         </>
       )}
-      {error ? <p className="mt-2 text-sm text-[#9B2C2C]">{error}</p> : null}
+      {error ? <p className="mt-2 text-[1rem] text-[#9B2C2C]">{error}</p> : null}
       {open && mode !== "demo" && !complete ? <div className="mt-4">{panel}</div> : null}
     </section>
   );

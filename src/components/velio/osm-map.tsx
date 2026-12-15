@@ -9,7 +9,7 @@ export const CityMap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="grid h-full min-h-[16rem] place-items-center rounded-[1.5rem] bg-[#EEF1F4] text-sm text-[#6B7280]">
+      <div className="grid h-full min-h-[16rem] place-items-center rounded-[1.5rem] bg-[#EEF1F4] text-[1rem] text-[#6B7280]">
         Laddar karta…
       </div>
     ),
@@ -21,7 +21,7 @@ export const JobMap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="grid h-full min-h-[16rem] place-items-center bg-[#EEF1F4] text-sm text-[#6B7280]">
+      <div className="grid h-full min-h-[16rem] place-items-center bg-[#EEF1F4] text-[1rem] text-[#6B7280]">
         Laddar karta…
       </div>
     ),

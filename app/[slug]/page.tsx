@@ -109,7 +109,7 @@ export default async function SeoLandingPage({ params }: { params: Promise<{ slu
       <section className="border-b border-line">
         <div className="mx-auto grid max-w-5xl gap-8 px-5 py-10 sm:grid-cols-[1.1fr_1fr] sm:items-center sm:py-14">
           <div>
-            <nav aria-label="Brödsmulor" className="text-[13px] text-muted">
+            <nav aria-label="Brödsmulor" className="text-[0.8125rem] text-muted">
               <a href={href("/")} className="hover:text-ink">
                 Velio
               </a>
@@ -127,12 +127,12 @@ export default async function SeoLandingPage({ params }: { params: Promise<{ slu
               )}
             </nav>
             <h1 className="ios-title mt-3 text-[2.3rem] sm:text-[3rem]">{text.h1}</h1>
-            <p className="mt-4 text-[17px] leading-relaxed text-muted">{text.lead}</p>
+            <p className="mt-4 text-[1.0625rem] leading-relaxed text-muted">{text.lead}</p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <a href={appHref(category.id)} className="inline-flex h-12 items-center rounded-full bg-ink px-6 text-[16px] font-semibold text-white">
+              <a href={appHref(category.id)} className="inline-flex h-12 items-center rounded-full bg-ink px-6 text-[1rem] font-semibold text-white">
                 Se hjälpare {area ? area.prep : "nära dig"}
               </a>
-              <a href={appHref()} className="inline-flex h-12 items-center rounded-full border border-line px-6 text-[16px] font-semibold">
+              <a href={appHref()} className="inline-flex h-12 items-center rounded-full border border-line px-6 text-[1rem] font-semibold">
                 Öppna Velio
               </a>
             </div>
@@ -155,8 +155,8 @@ export default async function SeoLandingPage({ params }: { params: Promise<{ slu
             <ul className="mt-5 space-y-3">
               {category.subcategories.map((sub) => (
                 <li key={sub.name} className="rounded-2xl border border-line p-4">
-                  <p className="text-[16px] font-semibold">{sub.name}</p>
-                  {sub.desc ? <p className="mt-1 text-[14px] leading-relaxed text-muted">{sub.desc}</p> : null}
+                  <p className="text-[1rem] font-semibold">{sub.name}</p>
+                  {sub.desc ? <p className="mt-1 text-[1rem] leading-relaxed text-muted">{sub.desc}</p> : null}
                 </li>
               ))}
             </ul>
@@ -165,17 +165,17 @@ export default async function SeoLandingPage({ params }: { params: Promise<{ slu
             {category.price ? (
               <div className="rounded-2xl bg-soft p-5">
                 <h2 className="ios-section text-[1.3rem]">Vad kostar {category.noun}?</h2>
-                <p className="mt-3 text-[28px] font-semibold tracking-[-0.02em]">
+                <p className="mt-3 text-[1.75rem] font-semibold tracking-[-0.02em]">
                   {kr(category.price.min)}–{kr(category.price.max)}
-                  <span className="ml-1 text-[15px] font-medium text-muted">{category.price.unit.replace(/^kr/, "").trim()}</span>
+                  <span className="ml-1 text-[1rem] font-medium text-muted">{category.price.unit.replace(/^kr/, "").trim()}</span>
                 </p>
                 {category.price.after ? (
-                  <p className="mt-1 text-[14px] text-muted">
+                  <p className="mt-1 text-[1rem] text-muted">
                     Efter {category.price.after.kind}: ca {kr(category.price.after.min)}–{kr(category.price.after.max)} {category.price.unit.replace(/^kr/, "").trim()}
                   </p>
                 ) : null}
-                {category.price.note ? <p className="mt-3 text-[14px] leading-relaxed text-muted">{category.price.note}</p> : null}
-                <p className="mt-3 text-[13px] leading-relaxed text-muted">
+                {category.price.note ? <p className="mt-3 text-[1rem] leading-relaxed text-muted">{category.price.note}</p> : null}
+                <p className="mt-3 text-[0.8125rem] leading-relaxed text-muted">
                   {priceDisclaimer} Hjälparen anger sitt pris i erbjudandet och du ser totalbeloppet, inklusive Velios serviceavgift, innan du betalar.
                 </p>
               </div>
@@ -183,13 +183,13 @@ export default async function SeoLandingPage({ params }: { params: Promise<{ slu
             {category.taxRelief ? (
               <div className="rounded-2xl border border-line p-5">
                 <h2 className="ios-section text-[1.3rem]">{category.taxRelief.label}-avdrag</h2>
-                <p className="mt-2 text-[14px] leading-relaxed text-muted">{category.taxRelief.note}</p>
-                <p className="mt-2 text-[13px] leading-relaxed text-muted">{taxReliefDisclaimer}</p>
+                <p className="mt-2 text-[1rem] leading-relaxed text-muted">{category.taxRelief.note}</p>
+                <p className="mt-2 text-[0.8125rem] leading-relaxed text-muted">{taxReliefDisclaimer}</p>
               </div>
             ) : null}
             <div className="rounded-2xl border border-line p-5">
               <h2 className="ios-section text-[1.3rem]">Så bokar du</h2>
-              <ol className="mt-3 list-decimal space-y-2 pl-5 text-[15px] leading-relaxed text-muted">
+              <ol className="mt-3 list-decimal space-y-2 pl-5 text-[1rem] leading-relaxed text-muted">
                 <li>Beskriv uppdraget och när det passar{area ? ` – ange din adress ${area.prep}` : ""}.</li>
                 <li>Jämför erbjudanden, profiler och omdömen. Chatta om du har frågor.</li>
                 <li>Godkänn ett erbjudande och betala tryggt med kort i appen.</li>
@@ -208,7 +208,7 @@ export default async function SeoLandingPage({ params }: { params: Promise<{ slu
             <ul className="mt-5 flex flex-wrap gap-2">
               {nearby.map((item) => (
                 <li key={item.slug}>
-                  <a href={href(`${category.slug}-${item.slug}`)} className="inline-block rounded-full border border-line bg-white px-4 py-2 text-[14px] font-medium">
+                  <a href={href(`${category.slug}-${item.slug}`)} className="inline-block rounded-full border border-line bg-white px-4 py-2 text-[1rem] font-medium">
                     {category.name} {item.prep}
                   </a>
                 </li>
@@ -223,7 +223,7 @@ export default async function SeoLandingPage({ params }: { params: Promise<{ slu
         <ul className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {others.map((item) => (
             <li key={item.slug}>
-              <a href={href(area && item.local ? `${item.slug}-${area.slug}` : item.slug)} className="block rounded-2xl border border-line px-4 py-3 text-[15px] font-medium">
+              <a href={href(area && item.local ? `${item.slug}-${area.slug}` : item.slug)} className="block rounded-2xl border border-line px-4 py-3 text-[1rem] font-medium">
                 {item.name}
                 {area && item.local ? ` ${area.prep}` : ""}
               </a>

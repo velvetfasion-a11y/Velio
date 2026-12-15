@@ -22,7 +22,7 @@ import {
 import { firebaseAuth, firebaseDb } from "@/lib/firebase/client";
 import { errorCode, takeSignupName } from "@/lib/firebase/auth";
 import { ensureIdentities, forgetIdentities, syncPublicIdentity, watchOwnIdentity } from "@/lib/firebase/identity-cloud";
-import { firstNameOf } from "@/lib/velio/identity";
+import { firstNameOf, unshout } from "@/lib/velio/identity";
 import { setCloudActive, setPreferCustomer, prefersCustomer } from "@/lib/firebase/session";
 import { notifyPush } from "@/lib/velio/push";
 import { isCompanyFormId, type CompanyFormId } from "@/lib/velio/company";
@@ -81,10 +81,20 @@ function uidOrThrow() {
   return uid;
 }
 
+/** A short Swedish message that says what actually went wrong, as far as the app can tell. */
 export function cloudErrorSv(error: unknown) {
   const code = errorCode(error);
-  if (code === "permission-denied") return "Du har inte behörighet att göra det här. Kontrollera att du är inloggad.";
-  return safeError(error, "Det gick inte att spara.");
+  if (code === "permission-denied") {
+    if (!firebaseAuth().currentUser) return "Du är utloggad. Logga in igen och försök sedan en gång till.";
+    const state = useVelio.getState();
+    if (!(state.idVerified && (state.idMethod === "stripe_identity" || state.idMethod === "bankid"))) {
+      return "Gör ID-kontrollen först. Sedan kan du försöka igen.";
+    }
+    return "Det gick inte, uppdraget eller profilen har ändrats sedan du öppnade den. Gå tillbaka och försök igen. Hjälper det inte, mejla hello@rense.se.";
+  }
+  if (code === "unavailable" || code === "deadline-exceeded") return "Ingen kontakt med VELIO just nu. Kontrollera internet och försök igen.";
+  if (code === "not-found") return "Det finns inte längre. Det kan ha tagits bort.";
+  return safeError(error, "Det gick inte att spara. Kontrollera internet och försök igen.");
 }
 
 function cleanName(value: string | null | undefined, fallback: string, max = 80) {
@@ -185,7 +195,7 @@ function businessToProvider(id: string, data: DocumentData): Provider {
   const serviceArea = asString(data.serviceArea);
   const place = serviceArea.split("·")[0]?.trim() || serviceArea;
   const sellerKind: Provider["sellerKind"] = /privatperson/i.test(description) ? "private" : "company";
-  const companyName = asString(data.companyName) || "VELIO";
+  const companyName = (sellerKind === "company" ? asString(data.companyName) : unshout(asString(data.companyName))) || "VELIO";
   const price = offers.length ? Math.min(...offers.map((offer) => offer.price)) : 0;
   const own = id === firebaseAuth().currentUser?.uid;
   return {
@@ -1060,7 +1070,7 @@ export async function publishWorkerProfile(input: {
   const legalEntity = input.sellerKind === "company" && input.companyForm !== "enskild_firma";
   const identity = await syncPublicIdentity(legalEntity && input.companyName.trim() ? { companyName: input.companyName.trim() } : {});
   if (!identity) throw new Error("Namnet kunde inte sparas just nu. Försök igen.");
-  if (!identity.verified) throw new Error("Verifiera din identitet först så att alla vet att du är den du säger.");
+  if (!identity.verified) throw new Error("Gör ID-kontrollen först så att alla vet att du är den du säger.");
   const displayName = identity.publicName;
   const companyName = identity.publicName;
   const description = input.description.trim().slice(0, 4000);
@@ -1415,6 +1425,18 @@ export async function sendCloudOffer(input: { jobId: string; jobOwnerId: string;
   }
   notifyPush({ kind: "offer", offerId: offerRef.id });
   return offerRef.id;
+}
+
+/**
+ * The worker changes the price of an offer the customer has not paid yet: the old offer is withdrawn and a new one
+ * is sent, so the amount the customer pays is always the amount in the latest offer (offer amounts are immutable).
+ */
+export async function replaceCloudOffer(oldOfferId: string, input: { jobId: string; jobOwnerId: string; amount: number; message: string }) {
+  const id = await sendCloudOffer(input);
+  if (oldOfferId) {
+    await updateDoc(doc(db(), "offers", oldOfferId), { status: "withdrawn", updatedAt: serverTimestamp() }).catch(() => undefined);
+  }
+  return id;
 }
 
 /** Throws a friendly Swedish error unless the job can still be taken. Used before a worker messages the customer about it. */

@@ -11,7 +11,7 @@ import type { AddressHit } from "@/lib/velio/geo";
 import { cn } from "@/lib/cn";
 
 const priceModes = [
-  ["quote", "Ge offert"],
+  ["quote", "Be om offert"],
   ["budget", "Budget"],
   ["fixed", "Fast pris"],
   ["hourly", "Timpris"],
@@ -89,15 +89,15 @@ export function JobEditSheet({ job, onClose }: { job: PostedJob; onClose: () => 
             <X className="size-4" />
           </button>
         </div>
-        <p className="mb-3 text-sm text-muted">{service?.name ?? "Uppdrag"}</p>
+        <p className="mb-3 text-[1rem] text-muted">{service?.name ?? "Uppdrag"}</p>
 
         {!editable ? (
-          <p className="mb-3 rounded-2xl bg-sand px-3 py-2 text-sm">Det här uppdraget är avslutat och kan inte längre redigeras.</p>
+          <p className="mb-3 rounded-2xl bg-sand px-3 py-2 text-[1rem]">Det här uppdraget är avslutat och kan inte längre redigeras.</p>
         ) : null}
 
         {service?.subcategories?.length ? (
           <div className="mb-4">
-            <p className="mb-2 text-sm font-semibold">Vad ska göras?</p>
+            <p className="mb-2 text-[1rem] font-semibold">Vad ska göras?</p>
             <div className="flex flex-wrap gap-2">
               {service.subcategories.map((item) => (
                 <button
@@ -106,7 +106,7 @@ export function JobEditSheet({ job, onClose }: { job: PostedJob; onClose: () => 
                   aria-pressed={subcategoryId === item.id}
                   onClick={() => setSubcategoryId(item.id)}
                   className={cn(
-                    "velio-tap rounded-full border px-3 py-1.5 text-sm",
+                    "velio-tap rounded-full border px-3 py-1.5 text-[1rem]",
                     subcategoryId === item.id ? "border-[#111111] bg-[#111111] text-white" : "border-line bg-paper",
                   )}
                 >
@@ -115,44 +115,44 @@ export function JobEditSheet({ job, onClose }: { job: PostedJob; onClose: () => 
               ))}
             </div>
             {subcategoryById(job.serviceId, subcategoryId)?.taxRelief ? (
-              <p className="mt-2 text-xs text-muted">{subcategoryById(job.serviceId, subcategoryId)?.taxRelief?.label}</p>
+              <p className="mt-2 text-[0.8125rem] text-muted">{subcategoryById(job.serviceId, subcategoryId)?.taxRelief?.label}</p>
             ) : null}
           </div>
         ) : null}
 
         <label className="mb-4 block">
-          <span className="text-sm font-semibold">Titel{needsDetail ? "" : " (valfritt)"}</span>
+          <span className="text-[1rem] font-semibold">Titel{needsDetail ? "" : " (valfritt)"}</span>
           <input
             value={title}
             maxLength={120}
             onChange={(event) => setTitle(event.target.value)}
             placeholder={service?.name ?? "Titel"}
-            className="mt-1.5 h-12 w-full rounded-2xl border border-line px-4 text-base outline-none"
+            className="mt-1.5 h-12 w-full rounded-2xl border border-line px-4 text-[1.0625rem] outline-none"
           />
         </label>
 
         <label className="mb-4 block">
-          <span className="text-sm font-semibold">Beskrivning</span>
+          <span className="text-[1rem] font-semibold">Beskrivning</span>
           <textarea
             value={text}
             maxLength={8000}
             onChange={(event) => setText(event.target.value)}
-            className="mt-1.5 h-28 w-full resize-none rounded-2xl border border-line px-4 py-3 text-base outline-none"
+            className="mt-1.5 h-28 w-full resize-none rounded-2xl border border-line px-4 py-3 text-[1.0625rem] outline-none"
           />
         </label>
 
         <label className="mb-2 block">
-          <span className="text-sm font-semibold">När</span>
+          <span className="text-[1rem] font-semibold">När</span>
           <input
             value={when}
             maxLength={300}
             onChange={(event) => setWhen(event.target.value)}
             placeholder="Till exempel Så snart som möjligt"
-            className="mt-1.5 h-12 w-full rounded-2xl border border-line px-4 text-base outline-none"
+            className="mt-1.5 h-12 w-full rounded-2xl border border-line px-4 text-[1.0625rem] outline-none"
           />
         </label>
         {when !== "Så snart som möjligt" ? (
-          <button type="button" onClick={() => setWhen("Så snart som möjligt")} className="mb-4 rounded-full border border-line px-3 py-1.5 text-sm font-semibold">
+          <button type="button" onClick={() => setWhen("Så snart som möjligt")} className="mb-4 rounded-full border border-line px-3 py-1.5 text-[1rem] font-semibold">
             Så snart som möjligt
           </button>
         ) : (
@@ -160,7 +160,7 @@ export function JobEditSheet({ job, onClose }: { job: PostedJob; onClose: () => 
         )}
 
         <div className="mb-4">
-          <p className="mb-1.5 text-sm font-semibold">Plats</p>
+          <p className="mb-1.5 text-[1rem] font-semibold">Plats</p>
           <AddressSearch
             picked={address}
             onPick={(hit) => {
@@ -175,9 +175,9 @@ export function JobEditSheet({ job, onClose }: { job: PostedJob; onClose: () => 
         </div>
 
         <div className="mb-4">
-          <p className="mb-1.5 text-sm font-semibold">Pris</p>
+          <p className="mb-1.5 text-[1rem] font-semibold">Pris</p>
           {priceLocked ? (
-            <p className="rounded-2xl bg-sand px-3 py-2 text-sm">Priset är låst efter betalning. Använd tillägg vid behov.</p>
+            <p className="rounded-2xl bg-sand px-3 py-2 text-[1rem]">Priset är låst efter betalning. Använd tillägg vid behov.</p>
           ) : (
             <>
               <div className="grid grid-cols-2 gap-1 rounded-[1.15rem] bg-sand p-1">
@@ -193,7 +193,7 @@ export function JobEditSheet({ job, onClose }: { job: PostedJob; onClose: () => 
                         setEstHours("");
                       }
                     }}
-                    className={cn("h-11 rounded-[0.9rem] text-sm font-semibold", priceMode === id ? "bg-[#111111] text-white" : "text-ink")}
+                    className={cn("h-11 rounded-[0.9rem] text-[1rem] font-semibold", priceMode === id ? "bg-[#111111] text-white" : "text-ink")}
                   >
                     {label}
                   </button>
@@ -209,7 +209,7 @@ export function JobEditSheet({ job, onClose }: { job: PostedJob; onClose: () => 
                     aria-label={priceMode === "hourly" ? "Timpris i kronor" : priceMode === "budget" ? "Budget i kronor" : "Fast pris i kronor"}
                     className="h-12 min-w-0 flex-1 bg-transparent text-lg font-semibold outline-none"
                   />
-                  <span className="text-sm font-semibold text-muted">{priceMode === "hourly" ? "kr/tim" : "kr"}</span>
+                  <span className="text-[1rem] font-semibold text-muted">{priceMode === "hourly" ? "kr/tim" : "kr"}</span>
                 </label>
               ) : null}
               {priceMode === "hourly" ? (
@@ -222,7 +222,7 @@ export function JobEditSheet({ job, onClose }: { job: PostedJob; onClose: () => 
                     aria-label="Uppskattade timmar"
                     className="h-12 min-w-0 flex-1 bg-transparent text-lg font-semibold outline-none"
                   />
-                  <span className="text-sm font-semibold text-muted">tim</span>
+                  <span className="text-[1rem] font-semibold text-muted">tim</span>
                 </label>
               ) : null}
             </>
@@ -230,13 +230,13 @@ export function JobEditSheet({ job, onClose }: { job: PostedJob; onClose: () => 
         </div>
 
         {error ? (
-          <p role="alert" className="mb-3 text-sm font-semibold text-red-600">
+          <p role="alert" className="mb-3 text-[1rem] font-semibold text-red-600">
             {error}
           </p>
         ) : null}
 
         <div className="flex gap-2">
-          <button type="button" onClick={onClose} className="h-12 flex-1 rounded-full border border-line text-[15px] font-semibold">
+          <button type="button" onClick={onClose} className="h-12 flex-1 rounded-full border border-line text-[1rem] font-semibold">
             Avbryt
           </button>
           <button
@@ -249,7 +249,7 @@ export function JobEditSheet({ job, onClose }: { job: PostedJob; onClose: () => 
               }
               void save();
             }}
-            className="h-12 flex-1 rounded-full bg-[#111111] text-[15px] font-semibold text-white disabled:opacity-50"
+            className="h-12 flex-1 rounded-full bg-[#111111] text-[1rem] font-semibold text-white disabled:opacity-50"
           >
             {busy ? "Sparar…" : "Spara ändringar"}
           </button>

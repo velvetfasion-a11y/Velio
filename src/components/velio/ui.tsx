@@ -14,7 +14,7 @@ export function Btn({
     <button
       type={type}
       className={cn(
-        "velio-tap flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-4 py-3.5 text-base font-semibold disabled:opacity-40",
+        "velio-tap flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-4 py-3.5 text-[1.0625rem] font-semibold disabled:opacity-40",
         variant === "primary" && "bg-brown text-paper shadow-soft",
         variant === "secondary" && "border border-line bg-paper text-ink",
         variant === "bank" && "bg-bank text-paper",
@@ -26,17 +26,17 @@ export function Btn({
 }
 
 /** Solid warm-yellow pill. This is the exact "Starta BankID" button. */
-export const identityPrimaryButtonClass = "h-12 w-full rounded-full bg-[#F7C948] text-[15px] font-semibold text-[#1a1a1a]";
+export const identityPrimaryButtonClass = "h-12 w-full rounded-full bg-[#F7C948] text-[1rem] font-semibold text-[#1a1a1a]";
 
 /** White bordered pill, so a screen has only one yellow identity action. */
-export const identitySecondaryButtonClass = "h-12 w-full rounded-full border border-line bg-white text-[15px] font-semibold text-[#1a1a1a]";
+export const identitySecondaryButtonClass = "h-12 w-full rounded-full border border-line bg-white text-[1rem] font-semibold text-[#1a1a1a]";
 
 export function Avatar({ text, large = false }: { text: string; large?: boolean }) {
   return (
     <div
       className={cn(
         "grid shrink-0 place-items-center bg-soft font-semibold text-ink",
-        large ? "size-20 rounded-3xl text-2xl" : "size-12 rounded-xl text-sm",
+        large ? "size-20 rounded-3xl text-2xl" : "size-12 rounded-xl text-[1rem]",
       )}
     >
       {text}
@@ -136,9 +136,9 @@ export function Field({
 }: { label: string } & InputHTMLAttributes<HTMLInputElement>) {
   return (
     <label className="mb-4 block">
-      <span className="mb-1.5 block text-sm font-medium">{label}</span>
+      <span className="mb-1.5 block text-[1rem] font-medium">{label}</span>
       <input
-        className="w-full rounded-2xl border border-line bg-paper px-3.5 py-3 text-base outline-none focus:border-brown"
+        className="w-full rounded-2xl border border-line bg-paper px-3.5 py-3 text-[1.0625rem] outline-none focus:border-brown"
         {...props}
       />
     </label>
@@ -223,7 +223,7 @@ export function Toast() {
       <div
         role="status"
         aria-live="polite"
-        className="toast-in max-w-full rounded-full bg-ink px-4 py-2.5 text-center text-sm text-paper shadow-soft"
+        className="toast-in max-w-full rounded-full bg-ink px-4 py-2.5 text-center text-[1rem] text-paper shadow-soft"
       >
         {toast}
       </div>
@@ -233,7 +233,7 @@ export function Toast() {
 
 export function TrustNote({ children }: { children: ReactNode }) {
   return (
-    <p className="flex gap-2 rounded-2xl bg-sand px-3 py-3 text-sm leading-snug text-ink">
+    <p className="flex gap-2 rounded-2xl bg-sand px-3 py-3 text-[1rem] leading-snug text-ink">
       <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brown" aria-hidden="true" />
       <span>{children}</span>
     </p>
@@ -242,9 +242,9 @@ export function TrustNote({ children }: { children: ReactNode }) {
 
 export function SecurePayNote() {
   return (
-    <p className="flex items-center gap-2 text-xs leading-snug text-muted">
+    <p className="flex items-center gap-2 text-[0.8125rem] leading-snug text-muted">
       <Lock className="size-3.5 shrink-0 text-brown" aria-hidden="true" />
-      Säker betalning. Beloppet dras när jobbet är klart. Inget dras om arbetet inte utförs.
+      Säker betalning via Stripe. Pengarna går till utföraren först när du har godkänt jobbet.
     </p>
   );
 }
@@ -253,7 +253,7 @@ export function StepProgress({ step, total, label }: { step: number; total: numb
   const width = `${Math.max(8, Math.round((step / total) * 100))}%`;
   return (
     <div className="mb-4">
-      <div className="mb-2 flex items-center justify-between text-xs font-medium text-muted">
+      <div className="mb-2 flex items-center justify-between text-[0.8125rem] font-medium text-muted">
         <span>
           Steg {step} av {total}
         </span>
@@ -284,13 +284,13 @@ export function MenuRow({
       type="button"
       onClick={onClick}
       className={cn(
-        "velio-tap flex w-full items-center gap-3 border-b border-line px-1 py-4 text-left text-base last:border-b-0",
+        "velio-tap flex w-full items-center gap-3 border-b border-line px-1 py-4 text-left text-[1.0625rem] last:border-b-0",
         danger && "text-ink",
       )}
     >
       <span className="grid w-6 place-items-center text-ink">{icon}</span>
       <span className="min-w-0 flex-1">{label}</span>
-      {hint ?? <span className="text-sm text-muted">›</span>}
+      {hint ?? <span className="text-[1rem] text-muted">›</span>}
     </button>
   );
 }
@@ -298,7 +298,7 @@ export function MenuRow({
 /** Rating, or a clean "Ny" pill for helpers who have no reviews yet (never "0,0 (0)"). */
 export function RatingOrNew({ rating, reviews, className, showCount = true }: { rating: number; reviews: number; className?: string; showCount?: boolean }) {
   if (!reviews || !rating) {
-    return <span className={cn("inline-flex items-center rounded-full bg-[#EFF6FF] px-2 py-0.5 text-[11px] font-bold text-[#2563EB]", className)}>Ny</span>;
+    return <span className={cn("inline-flex items-center rounded-full bg-[#EFF6FF] px-2 py-0.5 text-[0.8125rem] font-bold text-[#2563EB]", className)}>Ny</span>;
   }
   return (
     <span className={cn("inline-flex items-center gap-1", className)}>

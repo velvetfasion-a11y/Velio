@@ -116,3 +116,10 @@ test("the customer can still cancel and the assigned worker can still apply a bo
   const w1 = env.authenticatedContext("w1").firestore();
   await assertSucceeds(updateDoc(doc(w1, "jobs", "assigned1"), { schedule: { when: "Imorgon 10:00" }, updatedAt: serverTimestamp() }));
 });
+
+test("a worker changes a pending quote by sending a new offer and withdrawing the old one, never by editing the amount", async () => {
+  const w1 = env.authenticatedContext("w1").firestore();
+  await assertFails(updateDoc(doc(w1, "offers", "offA"), { amount: 900, updatedAt: serverTimestamp() }));
+  await assertSucceeds(addDoc(collection(w1, "offers"), { ownerId: "w1", jobId: "open1", jobOwnerId: "cust", amount: 900, status: "pending", createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(w1, "offers", "offA"), { status: "withdrawn", updatedAt: serverTimestamp() }));
+});

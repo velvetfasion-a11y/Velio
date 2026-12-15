@@ -5,7 +5,6 @@ import {
   Calendar,
   ChevronRight,
   ClipboardList,
-  Clock,
   CreditCard,
   Crown,
   Heart,
@@ -16,7 +15,6 @@ import {
   Mail,
   MapPin,
   Phone,
-  Settings,
   Shield,
   ShieldCheck,
   ShieldAlert,
@@ -34,7 +32,7 @@ import { formatListingFromPrice, jobPriceDetail, overBudget, priceOrQuote } from
 import { cn } from "@/lib/cn";
 import { badgeFor } from "@/lib/velio/category-badge";
 import { liveIdentityLabel } from "@/lib/velio/identity-label";
-import { Btn, Field, ProfilePhoto, ScreenHeader, SecurePayNote } from "@/components/velio/ui";
+import { Btn, ProfilePhoto, ScreenHeader, SecurePayNote } from "@/components/velio/ui";
 import { asset } from "@/lib/velio/asset";
 import type { AddressHit } from "@/lib/velio/geo";
 import { AddressSearch } from "@/components/velio/address-search";
@@ -72,7 +70,7 @@ const faqs: { q: string; a: string; settings?: boolean }[] = [
   },
   {
     q: "Hur hittar jag uppdrag?",
-    a: "I arbetsläget visas uppdrag inom ditt yrke under jobbtiderna. Från Meddelanden når du samma sida via Hitta uppdrag.",
+    a: "Publicera först din utförarprofil under Profil → VELIO Business. Sedan öppnar du arbetsläget, trycker Online och ser nya uppdrag inom ditt yrke.",
   },
   {
     q: "Kan jag avboka?",
@@ -118,14 +116,14 @@ function ProfileCompleteness({
     <section style={{ ["--stagger" as string]: 2 }} className="velio-card-in mt-3 rounded-2xl border border-[#ECEEF1] bg-white px-4 py-3">
       <div className="flex items-center justify-between gap-3">
         <p className="font-semibold">Profilen är {pct}% klar</p>
-        <span className={verified ? "rounded-full bg-[#E8F8EE] px-2 py-0.5 text-[11px] font-semibold text-[#16A34A]" : "rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]"}>
+        <span className={verified ? "rounded-full bg-[#E8F8EE] px-2 py-0.5 text-[0.8125rem] font-semibold text-[#15803D]" : "rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[0.8125rem] font-semibold text-[#92400E]"}>
           {verified ? "Verifierad" : pending ? "Granskas" : "Inte verifierad"}
         </span>
       </div>
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line" aria-hidden="true">
         <div className="velio-progress h-full rounded-full bg-[#111111]" style={{ width: `${pct}%` }} />
       </div>
-      <ul className="mt-2.5 space-y-0.5 text-[13px]">
+      <ul className="mt-2.5 space-y-0.5 text-[0.8125rem]">
         {checks.map((item) => (
           <li key={item.label} className="flex items-center justify-between">
             <span>{item.label}</span>
@@ -134,8 +132,8 @@ function ProfileCompleteness({
         ))}
       </ul>
       {verified ? null : (
-        <button type="button" onClick={onVerify} className="mt-3 h-11 w-full rounded-full bg-[#111111] text-sm font-bold text-white">
-          {pending ? "Visa identitet" : "Identifiera dig"}
+        <button type="button" onClick={onVerify} className="mt-3 h-11 w-full rounded-full bg-[#111111] text-[1rem] font-bold text-white">
+          {pending ? "Visa ID-kontrollen" : "Gör ID-kontrollen"}
         </button>
       )}
     </section>
@@ -144,7 +142,7 @@ function ProfileCompleteness({
 
 export function BookingRows({ items, onOpen }: { items: Booking[]; onOpen: (id: string) => void }) {
   const rebook = useVelio((state) => state.rebook);
-  if (!items.length) return <p className="text-sm text-muted">Inga bokningar ännu.</p>;
+  if (!items.length) return <p className="text-[1rem] text-muted">Inga bokningar ännu.</p>;
   return (
     <div className="space-y-3">
       {items.map((booking) => (
@@ -192,8 +190,8 @@ function AddressScreen({
     <div className="px-4 pt-4 pb-6">
       <ScreenHeader title="Adresser" />
       <div className="rounded-[1.3rem] border border-line bg-paper/80 p-4 backdrop-blur-xl">
-        <p className="text-sm text-muted">Spara hem, jobb eller en annan plats. Den valda adressen används för uppdrag nära dig.</p>
-        <p className="mt-3 text-sm font-medium">Namn</p>
+        <p className="text-[1rem] text-muted">Spara hem, jobb eller en annan plats. Den valda adressen används för uppdrag nära dig.</p>
+        <p className="mt-3 text-[1rem] font-medium">Namn</p>
         <div className="mt-2 flex gap-2">
           {names.map((name) => (
             <button
@@ -201,17 +199,17 @@ function AddressScreen({
               type="button"
               aria-pressed={label === name}
               onClick={() => setLabel(name)}
-              className={cn("h-9 rounded-full px-3 text-sm font-semibold", label === name ? "bg-brown text-paper" : "border border-line")}
+              className={cn("h-9 rounded-full px-3 text-[1rem] font-semibold", label === name ? "bg-brown text-paper" : "border border-line")}
             >
               {name}
             </button>
           ))}
         </div>
-        <p className="mt-3 text-sm font-medium">Adress</p>
+        <p className="mt-3 text-[1rem] font-medium">Adress</p>
         <div className="mt-2">
           <AddressSearch picked={picked} onPick={setPicked} onClear={() => setPicked(null)} />
         </div>
-        <button type="button" onClick={save} className="mt-3 h-11 rounded-full bg-brown px-5 text-sm font-semibold text-white">
+        <button type="button" onClick={save} className="mt-3 h-11 rounded-full bg-brown px-5 text-[1rem] font-semibold text-white">
           {editing ? "Spara ändring" : "Spara"}
         </button>
       </div>
@@ -222,21 +220,21 @@ function AddressScreen({
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-semibold">{item.label}</p>
-                  <p className="mt-1 text-sm text-muted">{item.line}</p>
+                  <p className="mt-1 text-[1rem] text-muted">{item.line}</p>
                 </div>
                 <span className="flex shrink-0 gap-1">
-                  {item.id === activeId ? <span className="rounded-full bg-brown px-2 py-0.5 text-[11px] text-paper">Aktiv</span> : null}
-                  {item.primary ? <span className="rounded-full bg-ok/15 px-2 py-0.5 text-[11px] text-ok">Standard</span> : null}
+                  {item.id === activeId ? <span className="rounded-full bg-brown px-2 py-0.5 text-[0.8125rem] text-paper">Aktiv</span> : null}
+                  {item.primary ? <span className="rounded-full bg-ok/15 px-2 py-0.5 text-[0.8125rem] text-ok">Standard</span> : null}
                 </span>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 {item.id === activeId ? null : (
-                  <button type="button" onClick={() => onSelect(item.id)} className="h-9 rounded-full bg-brown px-3 text-sm font-semibold text-paper">
+                  <button type="button" onClick={() => onSelect(item.id)} className="h-9 rounded-full bg-brown px-3 text-[1rem] font-semibold text-paper">
                     Använd
                   </button>
                 )}
                 {item.primary ? null : (
-                  <button type="button" onClick={() => onPrimary(item.id)} className="h-9 rounded-full border border-line px-3 text-sm font-semibold">
+                  <button type="button" onClick={() => onPrimary(item.id)} className="h-9 rounded-full border border-line px-3 text-[1rem] font-semibold">
                     Gör till standard
                   </button>
                 )}
@@ -247,11 +245,11 @@ function AddressScreen({
                     setLabel(item.label);
                     setPicked({ id: item.id, label: item.line, detail: item.label, lat: item.lat, lng: item.lng });
                   }}
-                  className="h-9 rounded-full border border-line px-3 text-sm font-semibold"
+                  className="h-9 rounded-full border border-line px-3 text-[1rem] font-semibold"
                 >
                   Redigera
                 </button>
-                <button type="button" onClick={() => onRemove(item.id)} className="h-9 rounded-full border border-line px-3 text-sm font-semibold">
+                <button type="button" onClick={() => onRemove(item.id)} className="h-9 rounded-full border border-line px-3 text-[1rem] font-semibold">
                   Ta bort
                 </button>
               </div>
@@ -259,7 +257,7 @@ function AddressScreen({
           ))}
         </div>
       ) : (
-        <p className="mt-4 text-sm text-muted">Ingen adress sparad ännu.</p>
+        <p className="mt-4 text-[1rem] text-muted">Ingen adress sparad ännu.</p>
       )}
     </div>
   );
@@ -272,8 +270,6 @@ export function ProfileScreens() {
   const logout = useVelio((state) => state.logout);
   const profile = useVelio((state) => state.profile);
   const saveProfile = useVelio((state) => state.saveProfile);
-  const cards = useVelio((state) => state.cards);
-  const addCard = useVelio((state) => state.addCard);
   const bookings = useVelio((state) => state.bookings);
   const posted = useVelio((state) => state.posted);
   const jobOffers = useVelio((state) => state.jobOffers);
@@ -318,8 +314,6 @@ export function ProfileScreens() {
   const showToast = useVelio((state) => state.showToast);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [issue, setIssue] = useState("");
-  const [last4, setLast4] = useState("");
-  const [exp, setExp] = useState("");
   const [legal, setLegal] = useState<"privacy" | "terms" | null>(null);
   const [confirm, setConfirm] = useState<"business" | "account" | null>(null);
   const [deleteWord, setDeleteWord] = useState("");
@@ -340,38 +334,22 @@ export function ProfileScreens() {
         <div className="mb-4">
           <SecurePayNote />
         </div>
+        <p className="mb-3 text-[1rem] leading-snug text-ink">
+          Du behöver inte lägga till något i förväg. När du betalar ett jobb väljer du hur du vill betala i Stripes säkra betalruta.
+        </p>
         <div className="mb-4 space-y-2">
-          <div className="rounded-2xl border border-line p-4">
-            <div className="font-semibold">Apple Pay</div>
-            <div className="text-sm text-muted">Används vid betalning när Wallet finns i webbläsaren</div>
-          </div>
-          <div className="rounded-2xl border border-line p-4">
-            <div className="font-semibold">Kontant</div>
-            <div className="text-sm text-muted">Betala på plats till utföraren</div>
-          </div>
-          {cards.map((card) => (
-            <div key={card.id} className="rounded-2xl border border-line p-4">
-              <div className="font-semibold">{card.label}</div>
-              <div className="text-sm text-muted">{card.detail}</div>
+          {[
+            ["Apple Pay", "Om du har Apple Pay på telefonen"],
+            ["Google Pay", "Om du har Google Pay på telefonen"],
+            ["Kort", "Skrivs in i Stripes betalruta. VELIO sparar aldrig ditt kortnummer."],
+            ["Klarna", "Om Klarna visas i betalrutan"],
+          ].map(([label, detail]) => (
+            <div key={label} className="rounded-2xl border border-line p-4">
+              <div className="text-[1rem] font-semibold">{label}</div>
+              <div className="text-[1rem] text-[#4A4038]">{detail}</div>
             </div>
           ))}
         </div>
-        <Field label="Kortnummer (sista fyra räcker)" inputMode="numeric" maxLength={19} value={last4} onChange={(event) => setLast4(event.target.value.replace(/\D/g, "").slice(-4))} />
-        <Field label="Utgång MM/ÅÅ" placeholder="12/28" value={exp} onChange={(event) => setExp(event.target.value)} />
-        <Btn
-          onClick={() => {
-            if (!/^\d{4}$/.test(last4) || !/^\d{2}\/\d{2}$/.test(exp)) {
-              showToast("Ange fyra siffror och datum som 12/28");
-              return;
-            }
-            addCard({ id: crypto.randomUUID(), label: `Kort · ${last4}`, detail: `Utgår ${exp}` });
-            setLast4("");
-            setExp("");
-            showToast("Kort tillagt");
-          }}
-        >
-          Lägg till kort
-        </Btn>
       </div>
     );
   }
@@ -405,8 +383,8 @@ export function ProfileScreens() {
                   )}
                   <span className="min-w-0">
                     <span className="block truncate font-semibold">{person.name}</span>
-                    <span className="mt-0.5 block truncate text-sm text-muted">{providerTradeNames(person).join(" · ") || serviceById(person.serviceId)?.name}</span>
-                    <span className="mt-0.5 block text-sm">{formatListingFromPrice(person.price, person.offers)}</span>
+                    <span className="mt-0.5 block truncate text-[1rem] text-muted">{providerTradeNames(person).join(" · ") || serviceById(person.serviceId)?.name}</span>
+                    <span className="mt-0.5 block text-[1rem]">{formatListingFromPrice(person.price, person.offers)}</span>
                   </span>
                 </button>
                 <button type="button" aria-label={`Ta bort ${person.name}`} onClick={() => toggleFavorite(person.id)} className="grid size-10 shrink-0 place-items-center">
@@ -418,8 +396,8 @@ export function ProfileScreens() {
         ) : (
           <div className="rounded-[1.3rem] border border-line bg-paper/80 backdrop-blur-xl px-4 py-8 text-center">
             <p className="font-semibold">Inga favoriter ännu</p>
-            <p className="mt-1 text-sm text-muted">Öppna en utförare och tryck på hjärtat. Personen hamnar här.</p>
-            <button type="button" onClick={() => go("home")} className="mt-4 h-11 rounded-full bg-brown px-5 text-sm font-semibold text-white">
+            <p className="mt-1 text-[1rem] text-muted">Öppna en utförare och tryck på hjärtat. Personen hamnar här.</p>
+            <button type="button" onClick={() => go("home")} className="mt-4 h-11 rounded-full bg-brown px-5 text-[1rem] font-semibold text-white">
               Hitta utförare
             </button>
           </div>
@@ -459,16 +437,16 @@ export function ProfileScreens() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <p className="font-semibold">{job.title || service?.name}</p>
-                      <span className="shrink-0 rounded-full bg-ok/15 px-2 py-0.5 text-[11px] text-ok">
+                      <span className="shrink-0 rounded-full bg-ok/15 px-2 py-0.5 text-[0.8125rem] text-ok">
                         {job.status === "assigned" ? "Tilldelat" : job.status === "completed" || job.status === "worker_completed" ? "Klart" : job.status === "cancelled" ? "Avbrutet" : "Publicerad"}
                       </span>
                     </div>
-                    <p className="mt-1 line-clamp-2 text-sm text-muted">{job.text}</p>
-                    <p className="mt-1 text-xs text-muted">{job.when}</p>
-                    <p className="text-xs text-muted">{job.address}</p>
-                    <p className="mt-1 text-sm font-semibold">{jobPriceDetail(job)}</p>
+                    <p className="mt-1 line-clamp-2 text-[1rem] text-muted">{job.text}</p>
+                    <p className="mt-1 text-[0.8125rem] text-muted">{job.when}</p>
+                    <p className="text-[0.8125rem] text-muted">{job.address}</p>
+                    <p className="mt-1 text-[1rem] font-semibold">{jobPriceDetail(job)}</p>
                     {job.status && job.status !== "open" ? (
-                      <p className="mt-1 text-xs font-semibold text-brown">{job.status === "assigned" ? "Tilldelat" : job.status === "completed" ? "Klart" : job.status === "cancelled" ? "Avbrutet" : job.status}</p>
+                      <p className="mt-1 text-[0.8125rem] font-semibold text-brown">{job.status === "assigned" ? "Tilldelat" : job.status === "completed" ? "Klart" : job.status === "cancelled" ? "Avbrutet" : job.status}</p>
                     ) : null}
                   </div>
                   </button>
@@ -476,9 +454,9 @@ export function ProfileScreens() {
                     {open ? (
                       confirmDeleteId === job.id ? (
                         <div className="rounded-2xl bg-sand px-3 py-3">
-                          <p className="text-sm leading-snug">Vill du ta bort uppdraget? Det försvinner från kartan och Mina uppdrag.</p>
+                          <p className="text-[1rem] leading-snug">Vill du ta bort uppdraget? Det försvinner från kartan och Mina uppdrag.</p>
                           <div className="mt-3 flex gap-2">
-                            <button type="button" onClick={() => setConfirmDeleteId(null)} className="h-9 flex-1 rounded-full border border-line text-sm font-semibold">
+                            <button type="button" onClick={() => setConfirmDeleteId(null)} className="h-9 flex-1 rounded-full border border-line text-[1rem] font-semibold">
                               Avbryt
                             </button>
                             <button
@@ -490,7 +468,7 @@ export function ProfileScreens() {
                                   setConfirmDeleteId(null);
                                 });
                               }}
-                              className="h-9 flex-1 rounded-full bg-[#111111] text-sm font-semibold text-white"
+                              className="h-9 flex-1 rounded-full bg-[#111111] text-[1rem] font-semibold text-white"
                             >
                               Ta bort
                             </button>
@@ -499,18 +477,18 @@ export function ProfileScreens() {
                       ) : (
                         <div className="flex gap-2">
                           {!job.status || job.status === "open" || job.status === "assigned" ? (
-                            <button type="button" onClick={() => setEditJobId(job.id)} className="h-10 flex-1 rounded-full bg-[#111111] px-4 text-sm font-semibold text-white">
+                            <button type="button" onClick={() => setEditJobId(job.id)} className="h-10 flex-1 rounded-full bg-[#111111] px-4 text-[1rem] font-semibold text-white">
                               Redigera
                             </button>
                           ) : null}
-                          <button type="button" onClick={() => setConfirmDeleteId(job.id)} className="h-10 flex-1 rounded-full border border-line bg-paper px-4 text-sm font-semibold text-ink">
+                          <button type="button" onClick={() => setConfirmDeleteId(job.id)} className="h-10 flex-1 rounded-full border border-line bg-paper px-4 text-[1rem] font-semibold text-ink">
                             Ta bort
                           </button>
                         </div>
                       )
                     ) : null}
                     {job.status === "assigned" ? (
-                      <button type="button" onClick={() => markJobDone(job.id)} className="mt-2 h-9 rounded-full border border-line px-3 text-sm font-semibold">
+                      <button type="button" onClick={() => markJobDone(job.id)} className="mt-2 h-9 rounded-full border border-line px-3 text-[1rem] font-semibold">
                         Markera som klart
                       </button>
                     ) : null}
@@ -519,20 +497,20 @@ export function ProfileScreens() {
                         .filter((offer) => offer.jobId === job.id)
                         .map((offer) => (
                           <div key={offer.id} className="rounded-2xl bg-sand px-3 py-2">
-                            <p className="text-sm font-semibold">
+                            <p className="text-[1rem] font-semibold">
                               Offert {priceOrQuote(offer.amount)}
                               <span className="ml-2 font-medium text-muted">
-                                {offer.status === "pending" ? "Väntar" : offer.status === "accepted" ? "Accepterad" : offer.status === "declined" ? "Avböjd" : "Tillbakadragen"}
+                                {offer.status === "pending" ? "Väntar på svar" : offer.status === "accepted" ? "Godkänd" : offer.status === "declined" ? "Avböjd" : "Tillbakadragen"}
                               </span>
                             </p>
-                            {offer.message ? <p className="mt-1 text-sm text-muted">{offer.message}</p> : null}
-                            {overBudget(offer.amount, job) ? <p className="mt-1 text-xs text-brown">Över kundens budget</p> : null}
+                            {offer.message ? <p className="mt-1 text-[1rem] text-muted">{offer.message}</p> : null}
+                            {overBudget(offer.amount, job) ? <p className="mt-1 text-[0.8125rem] text-brown">Över kundens budget</p> : null}
                             {offer.status === "pending" && offer.jobOwnerId === accountId ? (
                               <div className="mt-2 flex gap-2">
-                                <button type="button" onClick={() => openCheckout(offer.id)} className="h-9 rounded-full bg-brown px-3 text-sm font-semibold text-paper">
-                                  Betala
+                                <button type="button" onClick={() => openCheckout(offer.id)} className="h-11 rounded-full bg-brown px-4 text-[1rem] font-semibold text-paper">
+                                  Godkänn och betala
                                 </button>
-                                <button type="button" onClick={() => declineOffer(offer.id)} className="h-9 rounded-full border border-line px-3 text-sm font-semibold">
+                                <button type="button" onClick={() => declineOffer(offer.id)} className="h-9 rounded-full border border-line px-3 text-[1rem] font-semibold">
                                   Avböj
                                 </button>
                               </div>
@@ -548,7 +526,7 @@ export function ProfileScreens() {
         ) : (
           <div className="rounded-[1.3rem] border border-line bg-paper/80 backdrop-blur-xl px-4 py-8 text-center">
             <p className="font-semibold">Inga publicerade uppdrag ännu</p>
-            <p className="mt-1 text-sm text-muted">När du lägger upp ett uppdrag syns det här.</p>
+            <p className="mt-1 text-[1rem] text-muted">När du lägger upp ett uppdrag syns det här.</p>
           </div>
         )}
         {editJobId && mine.some((job) => job.id === editJobId) ? (
@@ -569,7 +547,7 @@ export function ProfileScreens() {
     const unverified = !idVerified || Boolean(own?.demo || idMethod === "demo");
     const verifyLabel = unverified ? "Ej verifierad" : liveIdentityLabel(idMethod);
     const points = [
-      { icon: ShieldCheck, title: verifyLabel, text: unverified ? "Du kan verifiera identiteten senare." : "Kunder ser att du är på riktigt.", emoji: "🛡️", bg: "#EFF6FF" },
+      { icon: ShieldCheck, title: verifyLabel, text: unverified ? "Gör ID-kontrollen (legitimation och selfie) innan profilen kan publiceras." : "Kunder ser att du är på riktigt.", emoji: "🛡️", bg: "#EFF6FF" },
       { icon: Layers, title: "Få uppdrag direkt", text: "Nya jobb i ditt område landar i appen.", emoji: "⚡", bg: "#FEF9C3" },
       { icon: TrendingUp, title: "Bygg ditt företag", text: "Betyg, stamkunder och säkra utbetalningar.", emoji: "📈", bg: "#E8F8EE" },
     ];
@@ -579,18 +557,18 @@ export function ProfileScreens() {
         <section className="velio-card-in relative overflow-hidden rounded-[1.5rem] bg-[#111111] px-5 pt-6 pb-5 text-white">
           <span aria-hidden className="absolute top-4 right-4 flex gap-1.5">
             {["stad", "trad", "flytt", "el"].map((id, index) => (
-              <span key={id} style={{ background: badgeFor(id).bg, ["--stagger" as string]: index }} className="velio-float grid size-9 place-items-center rounded-full text-base ring-2 ring-[#111111]">
+              <span key={id} style={{ background: badgeFor(id).bg, ["--stagger" as string]: index }} className="velio-float grid size-9 place-items-center rounded-full text-[1.0625rem] ring-2 ring-[#111111]">
                 {badgeFor(id).emoji}
               </span>
             ))}
           </span>
-          <p className="mt-10 text-[12px] font-bold tracking-[0.18em] text-white/55">FÖR UTFÖRARE</p>
+          <p className="mt-10 text-[0.8125rem] font-bold tracking-[0.18em] text-white/55">FÖR UTFÖRARE</p>
           <h3 className="mt-1.5 text-[1.85rem] leading-[1.05] font-extrabold tracking-[-0.03em]">Jobba när du vill. Få betalt säkert.</h3>
-          <p className="mt-2 max-w-[18rem] text-[14px] leading-snug text-white/70">Städning, trädgård, ärenden, körning och mer — ta uppdrag nära dig med ett tryck.</p>
+          <p className="mt-2 max-w-[18rem] text-[1rem] leading-snug text-white/70">Städning, trädgård, ärenden, körning och mer — ta uppdrag nära dig med ett tryck.</p>
           <button
             type="button"
             onClick={() => setSheet("onboard")}
-            className="velio-tap velio-nudge-parent mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-[15px] font-bold text-[#111111]"
+            className="velio-tap velio-nudge-parent mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-[1rem] font-bold text-[#111111]"
           >
             {activeListing ? "Uppdatera profil" : "Kom igång"} <span aria-hidden className="velio-nudge inline-block">→</span>
           </button>
@@ -602,27 +580,27 @@ export function ProfileScreens() {
                 {item.emoji}
               </span>
               <span className="min-w-0">
-                <span className="block text-[15px] font-bold">{item.title}</span>
-                <span className="block text-[13px] leading-snug text-[#6B7280]">{item.text}</span>
+                <span className="block text-[1rem] font-bold">{item.title}</span>
+                <span className="block text-[0.8125rem] leading-snug text-[#6B7280]">{item.text}</span>
               </span>
             </div>
           ))}
         </div>
         {!own ? (
-          <p className="velio-card-in mt-3 flex gap-2 rounded-[1.1rem] bg-[#F3F4F6] px-4 py-3 text-[13px] leading-relaxed text-[#5B6168]" style={{ ["--stagger" as string]: 4 }}>
+          <p className="velio-card-in mt-3 flex gap-2 rounded-[1.1rem] bg-[#F3F4F6] px-4 py-3 text-[0.8125rem] leading-relaxed text-[#5B6168]" style={{ ["--stagger" as string]: 4 }}>
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#2563EB]" />
-            Identiteten ingår i stegen. Du granskar profilen innan du publicerar och kan verifiera dig när du vill.
+            ID-kontrollen (legitimation och selfie) ingår i stegen och krävs innan profilen publiceras. Du ser hela profilen innan du publicerar.
           </p>
         ) : null}
         {activeListing && listed ? (
           <div className="velio-card-in mt-4 rounded-[1.3rem] border border-[#ECEEF1] bg-white p-4" style={{ ["--stagger" as string]: 4 }}>
-            <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold", own?.profileVisibility === "private" ? "bg-[#F3F4F6] text-[#374151]" : "bg-[#E8F8EE] text-[#15803D]")}>
-              <span className={cn("velio-live size-1.5", own?.profileVisibility === "private" ? "text-[#6B7280]" : "text-[#16A34A]")} />
+            <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.8125rem] font-bold", own?.profileVisibility === "private" ? "bg-[#F3F4F6] text-[#374151]" : "bg-[#E8F8EE] text-[#15803D]")}>
+              <span className={cn("velio-live size-1.5", own?.profileVisibility === "private" ? "text-[#6B7280]" : "text-[#15803D]")} />
               {own?.profileVisibility === "private" ? "PRIVAT" : "PUBLICERAD"}
             </span>
-            <p className="mt-2 text-[17px] font-bold">{own?.name || listed.name}</p>
-            <p className="mt-0.5 text-sm text-muted">
-              {formatListingFromPrice(activeListing.price, own?.offers ?? listing?.offers)} · {own?.profileVisibility === "private" ? "dold från sök och kartan" : "syns på hemsidan"}
+            <p className="mt-2 text-[1.0625rem] font-bold">{own?.name || listed.name}</p>
+            <p className="mt-0.5 text-[1rem] text-muted">
+              {Number(activeListing.price) > 0 || (own?.offers ?? listing?.offers ?? []).length ? formatListingFromPrice(activeListing.price, own?.offers ?? listing?.offers) : "Pris enligt offert"} · {own?.profileVisibility === "private" ? "dold från sök och kartan" : "syns på hemsidan"}
             </p>
             {own ? (
               <div className="mt-4">
@@ -643,7 +621,7 @@ export function ProfileScreens() {
                 onClick={() => {
                   if (own) useVelio.getState().openProvider(own.id);
                 }}
-                className="velio-tap h-11 rounded-full border border-[#E5E7EB] bg-white text-sm font-bold"
+                className="velio-tap h-11 rounded-full border border-[#E5E7EB] bg-white text-[1rem] font-bold"
               >
                 Min profil
               </button>
@@ -653,7 +631,7 @@ export function ProfileScreens() {
                   setAccountMode("business");
                   go("home");
                 }}
-                className="velio-tap h-11 rounded-full bg-[#111111] text-sm font-bold text-white"
+                className="velio-tap h-11 rounded-full bg-[#111111] text-[1rem] font-bold text-white"
               >
                 Arbetsläget
               </button>
@@ -681,11 +659,11 @@ export function ProfileScreens() {
         <ScreenHeader title="Inställningar" />
         {legal ? (
           <div className="rounded-[1.4rem] border border-line bg-white px-4 py-4">
-            <button type="button" onClick={() => setLegal(null)} className="text-sm font-semibold text-muted">
+            <button type="button" onClick={() => setLegal(null)} className="text-[1rem] font-semibold text-muted">
               Tillbaka
             </button>
             <h2 className="mt-3 font-serif text-[1.7rem] leading-none">{legal === "privacy" ? "Integritetspolicy" : "Användarvillkor"}</h2>
-            <p className="mt-3 text-sm leading-relaxed text-muted">
+            <p className="mt-3 text-[1rem] leading-relaxed text-muted">
               {legal === "privacy"
                 ? "VELIO använder namn, telefon och e-post för att visa din profil och koppla dig till uppdrag. Plats används bara när du själv delar den, för att hitta jobb i ditt område. Under Inställningar kan du ta bort VELIO Business eller radera hela kontot från den här enheten."
                 : "Ett uppdrag gäller den tid och det pris som båda har bekräftat. Avbokning görs från uppdraget. Betalning sker med den metod som valts för jobbet. Du kan avsluta VELIO Business eller radera kontot när du vill, under Inställningar."}
@@ -694,7 +672,7 @@ export function ProfileScreens() {
         ) : (
           <div className="space-y-5">
             <section>
-              <h2 className="mb-2 px-1 text-xs font-semibold tracking-wide text-muted">KONTAKT</h2>
+              <h2 className="mb-2 px-1 text-[0.8125rem] font-semibold tracking-wide text-muted">KONTAKT</h2>
               <div className="divide-y divide-[#f0ebe6] overflow-hidden rounded-[1.4rem] border border-line bg-white">
                 <ContactRow
                   label="Namn"
@@ -733,7 +711,7 @@ export function ProfileScreens() {
             </section>
 
             <section>
-              <h2 className="mb-2 px-1 text-xs font-semibold tracking-wide text-muted">ENHETEN</h2>
+              <h2 className="mb-2 px-1 text-[0.8125rem] font-semibold tracking-wide text-muted">ENHETEN</h2>
               <div className="divide-y divide-[#f0ebe6] overflow-hidden rounded-[1.4rem] border border-line bg-white">
                 <div>
                   <button
@@ -753,17 +731,17 @@ export function ProfileScreens() {
                     className="flex w-full items-center gap-3 px-4 py-3.5 text-left"
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[15px]">Notifikationer</span>
-                      <span className="mt-0.5 block text-xs text-muted">{notifications ? "På" : "Av"}</span>
+                      <span className="block text-[1rem]">Notifikationer</span>
+                      <span className="mt-0.5 block text-[0.8125rem] text-muted">{notifications ? "På" : "Av"}</span>
                     </span>
                     <SettingSwitch on={notifications} />
                   </button>
                   {noticeAsk ? (
                     <div className="border-t border-line px-4 py-3.5">
-                      <p className="text-[15px] font-semibold">Sätt på notifikationer</p>
-                      <p className="mt-1 text-sm leading-relaxed text-muted">Du får aviseringar om uppdrag och meddelanden. Telefonen frågar om lov.</p>
+                      <p className="text-[1rem] font-semibold">Sätt på notifikationer</p>
+                      <p className="mt-1 text-[1rem] leading-relaxed text-muted">Du får aviseringar om uppdrag och meddelanden. Telefonen frågar om lov.</p>
                       <div className="mt-3 flex gap-2">
-                        <button type="button" onClick={() => setNoticeAsk(false)} className="h-10 flex-1 rounded-full border border-line text-sm font-semibold">
+                        <button type="button" onClick={() => setNoticeAsk(false)} className="h-10 flex-1 rounded-full border border-line text-[1rem] font-semibold">
                           Inte nu
                         </button>
                         <button
@@ -783,7 +761,7 @@ export function ProfileScreens() {
                               })
                               .finally(() => setNoticeBusy(false));
                           }}
-                          className="h-10 flex-1 rounded-full bg-brown text-sm font-semibold text-white disabled:opacity-50"
+                          className="h-10 flex-1 rounded-full bg-brown text-[1rem] font-semibold text-white disabled:opacity-50"
                         >
                           Sätt på
                         </button>
@@ -792,8 +770,8 @@ export function ProfileScreens() {
                   ) : null}
                   {noticeFailed && !notifications ? (
                     <div className="border-t border-line px-4 py-3.5">
-                      <p className="text-sm leading-relaxed text-red-800">Det gick inte att slå på notifikationer.</p>
-                      <button type="button" onClick={() => go("help")} className="mt-2 text-sm font-semibold text-brown">
+                      <p className="text-[1rem] leading-relaxed text-red-800">Det gick inte att slå på notifikationer.</p>
+                      <button type="button" onClick={() => go("help")} className="mt-2 text-[1rem] font-semibold text-brown">
                         Kontakta support
                       </button>
                     </div>
@@ -807,8 +785,8 @@ export function ProfileScreens() {
                   className="flex w-full items-center gap-3 px-4 py-3.5 text-left"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15px]">Plats</span>
-                    <span className={cn("mt-0.5 block truncate text-xs", locationOn ? "text-ok" : "text-muted")}>
+                    <span className="block text-[1rem]">Plats</span>
+                    <span className={cn("mt-0.5 block truncate text-[0.8125rem]", locationOn ? "text-ok" : "text-muted")}>
                       {locationOn ? userLocation?.label || "Plats delad" : "Inte delad"}
                     </span>
                   </span>
@@ -818,39 +796,39 @@ export function ProfileScreens() {
             </section>
 
             <section>
-              <h2 className="mb-2 px-1 text-xs font-semibold tracking-wide text-muted">OM VELIO</h2>
+              <h2 className="mb-2 px-1 text-[0.8125rem] font-semibold tracking-wide text-muted">OM VELIO</h2>
               <div className="overflow-hidden rounded-[1.4rem] border border-line bg-white">
                 <button type="button" onClick={() => go("help")} className="flex w-full items-center gap-3 px-4 py-3.5 text-left">
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15px]">Hjälp och support</span>
-                    <span className="mt-0.5 block text-xs text-muted">Vanliga frågor, till exempel hur du raderar kontot</span>
+                    <span className="block text-[1rem]">Hjälp och support</span>
+                    <span className="mt-0.5 block text-[0.8125rem] text-muted">Vanliga frågor, till exempel hur du raderar kontot</span>
                   </span>
                   <ChevronRight className="size-4 text-muted" />
                 </button>
                 <button type="button" onClick={() => setLegal("privacy")} className="flex w-full items-center gap-3 border-t border-line px-4 py-3.5 text-left">
-                  <span className="min-w-0 flex-1 text-[15px]">Integritetspolicy</span>
+                  <span className="min-w-0 flex-1 text-[1rem]">Integritetspolicy</span>
                   <ChevronRight className="size-4 text-muted" />
                 </button>
                 <button type="button" onClick={() => setLegal("terms")} className="flex w-full items-center gap-3 border-t border-line px-4 py-3.5 text-left">
-                  <span className="min-w-0 flex-1 text-[15px]">Användarvillkor</span>
+                  <span className="min-w-0 flex-1 text-[1rem]">Användarvillkor</span>
                   <ChevronRight className="size-4 text-muted" />
                 </button>
               </div>
             </section>
 
             <section>
-              <h2 className="mb-2 px-1 text-xs font-semibold tracking-wide text-muted">KONTO</h2>
+              <h2 className="mb-2 px-1 text-[0.8125rem] font-semibold tracking-wide text-muted">KONTO</h2>
               {confirm ? (
                 <div className="rounded-[1.4rem] border border-line bg-white px-4 py-4">
                   <h3 className="font-serif text-[1.45rem] leading-none">{confirm === "business" ? "Ta bort VELIO Business?" : "Radera konto"}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-muted">
+                  <p className="mt-2 text-[1rem] leading-relaxed text-muted">
                     {confirm === "business"
                       ? "Företagsprofilen tas bort. Du är kvar som kund och kan logga in som vanligt."
                       : "Kontot, profilen, uppdragen, offerterna och adresserna raderas. Chattar kan inte tas bort helt med de här reglerna. Skriv RADERA med stora bokstäver för att bekräfta."}
                   </p>
                   {confirm === "account" ? (
                     <label className="mt-3 block">
-                      <span className="mb-1.5 block text-xs font-medium text-muted">Skriv RADERA</span>
+                      <span className="mb-1.5 block text-[0.8125rem] font-medium text-muted">Skriv RADERA</span>
                       <input
                         value={deleteWord}
                         onChange={(event) => setDeleteWord(event.target.value)}
@@ -858,7 +836,7 @@ export function ProfileScreens() {
                         autoCorrect="off"
                         spellCheck={false}
                         placeholder="RADERA"
-                        className="h-11 w-full rounded-full border border-line px-4 text-sm tracking-wide outline-none"
+                        className="h-11 w-full rounded-full border border-line px-4 text-[1rem] tracking-wide outline-none"
                       />
                     </label>
                   ) : null}
@@ -869,7 +847,7 @@ export function ProfileScreens() {
                         setConfirm(null);
                         setDeleteWord("");
                       }}
-                      className="h-11 flex-1 rounded-full border border-line text-sm font-semibold"
+                      className="h-11 flex-1 rounded-full border border-line text-[1rem] font-semibold"
                     >
                       Avbryt
                     </button>
@@ -882,7 +860,7 @@ export function ProfileScreens() {
                         setConfirm(null);
                         setDeleteWord("");
                       }}
-                      className="h-11 flex-1 rounded-full bg-red-800 text-sm font-semibold text-white disabled:bg-sand disabled:text-muted"
+                      className="h-11 flex-1 rounded-full bg-red-800 text-[1rem] font-semibold text-white disabled:bg-sand disabled:text-muted"
                     >
                       {confirm === "business" ? "Ta bort" : "Radera konto"}
                     </button>
@@ -890,14 +868,14 @@ export function ProfileScreens() {
                 </div>
               ) : (
                 <div className="overflow-hidden rounded-[1.4rem] border border-line bg-white">
-                  <button type="button" onClick={logout} className="flex w-full items-center px-4 py-3.5 text-left text-[15px]">
+                  <button type="button" onClick={logout} className="flex w-full items-center px-4 py-3.5 text-left text-[1rem]">
                     Logga ut
                   </button>
                   {accountMode === "business" || own ? (
                     <button type="button" onClick={() => setConfirm("business")} className="flex w-full items-center border-t border-line px-4 py-3.5 text-left">
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[15px] text-red-800">Radera VELIO Business</span>
-                        <span className="mt-0.5 block text-xs text-muted">Företagskontot tas bort. Kundkontot är kvar.</span>
+                        <span className="block text-[1rem] text-red-800">Radera VELIO Business</span>
+                        <span className="mt-0.5 block text-[0.8125rem] text-muted">Företagskontot tas bort. Kundkontot är kvar.</span>
                       </span>
                     </button>
                   ) : null}
@@ -910,13 +888,13 @@ export function ProfileScreens() {
                     className="flex w-full items-center border-t border-line px-4 py-3.5 text-left"
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[15px] text-red-800">Radera konto</span>
-                      <span className="mt-0.5 block text-xs text-muted">Allt på den här enheten tas bort och du loggas ut.</span>
+                      <span className="block text-[1rem] text-red-800">Radera konto</span>
+                      <span className="mt-0.5 block text-[0.8125rem] text-muted">Allt på den här enheten tas bort och du loggas ut.</span>
                     </span>
                   </button>
                 </div>
               )}
-              <p className="mt-4 text-center text-xs text-muted">VELIO 1.0.0</p>
+              <p className="mt-4 text-center text-[0.8125rem] text-muted">VELIO 1.0.0</p>
             </section>
           </div>
         )}
@@ -928,21 +906,28 @@ export function ProfileScreens() {
     return (
       <div className="px-5 pt-2 pb-8">
         <ScreenHeader title="Hjälp och support" />
-        <h2 className="mb-2 px-1 text-xs font-semibold tracking-wide text-muted">VANLIGA FRÅGOR</h2>
+        <a href="mailto:hello@rense.se?subject=VELIO%20support" className="mb-5 flex min-h-14 items-center gap-3 rounded-[1.4rem] bg-ink px-4 py-3 text-white">
+          <Mail className="size-5 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[1.0625rem] font-semibold">Behöver du hjälp?</span>
+            <span className="block text-[1rem]">Mejla oss på hello@rense.se</span>
+          </span>
+        </a>
+        <h2 className="mb-2 px-1 text-[1rem] font-semibold tracking-wide text-muted">VANLIGA FRÅGOR</h2>
         <div className="overflow-hidden rounded-[1.4rem] border border-line bg-white">
           {faqs.map((faq, index) => {
             const open = openFaq === index;
             return (
               <div key={faq.q} className={index === 0 ? "" : "border-t border-line"}>
                 <button type="button" aria-expanded={open} onClick={() => setOpenFaq(open ? null : index)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left">
-                  <span className="min-w-0 flex-1 text-[15px]">{faq.q}</span>
+                  <span className="min-w-0 flex-1 text-[1rem]">{faq.q}</span>
                   <ChevronRight className={cn("size-4 shrink-0 text-muted transition", open && "rotate-90")} />
                 </button>
                 {open ? (
                   <div className="px-4 pb-4">
-                    <p className="text-sm leading-relaxed text-muted">{faq.a}</p>
+                    <p className="text-[1rem] leading-relaxed text-muted">{faq.a}</p>
                     {faq.settings ? (
-                      <button type="button" onClick={() => go("settings")} className="mt-3 text-sm font-semibold text-brown">
+                      <button type="button" onClick={() => go("settings")} className="mt-3 text-[1rem] font-semibold text-brown">
                         Öppna inställningar
                       </button>
                     ) : null}
@@ -952,19 +937,25 @@ export function ProfileScreens() {
             );
           })}
         </div>
-        <h2 className="mt-5 mb-2 px-1 text-xs font-semibold tracking-wide text-muted">BILDKÄLLOR</h2>
-        <a href={asset("/krediter/")} className="mb-5 flex items-center justify-between rounded-[1.4rem] border border-line bg-white px-4 py-3.5 text-[15px]">
+        <h2 className="mt-5 mb-2 px-1 text-[1rem] font-semibold tracking-wide text-muted">MEJLA OSS</h2>
+        <a href="mailto:hello@rense.se?subject=VELIO%20support" className="flex min-h-14 items-center justify-between rounded-[1.4rem] border-2 border-ink bg-white px-4 py-3 text-[1.0625rem] font-semibold">
+          hello@rense.se
+          <ChevronRight className="size-5" />
+        </a>
+        <p className="mt-2 px-1 text-[1rem] leading-snug text-ink">Skriv vad som hänt så svarar vi så snart vi kan, oftast samma vardag.</p>
+        <h2 className="mt-5 mb-2 px-1 text-[1rem] font-semibold tracking-wide text-muted">BILDKÄLLOR</h2>
+        <a href={asset("/krediter/")} className="mb-5 flex items-center justify-between rounded-[1.4rem] border border-line bg-white px-4 py-3.5 text-[1rem]">
           Fotografer och licenser
           <ChevronRight className="size-4 text-muted" />
         </a>
-        <h2 className="mt-5 mb-2 px-1 text-xs font-semibold tracking-wide text-muted">KONTAKTA OSS</h2>
+        <h2 className="mt-5 mb-2 px-1 text-[0.8125rem] font-semibold tracking-wide text-muted">KONTAKTA OSS</h2>
         <div className="rounded-[1.4rem] border border-line bg-white px-4 py-4">
           <label className="block">
-            <span className="text-[15px]">Kontakta support</span>
+            <span className="text-[1rem]">Kontakta support</span>
             <textarea
               value={issue}
               onChange={(event) => setIssue(event.target.value)}
-              className="mt-2 h-24 w-full resize-none rounded-2xl border border-line bg-soft px-3 py-3 text-sm outline-none"
+              className="mt-2 h-24 w-full resize-none rounded-2xl border border-line bg-soft px-3 py-3 text-[1rem] outline-none"
               placeholder="Beskriv vad som hände"
             />
           </label>
@@ -978,9 +969,9 @@ export function ProfileScreens() {
               openSupportSheet(issue.trim());
               setIssue("");
             }}
-            className="mt-3 h-10 rounded-full bg-brown px-4 text-sm font-semibold text-white"
+            className="mt-3 h-12 w-full rounded-full bg-brown px-4 text-[1rem] font-semibold text-white"
           >
-            Skicka
+            Skicka till supporten
           </button>
         </div>
       </div>
@@ -992,11 +983,11 @@ export function ProfileScreens() {
       <div className="flex flex-col items-center px-6 pt-16 text-center">
         <div className="font-display text-4xl font-bold tracking-tight">VELIO</div>
         <h2 className="mt-3 font-display text-2xl font-semibold">Välkommen</h2>
-        <p className="mt-2 mb-6 max-w-xs text-sm leading-relaxed text-muted">
+        <p className="mt-2 mb-6 max-w-xs text-[1rem] leading-relaxed text-muted">
           Logga in med Google, e-post eller mobil. Utförare verifieras med ID-handling och selfie.
         </p>
         <Btn variant="bank" onClick={() => useVelio.getState().startBankId()}>
-          <Shield className="size-4" /> Verifiera dig
+          <Shield className="size-4" /> Gör ID-kontrollen
         </Btn>
       </div>
     );
@@ -1005,7 +996,7 @@ export function ProfileScreens() {
   const own = ownBusiness({ accountId, directory, loggedIn });
   const managesBusiness = accountMode === "business" || Boolean(own || listing);
   const email = profile.email;
-  const verifyLabel = idVerified ? "Verifierad" : idStatus === "pending" ? "Väntar" : idStatus === "canceled" || idStatus === "requires_input" ? "Försök igen" : "Inte verifierad";
+  const verifyLabel = idVerified ? "Verifierad" : idStatus === "pending" ? "Granskas" : idStatus === "canceled" || idStatus === "requires_input" ? "Försök igen" : "Inte verifierad";
   const roleLabel = accountMode === "business" ? "Utförare" : "Kund";
   const quick = [
     { icon: Calendar, label: "Bokningar", badge: bookings.length, onClick: () => go("bookings") },
@@ -1013,50 +1004,50 @@ export function ProfileScreens() {
     { icon: Heart, label: "Favoriter", badge: favorites.length, onClick: () => go("favorites") },
     { icon: MapPin, label: "Adresser", badge: addresses.length, onClick: () => go("addresses") },
   ];
+  // One row per place: no duplicates of the tiles above, and money rows only for the role that has them.
   const rows = [
-    { icon: User, label: "Redigera profil", onClick: () => go("settings") },
-    { icon: Wallet, label: "Utbetalningar", note: "Saldo, väntande belopp och uttag.", onClick: () => go("wallet") },
-    { icon: CreditCard, label: "Betalningsmetoder", onClick: () => go("payments") },
-    { icon: Clock, label: "Bokningshistorik", onClick: () => go("bookings") },
-    { icon: Briefcase, label: "VELIO Business", note: own ? "Din profil är publicerad. Öppna den här." : "Erbjud dina tjänster, få uppdrag och tjäna pengar.", onClick: () => go("business") },
-    { icon: Settings, label: "Inställningar", onClick: () => go("settings") },
-    { icon: HelpCircle, label: "Hjälp och support", onClick: () => go("help") },
+    { icon: User, label: "Namn, telefon och e-post", note: "Ändra dina uppgifter, notiser och konto.", onClick: () => go("settings") },
+    ...(own || listing ? [{ icon: Wallet, label: "Utbetalningar", note: "Pengar du har tjänat som utförare.", onClick: () => go("wallet") }] : []),
+    { icon: CreditCard, label: "Så betalar du", onClick: () => go("payments") },
+    { icon: HelpCircle, label: "Hjälp och support", note: "Vanliga frågor, eller mejla hello@rense.se", onClick: () => go("help") },
     { icon: LogOut, label: "Logga ut", onClick: logout },
   ];
 
   return (
     <div className="bg-cream px-4 pt-5 pb-8 sm:px-6">
-      <div className="relative mb-4 grid grid-cols-2 rounded-full bg-[#F3F4F6] p-1" role="group" aria-label="Byt mellan kund och utförare">
-        <span
-          aria-hidden
-          className={cn(
-            "absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-[#111111] shadow-sm transition-transform duration-300 [transition-timing-function:var(--ease-spring)]",
-            accountMode === "business" ? "translate-x-full" : "translate-x-0",
-          )}
-        />
-        <button
-          type="button"
-          aria-pressed={accountMode === "customer"}
-          onClick={() => {
-            setAccountMode("customer");
-            go("home");
-          }}
-          className={cn("velio-tap relative z-10 h-11 rounded-full text-sm font-semibold transition-colors duration-300", accountMode === "customer" ? "font-bold text-white" : "text-[#0B0B0C]")}
-        >
-          Kund
-        </button>
-        <button
-          type="button"
-          aria-pressed={accountMode === "business"}
-          onClick={() => {
-            setAccountMode("business");
-            go("home");
-          }}
-          className={cn("velio-tap relative z-10 h-11 rounded-full text-sm font-semibold transition-colors duration-300", accountMode === "business" ? "font-bold text-white" : "text-[#0B0B0C]")}
-        >
-          Utförare
-        </button>
-      </div>
+      {own ? (
+        <div className="relative mb-4 grid grid-cols-2 rounded-full bg-[#F3F4F6] p-1" role="group" aria-label="Byt mellan kund och utförare">
+          <span
+            aria-hidden
+            className={cn(
+              "absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-[#111111] shadow-sm transition-transform duration-300 [transition-timing-function:var(--ease-spring)]",
+              accountMode === "business" ? "translate-x-full" : "translate-x-0",
+            )}
+          />
+          <button
+            type="button"
+            aria-pressed={accountMode === "customer"}
+            onClick={() => {
+              setAccountMode("customer");
+              go("home");
+            }}
+            className={cn("velio-tap relative z-10 h-11 rounded-full text-[1rem] font-semibold transition-colors duration-300", accountMode === "customer" ? "font-bold text-white" : "text-[#0B0B0C]")}
+          >
+            Kund
+          </button>
+          <button
+            type="button"
+            aria-pressed={accountMode === "business"}
+            onClick={() => {
+              setAccountMode("business");
+              go("home");
+            }}
+            className={cn("velio-tap relative z-10 h-11 rounded-full text-[1rem] font-semibold transition-colors duration-300", accountMode === "business" ? "font-bold text-white" : "text-[#0B0B0C]")}
+          >
+            Utförare
+          </button>
+        </div>
+      ) : null}
       {listing || own ? (
         <ModeSwitch
           name={profile.name}
@@ -1072,36 +1063,35 @@ export function ProfileScreens() {
           <div>
             <h2 className="font-sans text-[1.5rem] leading-tight font-bold tracking-[-0.02em]">{publicDisplayName(profile.name) || "Din profil"}</h2>
             {idVerified ? (
-              <p className="mt-2 flex items-center gap-1 text-sm font-semibold text-[#2563EB]">
+              <p className="mt-2 flex items-center gap-1 text-[1rem] font-semibold text-[#2563EB]">
                 <ShieldCheck className="size-4" />
                 {verifyLabel}
               </p>
             ) : (
-              <p className="mt-2 flex items-center gap-1 text-sm font-medium text-[#5B6168]">
-                <ShieldAlert className="size-4 text-[#D97706]" />
+              <p className="mt-2 flex items-center gap-1 text-[1rem] font-medium text-[#5B6168]">
+                <ShieldAlert className="size-4 text-[#B45309]" />
                 {verifyLabel}
               </p>
             )}
-            <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#F3F4F6] px-3 py-1 text-xs font-semibold">
+            <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#F3F4F6] px-3 py-1 text-[0.8125rem] font-semibold">
               <Crown className="size-3.5" />
               {roleLabel}
             </span>
           </div>
         </div>
-        <div className="relative mt-5 grid grid-cols-[1fr_auto_1fr] items-start gap-3 border-t border-line pt-4">
+        <div className="relative mt-5 grid gap-3 border-t border-line pt-4">
           <div className="flex gap-2">
             <Phone className="mt-0.5 size-4 shrink-0" />
             <div>
-              <p className="text-xs text-muted">Telefon</p>
-              <p className="text-sm leading-snug">{profile.phone || "Ingen telefon"}</p>
+              <p className="text-[0.8125rem] text-muted">Telefon</p>
+              <p className="text-[1rem] leading-snug">{profile.phone || "Ingen telefon"}</p>
             </div>
           </div>
-          <span className="mt-1 h-8 w-px bg-sand" />
           <div className="flex gap-2">
             <Mail className="mt-0.5 size-4 shrink-0" />
             <div className="min-w-0">
-              <p className="text-xs text-muted">E-post</p>
-              <p className="truncate text-sm">{email || "Ingen e-post"}</p>
+              <p className="text-[0.8125rem] text-muted">E-post</p>
+              <p className="break-all text-[1rem] leading-snug">{email || "Ingen e-post"}</p>
             </div>
           </div>
         </div>
@@ -1119,7 +1109,7 @@ export function ProfileScreens() {
       />
 
       <h3 className="ios-section mt-7 text-[1.3rem]">Snabbval</h3>
-      <div className="mt-4 grid grid-cols-4 gap-2.5">
+      <div className="mt-4 grid grid-cols-2 gap-2.5">
         {quick.map((item, index) => {
           const Icon = item.icon;
           return (
@@ -1127,10 +1117,10 @@ export function ProfileScreens() {
               <span className="relative mx-auto grid size-8 place-items-center">
                 <Icon className="size-5" strokeWidth={1.6} />
                 {item.badge ? (
-                  <span className="velio-pop-in absolute -top-1 -right-2 grid size-4 place-items-center rounded-full bg-[#2563EB] text-[10px] font-bold text-white">{item.badge}</span>
+                  <span className="velio-pop-in absolute -top-1 -right-3 grid h-5 min-w-5 place-items-center rounded-full bg-[#2563EB] px-1 text-[0.8125rem] font-bold text-white">{item.badge}</span>
                 ) : null}
               </span>
-              <span className="mt-1 block text-[11px] leading-tight font-medium whitespace-nowrap">{item.label}</span>
+              <span className="mt-1 block text-[1rem] leading-tight font-medium">{item.label}</span>
             </button>
           );
         })}
@@ -1148,10 +1138,10 @@ export function ProfileScreens() {
           ))}
         </span>
         <p className="relative mt-4 text-[1.35rem] leading-tight font-extrabold tracking-[-0.02em]">VELIO Business</p>
-        <p className="relative mt-1 max-w-[17rem] text-[14px] leading-snug text-white/75">
+        <p className="relative mt-1 max-w-[17rem] text-[1rem] leading-snug text-white/75">
           {managesBusiness ? "Hantera dina tjänster, priser och din profil." : "Erbjud dina tjänster och få jobb direkt från kunder."}
         </p>
-        <span className="relative mt-4 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-bold text-[#111111]">
+        <span className="relative mt-4 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-[1rem] font-bold text-[#111111]">
           {managesBusiness ? "Redigera din information" : "Börja jobba med VELIO"} <span aria-hidden className="velio-nudge inline-block">→</span>
         </span>
       </button>
@@ -1169,8 +1159,8 @@ export function ProfileScreens() {
             >
               <Icon className="size-5 shrink-0" strokeWidth={1.6} />
               <span className="min-w-0 flex-1">
-                <span className="block text-[15px]">{item.label}</span>
-                {"note" in item && item.note ? <span className="block text-xs leading-snug text-muted">{item.note}</span> : null}
+                <span className="block text-[1rem]">{item.label}</span>
+                {"note" in item && item.note ? <span className="block text-[1rem] leading-snug text-muted">{item.note}</span> : null}
               </span>
               <ChevronRight className="size-4 text-muted" />
             </button>
@@ -1199,8 +1189,8 @@ function ModeSwitch({
   const directory = useVelio((state) => state.directory);
   const ownsListing = Boolean(ownBusiness({ accountId, directory, loggedIn: true }));
   const pick = (next: "customer" | "business") => {
-    if (next === "business" && !idVerified && !ownsListing) {
-      go("verify-id");
+    if (next === "business" && !ownsListing) {
+      go("business");
       return;
     }
     onMode(next);
@@ -1218,15 +1208,15 @@ function ModeSwitch({
         <ProfilePhoto large />
         <div className="min-w-0">
           <h3 className="font-serif text-[1.85rem] leading-tight">{name}</h3>
-          <p className="mt-1 text-sm">Medlem sedan nov 2026</p>
-          <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-ok/15 px-3 py-1 text-sm text-ok">
-            <span className="grid size-4 place-items-center rounded-full bg-ok text-[10px] text-white">✓</span>
+          <p className="mt-1 text-[1rem]">Medlem sedan nov 2026</p>
+          <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-ok/15 px-3 py-1 text-[1rem] text-ok">
+            <span className="grid size-4 place-items-center rounded-full bg-ok text-[0.8125rem] text-white">✓</span>
             {badge}
           </span>
         </div>
       </div>
       <div className="mt-5 rounded-[1.35rem] border border-line bg-paper/80 backdrop-blur-xl p-3">
-        <p className="text-center text-[15px] font-semibold">Välj hur du vill använda VELIO</p>
+        <p className="text-center text-[1rem] font-semibold">Välj hur du vill använda VELIO</p>
         <div className="relative mt-3 grid grid-cols-2 gap-2">
           <ModeCard active={mode === "customer"} icon={House} title="VELIO Customer" text="Boka tjänster och få hjälp" onClick={() => pick("customer")} />
           <button
@@ -1265,12 +1255,12 @@ function ModeCard({
 }) {
   return (
     <button type="button" onClick={onClick} className={cn("relative min-h-[8.4rem] rounded-2xl px-2 py-4 text-center", active ? "bg-brown text-white" : "border border-line bg-soft")}>
-      <span className={cn("absolute top-2.5 right-2.5 grid size-5 place-items-center rounded-full text-[11px]", active ? "bg-white text-brown" : "border border-[#d9d1c7]")}>
+      <span className={cn("absolute top-2.5 right-2.5 grid size-5 place-items-center rounded-full text-[0.8125rem]", active ? "bg-white text-brown" : "border border-[#d9d1c7]")}>
         {active ? "✓" : ""}
       </span>
       <Icon className="mx-auto size-7" strokeWidth={1.4} />
-      <span className="mt-2 block text-sm font-bold">{title}</span>
-      <span className={cn("mt-1 block text-xs leading-snug", active ? "text-white/85" : "text-[#3c3834]")}>{text}</span>
+      <span className="mt-2 block text-[1rem] font-bold">{title}</span>
+      <span className={cn("mt-1 block text-[0.8125rem] leading-snug", active ? "text-white/85" : "text-[#3c3834]")}>{text}</span>
     </button>
   );
 }
@@ -1295,13 +1285,13 @@ function ContactRow({
   return (
     <div className="flex items-center gap-2 px-4 py-3">
       <label className="min-w-0 flex-1">
-        <span className="block text-xs font-medium text-muted">{label}</span>
+        <span className="block text-[0.8125rem] font-medium text-muted">{label}</span>
         <input
           type={type}
           value={draft}
           placeholder={placeholder}
           onChange={(event) => setDraft(event.target.value)}
-          className="mt-0.5 w-full bg-transparent text-[15px] text-ink outline-none placeholder:text-muted"
+          className="mt-0.5 w-full bg-transparent text-[1rem] text-ink outline-none placeholder:text-muted"
         />
       </label>
       <button
@@ -1311,7 +1301,7 @@ function ContactRow({
           setBusy(true);
           void Promise.resolve(onSave(draft.trim())).finally(() => setBusy(false));
         }}
-        className="shrink-0 rounded-full bg-brown px-3 py-1.5 text-xs font-semibold text-white disabled:bg-sand disabled:text-muted"
+        className="shrink-0 rounded-full bg-brown px-3 py-1.5 text-[0.8125rem] font-semibold text-white disabled:bg-sand disabled:text-muted"
       >
         Spara
       </button>

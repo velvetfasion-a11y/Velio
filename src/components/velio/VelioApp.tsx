@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Home, MessageCircle, User } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { useVelio, type Screen } from "@/lib/velio/store";
+import { ownBusiness, useVelio, type Screen } from "@/lib/velio/store";
 import { Home as HomeScreen, HomeSheets, InboxScreen, SearchScreen } from "@/components/velio/home";
 import dynamic from "next/dynamic";
 import { AppHeader } from "@/components/velio/header";
@@ -127,7 +127,9 @@ export function VelioApp() {
   const sheet = useVelio((state) => state.sheet);
   const addressOpen = useVelio((state) => state.addressOpen);
   const go = useVelio((state) => state.go);
-  const accountMode = useVelio((state) => state.accountMode);
+  // Worker mode exists only with a published worker profile; otherwise everyone sees the customer app.
+  const hasWorkerProfile = useVelio((state) => Boolean(ownBusiness({ accountId: state.accountId, directory: state.directory, loggedIn: state.loggedIn })));
+  const accountMode = useVelio((state) => (state.accountMode === "business" && hasWorkerProfile ? "business" : "customer"));
   const mapMode = useVelio((state) => state.mapMode);
   const fullMap = screen === "service" && mapMode;
   const mainRef = useRef<HTMLElement>(null);
@@ -224,7 +226,7 @@ export function VelioApp() {
   const nav: { id: Screen; label: string; icon: typeof Home }[] =
     accountMode === "business"
       ? [
-          { id: "home", label: "Hem", icon: Home },
+          { id: "home", label: "Uppdrag", icon: Home },
           { id: "inbox", label: "Meddelanden", icon: MessageCircle },
           { id: "profile", label: "Profil", icon: User },
         ]
@@ -269,14 +271,13 @@ export function VelioApp() {
           <>
             {!loggedIn ? (
               <div className="z-30 flex items-center gap-2 border-b border-line bg-white px-3 py-2">
-                <p className="min-w-0 flex-1 text-[12px] leading-tight text-ink">
-                  <span className="font-semibold">Utforska VELIO</span>
-                  <span className="text-muted"> — logga in för att boka eller jobba</span>
+                <p className="min-w-0 flex-1 text-[1rem] leading-tight text-ink">
+                  <span className="font-semibold">Välkommen!</span>
                 </p>
-                <button type="button" onClick={() => openLogin("methods")} className="h-9 shrink-0 rounded-full bg-brown px-4 text-[13px] font-semibold text-white">
+                <button type="button" onClick={() => openLogin("methods")} className="h-11 shrink-0 rounded-full bg-brown px-4 text-[1rem] font-semibold text-white">
                   Logga in
                 </button>
-                <button type="button" onClick={() => openLogin("email")} className="h-9 shrink-0 rounded-full border border-line px-3 text-[13px] font-semibold text-ink">
+                <button type="button" onClick={() => openLogin("signup")} className="h-11 shrink-0 rounded-full border border-ink px-3 text-[1rem] font-semibold text-ink">
                   Skapa konto
                 </button>
               </div>
@@ -309,7 +310,7 @@ export function VelioApp() {
                     type="button"
                     onClick={() => go(item.id)}
                     className={cn(
-                      "velio-tap flex min-h-14 min-w-16 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 text-[11px] font-medium text-[#4B5563] active:bg-[#F3F4F6]",
+                      "velio-tap flex min-h-14 min-w-16 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 text-[1rem] font-medium text-[#4B5563] active:bg-[#F3F4F6]",
                       active && "font-bold text-[#111111]",
                     )}
                   >

@@ -30,7 +30,7 @@ export function ProfileVisibilityChoice({
   return (
     <div>
       <div className="flex items-center gap-3">
-        <span id={labelId} className="shrink-0 text-[13px] font-semibold text-[#374151]">
+        <span id={labelId} className="shrink-0 text-[0.8125rem] font-semibold text-[#374151]">
           Synlighet
         </span>
         <div role="radiogroup" aria-labelledby={labelId} className="grid min-w-0 flex-1 grid-cols-2 rounded-full bg-[#F3F4F6] p-0.5">
@@ -45,7 +45,7 @@ export function ProfileVisibilityChoice({
                 disabled={disabled}
                 onClick={() => onChange(option.id)}
                 className={cn(
-                  "h-8 rounded-full text-[13px] font-semibold transition-colors disabled:opacity-60",
+                  "h-8 rounded-full text-[0.8125rem] font-semibold transition-colors disabled:opacity-60",
                   selected ? "bg-white text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-[#6B7280]",
                 )}
               >
@@ -55,7 +55,7 @@ export function ProfileVisibilityChoice({
           })}
         </div>
       </div>
-      <p className="mt-1.5 text-[12px] leading-snug text-[#6B7280]">{active.caption}</p>
+      <p className="mt-1.5 text-[0.8125rem] leading-snug text-[#6B7280]">{active.caption}</p>
     </div>
   );
 }

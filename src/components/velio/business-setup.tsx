@@ -90,8 +90,8 @@ function ChoiceCard({
         <Icon className="size-5" strokeWidth={1.7} />
       </span>
       <span>
-        <span className="block text-[15px] leading-tight font-semibold">{title}</span>
-        <span className="mt-1 block text-xs leading-tight text-muted">{subtitle}</span>
+        <span className="block text-[1rem] leading-tight font-semibold">{title}</span>
+        <span className="mt-1 block text-[0.8125rem] leading-tight text-muted">{subtitle}</span>
       </span>
     </button>
   );
@@ -277,19 +277,21 @@ export function BusinessSetup() {
     if (!active.length) return showToast("Välj minst ett pris");
     if (!area) return showToast("Välj en adress i listan");
     const names = trades.map((id) => services.find((item) => item.id === id)?.name).filter(Boolean);
-    const who = profile.name || "Jag";
     // Public listing text and serviceArea: district/city only, never the street or house number.
-    const where = publicAreaLabel(area.label, area.detail) || "Stockholm";
+    const rawWhere = publicAreaLabel(area.label, area.detail);
+    const where = rawWhere && !/din plats/i.test(rawWhere) ? rawWhere : publicAreaLabel(area.detail || "", "") || "ditt område";
     const lookedUp = company?.source === "bolagsverket" && company.name ? company.name : "";
-    const companyLabel = lookedUp || who;
+    const companyLabel = lookedUp || profile.name || "Företaget";
     const listing: Listing = {
       serviceId: trades[0],
       serviceIds: trades,
       title: seller === "private" ? "Privatperson" : companyLabel,
       desc:
         seller === "private"
-          ? `${who} tar uppdrag som privatperson inom ${names.join(", ")} kring ${where}.`
-          : `${companyLabel} tar uppdrag inom ${names.join(", ")} kring ${where}.`,
+          ? `Tar uppdrag som privatperson inom ${names.join(", ")} kring ${where}.`
+          : lookedUp
+            ? `${lookedUp} tar uppdrag inom ${names.join(", ")} kring ${where}.`
+            : `Tar uppdrag inom ${names.join(", ")} kring ${where}.`,
       price: Math.min(...active.map((offer) => offer.price)),
       photos,
       offers: active.map(({ name, hours, price, priceType }) => ({
@@ -313,31 +315,33 @@ export function BusinessSetup() {
             ...(fTax ? { fTax } : {}),
           }),
     };
-    publishDemoBusiness(listing);
-    saveSetupDraft(null);
+    // The draft is cleared only after the profile is really saved (publishDemoBusiness resolves true).
+    void publishDemoBusiness(listing).then((ok) => {
+      if (ok) saveSetupDraft(null);
+    });
   };
 
   if (step === "welcome") {
     return (
       <div className="velio-biz absolute inset-0 z-40 flex flex-col bg-cream">
         <div className="px-5 pt-4">
-          <button type="button" onClick={closeSheet} className="text-sm font-semibold text-brown">
+          <button type="button" onClick={closeSheet} className="text-[1rem] font-semibold text-brown">
             Stäng
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-6 pb-4">
-          <p className="text-xs font-semibold tracking-[0.22em] text-brown">VELIO BUSINESS</p>
-          <h1 className="ios-title mt-3 text-[2.15rem] leading-none">Ta emot uppdrag. Få betalt när jobbet är klart.</h1>
-          <p className="mt-4 text-[15px] leading-relaxed text-muted">
+          <p className="text-[0.8125rem] font-semibold tracking-[0.22em] text-brown">VELIO BUSINESS</p>
+          <h1 className="ios-title mt-3 text-[2.15rem] leading-none">Ta emot uppdrag. Få betalt när kunden godkänt jobbet.</h1>
+          <p className="mt-4 text-[1rem] leading-relaxed text-muted">
             Några korta steg. Du granskar din profil innan du publicerar.
           </p>
         </div>
         <div className="px-5 pt-2 pb-4">
-          <button type="button" onClick={() => setStep("identity")} className="h-14 w-full rounded-full bg-brown text-base font-semibold text-paper">
+          <button type="button" onClick={() => setStep("identity")} className="h-14 w-full rounded-full bg-brown text-[1.0625rem] font-semibold text-paper">
             Kom igång
           </button>
           {setupDraft && setupDraft.step !== "welcome" ? (
-            <button type="button" onClick={resumeSetup} className="mt-2 h-12 w-full rounded-full border border-line text-sm font-semibold">
+            <button type="button" onClick={resumeSetup} className="mt-2 h-12 w-full rounded-full border border-line text-[1rem] font-semibold">
               Fortsätt där du slutade
             </button>
           ) : null}
@@ -349,11 +353,11 @@ export function BusinessSetup() {
   if (step === "doc") {
     return (
       <div className="absolute inset-0 z-40 flex flex-col bg-cream px-5 pt-6">
-        <button type="button" onClick={() => setStep("identity")} className="text-sm font-semibold text-brown">
+        <button type="button" onClick={() => setStep("identity")} className="text-[1rem] font-semibold text-brown">
           Tillbaka
         </button>
         <h1 className="ios-title mt-4 text-[1.85rem]">ID-handling och selfie</h1>
-        <p className="mt-3 text-sm leading-relaxed text-muted">Använd pass, körkort eller nationellt ID-kort, och en selfie som tas i kameran.</p>
+        <p className="mt-3 text-[1rem] leading-relaxed text-muted">Använd pass, körkort eller nationellt ID-kort, och en selfie som tas i kameran.</p>
         <div className="mt-4">
           <StripeIdentityVerify onVerified={() => setIdentityVia("document")} />
         </div>
@@ -363,7 +367,7 @@ export function BusinessSetup() {
 
   const title =
     step === "identity"
-      ? "Verifiera din identitet"
+      ? "ID-kontroll"
         : step === "org"
         ? "Har du ett företag?"
         : step === "person"
@@ -390,7 +394,7 @@ export function BusinessSetup() {
             ? idMethod === "stripe_identity"
               ? "Identiteten är verifierad med ID-handling och selfie. Personnumret visas inte för kunder."
               : "BankID har redan bekräftat din identitet. Personnumret sparas krypterat och visas inte för kunder."
-            : "Personnumret sparas inte i det här formuläret. Verifiera dig med ID-handling och selfie. Du kan också verifiera senare."
+            : "Personnumret sparas inte i det här formuläret. Gör ID-kontrollen (legitimation och selfie). Du kan också göra den senare."
           : step === "trades"
             ? "Välj upp till tre. Förslagen på nästa steg följer det du väljer."
             : step === "price"
@@ -410,8 +414,8 @@ export function BusinessSetup() {
   return (
     <div className="absolute inset-0 z-40 flex flex-col bg-cream">
       <div className="px-5 pt-4">
-        <div className="flex items-center justify-between text-xs font-semibold text-muted">
-          <button type="button" onClick={back} className="text-sm font-semibold text-brown">
+        <div className="flex items-center justify-between text-[0.8125rem] font-semibold text-muted">
+          <button type="button" onClick={back} className="text-[1rem] font-semibold text-brown">
             Tillbaka
           </button>
           <span>
@@ -424,7 +428,7 @@ export function BusinessSetup() {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-4">
         <h1 className="ios-title text-[1.85rem] leading-tight">{title}</h1>
-        <p className="mt-2 text-sm leading-relaxed text-muted">{subtitle}</p>
+        <p className="mt-2 text-[1rem] leading-relaxed text-muted">{subtitle}</p>
         <div className="mt-6">
           {step === "identity" ? (
             <IdentityChoice
@@ -457,7 +461,7 @@ export function BusinessSetup() {
 
           {step === "person" && idVerified ? (
             <div className="space-y-3">
-              <p className="rounded-2xl bg-sand px-3 py-3 text-sm leading-relaxed">
+              <p className="rounded-2xl bg-sand px-3 py-3 text-[1rem] leading-relaxed">
                 {idMethod === "stripe_identity"
                   ? "Identiteten är verifierad med ID-handling och selfie. Personnumret visas inte för kunder."
                   : "Personnumret är verifierat med BankID. Det sparas krypterat på servern och visas aldrig för kunder."}
@@ -467,7 +471,7 @@ export function BusinessSetup() {
 
           {step === "person" && !idVerified ? (
             <div className="space-y-3">
-              <p className="rounded-2xl bg-sand px-3 py-3 text-sm leading-relaxed">
+              <p className="rounded-2xl bg-sand px-3 py-3 text-[1rem] leading-relaxed">
                 Skriv inte personnumret här. En ID-handling med selfie kopplar identiteten till dig.
               </p>
               <IdentityChoice
@@ -479,7 +483,7 @@ export function BusinessSetup() {
 
           {step === "trades" ? (
             <div className="space-y-2">
-            <p className="text-sm text-muted">Välj Annat om du vill ta uppdrag som inte passar de andra tjänsterna. Högst tre tjänster.</p>
+            <p className="text-[1rem] text-muted">Välj Annat om du vill ta uppdrag som inte passar de andra tjänsterna. Högst tre tjänster.</p>
             <div className="grid grid-cols-2 gap-2">
               {services.map((service) => {
                 const on = trades.includes(service.id);
@@ -493,7 +497,7 @@ export function BusinessSetup() {
                   >
                     <span className="mb-1.5 grid size-9 place-items-center rounded-full text-lg ring-2 ring-white shadow-sm" style={{ background: badgeFor(service.id).bg }} aria-hidden>{badgeFor(service.id).emoji}</span>
                     <span className="block font-semibold">{service.name}</span>
-                    <span className={cn("mt-0.5 block text-xs", on ? "text-paper/80" : "text-muted")}>{service.desc}</span>
+                    <span className={cn("mt-0.5 block text-[0.8125rem]", on ? "text-paper/80" : "text-muted")}>{service.desc}</span>
                   </button>
                 );
               })}
@@ -518,7 +522,7 @@ export function BusinessSetup() {
                       </button>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-semibold leading-tight">{offer.name}</span>
-                        <span className="block truncate text-xs text-muted">{offer.hours}</span>
+                        <span className="block truncate text-[0.8125rem] text-muted">{offer.hours}</span>
                       </span>
                     </div>
                     <div className="mt-2 flex flex-nowrap items-center justify-between gap-2">
@@ -527,7 +531,7 @@ export function BusinessSetup() {
                         value={priceType}
                         onChange={(next) => setOffers(offers.map((item, itemIndex) => (itemIndex === index ? { ...item, priceType: next } : item)))}
                       />
-                      <label className="flex shrink-0 items-center gap-1 text-sm font-semibold">
+                      <label className="flex shrink-0 items-center gap-1 text-[1rem] font-semibold">
                         <span className="text-muted">från</span>
                         <input
                           inputMode="numeric"
@@ -539,7 +543,7 @@ export function BusinessSetup() {
                           }}
                           className="h-9 w-14 rounded-full border border-line bg-cream px-2 text-right tabular-nums outline-none"
                         />
-                        <span className="w-11 text-left text-[12px] whitespace-nowrap">{servicePriceUnit(priceType)}</span>
+                        <span className="w-11 text-left text-[0.8125rem] whitespace-nowrap">{servicePriceUnit(priceType)}</span>
                       </label>
                     </div>
                   </div>
@@ -553,7 +557,7 @@ export function BusinessSetup() {
               <RadiusMap km={km} lat={area?.lat ?? 59.3293} lng={area?.lng ?? 18.0686} />
               <AddressSearch picked={area} onPick={setArea} onClear={() => setArea(null)} />
               <div>
-                <div className="mb-1 flex justify-between text-sm font-semibold">
+                <div className="mb-1 flex justify-between text-[1rem] font-semibold">
                   <span>Radie</span>
                   <span>{km} km</span>
                 </div>
@@ -565,7 +569,7 @@ export function BusinessSetup() {
           {step === "photo" ? (
             <div className="flex flex-col items-center py-6">
               <ProfilePhoto large prompt />
-              <p className="mt-3 text-sm text-muted">{profile.avatar ? "Tryck för att byta." : "Tryck för att lägga till. Du kan hoppa över."}</p>
+              <p className="mt-3 text-[1rem] text-muted">{profile.avatar ? "Tryck för att byta." : "Tryck för att lägga till. Du kan hoppa över."}</p>
             </div>
           ) : null}
 
@@ -576,7 +580,7 @@ export function BusinessSetup() {
                   <img key={src.slice(0, 32)} src={src} alt="" className="h-28 w-full rounded-2xl object-cover" />
                 ))}
                 {photos.length < 4 ? (
-                  <label className="grid h-28 cursor-pointer place-items-center rounded-2xl border border-dashed border-line text-sm text-muted">
+                  <label className="grid h-28 cursor-pointer place-items-center rounded-2xl border border-dashed border-line text-[1rem] text-muted">
                     Lägg till
                     <input
                       type="file"
@@ -602,9 +606,9 @@ export function BusinessSetup() {
             <div className="overflow-hidden rounded-[1.4rem] border border-line bg-paper">
               <div className="bg-sand px-4 py-3">
                 {idVerified ? (
-                  <span className="rounded-full bg-[#111111] px-2.5 py-1 text-xs font-semibold text-white">{liveIdentityLabel(idMethod)}</span>
+                  <span className="rounded-full bg-[#111111] px-2.5 py-1 text-[0.8125rem] font-semibold text-white">{liveIdentityLabel(idMethod)}</span>
                 ) : (
-                  <span className="rounded-full bg-[#F3F4F6] px-2.5 py-1 text-xs font-medium text-[#6B7280]">Ej verifierad</span>
+                  <span className="rounded-full bg-[#F3F4F6] px-2.5 py-1 text-[0.8125rem] font-medium text-[#6B7280]">Ej verifierad</span>
                 )}
               </div>
               <div className="px-4 py-4">
@@ -612,14 +616,14 @@ export function BusinessSetup() {
                   <ProfilePhoto />
                   <div>
                     <p className="font-serif text-2xl leading-none">{profile.name || company?.name || formatOrg(org)}</p>
-                    <p className="mt-1 text-sm text-muted">{seller === "private" ? "Privatperson" : company?.name || formatOrg(org) || profile.name}</p>
+                    <p className="mt-1 text-[1rem] text-muted">{seller === "private" ? "Privatperson" : company?.name || formatOrg(org) || profile.name}</p>
                   </div>
                 </div>
-                <p className="mt-3 text-sm">{formatListingFromPrice(Math.min(...offers.filter((offer) => offer.on).map((offer) => offer.price)), offers.filter((offer) => offer.on))}</p>
-                <p className="mt-1 text-sm text-muted">
+                <p className="mt-3 text-[1rem]">{formatListingFromPrice(Math.min(...offers.filter((offer) => offer.on).map((offer) => offer.price)), offers.filter((offer) => offer.on))}</p>
+                <p className="mt-1 text-[1rem] text-muted">
                   {trades.map((id) => services.find((item) => item.id === id)?.name).filter(Boolean).join(" · ")} · {area?.label ?? "Ingen adress"} · {km} km
                 </p>
-                <ul className="mt-3 space-y-1 text-sm">
+                <ul className="mt-3 space-y-1 text-[1rem]">
                   {offers.filter((offer) => offer.on).map((offer) => (
                     <li key={offer.name} className="flex justify-between">
                       <span>{offer.name}</span>
@@ -629,18 +633,18 @@ export function BusinessSetup() {
                 </ul>
                 {seller !== "private" ? (
                   <>
-                    <p className="mt-3 text-sm font-semibold">{companyFormLabel(companyForm) || "Företag"}</p>
+                    <p className="mt-3 text-[1rem] font-semibold">{companyFormLabel(companyForm) || "Företag"}</p>
                     {isPersonnummerShaped(org) ? (
-                      <p className="mt-1 text-sm text-muted">Personnumret sparas som organisationsnummer och visas inte på profilen.</p>
+                      <p className="mt-1 text-[1rem] text-muted">Personnumret sparas som organisationsnummer och visas inte på profilen.</p>
                     ) : (
-                      <p className="mt-1 text-sm text-muted">Org.nr {formatOrg(orgDigits(company?.orgNumber || org))}</p>
+                      <p className="mt-1 text-[1rem] text-muted">Org.nr {formatOrg(orgDigits(company?.orgNumber || org))}</p>
                     )}
                   </>
                 ) : null}
                 <div className="mt-4">
                   <ProfileVisibilityChoice value={visibility} onChange={setVisibility} />
                 </div>
-                <p className="mt-4 flex gap-2 rounded-2xl bg-sand px-3 py-3 text-sm leading-snug">
+                <p className="mt-4 flex gap-2 rounded-2xl bg-sand px-3 py-3 text-[1rem] leading-snug">
                   <Shield className="mt-0.5 size-4 shrink-0" />
                   Du tar ut dina pengar under Saldo.
                 </p>
@@ -684,7 +688,7 @@ export function BusinessSetup() {
               else if (step === "work") setStep("preview");
               else if (step === "preview") runWithBankId(publish);
             }}
-            className="h-14 w-full rounded-full bg-brown text-base font-semibold text-paper disabled:opacity-50"
+            className="h-14 w-full rounded-full bg-brown text-[1.0625rem] font-semibold text-paper disabled:opacity-50"
           >
             {step === "work" && photos.length === 0 ? "Hoppa över" : step === "preview" ? "Publicera profil" : "Nästa"}
           </button>
@@ -720,7 +724,7 @@ function OrgNumberFields({
   return (
     <div className="space-y-3">
       <label className="block">
-        <span className="mb-2 block text-sm font-medium text-muted">Bolagsform</span>
+        <span className="mb-2 block text-[1rem] font-medium text-muted">Bolagsform</span>
         <select
           value={companyForm}
           aria-label="Bolagsform"
@@ -728,7 +732,7 @@ function OrgNumberFields({
             const value = event.target.value;
             if (value === "" || isCompanyFormId(value)) onForm(value);
           }}
-          className="h-14 w-full rounded-2xl border border-line bg-paper px-4 text-base text-ink outline-none"
+          className="h-14 w-full rounded-2xl border border-line bg-paper px-4 text-[1.0625rem] text-ink outline-none"
         >
           <option value="">Välj bolagsform</option>
           {COMPANY_FORMS.map((form) => (
@@ -737,7 +741,7 @@ function OrgNumberFields({
         </select>
       </label>
       <label className="block">
-        <span className="mb-2 block text-sm font-medium text-muted">{enskild ? "Personnummer (organisationsnummer)" : "Organisationsnummer"}</span>
+        <span className="mb-2 block text-[1rem] font-medium text-muted">{enskild ? "Personnummer (organisationsnummer)" : "Organisationsnummer"}</span>
         <input
           value={formatOrg(digits)}
           inputMode="numeric"
@@ -749,29 +753,29 @@ function OrgNumberFields({
           className="h-14 w-full rounded-2xl border border-line bg-paper px-4 text-lg tracking-wide text-ink outline-none"
         />
       </label>
-      {invalid ? <p className="text-sm text-red-800">Kontrollera numret. Det ska vara 10 siffror och kontrollsiffran ska stämma.</p> : null}
-      {busy ? <p className="text-sm text-muted">Hämtar företagsuppgifter…</p> : null}
+      {invalid ? <p className="text-[1rem] text-red-800">Kontrollera numret. Det ska vara 10 siffror och kontrollsiffran ska stämma.</p> : null}
+      {busy ? <p className="text-[1rem] text-muted">Hämtar företagsuppgifter…</p> : null}
       {company?.name ? (
         <div className="rounded-2xl bg-sand px-3 py-3">
           <p className="font-semibold">{company.name}</p>
-          {address ? <p className="mt-1 text-sm text-muted">{address}</p> : null}
-          {isPersonnummerShaped(company.orgNumber) ? null : <p className="mt-1 text-sm text-muted">{company.orgNumber}</p>}
+          {address ? <p className="mt-1 text-[1rem] text-muted">{address}</p> : null}
+          {isPersonnummerShaped(company.orgNumber) ? null : <p className="mt-1 text-[1rem] text-muted">{company.orgNumber}</p>}
         </div>
       ) : ready && !busy ? (
-        <p className="text-sm text-muted">
+        <p className="text-[1rem] text-muted">
           {enskild || isPersonnummerShaped(digits)
             ? "Enskild firma använder personnummer som organisationsnummer. Bolagsverket listar inte alla enskilda firmor, så du kan gå vidare utan träff."
             : "Vi hittade inget bolag i registret. Du kan ändå gå vidare."}
         </p>
       ) : (
-        <p className="text-sm text-muted">
+        <p className="text-[1rem] text-muted">
           {enskild
             ? "Skriv personnumret med 10 siffror. Det behöver inte börja med 55."
             : "Vi hämtar företagsuppgifterna automatiskt. Ett nummer behöver inte börja med 55."}
         </p>
       )}
       <div>
-        <p className="text-sm font-medium">F-skatt</p>
+        <p className="text-[1rem] font-medium">F-skatt</p>
         <div className="mt-2 grid grid-cols-3 gap-2">
           {(
             [
@@ -785,13 +789,13 @@ function OrgNumberFields({
               type="button"
               aria-pressed={fTax === value}
               onClick={() => onTax(value)}
-              className={cn("h-12 rounded-full text-sm font-semibold", fTax === value ? "bg-brown text-paper" : "border border-line bg-paper")}
+              className={cn("h-12 rounded-full text-[1rem] font-semibold", fTax === value ? "bg-brown text-paper" : "border border-line bg-paper")}
             >
               {label}
             </button>
           ))}
         </div>
-        <p className="mt-2 text-xs leading-snug text-muted">Svaret sparas bara på ditt konto. Det visas inte på profilen och kontrolleras inte mot Skatteverket.</p>
+        <p className="mt-2 text-[0.8125rem] leading-snug text-muted">Svaret sparas bara på ditt konto. Det visas inte på profilen och kontrolleras inte mot Skatteverket.</p>
       </div>
     </div>
   );

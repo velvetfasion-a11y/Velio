@@ -35,18 +35,35 @@ export function firstNameOf(value: string | null | undefined) {
   const text = words(value).join(" ");
   if (!text || PLACEHOLDER.test(text)) return "";
   const word = words(text)[0].replace(/^[^\p{L}]+|[^\p{L}\p{M}'’-]+$/gu, "").slice(0, 40);
-  return word ? word.charAt(0).toLocaleUpperCase("sv-SE") + word.slice(1) : "";
+  return word ? unshout(word.charAt(0).toLocaleUpperCase("sv-SE") + word.slice(1)) : "";
+}
+
+/** "OSAUWENSE R." -> "Osauwense R.". Names are never shown in capitals; mixed case stays as typed. */
+export function unshout(name: string) {
+  return name
+    .split(" ")
+    .map((word) =>
+      word
+        .split("-")
+        .map((part) => {
+          const letters = part.replace(/[^\p{L}]/gu, "");
+          if (letters.length < 2 || letters !== letters.toLocaleUpperCase("sv-SE") || letters === letters.toLocaleLowerCase("sv-SE")) return part;
+          return part.charAt(0) + part.slice(1).toLocaleLowerCase("sv-SE");
+        })
+        .join("-"),
+    )
+    .join(" ");
 }
 
 export function identityFromData(uid: string, data: Record<string, unknown>): PublicIdentity {
   const text = (value: unknown, max = 120) => (typeof value === "string" ? value.slice(0, max) : "");
   const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
-  const shortName = text(data.shortName, 60) || "Medlem";
+  const shortName = unshout(text(data.shortName, 60)) || "Medlem";
   const kind = data.kind === "company" ? "company" : "private";
   return {
     uid,
     shortName,
-    publicName: text(data.publicName, 120) || shortName,
+    publicName: (kind === "company" ? text(data.publicName, 120) : unshout(text(data.publicName, 120))) || shortName,
     verified: data.verified === true,
     kind,
     ...(kind === "company" && text(data.companyName) ? { companyName: text(data.companyName) } : {}),

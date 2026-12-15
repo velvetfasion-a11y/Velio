@@ -107,7 +107,7 @@ test("the ID gate: unverified accounts cannot book, pay or add an extra", async 
     jobs: { j1: { ownerId: "cust", status: "open" } },
   });
   const stripe = fakeStripe();
-  await assert.rejects(preparePaymentIntent({ db, stripe, uid: "cust", offerId: "o1" }), (e) => e.status === 403 && e.code === "identity_required" && /Verifiera/.test(e.message));
+  await assert.rejects(preparePaymentIntent({ db, stripe, uid: "cust", offerId: "o1" }), (e) => e.status === 403 && e.code === "identity_required" && /ID-kontrollen/.test(e.message));
   await assert.rejects(prepareExtraChargePayment({ db, stripe, uid: "cust", jobId: "j1", extraId: "e1" }), (e) => e.code === "identity_required");
   assert.equal(stripe.calls.create.length, 0);
   await assert.rejects(requireVerifiedIdentity(db, "nobody"), (e) => e.status === 403);

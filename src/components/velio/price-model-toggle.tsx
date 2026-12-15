@@ -29,7 +29,7 @@ export function PriceModelToggle({
             aria-checked={on}
             onClick={() => onChange(option.id)}
             className={cn(
-              "h-7 rounded-full px-2 text-[12px] leading-none font-semibold whitespace-nowrap transition-colors",
+              "h-7 rounded-full px-2 text-[0.8125rem] leading-none font-semibold whitespace-nowrap transition-colors",
               on ? "bg-[#111111] text-white" : "text-[#6B7280]",
             )}
           >

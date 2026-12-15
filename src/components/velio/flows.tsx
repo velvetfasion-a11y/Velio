@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { FileText, Star, Bell, Heart, BadgeCheck, Shield, Calendar, MessageCircle, Clock, ChevronDown, ChevronRight, MapPin, Camera, Wrench, Navigation, ClipboardCheck, Car, Check, Coins, CreditCard, Mic, Send, Briefcase, Pencil, Ban, ClipboardList, Headphones, X, Lock, ShieldCheck, Receipt, type LucideIcon } from "lucide-react";
+import { FileText, Star, Bell, Heart, BadgeCheck, Shield, Calendar, MessageCircle, Clock, ChevronDown, ChevronRight, MapPin, Camera, Wrench, Navigation, ClipboardCheck, Car, Check, Coins, CreditCard, Send, Briefcase, Pencil, Ban, ClipboardList, Headphones, X, ShieldCheck, Receipt, type LucideIcon } from "lucide-react";
 import { kr, providerById, providerDescription, providerTradeNames, ratingLabel, serviceById, sortLabels, whenOptions, type SortKey } from "@/lib/velio/data";
 import { ownBusiness, useVelio, bookingStatusLabel, type Booking, type ChatCard, type ChatMsg, type PostedJob } from "@/lib/velio/store";
 import { priceOrQuote, formatKr, normalizeJobPrice, jobPriceCard, formatListingFromPrice, formatPriceWithUnit, formatServiceOfferPrice } from "@/lib/velio/price";
@@ -22,12 +22,15 @@ import { openCallSheet } from "@/components/velio/call-host";
 import { openSupportSheet } from "@/components/velio/support-sheet";
 import { MissedCallCard } from "@/components/velio/call-screen";
 import { MISSED_CALL_TEXT } from "@/lib/calls/ice";
-import { paymentsConnected } from "@/lib/stripe/config";
+import { nothingPaidYetSentence, payNowSentence, paymentsConnected, quoteBreakdown, sek } from "@/lib/stripe/config";
 import { companyFormLabel, publicOrgNumber } from "@/lib/velio/company";
 import { ExtraChargesPanel } from "@/components/velio/extra-charges";
 import { isDirectBookingKey, sectionOf, splitSections, type ThreadSection } from "@/lib/velio/threads";
 import { parseBookingMessage } from "@/lib/velio/booking-message";
 import { safeError } from "@/lib/velio/safe-error";
+import { nearestQuarter, TimeButtons } from "@/components/velio/time-buttons";
+import { ID_CHECK_EXPLAINER } from "@/lib/velio/id-check";
+import { jobStage } from "@/lib/velio/job-stage";
 
 /**
  * One way into payment: the real Stripe PaymentSheet for the worker's offer.
@@ -57,7 +60,7 @@ async function openOfferCheckout(input: {
           item.status !== "withdrawn",
       );
   if (!offer && paymentsConnected()) {
-    state.showToast("Betalningen öppnas när utföraren har lagt ett erbjudande på uppdraget i appen.");
+    state.showToast("Det finns inget pris att betala än. Be utföraren skicka en offert i chatten.");
     return;
   }
   useVelio.setState({
@@ -70,7 +73,8 @@ async function openOfferCheckout(input: {
       workerName: input.peerName,
       workerId: offer?.ownerId || input.peerId,
       whenLabel: input.when,
-      priceSek: input.amount,
+      // The server charges the offer's amount (+10 %), so the sheet must show exactly that.
+      priceSek: offer && offer.amount > 0 ? offer.amount : input.amount,
     },
     checkoutAfter: input.after ?? null,
   });
@@ -80,7 +84,7 @@ const EMPTY_CHAT: ChatMsg[] = [];
 
 function SectionDivider({ label }: { label: string }) {
   return (
-    <div className="my-2 flex items-center gap-2 text-[11px] font-semibold tracking-wide text-[#8E95A0]">
+    <div className="my-2 flex items-center gap-2 text-[0.8125rem] font-semibold tracking-wide text-[#5B6168]">
       <span className="h-px flex-1 bg-[#ECEEF1]" />
       <span className="max-w-[78%] truncate">{label}</span>
       <span className="h-px flex-1 bg-[#ECEEF1]" />
@@ -412,7 +416,7 @@ async function cancelThread(peerId: string, reason: string) {
   } else {
     useVelio.getState().appendChat(peerId, { id: `cancel-${Date.now()}`, from: "system", time: clockNow(), card: { kind: "cancelled" }, ...(key ? { job: key } : {}) });
   }
-  useVelio.getState().showToast("Uppdraget är avbokat. En reserverad betalning släpps.");
+  useVelio.getState().showToast("Uppdraget är avbokat.");
 }
 
 const tagIcon: Record<string, LucideIcon> = {
@@ -429,7 +433,6 @@ const tagIcon: Record<string, LucideIcon> = {
 export function ProviderSheet() {
   const providerId = useVelio((state) => state.providerId);
   const closeSheet = useVelio((state) => state.closeSheet);
-  const setSheet = useVelio((state) => state.setSheet);
   const openChat = useVelio((state) => state.openChat);
   const accountId = useVelio((state) => state.accountId);
   const directory = useVelio((state) => state.directory);
@@ -479,11 +482,11 @@ export function ProviderSheet() {
               )}
             </h2>
             {provider.title || provider.experience ? (
-              <p className="mt-2 text-sm font-medium">
+              <p className="mt-2 text-[1rem] font-medium">
                 {[provider.title, provider.experience].filter(Boolean).join(" · ")}
               </p>
             ) : null}
-            <p className="mt-1 text-sm text-muted">
+            <p className="mt-1 text-[1rem] text-muted">
               {providerTradeNames(provider).join(" · ") || service?.name}
               {provider.place || provider.area ? ` · ${provider.place ?? provider.area}` : ""}
             </p>
@@ -492,8 +495,8 @@ export function ProviderSheet() {
             <span className="mt-1 h-10 w-px bg-line" />
             <div className="text-right">
               <div className="text-lg font-semibold">{formatListingFromPrice(provider.price, provider.offers)}</div>
-              <p className="text-[11px] text-muted">Minsta summa</p>
-              <div className="mt-1 flex items-center justify-end gap-1.5 text-sm font-medium text-ok">
+              <p className="text-[0.8125rem] text-muted">Minsta summa</p>
+              <div className="mt-1 flex items-center justify-end gap-1.5 text-[1rem] font-medium text-ok">
                 <span className="size-2 rounded-full bg-ok" />
                 {provider.etaMin <= 0 ? "Tid i chatten" : available ? "Tillgänglig nu" : `Om ${provider.etaMin} min`}
               </div>
@@ -513,8 +516,8 @@ export function ProviderSheet() {
             </>
           ) : (
             <>
-              <span className="inline-flex items-center rounded-full bg-[#EFF6FF] px-2.5 py-0.5 text-[12px] font-bold text-[#2563EB]">Ny</span>
-              <span className="text-sm text-muted">Inga omdömen än</span>
+              <span className="inline-flex items-center rounded-full bg-[#EFF6FF] px-2.5 py-0.5 text-[0.8125rem] font-bold text-[#2563EB]">Ny</span>
+              <span className="text-[1rem] text-muted">Inga omdömen än</span>
             </>
           )}
         </div>
@@ -522,9 +525,9 @@ export function ProviderSheet() {
         <div className="mt-4 border-t border-line pt-4">
           <h3 className="text-lg font-semibold">Om</h3>
           {providerDescription(provider) ? (
-            <p className="mt-1 text-left text-sm leading-relaxed whitespace-pre-line">{providerDescription(provider)}</p>
+            <p className="mt-1 text-left text-[1rem] leading-relaxed whitespace-pre-line">{providerDescription(provider)}</p>
           ) : (
-            <p className="mt-1 text-sm text-muted">Ingen beskrivning ännu.</p>
+            <p className="mt-1 text-[1rem] text-muted">Ingen beskrivning ännu.</p>
           )}
           {provider.photos?.some((src) => src.startsWith("data:")) ? (
             <div className="mt-3 flex gap-2 overflow-x-auto">
@@ -549,27 +552,27 @@ export function ProviderSheet() {
                   className="rounded-2xl border border-line bg-paper px-3 py-3 text-left"
                 >
                   <span className="block font-semibold leading-tight">{offer.name}</span>
-                  <span className="mt-1 block text-sm text-muted">{formatServiceOfferPrice(offer.price, offer.priceType)}</span>
+                  <span className="mt-1 block text-[1rem] text-muted">{formatServiceOfferPrice(offer.price, offer.priceType)}</span>
                 </button>
               ))}
             </div>
             <button
               type="button"
               onClick={() => useVelio.getState().setBookOffer(null)}
-              className="mt-2 h-11 w-full rounded-full border border-line text-sm font-semibold"
+              className="mt-2 h-11 w-full rounded-full border border-line text-[1rem] font-semibold"
             >
               Beskriv ditt jobb
             </button>
             {provider.qualifications?.length ? (
               <div className="mt-3 flex flex-wrap gap-2">
                 {provider.qualifications.map((item) => (
-                  <span key={item} className="rounded-full border border-line px-3 py-1 text-sm">{item}</span>
+                  <span key={item} className="rounded-full border border-line px-3 py-1 text-[1rem]">{item}</span>
                 ))}
               </div>
             ) : null}
-            {provider.includes?.length ? <p className="mt-2 text-sm text-muted">Ingår: {provider.includes.join(", ")}</p> : null}
+            {provider.includes?.length ? <p className="mt-2 text-[1rem] text-muted">Ingår: {provider.includes.join(", ")}</p> : null}
             {provider.extras?.length ? (
-              <p className="mt-1 text-sm text-muted">Tillval: {provider.extras.map((extra) => `${extra.name} + ${kr(extra.price)}`).join(", ")}</p>
+              <p className="mt-1 text-[1rem] text-muted">Tillval: {provider.extras.map((extra) => `${extra.name} + ${kr(extra.price)}`).join(", ")}</p>
             ) : null}
           </div>
         ) : null}
@@ -579,7 +582,7 @@ export function ProviderSheet() {
             {tags.map((label) => {
               const Icon = tagIcon[label] ?? Shield;
               return (
-                <span key={label} className="flex items-center gap-1.5 rounded-full border border-line bg-paper/60 px-3 py-1.5 text-sm">
+                <span key={label} className="flex items-center gap-1.5 rounded-full border border-line bg-paper/60 px-3 py-1.5 text-[1rem]">
                   <Icon className="size-3.5" />
                   {label}
                 </span>
@@ -592,14 +595,14 @@ export function ProviderSheet() {
           uid={provider.id}
           fallback={
             provider.sellerKind === "private" ? (
-              <div className="mt-4 rounded-2xl border border-line bg-paper px-4 py-3 text-sm">
+              <div className="mt-4 rounded-2xl border border-line bg-paper px-4 py-3 text-[1rem]">
                 <p className="font-semibold">Privatperson</p>
                 <p className="mt-1 leading-relaxed text-muted">
                   Utföraren är privatperson. Skatt och RUT kan därför skilja sig mot ett uppdrag mot ett företag. VELIO har inte kontrollerat uppgifterna.
                 </p>
               </div>
             ) : provider.orgNumber || provider.companyName || provider.companyForm || provider.fTax ? (
-              <div className="mt-4 rounded-2xl border border-line bg-paper px-4 py-3 text-sm">
+              <div className="mt-4 rounded-2xl border border-line bg-paper px-4 py-3 text-[1rem]">
                 <p className="font-semibold">Företagsuppgifter</p>
                 <p className="mt-1 text-muted">Angivet av utföraren. VELIO har inte kontrollerat uppgifterna.</p>
                 {companyFormLabel(provider.companyForm) ? <p className="mt-2">{companyFormLabel(provider.companyForm)}</p> : null}
@@ -619,17 +622,17 @@ export function ProviderSheet() {
               closeSheet();
               go("business");
             }}
-            className="h-12 w-full rounded-full bg-brown text-base font-semibold text-paper"
+            className="h-12 w-full rounded-full bg-brown text-[1.0625rem] font-semibold text-paper"
           >
             Öppna min businessprofil
           </button>
         ) : (
           <div className="flex gap-2">
-            <button type="button" onClick={openChat} className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full border border-line bg-paper text-sm font-semibold">
+            <button type="button" onClick={openChat} className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full border border-line bg-paper text-[1rem] font-semibold">
               <MessageCircle className="size-5" />
               Meddelande
             </button>
-            <button type="button" onClick={() => useVelio.getState().setBookOffer(null)} className="h-12 flex-[1.4] rounded-full bg-brown text-base font-semibold text-paper">
+            <button type="button" onClick={() => useVelio.getState().setBookOffer(null)} className="h-12 flex-[1.4] rounded-full bg-brown text-[1.0625rem] font-semibold text-paper">
               Boka
             </button>
           </div>
@@ -716,7 +719,9 @@ export function ChatSheet() {
   const parsedBooking = direct && !keyedBooking ? parseBookingMessage(thread.section.messages.find((message) => message.text && /^När: /m.test(message.text))?.text) : {};
   const live = secKey ? (keyedBooking && keyedBooking.status !== "done" ? keyedBooking : undefined) : bookings.find((item) => item.providerId === provider.id && item.status !== "done");
   const booking = secKey ? keyedBooking : live ?? bookings.find((item) => item.providerId === provider.id);
-  const finished = !cancelled && (paid || postedJob?.status === "completed") && !live;
+  // A paid job is booked, not finished: the money waits with VELIO until the customer approves the work.
+  const finished = !cancelled && (postedJob ? postedJob.status === "completed" : paid) && !live;
+  const stage = jobStage({ cancelled, jobStatus: postedJob?.status, paid, step: progressStep(secMessages) });
   const jobTitle = postedJob ? postedJob.title || serviceById(postedJob.serviceId)?.name || "Uppdrag" : service?.name ?? "Uppdrag";
   const jobWhen = (postedJob?.when || booking?.whenLabel || parsedBooking.when || "Tid bestäms i chatten").replace(/\s*[–-]\s*\d{1,2}:\d{2}.*$/, "");
   const jobPlace = postedJob?.address || booking?.location || parsedBooking.place || provider.area;
@@ -736,7 +741,7 @@ export function ChatSheet() {
       <ChatHeader
         name={provider.name}
         subtitle={[chatParties?.workerName && chatParties.workerName !== provider.name ? chatParties.workerName : "", service?.name].filter(Boolean).join(" · ")}
-        status={cancelled ? "Avbokad" : finished ? "Klar" : status.label}
+        status={hasJob || paid || cancelled ? (finished ? "Klar" : stage.label) : status.label}
         statusTone={cancelled ? "muted" : "ok"}
         photo={provider.photo}
         initials={provider.initials}
@@ -752,13 +757,13 @@ export function ChatSheet() {
         image={(postedJob ? serviceById(postedJob.serviceId)?.imageThumb : undefined) ?? service?.imageThumb ?? asset("/velio/categories/stad-thumb.webp")}
         title={jobTitle}
         when={jobWhen}
-        status={finished ? "Klar" : cancelled ? "Avbokad" : "Pågående"}
-        tone={finished ? "done" : cancelled ? "muted" : "active"}
+        status={finished ? "Klar" : stage.label}
+        tone={finished ? "done" : stage.tone}
         details={
           <>
             <p className="flex items-center gap-1.5"><Calendar className="size-3.5 shrink-0" /> {postedJob?.when || booking?.whenLabel || jobWhen}</p>
             <p className="flex items-center gap-1.5"><MapPin className="size-3.5 shrink-0" /> <span className="truncate">{jobPlace}</span></p>
-            {jobAbout ? <p className="line-clamp-2 text-[13px] leading-snug text-[#5B6168]">{jobAbout}</p> : null}
+            {jobAbout ? <p className="line-clamp-2 text-[0.8125rem] leading-snug text-[#5B6168]">{jobAbout}</p> : null}
           </>
         }
         actions={
@@ -775,6 +780,7 @@ export function ChatSheet() {
         }
       />
       ) : null}
+      <PendingOfferBar peerId={provider.id} peerName={provider.name} />
       <div ref={scroller} className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 [overflow-anchor:none]">
         {messages.map((raw) => {
           const message = displayMessage(raw);
@@ -827,7 +833,7 @@ export function ChatSheet() {
               <OnTheWayCard card={message.card} time={message.time} peerId={provider.id} />
             ) : message.card?.kind === "reschedule" ? (
               <CardShell icon={<Send className="size-3.5" />} title="Ny förfrågan skickad" subtitle={message.card.service} badge="Väntar" tone="pending" mine={message.from === "me"} time={message.time}>
-                <p className="text-[15px] font-semibold text-[#0B0B0C]">{message.card.when}</p>
+                <p className="text-[1rem] font-semibold text-[#0B0B0C]">{message.card.when}</p>
                 <ChatMeta icon={<MapPin className="size-3.5" />}>{message.card.place}</ChatMeta>
               </CardShell>
             ) : message.card?.kind === "rebook" ? (
@@ -841,16 +847,16 @@ export function ChatSheet() {
                 time={message.time}
               >
                 <div className="space-y-1">
-                  <p className="text-[15px] font-semibold text-[#0B0B0C]">{message.card.when}</p>
+                  <p className="text-[1rem] font-semibold text-[#0B0B0C]">{message.card.when}</p>
                   <ChatMeta icon={<MapPin className="size-3.5" />}>{message.card.place}</ChatMeta>
-                  {message.card.about ? <p className="line-clamp-2 text-[13px] leading-snug text-[#5B6168]">{message.card.about}</p> : null}
-                  <p className="flex justify-between border-t border-[#ECEEF1] pt-1.5 text-[13px] text-[#5B6168]"><span>Pris</span><span className="font-semibold text-[#0B0B0C]">{priceOrQuote(message.card.price)}</span></p>
+                  {message.card.about ? <p className="line-clamp-2 text-[0.8125rem] leading-snug text-[#5B6168]">{message.card.about}</p> : null}
+                  <p className="flex justify-between border-t border-[#ECEEF1] pt-1.5 text-[0.8125rem] text-[#5B6168]"><span>Pris</span><span className="font-semibold text-[#0B0B0C]">{priceOrQuote(message.card.price)}</span></p>
                 </div>
-                {message.card.status === "accepted" || message.card.status === "declined" ? null : <p className="mt-1.5 text-[12px] text-[#6B7280]">Väntar på att utföraren svarar</p>}
+                {message.card.status === "accepted" || message.card.status === "declined" ? null : <p className="mt-1.5 text-[0.8125rem] text-[#6B7280]">Väntar på att utföraren svarar</p>}
               </CardShell>
             ) : message.card?.kind === "cancelled" ? (
               <CardShell icon={<Ban className="size-3.5" />} title="Jobbet avbokat" badge="Avbokad" tone="muted" time={message.time}>
-                <p className="text-[13px] text-[#5B6168]">Reservera jobbet igen för att chatta med {provider.name}.</p>
+                <p className="text-[0.8125rem] text-[#5B6168]">Reservera jobbet igen för att chatta med {provider.name}.</p>
               </CardShell>
             ) : message.card?.kind === "paid" ? (
               <CardShell icon={<Check className="size-3.5" strokeWidth={3} />} title="Betalning mottagen" subtitle={`${message.card.amount.toLocaleString("sv-SE")} kr betalt via VELIO`} badge="Betald" tone="ok" time={message.time} />
@@ -901,12 +907,11 @@ export function ChatSheet() {
         })}
       </div>
       {cancelled ? (
-        <p className="px-4 py-4 text-center text-[15px]">Reservera jobbet igen för att chatta med {provider.name}.</p>
+        <p className="px-4 py-4 text-center text-[1rem]">Reservera jobbet igen för att chatta med {provider.name}.</p>
       ) : (
       <ChatComposer
         draft={draft}
         setDraft={setDraft}
-        onAttach={() => showToast("Bifoga bild kommer snart")}
         onSend={() => {
           if (!draft.trim()) return;
           sendChat(draft);
@@ -919,23 +924,23 @@ export function ChatSheet() {
           <div className="max-h-[88%] overflow-y-auto rounded-t-[1.7rem] bg-paper px-5 pt-2.5 pb-5" onClick={(event) => event.stopPropagation()}>
             <div className="mx-auto mb-4 h-[3px] w-9 rounded-full bg-line" />
             <h2 className="font-serif text-[1.85rem] leading-none font-semibold tracking-tight">{service?.name ?? jobTitle}</h2>
-            <p className="mt-1.5 text-[15px] text-muted">{provider.name} · {provider.area}</p>
+            <p className="mt-1.5 text-[1rem] text-muted">{provider.name} · {provider.area}</p>
             <div className="mt-4 rounded-[1.15rem] bg-sand px-4 py-3.5">
               <div className="flex items-center justify-between">
-                <span className="text-[15px] font-bold">Minimibelopp</span>
-                <span className="text-[17px] font-bold tracking-tight">{formatPriceWithUnit(provider.price, provider.offers)}</span>
+                <span className="text-[1rem] font-bold">Minimibelopp</span>
+                <span className="text-[1.0625rem] font-bold tracking-tight">{formatPriceWithUnit(provider.price, provider.offers)}</span>
               </div>
-              <p className="mt-2.5 text-[14.5px] leading-[1.45] text-muted">
-                Beloppet reserveras på ditt kort. Inget dras om arbetet inte utförs — pengarna släpps automatiskt tillbaka. Förfrågan skickas till {provider.name.split(" ")[0]}, och ni kan chatta vidare om {subject(provider.name)} accepterar uppdraget.
+              <p className="mt-2.5 text-[1rem] leading-[1.45] text-muted">
+                {nothingPaidYetSentence(provider.name.split(" ")[0])}
               </p>
             </div>
-            <label className="mt-4 mb-1.5 block text-[15px] font-semibold" htmlFor="rebook-when">När?</label>
+            <label className="mt-4 mb-1.5 block text-[1rem] font-semibold" htmlFor="rebook-when">När?</label>
             <div className="relative">
               <select
                 id="rebook-when"
                 value={rebookWhen}
                 onChange={(event) => setRebookWhen(event.target.value as (typeof whenOptions)[number])}
-                className="w-full appearance-none rounded-[1.15rem] border border-line bg-white px-4 py-3 pr-10 text-[15px] outline-none"
+                className="w-full appearance-none rounded-[1.15rem] border border-line bg-white px-4 py-3 pr-10 text-[1rem] outline-none"
               >
                 {whenOptions.map((option) => (
                   <option key={option}>{option}</option>
@@ -963,11 +968,11 @@ export function ChatSheet() {
                 setHelp(null);
                 showToast("Förfrågan skickad");
               }}
-              className="mt-3.5 h-12 w-full rounded-full bg-brown text-[16px] font-semibold text-white"
+              className="mt-3.5 h-12 w-full rounded-full bg-brown text-[1rem] font-semibold text-white"
             >
               Reservera
             </button>
-            <button type="button" onClick={() => setHelp(null)} className="mt-2.5 h-12 w-full rounded-full border border-line bg-white text-[16px] font-semibold">
+            <button type="button" onClick={() => setHelp(null)} className="mt-2.5 h-12 w-full rounded-full border border-line bg-white text-[1rem] font-semibold">
               Avbryt
             </button>
           </div>
@@ -987,7 +992,7 @@ export function ChatSheet() {
             {help === "menu" ? (
               <button type="button" onClick={() => { setChangePlace(jobPlace); setChangeAbout(""); setHelp("change"); }} className="mb-3 flex w-full items-center gap-3 rounded-[1.2rem] border border-line bg-white px-3 py-3.5 text-left">
                 <Calendar className="size-5" strokeWidth={1.6} />
-                <span className="flex-1 text-[15px]">Ändra bokning</span>
+                <span className="flex-1 text-[1rem]">Ändra bokning</span>
                 <ChevronRight className="size-4 text-muted" />
               </button>
             ) : null}
@@ -1024,7 +1029,7 @@ export function ChatSheet() {
                       className={cn("flex w-full items-center gap-3 px-3 py-3 text-left", index > 0 && "border-t border-line")}
                     >
                       <Icon className="size-5" strokeWidth={1.6} />
-                      <span className="flex-1 text-[15px]">{item.label}</span>
+                      <span className="flex-1 text-[1rem]">{item.label}</span>
                       <ChevronRight className="size-4 text-muted" />
                     </button>
                   );
@@ -1034,12 +1039,12 @@ export function ChatSheet() {
             {help === "menu" ? (
               <button type="button" onClick={() => { setCancelReason(""); setHelp("cancel"); }} className="mt-3 flex w-full items-center gap-3 rounded-[1.2rem] border border-line bg-white px-3 py-3.5 text-left text-red-800">
                 <Ban className="size-5" strokeWidth={1.6} />
-                <span className="flex-1 text-[15px] font-semibold">Avboka</span>
+                <span className="flex-1 text-[1rem] font-semibold">Avboka</span>
               </button>
             ) : null}
             {help === "sure" ? (
               <div>
-                <p className="text-sm leading-snug text-muted">Vill du avboka uppdraget på grund av: {issue}? Inget dras från kontot.</p>
+                <p className="text-[1rem] leading-snug text-muted">Vill du avboka uppdraget på grund av: {issue}? Har du inte betalat än dras inget. Har du redan betalat, mejla hello@rense.se så hjälper vi dig.</p>
                 <div className="mt-4 grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => { setNote(""); setHelp("problem"); }} className="rounded-full border border-line bg-white py-3 font-semibold">
                     Nej
@@ -1063,8 +1068,8 @@ export function ChatSheet() {
             ) : null}
             {help === "problem" ? (
               <div>
-                <p className="text-sm text-muted">Berätta kort vad som hänt, om du vill.</p>
-                <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={3} placeholder="Beskriv problemet" className="mt-3 w-full rounded-2xl border border-line bg-white px-3 py-2 text-sm outline-none" />
+                <p className="text-[1rem] text-muted">Berätta kort vad som hänt, om du vill.</p>
+                <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={3} placeholder="Beskriv problemet" className="mt-3 w-full rounded-2xl border border-line bg-white px-3 py-2 text-[1rem] outline-none" />
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => setHelp(null)} className="rounded-full border border-line bg-white py-3 font-semibold">
                     Hoppa över
@@ -1086,8 +1091,8 @@ export function ChatSheet() {
             ) : null}
             {help === "detail" && issue !== "Avboka uppdraget" ? (
               <div>
-                <p className="text-sm text-muted">Berätta kort vad som hänt så att vi kan hjälpa dig.</p>
-                <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={3} placeholder="Beskriv problemet" className="mt-3 w-full rounded-2xl border border-line bg-white px-3 py-2 text-sm outline-none" />
+                <p className="text-[1rem] text-muted">Berätta kort vad som hänt så att vi kan hjälpa dig.</p>
+                <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={3} placeholder="Beskriv problemet" className="mt-3 w-full rounded-2xl border border-line bg-white px-3 py-2 text-[1rem] outline-none" />
                 <button
                   type="button"
                   onClick={() => {
@@ -1104,14 +1109,14 @@ export function ChatSheet() {
             ) : null}
             {help === "change" ? (
               paid || finished ? (
-                <p className="text-sm leading-relaxed text-muted">Bokningen är betald eller klar och kan inte ändras.</p>
+                <p className="text-[1rem] leading-relaxed text-muted">Bokningen är betald eller klar och kan inte ändras.</p>
               ) : (
                 <>
-                  <p className="mb-3 text-sm leading-relaxed text-muted">Föreslå en ny tid. Adress och beskrivning kan du också ändra. Utföraren godkänner innan bokningen ändras.</p>
-                  <label className="mb-1 block text-xs font-semibold" htmlFor="change-place">Adress</label>
-                  <input id="change-place" value={changePlace} onChange={(event) => setChangePlace(event.target.value.slice(0, 200))} placeholder="Valfritt" className="mb-3 w-full rounded-2xl border border-line bg-white px-3 py-2 text-sm outline-none" />
-                  <label className="mb-1 block text-xs font-semibold" htmlFor="change-about">Beskrivning</label>
-                  <textarea id="change-about" value={changeAbout} onChange={(event) => setChangeAbout(event.target.value.slice(0, 2000))} rows={2} placeholder="Valfritt" className="mb-2 w-full rounded-2xl border border-line bg-white px-3 py-2 text-sm outline-none" />
+                  <p className="mb-3 text-[1rem] leading-relaxed text-muted">Föreslå en ny tid. Adress och beskrivning kan du också ändra. Utföraren godkänner innan bokningen ändras.</p>
+                  <label className="mb-1 block text-[0.8125rem] font-semibold" htmlFor="change-place">Adress</label>
+                  <input id="change-place" value={changePlace} onChange={(event) => setChangePlace(event.target.value.slice(0, 200))} placeholder="Valfritt" className="mb-3 w-full rounded-2xl border border-line bg-white px-3 py-2 text-[1rem] outline-none" />
+                  <label className="mb-1 block text-[0.8125rem] font-semibold" htmlFor="change-about">Beskrivning</label>
+                  <textarea id="change-about" value={changeAbout} onChange={(event) => setChangeAbout(event.target.value.slice(0, 2000))} rows={2} placeholder="Valfritt" className="mb-2 w-full rounded-2xl border border-line bg-white px-3 py-2 text-[1rem] outline-none" />
                   <ChangeWhen
                     date={changeDate}
                     time={changeTime}
@@ -1174,7 +1179,7 @@ function ChangeWhen({
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const [hour, setHour] = useState(() => Number(time.split(":")[0]) || 9);
-  const [minute, setMinute] = useState(() => Number(time.split(":")[1]) || 0);
+  const [minute, setMinute] = useState(() => nearestQuarter(Number(time.split(":")[1]) || 0));
 
   useEffect(() => {
     onTime(`${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`);
@@ -1182,19 +1187,19 @@ function ChangeWhen({
 
   return (
     <div>
-      {hint ? <p className="text-sm text-muted">{hint}</p> : null}
-      <div className="mt-2 grid grid-cols-2 gap-2">
+      {hint ? <p className="text-[1rem] text-muted">{hint}</p> : null}
+      <div className="mt-2 grid grid-cols-1 gap-4">
         <div>
-          <p className="mb-1 text-xs font-semibold">{dateLabel}</p>
+          <p className="mb-1 text-[1rem] font-semibold">{dateLabel}</p>
           <div className="flex items-center justify-between">
-            <button type="button" aria-label="Föregående månad" onClick={() => setCursor(new Date(year, month - 1, 1))} className="grid size-6 place-items-center"><ChevronRight className="size-3.5 rotate-180" /></button>
-            <p className="text-[11px] font-semibold capitalize">{label}</p>
-            <button type="button" aria-label="Nästa månad" onClick={() => setCursor(new Date(year, month + 1, 1))} className="grid size-6 place-items-center"><ChevronRight className="size-3.5" /></button>
+            <button type="button" aria-label="Föregående månad" onClick={() => setCursor(new Date(year, month - 1, 1))} className="grid size-11 place-items-center rounded-full bg-sand"><ChevronRight className="size-5 rotate-180" /></button>
+            <p className="text-[1rem] font-semibold capitalize">{label}</p>
+            <button type="button" aria-label="Nästa månad" onClick={() => setCursor(new Date(year, month + 1, 1))} className="grid size-11 place-items-center rounded-full bg-sand"><ChevronRight className="size-5" /></button>
           </div>
-          <div className="mt-1 grid grid-cols-7 text-center text-[9px] text-muted">
-            {["M", "T", "O", "T", "F", "L", "S"].map((day, index) => <span key={`${day}-${index}`}>{day}</span>)}
+          <div className="mt-1 grid grid-cols-7 text-center text-[0.8125rem] font-semibold text-muted">
+            {["Mån", "Tis", "Ons", "Tor", "Fre", "Lör", "Sön"].map((day, index) => <span key={`${day}-${index}`}>{day}</span>)}
           </div>
-          <div className="grid grid-cols-7 text-center text-[11px]">
+          <div className="grid grid-cols-7 text-center text-[1rem]">
             {Array.from({ length: pad }, (_, index) => <span key={`e-${index}`} />)}
             {Array.from({ length: count }, (_, index) => {
               const day = index + 1;
@@ -1202,7 +1207,7 @@ function ChangeWhen({
               const past = value < today;
               const active = date?.toDateString() === value.toDateString();
               return (
-                <button key={day} type="button" disabled={past} onClick={() => onDate(value)} className={cn("mx-auto grid size-5 place-items-center rounded-full", active && "bg-brown text-white", past && "text-muted/40")}>
+                <button key={day} type="button" disabled={past} onClick={() => onDate(value)} aria-pressed={active} className={cn("mx-auto my-0.5 grid size-11 place-items-center rounded-full", active && "bg-brown font-bold text-white", past && "text-[#6B7280] line-through")}>
                   {day}
                 </button>
               );
@@ -1210,70 +1215,49 @@ function ChangeWhen({
           </div>
         </div>
         <div>
-          <p className="text-xs font-semibold">Tid</p>
-          <div className="relative mt-1 overflow-hidden rounded-2xl bg-sand" style={{ height: WHEEL_H }}>
-            <div className="pointer-events-none absolute inset-x-1 top-1/2 z-0 -translate-y-1/2 rounded-xl bg-white" style={{ height: ITEM_H }} />
-            <span className="pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 text-sm leading-none font-semibold">:</span>
-            <div className="relative z-10 grid min-h-0 grid-cols-2" style={{ height: WHEEL_H }}>
-              <MiniWheel values={Array.from({ length: 24 }, (_, index) => index)} value={hour} onChange={setHour} />
-              <MiniWheel values={Array.from({ length: 60 }, (_, index) => index)} value={minute} onChange={setMinute} />
-            </div>
+          <p className="text-[1rem] font-semibold">Tid</p>
+          <div className="mt-1">
+            <TimeButtons hour={hour} minute={minute} onHour={setHour} onMinute={setMinute} />
           </div>
         </div>
       </div>
-      <button type="button" onClick={onSend} className="mt-3 w-full rounded-full bg-brown py-3 font-semibold text-white">
+      <button type="button" onClick={onSend} className="mt-4 h-14 w-full rounded-full bg-brown text-[1.0625rem] font-semibold text-white">
         {submitLabel}
       </button>
     </div>
   );
 }
 
-const WHEEL_H = 112;
-const ITEM_H = 32;
-const WHEEL_PAD = (WHEEL_H - ITEM_H) / 2;
-
-function MiniWheel({ values, value, onChange }: { values: number[]; value: number; onChange: (value: number) => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const fromUser = useRef(false);
-
-  useEffect(() => {
-    const node = ref.current;
-    if (!node) return;
-    if (fromUser.current) {
-      fromUser.current = false;
-      return;
-    }
-    const index = Math.max(0, values.indexOf(value));
-    node.scrollTop = index * ITEM_H;
-  }, [value, values]);
-
+/** A worker's pending quote on one of my jobs, payable right here in the chat. */
+function PendingOfferBar({ peerId, peerName }: { peerId: string; peerName: string }) {
+  const accountId = useVelio((state) => state.accountId);
+  const jobOffers = useVelio((state) => state.jobOffers);
+  const openCheckout = useVelio((state) => state.openCheckout);
+  const declineOffer = useVelio((state) => state.declineOffer);
+  const [confirmDecline, setConfirmDecline] = useState(false);
+  const offer = jobOffers.find((item) => item.status === "pending" && item.ownerId === peerId && item.jobOwnerId === accountId && item.amount > 0);
+  if (!offer) return null;
+  const { work, fee, total } = quoteBreakdown(offer.amount);
   return (
-    <div
-      ref={ref}
-      onScroll={(event) => {
-        const index = Math.round(event.currentTarget.scrollTop / ITEM_H);
-        const next = values[Math.min(values.length - 1, Math.max(0, index))];
-        if (next !== undefined && next !== value) {
-          fromUser.current = true;
-          onChange(next);
-        }
-      }}
-      className="min-h-0 snap-y snap-mandatory overflow-y-auto overscroll-contain [overflow-anchor:none] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      style={{ height: WHEEL_H, scrollSnapType: "y mandatory" }}
-    >
-      <div style={{ height: WHEEL_PAD }} />
-      {values.map((itemValue) => (
-        <button
-          key={itemValue}
-          type="button"
-          onClick={() => onChange(itemValue)}
-          className={cn("flex w-full items-center justify-center text-sm leading-none font-semibold", itemValue === value ? "text-ink" : "text-muted")}
-          style={{ height: ITEM_H, scrollSnapAlign: "center" }}
-        >
-          {String(itemValue).padStart(2, "0")}
-        </button>
-      ))}
-      <div style={{ height: WHEEL_PAD }} />
+    <div className="border-b border-[#FDE68A] bg-[#FFFBEB] px-4 py-3">
+      <p className="text-[1.0625rem] font-semibold text-[#111111]">Offert från {peerName}: {sek(work)}</p>
+      <p className="mt-1 text-[1rem] leading-snug text-[#4B5563]">
+        {payNowSentence(total, peerName)} ({sek(work)} + serviceavgift {sek(fee)})
+      </p>
+      {confirmDecline ? (
+        <div className="mt-3">
+          <p className="text-[1rem] font-semibold text-[#111111]">Vill du säga nej till offerten?</p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setConfirmDecline(false)} className="h-12 rounded-full border border-[#D1D5DB] bg-white text-[1rem] font-semibold text-[#111111]">Nej, gå tillbaka</button>
+            <button type="button" onClick={() => { setConfirmDecline(false); declineOffer(offer.id); }} className="h-12 rounded-full bg-[#B91C1C] text-[1rem] font-semibold text-white">Ja, säg nej</button>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
+          <button type="button" onClick={() => openCheckout(offer.id)} className="h-12 rounded-full bg-[#111111] text-[1rem] font-semibold text-white">Godkänn och betala</button>
+          <button type="button" onClick={() => setConfirmDecline(true)} className="h-12 rounded-full border border-[#D1D5DB] bg-white px-5 text-[1rem] font-semibold text-[#111111]">Avböj</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -1308,6 +1292,7 @@ function SyncedPeerChat({
   const thread = useThreadSections(peerId, messages);
   const lastId = messages[messages.length - 1]?.id;
   useChatBottom(scroller, peerId, `${lastId ?? ""}:${messages.length}`);
+  const waitingOffer = useVelio((state) => state.jobOffers.some((item) => item.status === "pending" && (item.ownerId === peerId || item.jobOwnerId === peerId)));
   const initials = peerName
     .split(" ")
     .map((part) => part[0])
@@ -1320,13 +1305,14 @@ function SyncedPeerChat({
       <ChatHeader
         name={peerName}
         subtitle="VELIO-chatt"
-        status="Aktiv nu"
+        status={waitingOffer ? "Väntar på svar" : undefined}
+        statusTone="muted"
         initials={initials}
-        online
         onBack={onClose}
         onCall={() => openCallSheet({ peerId, peerName })}
         onMore={() => setMenuOpen(true)}
       />
+      <PendingOfferBar peerId={peerId} peerName={peerName} />
       <div ref={scroller} className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 [overflow-anchor:none]">
         {messages.map((raw) => <Fragment key={raw.id}>{thread.labels.get(raw.id) ? <SectionDivider label={thread.labels.get(raw.id) ?? ""} /> : null}{(() => {
           const message = displayMessage(raw);
@@ -1391,8 +1377,8 @@ function SyncedPeerChat({
           if (message.card?.kind === "cancelled") {
             return (
               <div key={message.id} className="max-w-[300px] rounded-2xl border border-[#ECEEF1] bg-white px-3.5 py-2.5 shadow-sm">
-                <p className="text-[14px] font-semibold">Jobbet avbokat</p>
-                <p className="mt-0.5 text-[13px] text-[#5B6168]">Uppdraget är avbokat.</p>
+                <p className="text-[1rem] font-semibold">Jobbet avbokat</p>
+                <p className="mt-0.5 text-[0.8125rem] text-[#5B6168]">Uppdraget är avbokat.</p>
               </div>
             );
           }
@@ -1478,7 +1464,7 @@ function SyncedPeerChat({
         </div>
       ) : null}
       <JobExtras peerId={peerId} />
-      <ChatComposer draft={draft} setDraft={setDraft} onSend={onSend} onAttach={() => showToast("Bifoga bild kommer snart")} />
+      <ChatComposer draft={draft} setDraft={setDraft} onSend={onSend} />
     </div>
   );
 }
@@ -1558,12 +1544,15 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
   }, false);
   const step = progressStep(secMessages);
   const stages = [
-    { icon: Check, label: "Accepterad" },
+    { icon: CreditCard, label: "Betald" },
     { icon: Calendar, label: "Tid" },
     { icon: Car, label: "På väg" },
     { icon: MapPin, label: "Framme" },
-    { icon: CreditCard, label: "Betalning" },
+    { icon: Check, label: "Klar" },
   ];
+  const workerPaid = shownMessages.some((message) => message.card?.kind === "paid" || (message.card?.kind === "final_price" && message.card.status === "paid"));
+  const stage = jobStage({ cancelled, jobStatus: linkedJob?.status, paid: workerPaid, step });
+  const stageIndex = !workerPaid && linkedJob?.status !== "assigned" ? -1 : linkedJob?.status === "completed" || linkedJob?.status === "worker_completed" ? 4 : step >= 3 ? 3 : step >= 2 ? 2 : step >= 1 ? 1 : 0;
 
   const say = (text: string) => {
     sendChat(text);
@@ -1711,7 +1700,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
       <ChatHeader
         name={customerName}
         subtitle="Kund"
-        status={cancelled ? "Avbokad" : "Aktiv nu"}
+        status={stage.label}
         statusTone={cancelled ? "muted" : "ok"}
         initials={initials}
         verified={customerIdentity?.verified === true}
@@ -1725,26 +1714,26 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
         image={serviceById(linkedJob?.serviceId)?.imageThumb ?? asset("/velio/categories/annat-thumb.webp")}
         title={jobService}
         when={linkedJob?.when || booked.when || "Tid bestäms i chatten"}
-        price={linkedJob ? jobPriceCard(linkedJob) : "Pris i chatten"}
-        status={cancelled ? "Avbokad" : stages[Math.min(step, stages.length - 1)].label}
-        tone={cancelled ? "muted" : step >= stages.length - 1 ? "done" : "active"}
+        price={linkedOffer && linkedOffer.amount > 0 ? `Din offert: ${linkedOffer.amount.toLocaleString("sv-SE")} kr` : linkedJob ? jobPriceCard(linkedJob) : "Pris i chatten"}
+        status={stage.label}
+        tone={stage.tone}
         details={
           <>
             <p className="flex items-center gap-1.5"><MapPin className="size-3.5 shrink-0" /> {jobPlace}</p>
             <div className="flex items-start pt-2">
               {stages.map((stage, index) => {
                 const Icon = stage.icon;
-                const on = index <= step;
+                const on = index <= stageIndex;
                 return (
                   <div key={stage.label} className="flex min-w-0 flex-1 flex-col items-center">
                     <div className="flex w-full items-center">
                       <span className={index === 0 ? "h-px flex-1" : cn("h-px flex-1", on ? "bg-[#111111]" : "bg-[#ECEEF1]")} />
-                      <span className={cn("grid size-6 shrink-0 place-items-center rounded-full border", on ? "border-[#111111] bg-[#111111] text-white" : "border-[#ECEEF1] bg-white text-[#8E95A0]")}>
+                      <span className={cn("grid size-6 shrink-0 place-items-center rounded-full border", on ? "border-[#111111] bg-[#111111] text-white" : "border-[#ECEEF1] bg-white text-[#5B6168]")}>
                         <Icon className="size-3" />
                       </span>
-                      <span className={index === stages.length - 1 ? "h-px flex-1" : cn("h-px flex-1", index < step ? "bg-[#111111]" : "bg-[#ECEEF1]")} />
+                      <span className={index === stages.length - 1 ? "h-px flex-1" : cn("h-px flex-1", index < stageIndex ? "bg-[#111111]" : "bg-[#ECEEF1]")} />
                     </div>
-                    <p className="mt-1 text-center text-[10px] leading-tight text-[#0B0B0C]">{stage.label}</p>
+                    <p className="mt-1 text-center text-[0.8125rem] leading-tight text-[#0B0B0C]">{stage.label}</p>
                   </div>
                 );
               })}
@@ -1804,10 +1793,10 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
                 time={message.time}
               >
                 <div className="space-y-1">
-                  <p className="text-[15px] font-semibold text-[#0B0B0C]">{message.card.when}</p>
+                  <p className="text-[1rem] font-semibold text-[#0B0B0C]">{message.card.when}</p>
                   <ChatMeta icon={<MapPin className="size-3.5" />}>{message.card.place}</ChatMeta>
-                  {message.card.about ? <p className="line-clamp-2 text-[13px] leading-snug text-[#5B6168]">{message.card.about}</p> : null}
-                  <p className="flex justify-between border-t border-[#ECEEF1] pt-1.5 text-[13px] text-[#5B6168]"><span>Pris</span><span className="font-semibold text-[#0B0B0C]">{priceOrQuote(message.card.price)}</span></p>
+                  {message.card.about ? <p className="line-clamp-2 text-[0.8125rem] leading-snug text-[#5B6168]">{message.card.about}</p> : null}
+                  <p className="flex justify-between border-t border-[#ECEEF1] pt-1.5 text-[0.8125rem] text-[#5B6168]"><span>Pris</span><span className="font-semibold text-[#0B0B0C]">{priceOrQuote(message.card.price)}</span></p>
                 </div>
                 {message.card.status === "pending" ? (
                   <div className="mt-2.5 grid grid-cols-2 gap-2">
@@ -1818,7 +1807,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
                         pushLocal({ id: `no-${Date.now()}`, from: "me", text: "Jag kan tyvärr inte ta jobbet.", time: "21:50" });
                         showToast("Förfrågan nekad");
                       }}
-                      className="rounded-xl border border-[#ECEEF1] py-2.5 text-[14px] font-semibold"
+                      className="rounded-xl border border-[#ECEEF1] py-2.5 text-[1rem] font-semibold"
                     >
                       Neka
                     </button>
@@ -1830,7 +1819,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
                         pushLocal({ id: `yes-${Date.now()}`, from: "me", text: `Jag tar uppdraget: ${job?.service ?? ""} ${job?.when ?? ""}.`, time: "21:50" });
                         showToast("Förfrågan godkänd");
                       }}
-                      className="rounded-xl bg-[#111111] py-2.5 text-[14px] font-semibold text-white"
+                      className="rounded-xl bg-[#111111] py-2.5 text-[1rem] font-semibold text-white"
                     >
                       Godkänn
                     </button>
@@ -1839,17 +1828,17 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
               </CardShell>
             ) : message.card?.kind === "cancelled" ? (
               <CardShell icon={<Ban className="size-3.5" />} title="Jobbet avbokat" badge="Avbokad" tone="muted" time={message.time}>
-                <p className="text-[13px] text-[#5B6168]">Reservera jobbet igen för att chatta med {customerName}.</p>
+                <p className="text-[0.8125rem] text-[#5B6168]">Reservera jobbet igen för att chatta med {customerName}.</p>
               </CardShell>
             ) : message.card?.kind === "paid" ? (
               <CardShell icon={<Check className="size-3.5" strokeWidth={3} />} title="Betalning mottagen" subtitle={`${message.card.amount.toLocaleString("sv-SE")} kr har betalats av kunden`} badge="Betald" tone="ok" time={message.time} />
             ) : message.card?.kind === "reschedule" ? (
               <CardShell icon={<Calendar className="size-3.5" />} title="Ny tid föreslagen" subtitle={message.card.service} badge="Väntar" tone="pending" time={message.time}>
-                <p className="text-[15px] font-semibold text-[#0B0B0C]">{message.card.when}</p>
+                <p className="text-[1rem] font-semibold text-[#0B0B0C]">{message.card.when}</p>
                 <ChatMeta icon={<MapPin className="size-3.5" />}>{message.card.place}</ChatMeta>
                 <div className="mt-2.5 grid grid-cols-2 gap-2">
-                  <button type="button" onClick={() => { pushLocal({ id: `no-${Date.now()}`, from: "me", text: "Jag kan tyvärr inte den tiden.", time: "21:50" }); showToast("Förfrågan avböjd"); }} className="rounded-xl border border-[#ECEEF1] py-2.5 text-[14px] font-semibold">Avböj</button>
-                  <button type="button" onClick={() => { pushLocal({ id: `yes-${Date.now()}`, from: "me", text: `Jag tar den nya tiden: ${message.card && message.card.kind === "reschedule" ? message.card.when : ""}.`, time: "21:50" }); showToast("Ny tid accepterad"); }} className="rounded-xl bg-[#111111] py-2.5 text-[14px] font-semibold text-white">Acceptera</button>
+                  <button type="button" onClick={() => { pushLocal({ id: `no-${Date.now()}`, from: "me", text: "Jag kan tyvärr inte den tiden.", time: "21:50" }); showToast("Förfrågan avböjd"); }} className="rounded-xl border border-[#ECEEF1] py-2.5 text-[1rem] font-semibold">Avböj</button>
+                  <button type="button" onClick={() => { pushLocal({ id: `yes-${Date.now()}`, from: "me", text: `Jag tar den nya tiden: ${message.card && message.card.kind === "reschedule" ? message.card.when : ""}.`, time: "21:50" }); showToast("Ny tid accepterad"); }} className="rounded-xl bg-[#111111] py-2.5 text-[1rem] font-semibold text-white">Acceptera</button>
                 </div>
               </CardShell>
             ) : (
@@ -1876,7 +1865,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
             <span className="grid size-9 place-items-center rounded-full border border-line"><Calendar className="size-4" /></span>
             <span>
               <span className="block font-semibold">Bekräfta tid</span>
-              <span className="block text-sm text-muted">Välj datum och starttid, och skicka till kunden.</span>
+              <span className="block text-[1rem] text-muted">Välj datum och starttid, och skicka till kunden.</span>
             </span>
           </div>
           <ChangeWhen
@@ -1928,6 +1917,24 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
               const rate = Number(billRate);
               const amount = hourlyJob ? Math.round(hours * rate) : Number(price);
               if (!amount) return showToast(hourlyJob ? "Fyll i timmar och timpris" : "Ange ett slutpris");
+              // The customer pays the amount of the worker's offer. Keep the offer and the price card the same.
+              if (linkedOffer && linkedOffer.status === "accepted" && linkedOffer.amount !== amount) {
+                return showToast("Kunden har redan godkänt priset. Behövs mer betalt? Använd Tillägg.");
+              }
+              if (linkedJob && isCloudActive() && (!linkedOffer || (linkedOffer.status === "pending" && linkedOffer.amount !== amount))) {
+                const ownerId = linkedJob.ownerId || threadKey;
+                void import("@/lib/firebase/cloud").then(({ replaceCloudOffer }) =>
+                  replaceCloudOffer(linkedOffer?.id ?? "", {
+                    jobId: linkedJob.id,
+                    jobOwnerId: ownerId,
+                    amount,
+                    message: `Nytt pris: ${amount.toLocaleString("sv-SE")} kr.`,
+                  }),
+                ).catch(async (error: unknown) => {
+                  const { cloudErrorSv } = await import("@/lib/firebase/cloud");
+                  showToast(cloudErrorSv(error));
+                });
+              }
               void linkedJobId(threadKey).then((jobId) => publishCard(threadKey, {
                 kind: "final_price",
                 service: jobService,
@@ -1947,24 +1954,16 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
       )}
 
       {cancelled ? (
-        <p className="px-4 py-4 text-center text-[15px]">Reservera jobbet igen för att chatta med {customerName}.</p>
+        <p className="px-4 py-4 text-center text-[1rem]">Reservera jobbet igen för att chatta med {customerName}.</p>
       ) : (
       <ChatComposer
         draft={draft}
         setDraft={setDraft}
-        onAttach={() => showToast("Bifoga bild kommer snart")}
         onSend={() => {
           if (!draft.trim()) return;
           say(draft.trim());
           setDraft("");
         }}
-        trailing={
-          draft.trim() ? undefined : (
-            <button type="button" aria-label="Röst" onClick={() => showToast("Röstmeddelande kommer snart")} className="grid size-10 shrink-0 place-items-center rounded-full bg-[#111111] text-white">
-              <Mic className="size-[18px]" />
-            </button>
-          )
-        }
       />
       )}
       {moreOpen ? (
@@ -2028,17 +2027,17 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
           <div className="rounded-t-[1.6rem] bg-cream px-4 pt-3 pb-6" onClick={(event) => event.stopPropagation()}>
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />
             <h3 className="font-serif text-[1.7rem] leading-none">Ungefärlig tid</h3>
-            <p className="mt-2 text-sm leading-relaxed text-muted">Vi kan inte använda din position. Välj ungefär hur lång tid det tar. Kunden ser det som ungefär, utan karta.</p>
+            <p className="mt-2 text-[1rem] leading-relaxed text-muted">Vi kan inte använda din position. Välj ungefär hur lång tid det tar. Kunden ser det som ungefär, utan karta.</p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               {etaHint ? (
-                <button type="button" onClick={() => void sendApprox(Math.max(5, etaHint - 5), etaHint + 5)} className="col-span-2 rounded-full border border-line bg-white py-3 text-sm font-semibold">
+                <button type="button" onClick={() => void sendApprox(Math.max(5, etaHint - 5), etaHint + 5)} className="col-span-2 rounded-full border border-line bg-white py-3 text-[1rem] font-semibold">
                   Ungefär {etaHint} min från ditt område
                 </button>
               ) : null}
-              <button type="button" onClick={() => void sendApprox(5, 10)} className="rounded-full bg-brown py-3 text-sm font-semibold text-white">5–10 min</button>
-              <button type="button" onClick={() => void sendApprox(10, 20)} className="rounded-full bg-brown py-3 text-sm font-semibold text-white">10–20 min</button>
-              <button type="button" onClick={() => void sendApprox(20, 30)} className="rounded-full bg-brown py-3 text-sm font-semibold text-white">20–30 min</button>
-              <button type="button" onClick={() => void sendApprox(30)} className="rounded-full bg-brown py-3 text-sm font-semibold text-white">30+ min</button>
+              <button type="button" onClick={() => void sendApprox(5, 10)} className="rounded-full bg-brown py-3 text-[1rem] font-semibold text-white">5–10 min</button>
+              <button type="button" onClick={() => void sendApprox(10, 20)} className="rounded-full bg-brown py-3 text-[1rem] font-semibold text-white">10–20 min</button>
+              <button type="button" onClick={() => void sendApprox(20, 30)} className="rounded-full bg-brown py-3 text-[1rem] font-semibold text-white">20–30 min</button>
+              <button type="button" onClick={() => void sendApprox(30)} className="rounded-full bg-brown py-3 text-[1rem] font-semibold text-white">30+ min</button>
             </div>
             <button type="button" onClick={() => setEtaOpen(false)} className="mt-3 w-full rounded-full border border-line bg-white py-3 font-semibold">Avbryt</button>
           </div>
@@ -2056,12 +2055,12 @@ function JobMenu({ onChange, onCancel, onClose }: { onChange: () => void; onCanc
         <div className="overflow-hidden rounded-[1.2rem] border border-line bg-white">
           <button type="button" onClick={onChange} className="flex w-full items-center gap-3 px-3 py-3.5 text-left">
             <Calendar className="size-5" strokeWidth={1.6} />
-            <span className="flex-1 text-[15px]">Ändra bokning</span>
+            <span className="flex-1 text-[1rem]">Ändra bokning</span>
             <ChevronRight className="size-4 text-muted" />
           </button>
           <button type="button" onClick={onCancel} className="flex w-full items-center gap-3 border-t border-line px-3 py-3.5 text-left text-red-800">
             <Ban className="size-5" strokeWidth={1.6} />
-            <span className="flex-1 text-[15px] font-semibold">Avboka</span>
+            <span className="flex-1 text-[1rem] font-semibold">Avboka</span>
           </button>
         </div>
       </div>
@@ -2097,21 +2096,21 @@ function BookingChangeForm({
   onSend: () => void;
 }) {
   if (locked) {
-    return <p className="mt-2 text-sm leading-relaxed text-muted">Bokningen är betald eller klar och kan inte ändras.</p>;
+    return <p className="mt-2 text-[1rem] leading-relaxed text-muted">Bokningen är betald eller klar och kan inte ändras.</p>;
   }
   return (
     <div className="mt-2">
-      <p className="text-sm leading-relaxed text-muted">
+      <p className="text-[1rem] leading-relaxed text-muted">
         {role === "customer"
           ? "Föreslå en ny tid. Adress och beskrivning kan du också ändra. Utföraren godkänner innan bokningen ändras."
           : "Föreslå en ny tid. Kunden godkänner innan bokningen ändras."}
       </p>
       {role === "customer" ? (
         <>
-          <label className="mt-3 mb-1 block text-xs font-semibold" htmlFor="peer-change-place">Adress</label>
-          <input id="peer-change-place" value={place ?? ""} onChange={(event) => onPlace?.(event.target.value.slice(0, 200))} placeholder="Valfritt" className="w-full rounded-2xl border border-line bg-white px-3 py-2 text-sm outline-none" />
-          <label className="mt-3 mb-1 block text-xs font-semibold" htmlFor="peer-change-about">Beskrivning</label>
-          <textarea id="peer-change-about" value={about ?? ""} onChange={(event) => onAbout?.(event.target.value.slice(0, 2000))} rows={2} placeholder="Valfritt" className="w-full rounded-2xl border border-line bg-white px-3 py-2 text-sm outline-none" />
+          <label className="mt-3 mb-1 block text-[0.8125rem] font-semibold" htmlFor="peer-change-place">Adress</label>
+          <input id="peer-change-place" value={place ?? ""} onChange={(event) => onPlace?.(event.target.value.slice(0, 200))} placeholder="Valfritt" className="w-full rounded-2xl border border-line bg-white px-3 py-2 text-[1rem] outline-none" />
+          <label className="mt-3 mb-1 block text-[0.8125rem] font-semibold" htmlFor="peer-change-about">Beskrivning</label>
+          <textarea id="peer-change-about" value={about ?? ""} onChange={(event) => onAbout?.(event.target.value.slice(0, 2000))} rows={2} placeholder="Valfritt" className="w-full rounded-2xl border border-line bg-white px-3 py-2 text-[1rem] outline-none" />
         </>
       ) : null}
       <ChangeWhen date={date} time={time || "14:00"} onDate={onDate} onTime={onTime} hint="" submitLabel="Skicka förslag" onSend={onSend} />
@@ -2135,10 +2134,10 @@ function CancelJobSheet({
 }) {
   return (
     <div>
-      <p className="text-sm leading-relaxed text-muted">
+      <p className="text-[1rem] leading-relaxed text-muted">
         {locked
-          ? "Uppdraget är betalt eller klart och kan inte avbokas."
-          : "Uppdraget avbokas. Den andra parten får ett meddelande. En reserverad betalning släpps. Det går inte att avboka när jobbet är klart eller utbetalt."}
+          ? "Uppdraget är betalt eller klart och kan inte avbokas här. Behöver du hjälp? Mejla hello@rense.se."
+          : "Uppdraget avbokas och den andra parten får ett meddelande. Har du redan betalat går det inte att avboka här – mejla hello@rense.se så hjälper vi dig."}
       </p>
       {locked ? null : (
         <textarea
@@ -2146,7 +2145,7 @@ function CancelJobSheet({
           onChange={(event) => onReason(event.target.value.slice(0, 500))}
           rows={3}
           placeholder="Anledning, valfritt"
-          className="mt-3 w-full rounded-2xl border border-line bg-white px-3 py-2 text-sm outline-none"
+          className="mt-3 w-full rounded-2xl border border-line bg-white px-3 py-2 text-[1rem] outline-none"
         />
       )}
       <div className="mt-4 grid grid-cols-2 gap-2">
@@ -2211,22 +2210,22 @@ function FinalPriceCard({
       <div className="mb-2 flex items-center gap-2">
         <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#111111] text-white"><Coins className="size-3.5" /></span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[14px] leading-tight font-semibold">Slutpris</span>
-          <span className="block truncate text-[12px] leading-tight text-[#5B6168]">{service}</span>
+          <span className="block text-[1rem] leading-tight font-semibold">Slutpris</span>
+          <span className="block truncate text-[0.8125rem] leading-tight text-[#5B6168]">{service}</span>
         </span>
         {quiet || hourly ? null : (
-          <button type="button" onClick={onEdit} className="flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1 text-sm">
+          <button type="button" onClick={onEdit} className="flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1 text-[1rem]">
             <Pencil className="size-3.5" /> Ändra
           </button>
         )}
       </div>
       {hourly ? (
         <div className="grid grid-cols-2 gap-2">
-          <label className="text-xs font-semibold text-muted">
+          <label className="text-[0.8125rem] font-semibold text-muted">
             Antal timmar
             <input value={hoursValue} inputMode="decimal" onChange={(event) => onHours?.(event.target.value.replace(/[^\d.,]/g, "").slice(0, 5))} className="mt-1 w-full rounded-2xl border border-line bg-white px-3 py-2 text-lg font-semibold text-ink outline-none" />
           </label>
-          <label className="text-xs font-semibold text-muted">
+          <label className="text-[0.8125rem] font-semibold text-muted">
             Timpris
             <input value={rateValue} inputMode="numeric" onChange={(event) => onRate?.(event.target.value.replace(/\D/g, "").slice(0, 6))} className="mt-1 w-full rounded-2xl border border-line bg-white px-3 py-2 text-lg font-semibold text-ink outline-none" />
           </label>
@@ -2237,13 +2236,13 @@ function FinalPriceCard({
         <p className="text-2xl font-bold tracking-tight">{amount > 0 ? formatKr(amount) : "Ange ett pris"}</p>
       )}
       {hourly && amount > 0 ? <p className="mt-3 text-2xl font-semibold tracking-tight">{formatKr(amount)}</p> : null}
-      <p className="text-[12px] text-[#6B7280]">Serviceavgift VELIO läggs till.</p>
+      <p className="text-[0.8125rem] text-[#6B7280]">Serviceavgift VELIO läggs till.</p>
       <div className="mt-2 space-y-0.5 border-t border-[#ECEEF1] pt-2">
         <ChatMeta icon={<Calendar className="size-3.5" />}>{when.replace(/\s*[–-]\s*\d{1,2}:\d{2}\s*$/, "")}</ChatMeta>
         <ChatMeta icon={<MapPin className="size-3.5" />}>{place}</ChatMeta>
       </div>
       {quiet ? null : (
-        <button type="button" onClick={onSend} className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#111111] py-2.5 text-[15px] font-semibold text-white active:opacity-90">
+        <button type="button" onClick={onSend} className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#111111] py-2.5 text-[1rem] font-semibold text-white active:opacity-90">
           <Send className="size-4" /> Skicka pris till kund
         </button>
       )}
@@ -2258,10 +2257,10 @@ function TimeConfirmedCard({ when, place, time }: { when: string; place: string;
   return (
     <CardShell icon={<Check className="size-3.5" strokeWidth={3} />} title="Tid bekräftad" badge="Bekräftad" tone="ok" mine time={time}>
       <div className="space-y-1">
-        <p className="text-[15px] font-semibold text-[#0B0B0C]">{[date, clock].filter(Boolean).join(", ")}</p>
+        <p className="text-[1rem] font-semibold text-[#0B0B0C]">{[date, clock].filter(Boolean).join(", ")}</p>
         <ChatMeta icon={<MapPin className="size-3.5" />}>{place}</ChatMeta>
       </div>
-      <button type="button" onClick={() => showToast("Tid tillagd i kalendern")} className="mt-2.5 w-full rounded-xl border border-[#ECEEF1] py-2.5 text-[14px] font-semibold active:bg-[#F3F4F6]">
+      <button type="button" onClick={() => showToast("Tid tillagd i kalendern")} className="mt-2.5 w-full rounded-xl border border-[#ECEEF1] py-2.5 text-[1rem] font-semibold active:bg-[#F3F4F6]">
         Lägg i kalender
       </button>
     </CardShell>
@@ -2277,7 +2276,7 @@ function WorkerAction({ icon: Icon, label, active, busy, onClick }: { icon: Luci
       aria-busy={busy || undefined}
       disabled={busy}
       className={cn(
-        "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12.5px] font-semibold whitespace-nowrap transition-colors disabled:opacity-60",
+        "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[0.8125rem] font-semibold whitespace-nowrap transition-colors disabled:opacity-60",
         active ? "border-[#111111] bg-[#111111] text-white" : "border-[#ECEEF1] bg-white text-[#0B0B0C] active:bg-[#F3F4F6]",
       )}
     >
@@ -2333,21 +2332,21 @@ function ChatCardView({
     >
       {card.kind === "request" ? (
         <div className="space-y-1">
-          <p className="text-[15px] font-semibold text-[#0B0B0C]">{card.when}</p>
+          <p className="text-[1rem] font-semibold text-[#0B0B0C]">{card.when}</p>
           <ChatMeta icon={<MapPin className="size-3.5" />}>{card.place}</ChatMeta>
-          {card.about ? <p className="line-clamp-2 text-[13px] leading-snug text-[#5B6168]">{card.about}</p> : null}
-          <p className="flex justify-between border-t border-[#ECEEF1] pt-1.5 text-[13px] text-[#5B6168]"><span>Pris (estimat)</span><span className="font-semibold text-[#0B0B0C]">{priceOrQuote(card.price)}</span></p>
+          {card.about ? <p className="line-clamp-2 text-[0.8125rem] leading-snug text-[#5B6168]">{card.about}</p> : null}
+          <p className="flex justify-between border-t border-[#ECEEF1] pt-1.5 text-[0.8125rem] text-[#5B6168]"><span>Pris (estimat)</span><span className="font-semibold text-[#0B0B0C]">{priceOrQuote(card.price)}</span></p>
         </div>
       ) : null}
       {card.kind === "confirmed" ? (
         <div className="space-y-1">
-          <p className="text-[15px] font-semibold text-[#0B0B0C]">{[card.date, card.time].filter(Boolean).join(", ")}</p>
+          <p className="text-[1rem] font-semibold text-[#0B0B0C]">{[card.date, card.time].filter(Boolean).join(", ")}</p>
           <ChatMeta icon={<MapPin className="size-3.5" />}>{card.place}</ChatMeta>
         </div>
       ) : null}
       {card.kind === "enroute" ? (
         <div>
-          <p className="text-[13px] text-[#5B6168]">Beräknad ankomst <span className="font-semibold text-[#0B0B0C]">{card.eta}</span></p>
+          <p className="text-[0.8125rem] text-[#5B6168]">Beräknad ankomst <span className="font-semibold text-[#0B0B0C]">{card.eta}</span></p>
           <div className="relative mt-2 h-28 overflow-hidden rounded-xl">
             <img src={asset("/velio/map-stockholm.jpg")} alt="" className="h-full w-full object-cover" />
             <MapPin className="absolute top-1/2 left-1/2 size-7 -translate-x-1/2 -translate-y-full fill-[#111111] text-white" />
@@ -2356,20 +2355,20 @@ function ChatCardView({
       ) : null}
       {card.kind === "done" ? (
         <div className="space-y-1">
-          {card.desc ? <p className="line-clamp-2 text-[13px] leading-snug text-[#5B6168]">{card.desc}</p> : null}
-          <p className="flex justify-between border-t border-[#ECEEF1] pt-1.5 text-[15px] font-bold text-[#0B0B0C]"><span>Pris</span><span>{priceOrQuote(card.price)}</span></p>
+          {card.desc ? <p className="line-clamp-2 text-[0.8125rem] leading-snug text-[#5B6168]">{card.desc}</p> : null}
+          <p className="flex justify-between border-t border-[#ECEEF1] pt-1.5 text-[1rem] font-bold text-[#0B0B0C]"><span>Pris</span><span>{priceOrQuote(card.price)}</span></p>
         </div>
       ) : null}
       {takePending && message.from === "them" && onAnswerTake ? (
         <CardActions secondary={{ label: "Avböj", onClick: () => onAnswerTake("declined") }} primary={{ label: "Godkänn", onClick: () => onAnswerTake("accepted") }} />
       ) : takeDone ? null : takePending && message.from === "me" ? (
-        <p className="mt-2 text-[12px] text-[#6B7280]">Väntar på att kunden svarar</p>
+        <p className="mt-2 text-[0.8125rem] text-[#6B7280]">Väntar på att kunden svarar</p>
       ) : (
         <button
           type="button"
           onClick={action.onClick}
           className={cn(
-            "mt-2.5 w-full rounded-xl py-2.5 text-[14px] font-semibold",
+            "mt-2.5 w-full rounded-xl py-2.5 text-[1rem] font-semibold",
             card.kind === "done" ? "bg-[#111111] text-white active:opacity-90" : "border border-[#ECEEF1] bg-white text-[#0B0B0C] active:bg-[#F3F4F6]",
           )}
         >
@@ -2381,259 +2380,24 @@ function ChatCardView({
 }
 
 export function PaySheet() {
-  const providerId = useVelio((state) => state.providerId);
-  const bookings = useVelio((state) => state.bookings);
-  const cards = useVelio((state) => state.cards);
+  // Payments only ever go through Stripe's own payment sheet (PaymentSheet). No home-made card form, no cash.
   const setSheet = useVelio((state) => state.setSheet);
-  const showToast = useVelio((state) => state.showToast);
-  const appendChat = useVelio((state) => state.appendChat);
+  const providerId = useVelio((state) => state.providerId);
   const provider = providerById(providerId);
-  const booking = bookings.find((item) => item.providerId === providerId && item.status !== "done") ?? bookings.find((item) => item.providerId === providerId);
-  const amount = booking?.cost ?? provider?.price ?? 0;
-  const savedCard = cards.find((item) => item.id !== "swish") ?? cards[0];
-  const [method, setMethod] = useState<"apple" | "card" | "swish" | "cash">("apple");
-  const [cardNumber, setCardNumber] = useState("");
-  const [expiry, setExpiry] = useState("");
-  const [cvc, setCvc] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const finishPaid = (label: string) => {
-    if (providerId) {
-      appendChat(providerId, { id: `paid-${Date.now()}`, from: "them", time: "21:58", card: { kind: "paid", amount } });
-      useVelio.setState({
-        bookings: useVelio.getState().bookings.map((item) =>
-          item.providerId === providerId && item.status !== "done" ? { ...item, status: "done" } : item,
-        ),
-      });
-    }
-    showToast(`${kr(amount)} betalt med ${label}`);
-    setSheet("rate");
-  };
-
-  const payWithApple = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const PaymentRequestCtor = window.PaymentRequest;
-      if (!PaymentRequestCtor) {
-        setError("Apple Pay / Payment Request stöds inte i den här webbläsaren. Välj kort eller Swish.");
-        return;
-      }
-      const request = new PaymentRequestCtor(
-        [
-          {
-            supportedMethods: "https://apple.com/apple-pay",
-            data: {
-              version: 3,
-              merchantIdentifier: "merchant.se.velio.app",
-              merchantCapabilities: ["supports3DS"],
-              supportedNetworks: ["visa", "masterCard", "amex"],
-              countryCode: "SE",
-            },
-          },
-          { supportedMethods: "basic-card", data: { supportedNetworks: ["visa", "mastercard"] } },
-        ],
-        {
-          id: `velio-${Date.now()}`,
-          total: {
-            label: "VELIO",
-            amount: { currency: "SEK", value: amount.toFixed(2) },
-          },
-        },
-      );
-      const can = await request.canMakePayment().catch(() => null);
-      if (!can) {
-        setError("Ingen Apple Pay-plånbok tillgänglig här. Lägg till kort i Wallet eller betala med kort/Swish.");
-        return;
-      }
-      const response = await request.show();
-      await response.complete("success");
-      finishPaid("Apple Pay");
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") {
-        setError("Betalningen avbröts.");
-      } else {
-        setError("Apple Pay kunde inte slutföras. Prova kort eller Swish.");
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const payWithCard = () => {
-    setError(null);
-    const digits = cardNumber.replace(/\s+/g, "");
-    if (savedCard && !digits) {
-      finishPaid(savedCard.label);
-      return;
-    }
-    if (!/^\d{13,19}$/.test(digits) || !luhnOk(digits)) {
-      setError("Ange ett giltigt kortnummer.");
-      return;
-    }
-    if (!/^\d{2}\/\d{2}$/.test(expiry)) {
-      setError("Ange utgångsdatum som MM/ÅÅ.");
-      return;
-    }
-    if (!/^\d{3,4}$/.test(cvc)) {
-      setError("Ange CVC.");
-      return;
-    }
-    finishPaid(`kort · ${digits.slice(-4)}`);
-  };
-
-  const payWithSwish = () => {
-    finishPaid("Swish");
-  };
-
-  const payWithCash = () => {
-    finishPaid("kontant");
-  };
-
+  const first = provider?.name.split(" ")[0] ?? "utföraren";
   return (
     <div className="absolute inset-0 z-40 flex flex-col justify-end bg-black/30" onClick={() => setSheet("chat")}>
       <div role="dialog" aria-label="Betala" className="sheet-in rounded-t-[1.7rem] bg-paper px-5 pt-3 pb-8 shadow-soft" onClick={(event) => event.stopPropagation()}>
         <div className="mx-auto mb-4 h-[3px] w-9 rounded-full bg-line" />
         <h2 className="font-serif text-[1.8rem] font-medium">Betala</h2>
-        <p className="mt-1 text-sm text-muted">{provider?.name} · jobbet är slutfört</p>
-        <div className="mt-4 rounded-2xl border border-line bg-paper px-4 py-3 text-sm shadow-soft">
-          <div className="flex items-center justify-between py-1.5">
-            <span className="text-muted">Tjänst</span>
-            <span>{kr(booking?.cost ?? amount)}</span>
-          </div>
-          <div className="flex items-center justify-between border-t border-line py-1.5">
-            <span className="text-muted">Reserverat tidigare</span>
-            <span>{kr(booking?.holdKr ?? amount)}</span>
-          </div>
-          <div className="flex items-center justify-between border-t border-line py-2">
-            <span className="font-semibold">Att betala nu</span>
-            <span className="text-lg font-semibold">{kr(amount)}</span>
-          </div>
-          <p className="flex items-start gap-2 border-t border-line pt-2 text-xs leading-snug text-muted">
-            <Lock className="mt-0.5 size-3.5 shrink-0 text-brown" aria-hidden="true" />
-            Säker betalning. Beloppet dras när jobbet är klart. Inget extra läggs på utöver raderna ovan.
-          </p>
-        </div>
-
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          {(
-            [
-              { id: "apple" as const, label: "Apple Pay" },
-              { id: "card" as const, label: "Kort" },
-              { id: "swish" as const, label: "Swish" },
-              { id: "cash" as const, label: "Kontant" },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setMethod(item.id);
-                setError(null);
-              }}
-              className={
-                method === item.id
-                  ? "rounded-full bg-brown py-2 text-sm font-semibold text-white"
-                  : "rounded-full border border-line bg-white py-2 text-sm font-semibold text-ink"
-              }
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-
-        {method === "card" ? (
-          <div className="mt-4 space-y-3">
-            {savedCard ? <p className="text-sm text-muted">Sparat: {savedCard.label}. Eller ange ett nytt kort:</p> : null}
-            <input
-              inputMode="numeric"
-              autoComplete="cc-number"
-              placeholder="Kortnummer"
-              value={cardNumber}
-              onChange={(e) => setCardNumber(e.target.value)}
-              className="h-12 w-full rounded-full border border-line bg-white px-4 text-[15px] outline-none"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                inputMode="numeric"
-                autoComplete="cc-exp"
-                placeholder="MM/ÅÅ"
-                value={expiry}
-                onChange={(e) => setExpiry(e.target.value)}
-                className="h-12 w-full rounded-full border border-line bg-white px-4 text-[15px] outline-none"
-              />
-              <input
-                inputMode="numeric"
-                autoComplete="cc-csc"
-                placeholder="CVC"
-                value={cvc}
-                onChange={(e) => setCvc(e.target.value)}
-                className="h-12 w-full rounded-full border border-line bg-white px-4 text-[15px] outline-none"
-              />
-            </div>
-          </div>
-        ) : null}
-
-        {method === "swish" ? (
-          <p className="mt-4 text-sm text-muted">Öppnar Swish-betalning till utföraren. Bekräfta i Swish-appen.</p>
-        ) : null}
-
-        {method === "apple" ? (
-          <p className="mt-4 text-sm text-muted">Använder Apple Pay via webbläsarens Payment Request när det finns en plånbok.</p>
-        ) : null}
-
-        {method === "cash" ? (
-          <p className="mt-4 text-sm text-muted">Betala kontant på plats till utföraren. Markera som betalt när ni är överens.</p>
-        ) : null}
-
-        {error ? <p className="mt-3 text-sm text-red-700">{error}</p> : null}
-
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            if (method === "apple") void payWithApple();
-            else if (method === "card") payWithCard();
-            else if (method === "swish") payWithSwish();
-            else payWithCash();
-          }}
-          className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-brown font-semibold text-white disabled:opacity-60"
-        >
-          {method === "apple" ? (
-            <>
-              <svg viewBox="0 0 14 17" className="size-4 fill-white" aria-hidden="true">
-                <path d="M11.4 8.9c0-2 1.6-3 1.7-3.1-1-1.4-2.4-1.6-2.9-1.6-1.2-.1-2.4.7-3 .7s-1.6-.7-2.6-.7c-1.4 0-2.6.8-3.3 2-1.4 2.5-.4 6.1 1 8.1.7 1 1.5 2.1 2.5 2 .1 0 1.4-.4 2.5-.4s1.5.4 2.6.4 1.8-1 2.4-2c.8-1.1 1.1-2.2 1.1-2.2s-2-.8-2-3.2zM9.6 3.2c.5-.7.9-1.6.8-2.5-.8 0-1.7.5-2.3 1.2-.5.6-.9 1.5-.8 2.4.9.1 1.8-.4 2.3-1.1z" />
-              </svg>
-              {busy ? "Öppnar Apple Pay…" : `Apple Pay ${kr(amount)}`}
-            </>
-          ) : method === "card" ? (
-            `Betala ${kr(amount)} med kort`
-          ) : method === "swish" ? (
-            `Betala ${kr(amount)} med Swish`
-          ) : (
-            `Bekräfta kontant ${kr(amount)}`
-          )}
+        <p className="mt-3 text-[1rem] leading-snug text-ink">{nothingPaidYetSentence(first)}</p>
+        <p className="mt-3 text-[1rem] leading-snug text-ink">Betalningen öppnas i chatten när {first} har skickat ett pris. Tryck då på Betala.</p>
+        <button type="button" onClick={() => setSheet("chat")} className="mt-5 h-12 w-full rounded-full bg-brown text-[1rem] font-semibold text-white">
+          Tillbaka till chatten
         </button>
       </div>
     </div>
   );
-}
-
-function luhnOk(number: string): boolean {
-  let sum = 0;
-  let alt = false;
-  for (let i = number.length - 1; i >= 0; i--) {
-    let n = Number(number[i]);
-    if (!Number.isFinite(n)) return false;
-    if (alt) {
-      n *= 2;
-      if (n > 9) n -= 9;
-    }
-    sum += n;
-    alt = !alt;
-  }
-  return sum % 10 === 0;
 }
 
 export function RateSheet() {
@@ -2678,7 +2442,7 @@ export function RateSheet() {
                 {provider?.name}
                 <BadgeCheck className="size-4 fill-gold text-[#f7f3ee]" />
               </div>
-              <p className="text-sm text-muted">{service?.name}</p>
+              <p className="text-[1rem] text-muted">{service?.name}</p>
             </div>
           </div>
           <div className="mt-6 flex justify-center gap-2">
@@ -2697,17 +2461,17 @@ export function RateSheet() {
                 onClick={() => setTipKey(item.key)}
                 className={tipKey === item.key ? "rounded-2xl border-2 border-gold bg-sand py-2 text-center" : "rounded-2xl border border-line bg-white py-2 text-center"}
               >
-                <span className="block text-sm font-semibold">{item.label}</span>
-                <span className="text-xs text-muted">{kr(item.amount)}</span>
+                <span className="block text-[1rem] font-semibold">{item.label}</span>
+                <span className="text-[0.8125rem] text-muted">{kr(item.amount)}</span>
               </button>
             ))}
             <button
               type="button"
               onClick={() => setTipKey("custom")}
-              className={tipKey === "custom" ? "rounded-2xl border-2 border-gold bg-sand py-2 text-center text-sm font-semibold" : "rounded-2xl border border-line bg-white py-2 text-center text-sm font-semibold"}
+              className={tipKey === "custom" ? "rounded-2xl border-2 border-gold bg-sand py-2 text-center text-[1rem] font-semibold" : "rounded-2xl border border-line bg-white py-2 text-center text-[1rem] font-semibold"}
             >
               Eget
-              <span className="block text-xs font-normal text-muted">belopp</span>
+              <span className="block text-[0.8125rem] font-normal text-muted">belopp</span>
             </button>
           </div>
           {tipKey === "custom" ? (
@@ -2728,13 +2492,6 @@ export function RateSheet() {
       </div>
     </div>
   );
-}
-
-function subject(name: string) {
-  const first = name.split(" ")[0];
-  if (["Erik", "Olle", "Johan", "Ali"].includes(first)) return "han";
-  if (["Karin", "Sofia", "Lisa", "Fatima"].includes(first)) return "hon";
-  return "de";
 }
 
 export function BookSheet() {
@@ -2765,7 +2522,7 @@ export function BookSheet() {
       >
         <div className="mx-auto mb-4 h-[3px] w-9 rounded-full bg-line" />
         <h2 className="font-serif text-[1.85rem] leading-none font-semibold tracking-tight">{bookOffer?.name ?? "Beskriv ditt jobb"}</h2>
-        <p className="mt-1.5 text-[15px] text-muted">
+        <p className="mt-1.5 text-[1rem] text-muted">
           {provider.name} · {provider.area}
         </p>
         <textarea
@@ -2774,18 +2531,18 @@ export function BookSheet() {
           maxLength={1000}
           aria-label={bookOffer ? "Meddelande till utföraren (valfritt)" : "Beskriv vad du behöver hjälp med"}
           placeholder={bookOffer ? "Något utföraren ska veta? (valfritt)" : "Beskriv vad du behöver hjälp med"}
-          className="mt-4 h-24 w-full rounded-2xl border border-line px-3 py-3 text-sm outline-none"
+          className="mt-4 h-24 w-full rounded-2xl border border-line px-3 py-3 text-[1rem] outline-none"
         />
         <div className="mt-4 rounded-[1.15rem] bg-sand px-4 py-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-[15px] font-bold">{bookOffer ? "Från" : "Minimibelopp"}</span>
-            <span className="text-[17px] font-bold tracking-tight">{bookOffer ? formatServiceOfferPrice(bookOffer.price, bookOffer.priceType) : formatListingFromPrice(provider.price, provider.offers)}</span>
+            <span className="text-[1rem] font-bold">{bookOffer ? "Från" : "Minimibelopp"}</span>
+            <span className="text-[1.0625rem] font-bold tracking-tight">{bookOffer ? formatServiceOfferPrice(bookOffer.price, bookOffer.priceType) : formatListingFromPrice(provider.price, provider.offers)}</span>
           </div>
-          <p className="mt-2.5 text-[14.5px] leading-[1.45] text-ink">
-            Beloppet reserveras på ditt kort. Inget dras om arbetet inte utförs — pengarna släpps automatiskt tillbaka. Förfrågan skickas till {first}, och ni kan chatta vidare om {subject(provider.name)} accepterar uppdraget.
+          <p className="mt-2.5 text-[1rem] leading-[1.45] text-ink">
+            {nothingPaidYetSentence(first)}
           </p>
         </div>
-        <label className="mt-4 mb-1.5 block text-[15px] font-semibold" htmlFor="when">
+        <label className="mt-4 mb-1.5 block text-[1rem] font-semibold" htmlFor="when">
           När?
         </label>
         <div className="relative">
@@ -2793,7 +2550,7 @@ export function BookSheet() {
             id="when"
             value={when}
             onChange={(event) => setWhen(event.target.value as (typeof whenOptions)[number])}
-            className="w-full appearance-none rounded-[1.15rem] border border-line bg-white px-4 py-3 pr-10 text-[15px] outline-none"
+            className="w-full appearance-none rounded-[1.15rem] border border-line bg-white px-4 py-3 pr-10 text-[1rem] outline-none"
           >
             {whenOptions.map((option) => (
               <option key={option}>{option}</option>
@@ -2801,7 +2558,7 @@ export function BookSheet() {
           </select>
           <ChevronDown className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 text-muted" />
         </div>
-        <p className="mt-4 mb-1.5 text-[15px] font-semibold">Adress</p>
+        <p className="mt-4 mb-1.5 text-[1rem] font-semibold">Adress</p>
         {addresses.length ? (
           <div className="space-y-2">
             {addresses.map((item) => {
@@ -2812,7 +2569,7 @@ export function BookSheet() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setPlaceId(item.id)}
-                  className={cn("block w-full rounded-[1.15rem] border px-4 py-3 text-left text-sm", active ? "border-bronze bg-sand" : "border-line bg-white")}
+                  className={cn("block w-full rounded-[1.15rem] border px-4 py-3 text-left text-[1rem]", active ? "border-bronze bg-sand" : "border-line bg-white")}
                 >
                   <span className="font-semibold">{item.label}</span>
                   <span className="mt-0.5 block text-muted">{item.line}</span>
@@ -2821,12 +2578,12 @@ export function BookSheet() {
             })}
           </div>
         ) : (
-          <button type="button" onClick={() => go("addresses")} className="h-11 w-full rounded-full border border-line text-sm font-semibold">
+          <button type="button" onClick={() => go("addresses")} className="h-11 w-full rounded-full border border-line text-[1rem] font-semibold">
             Lägg till en adress
           </button>
         )}
         {idVerified ? (
-          <p className="mt-4 flex items-center gap-2 rounded-[1.15rem] bg-sand px-4 py-3 text-sm font-semibold">
+          <p className="mt-4 flex items-center gap-2 rounded-[1.15rem] bg-sand px-4 py-3 text-[1rem] font-semibold">
             <ShieldCheck className="size-4" /> {liveIdentityLabel(idMethod)}
           </p>
         ) : null}
@@ -2844,14 +2601,14 @@ export function BookSheet() {
             }
             runWithBankId(() => confirmBook(when, line, note));
           }}
-          className="mt-3.5 h-12 w-full rounded-full bg-brown text-[16px] font-semibold text-white"
+          className="mt-3.5 h-12 w-full rounded-full bg-brown text-[1rem] font-semibold text-white"
         >
           Reservera
         </button>
         <button
           type="button"
           onClick={closeSheet}
-          className="mt-2.5 h-12 w-full rounded-full border border-line bg-white text-[16px] font-semibold"
+          className="mt-2.5 h-12 w-full rounded-full border border-line bg-white text-[1rem] font-semibold"
         >
           Avbryt
         </button>
@@ -2868,17 +2625,16 @@ export function RequestSheet() {
   if (!booking) return null;
   const provider = providerById(booking.providerId);
   const accepted = booking.status === "accepted" || booking.status === "enroute" || booking.status === "scheduled";
-  const amount = booking.holdKr ?? booking.cost;
   const first = provider?.name.split(" ")[0] ?? "Personen";
 
   return (
     <BottomSheet title={accepted ? "Förfrågan accepterad" : "Förfrågan skickad"} onClose={closeSheet}>
-      <p className="text-sm leading-relaxed text-muted">
-        {kr(amount)} är reserverat på kortet. Inget dras från kontot om arbetet inte utförs — då släpps pengarna direkt.
+      <p className="text-[1rem] leading-relaxed text-muted">
+        {nothingPaidYetSentence(first)}
       </p>
       <div className="mt-4 rounded-2xl bg-soft px-4 py-3">
         <div className="font-semibold">{provider?.name}</div>
-        <p className="mt-1 text-sm text-muted">
+        <p className="mt-1 text-[1rem] text-muted">
           {accepted ? `${first} har accepterat. Nu kan ni chatta.` : `Väntar på att ${first} accepterar…`}
         </p>
       </div>
@@ -2887,7 +2643,7 @@ export function RequestSheet() {
           Öppna chatt
         </Btn>
       ) : (
-        <p className="mt-4 text-center text-sm text-muted">Förfrågan är skickad.</p>
+        <p className="mt-4 text-center text-[1rem] text-muted">Förfrågan är skickad.</p>
       )}
       <Btn variant="secondary" className="mt-2" onClick={cancelActive}>
         Avbryt — släpp reservationen
@@ -2923,7 +2679,7 @@ export function CartSheet() {
   return (
     <BottomSheet title="Kundvagn" onClose={closeSheet}>
       {cart.length === 0 ? (
-        <p className="mb-4 text-sm text-muted">Inget sparat ännu. Lägg till en utförare från deras profil.</p>
+        <p className="mb-4 text-[1rem] text-muted">Inget sparat ännu. Lägg till en utförare från deras profil.</p>
       ) : (
         <div className="mb-4 space-y-2">
           {cart.map((item) => {
@@ -2934,11 +2690,11 @@ export function CartSheet() {
               <div key={item.id} className="flex items-center gap-3 rounded-2xl border border-line p-3">
                 <button type="button" onClick={() => openProvider(provider.id)} className="min-w-0 flex-1 text-left">
                   <span className="block font-semibold">{service.name}</span>
-                  <span className="text-sm text-muted">
+                  <span className="text-[1rem] text-muted">
                     {provider.name} · {formatListingFromPrice(provider.price, provider.offers)}
                   </span>
                 </button>
-                <button type="button" onClick={() => removeFromCart(item.id)} className="text-sm font-semibold">
+                <button type="button" onClick={() => removeFromCart(item.id)} className="text-[1rem] font-semibold">
                   Ta bort
                 </button>
               </div>
@@ -2976,25 +2732,25 @@ export function ReceiptSheet() {
       <div className="space-y-3 bg-soft px-5 py-5">
         <div className="rounded-[1.4rem] border border-line bg-paper px-5 py-5">
           <p className="font-serif text-[1.8rem] tracking-[0.22em] text-brown">VELIO</p>
-          <p className="mt-4 text-xs font-semibold tracking-wide text-muted">KVITTO</p>
-          <div className="mt-3 space-y-2 text-[15px]">
+          <p className="mt-4 text-[0.8125rem] font-semibold tracking-wide text-muted">KVITTO</p>
+          <div className="mt-3 space-y-2 text-[1rem]">
             <p className="flex justify-between"><span className="text-muted">Nummer</span><span>{booking.id.slice(0, 8).toUpperCase()}</span></p>
             <p className="flex justify-between"><span className="text-muted">Datum</span><span>{booking.whenLabel}</span></p>
             <p className="flex justify-between"><span className="text-muted">Status</span><span className="font-semibold">{paid ? "Betald" : bookingStatusLabel(booking.status)}</span></p>
           </div>
-          <div className="mt-4 border-t border-line pt-3 text-[15px]">
+          <div className="mt-4 border-t border-line pt-3 text-[1rem]">
             <p className="font-semibold">Uppdrag</p>
             <p className="mt-1">{service?.name || "Uppdrag"}</p>
             <p className="text-muted">{booking.whenLabel}</p>
             <p className="text-muted">{booking.location}</p>
             <p className="mt-2"><span className="text-muted">Utförare </span>{provider?.name || "Utförare"}</p>
           </div>
-          <div className="mt-4 space-y-1.5 border-t border-line pt-3 text-[15px]">
+          <div className="mt-4 space-y-1.5 border-t border-line pt-3 text-[1rem]">
             <p className="flex justify-between"><span>Jobbpris</span><span>{kr(work)}</span></p>
             <p className="flex justify-between text-muted"><span>Serviceavgift VELIO</span><span>{kr(fee)}</span></p>
             <p className="flex justify-between border-t border-line pt-2 font-semibold"><span>Totalt</span><span>{kr(total)}</span></p>
           </div>
-          <p className="mt-3 text-sm text-muted">Betalsätt Kort</p>
+          <p className="mt-3 text-[1rem] text-muted">Betalsätt Kort</p>
         </div>
         <Btn onClick={() => showToast("Kvittot sparas när betalningen är registrerad. Det ligger under Historik.")}>
           <FileText className="size-4" /> Ladda ner kvitto
@@ -3018,7 +2774,7 @@ function Row({ label, value, last = false }: { label: string; value: string; las
   return (
     <div className={last ? "flex items-center justify-between py-3.5" : "flex items-center justify-between border-b border-line py-3.5"}>
       <span className="text-muted">{label}</span>
-      <strong className="text-right text-sm">{value}</strong>
+      <strong className="text-right text-[1rem]">{value}</strong>
     </div>
   );
 }
@@ -3058,7 +2814,7 @@ export function TrackSheet() {
         <div className="space-y-3 px-5 py-4">
           <div>
             <div className="font-display text-xl font-semibold">{provider.name}</div>
-            <p className="text-sm text-muted">
+            <p className="text-[1rem] text-muted">
               {service?.name} · ca {provider.etaMin} min · {booking.location}
             </p>
           </div>
@@ -3079,8 +2835,8 @@ export function TrackSheet() {
                     onClick={() => setTip(amount)}
                     className={
                       tip === amount
-                        ? "rounded-full bg-ink px-3 py-2 text-sm font-semibold text-paper"
-                        : "rounded-full bg-soft px-3 py-2 text-sm font-semibold"
+                        ? "rounded-full bg-ink px-3 py-2 text-[1rem] font-semibold text-paper"
+                        : "rounded-full bg-soft px-3 py-2 text-[1rem] font-semibold"
                     }
                   >
                     {amount === 0 ? "Ingen dricks" : kr(amount)}
@@ -3101,7 +2857,7 @@ export function TrackSheet() {
                 Skriv till {provider.name.split(" ")[0]}
               </Btn>
               <Btn onClick={() => setDoneStep(true)}>Markera som klar</Btn>
-              <button type="button" onClick={cancelActive} className="w-full py-2 text-sm font-semibold text-muted">
+              <button type="button" onClick={cancelActive} className="w-full py-2 text-[1rem] font-semibold text-muted">
                 Avbryt uppdrag
               </button>
             </>
@@ -3123,8 +2879,8 @@ export function LocationSheet() {
   const go = useVelio((state) => state.go);
   return (
     <BottomSheet title="Adress" onClose={closeSheet}>
-      <p className="mb-3 text-sm leading-relaxed text-muted">Välj vart uppdraget ska utgå ifrån. Den aktiva adressen används för utförare nära dig.</p>
-      {locationError ? <p className="mb-3 text-sm leading-relaxed text-red-800">{locationError}</p> : null}
+      <p className="mb-3 text-[1rem] leading-relaxed text-muted">Välj vart uppdraget ska utgå ifrån. Den aktiva adressen används för utförare nära dig.</p>
+      {locationError ? <p className="mb-3 text-[1rem] leading-relaxed text-red-800">{locationError}</p> : null}
       <div className="space-y-2">
         {addresses.map((item) => {
           const active = item.id === activeAddressId;
@@ -3139,9 +2895,9 @@ export function LocationSheet() {
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">
                   {item.label}
-                  {item.primary ? <span className="ml-2 text-xs font-medium text-muted">Standard</span> : null}
+                  {item.primary ? <span className="ml-2 text-[0.8125rem] font-medium text-muted">Standard</span> : null}
                 </span>
-                <span className="block text-sm text-muted">{item.line}</span>
+                <span className="block text-[1rem] text-muted">{item.line}</span>
               </span>
               {active ? <Check className="size-4 text-brown" /> : null}
             </button>
@@ -3177,10 +2933,8 @@ export function BankIdSheet() {
   const closeSheet = useVelio((state) => state.closeSheet);
   const showToast = useVelio((state) => state.showToast);
   return (
-    <BottomSheet title="Verifiera dig" onClose={closeSheet}>
-      <p className="text-sm leading-relaxed text-muted">
-        Verifiera ditt konto med ID-handling och selfie. Det ger dig märket Verifierad och behövs för att ta uppdrag i VELIO Business.
-      </p>
+    <BottomSheet title="ID-kontroll" onClose={closeSheet}>
+      <p className="text-[1rem] leading-relaxed text-ink">{ID_CHECK_EXPLAINER}</p>
       <div className="mt-4">
         <IdentityChoice
           onStripeVerified={() => {
@@ -3206,17 +2960,17 @@ export function BankIdGateSheet() {
     <div className="absolute inset-0 z-50 flex flex-col justify-end bg-ink/45" onClick={cancelBankIdGate}>
       <div
         role="dialog"
-        aria-label="Verifiera dig"
+        aria-label="ID-kontroll"
         className="sheet-in max-h-[88%] overflow-y-auto rounded-t-[1.7rem] bg-paper px-5 pt-2.5 pb-6 shadow-soft"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mx-auto mb-4 h-[3px] w-9 rounded-full bg-line" />
-        <h2 className="font-serif text-[1.85rem] leading-none font-semibold tracking-tight">Verifiera dig</h2>
-        <p className="mt-2 text-sm leading-relaxed text-muted">Ett snabbt steg innan vi skickar: du visar ID-handling och tar en selfie. Det du har fyllt i finns kvar. Andra ser bara ditt förnamn och första bokstaven i efternamnet.</p>
+        <h2 className="font-serif text-[1.85rem] leading-none font-semibold tracking-tight">ID-kontroll</h2>
+        <p className="mt-2 text-[1rem] leading-relaxed text-ink">{ID_CHECK_EXPLAINER} Det du har fyllt i finns kvar.</p>
         <div className="mt-4">
           <IdentityChoice onStripeVerified={() => resumeBankIdGate()} onBankIdVerified={() => resumeBankIdGate()} />
         </div>
-        <button type="button" onClick={cancelBankIdGate} className="mt-3 h-12 w-full rounded-full border border-line bg-white text-[16px] font-semibold">
+        <button type="button" onClick={cancelBankIdGate} className="mt-3 h-12 w-full rounded-full border border-line bg-white text-[1rem] font-semibold">
           Avbryt
         </button>
       </div>

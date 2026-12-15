@@ -17,12 +17,12 @@ export function usePublicIdentity(uid: string | null | undefined): PublicIdentit
 
 export function VerifiedBadge({ verified }: { verified: boolean }) {
   return verified ? (
-    <span className="inline-flex items-center gap-1 rounded-full bg-[#EAF2FF] px-2 py-0.5 text-[12px] font-semibold text-[#1D4ED8]">
+    <span className="inline-flex items-center gap-1 rounded-full bg-[#EAF2FF] px-2 py-0.5 text-[0.8125rem] font-semibold text-[#1D4ED8]">
       <BadgeCheck className="size-3.5" aria-hidden="true" />
       Verifierad
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1 rounded-full bg-sand px-2 py-0.5 text-[12px] font-semibold text-muted">
+    <span className="inline-flex items-center gap-1 rounded-full bg-sand px-2 py-0.5 text-[0.8125rem] font-semibold text-muted">
       <ShieldAlert className="size-3.5" aria-hidden="true" />
       Ej verifierad
     </span>
@@ -43,7 +43,7 @@ export function CustomerCard({ uid }: { uid: string | null | undefined }) {
   const identity = usePublicIdentity(uid);
   if (!identity) return null;
   return (
-    <div className="mx-4 mt-2 rounded-2xl border border-line bg-paper px-4 py-3 text-sm" aria-label="Om kunden">
+    <div className="mx-4 mt-2 rounded-2xl border border-line bg-paper px-4 py-3 text-[1rem]" aria-label="Om kunden">
       <div className="flex items-center justify-between gap-2">
         <p className="min-w-0 truncate font-semibold">{identity.shortName}</p>
         <VerifiedBadge verified={identity.verified} />
@@ -66,7 +66,7 @@ export function WorkerIdentityBlock({ uid, fallback }: { uid: string; fallback?:
   if (!identity) return <>{fallback ?? null}</>;
   if (identity.kind === "company") {
     return (
-      <div className="mt-4 rounded-2xl border border-line bg-paper px-4 py-3 text-sm">
+      <div className="mt-4 rounded-2xl border border-line bg-paper px-4 py-3 text-[1rem]">
         <div className="flex items-center justify-between gap-2">
           <p className="font-semibold">Företag</p>
           <VerifiedBadge verified={identity.verified} />
@@ -78,7 +78,7 @@ export function WorkerIdentityBlock({ uid, fallback }: { uid: string; fallback?:
     );
   }
   return (
-    <div className="mt-4 rounded-2xl border border-line bg-paper px-4 py-3 text-sm">
+    <div className="mt-4 rounded-2xl border border-line bg-paper px-4 py-3 text-[1rem]">
       <div className="flex items-center justify-between gap-2">
         <p className="font-semibold">Privatperson</p>
         <VerifiedBadge verified={identity.verified} />

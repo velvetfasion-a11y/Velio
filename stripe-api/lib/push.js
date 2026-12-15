@@ -2,6 +2,7 @@ import { connect } from "node:http2";
 import { createPrivateKey, sign } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
 import { publicNameOf } from "./public-identity.js";
+import { breakdownFromSek } from "./money.js";
 
 /**
  * Real iOS push notifications for VELIO, sent straight to Apple (APNs, token auth with a .p8 key).
@@ -340,6 +341,14 @@ export async function notifyJobPaid(db, jobId, deps = {}) {
   }, deps);
 }
 
+/** "Anna S. kan göra jobbet för 900 kr. Du betalar 990 kr inklusive serviceavgift om du godkänner." */
+export function offerPushBody(name, amount) {
+  const kr = (value) => new Intl.NumberFormat("sv-SE").format(value) + " kr";
+  if (!(Number(amount) > 0)) return name + " skickade en offert.";
+  const total = breakdownFromSek(Number(amount)).totalOre / 100;
+  return name + " kan göra jobbet för " + kr(Number(amount)) + ". Du betalar " + kr(total) + " inklusive serviceavgift om du godkänner.";
+}
+
 async function notifyOffer(db, uid, offerId, deps) {
   if (!pushEnabled(deps)) return { sent: 0, skipped: "not_configured" };
   if (!offerId || offerId.length > 128) fail(400, "Ogiltig offert");
@@ -354,7 +363,7 @@ async function notifyOffer(db, uid, offerId, deps) {
   if (status === "pending" && offer.ownerId === uid) {
     to = offer.jobOwnerId;
     const amount = Number(offer.amount);
-    note = { title: "Ny offert", body: name + " skickade en offert" + (amount > 0 ? " på " + new Intl.NumberFormat("sv-SE").format(amount) + " kr" : "") + "." };
+    note = { title: "Ny offert", body: offerPushBody(name, amount) };
   } else if (status === "accepted" && offer.jobOwnerId === uid) {
     to = offer.ownerId;
     note = { title: "Din offert är accepterad", body: name + " accepterade din offert." };

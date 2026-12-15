@@ -40,7 +40,7 @@ export function FirstNameSheet() {
       <div role="dialog" aria-label="Ditt förnamn" className="sheet-in rounded-t-[1.7rem] bg-paper px-5 pt-2.5 pb-6 shadow-soft">
         <div className="mx-auto mb-4 h-[3px] w-9 rounded-full bg-line" />
         <h2 className="font-serif text-[1.85rem] leading-none font-semibold tracking-tight">Vad heter du?</h2>
-        <p className="mt-2 text-sm leading-relaxed text-muted">
+        <p className="mt-2 text-[1rem] leading-relaxed text-muted">
           Skriv ditt förnamn. Efter ID-kontrollen visas du för andra som förnamn och första bokstaven i efternamnet, till exempel Anna S. Hela namnet visas först när en bokning är betald.
         </p>
         <input
@@ -49,14 +49,14 @@ export function FirstNameSheet() {
           placeholder="Ditt förnamn"
           autoComplete="given-name"
           maxLength={40}
-          className="mt-4 h-12 w-full rounded-2xl border border-line bg-white px-4 text-[16px]"
+          className="mt-4 h-12 w-full rounded-2xl border border-line bg-white px-4 text-[1rem]"
         />
-        {error ? <p className="mt-2 text-sm text-[#a33]">{error}</p> : null}
+        {error ? <p className="mt-2 text-[1rem] text-[#a33]">{error}</p> : null}
         <button
           type="button"
           disabled={busy}
           onClick={() => void save()}
-          className="mt-4 h-12 w-full rounded-full bg-brown text-[16px] font-semibold text-paper disabled:opacity-60"
+          className="mt-4 h-12 w-full rounded-full bg-brown text-[1rem] font-semibold text-paper disabled:opacity-60"
         >
           Fortsätt
         </button>

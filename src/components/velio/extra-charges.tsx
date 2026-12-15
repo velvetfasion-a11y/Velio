@@ -134,44 +134,44 @@ export function ExtraChargesPanel({ peerId, resolveJobId }: { peerId: string; re
     <div className="mx-3 mb-2 shrink-0 rounded-2xl border border-[#ECEEF1] bg-white px-3.5 py-3 shadow-sm" data-testid="extra-charges">
       <div className="grid grid-cols-3 gap-2 text-center">
         <div>
-          <p className="text-[11px] text-[#8E95A0]">Startpris</p>
-          <p className="text-[14px] font-semibold text-[#0B0B0C]">{kr(job.startSek)}</p>
+          <p className="text-[0.8125rem] text-[#5B6168]">Jobbpris</p>
+          <p className="text-[1rem] font-semibold text-[#0B0B0C]">{kr(job.startSek)}</p>
         </div>
         <div>
-          <p className="text-[11px] text-[#8E95A0]">Tillägg</p>
-          <p className="text-[14px] font-semibold text-[#0B0B0C]">{kr(extraSum)}</p>
+          <p className="text-[0.8125rem] text-[#5B6168]">Tillägg</p>
+          <p className="text-[1rem] font-semibold text-[#0B0B0C]">{kr(extraSum)}</p>
         </div>
         <div>
-          <p className="text-[11px] text-[#8E95A0]">Totalt</p>
-          <p className="text-[14px] font-semibold text-[#0B0B0C]">{kr(job.startSek + extraSum)}</p>
+          <p className="text-[0.8125rem] text-[#5B6168]">Totalt</p>
+          <p className="text-[1rem] font-semibold text-[#0B0B0C]">{kr(job.startSek + extraSum)}</p>
         </div>
       </div>
 
       {open.map((item) => (
         <div key={item.id} className="mt-3 border-t border-[#ECEEF1] pt-3">
           <div className="flex items-baseline justify-between gap-3">
-            <p className="min-w-0 truncate text-[14px] text-[#0B0B0C]">{item.reason}</p>
-            <p className="shrink-0 text-[14px] font-semibold">+{kr(item.amount)}</p>
+            <p className="min-w-0 truncate text-[1rem] text-[#0B0B0C]">{item.reason}</p>
+            <p className="shrink-0 text-[1rem] font-semibold">+{kr(item.amount)}</p>
           </div>
           {role === "customer" && answerable && !job.payoutStarted ? (
             <div className="mt-2 grid grid-cols-2 gap-2">
               {item.status === "pending" ? (
-                <button type="button" disabled={busy === item.id} onClick={() => void decline(item)} className="rounded-full border border-[#D9DCE1] py-2.5 text-[14px] font-semibold disabled:opacity-40">
+                <button type="button" disabled={busy === item.id} onClick={() => void decline(item)} className="rounded-full border border-[#D9DCE1] py-2.5 text-[1rem] font-semibold disabled:opacity-40">
                   Neka
                 </button>
               ) : <span />}
-              <button type="button" onClick={() => approve(item)} className="rounded-full bg-[#111111] py-2.5 text-[14px] font-semibold text-white">
+              <button type="button" onClick={() => approve(item)} className="rounded-full bg-[#111111] py-2.5 text-[1rem] font-semibold text-white">
                 {item.status === "pending" ? "Godkänn" : "Betala"}
               </button>
             </div>
           ) : (
-            <p className="mt-1 text-[12px] text-[#8E95A0]">{item.status === "pending" ? "Väntar på kunden" : "Godkänt, väntar på betalning"}</p>
+            <p className="mt-1 text-[0.8125rem] text-[#5B6168]">{item.status === "pending" ? "Väntar på kunden" : "Godkänt, väntar på betalning"}</p>
           )}
         </div>
       ))}
 
       {canAdd && !formOpen ? (
-        <button type="button" onClick={() => setFormOpen(true)} className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-full border border-[#D9DCE1] py-2.5 text-[14px] font-semibold">
+        <button type="button" onClick={() => setFormOpen(true)} className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-full border border-[#D9DCE1] py-2.5 text-[1rem] font-semibold">
           <Plus className="size-4" /> Lägg till tillägg
         </button>
       ) : null}
@@ -183,20 +183,20 @@ export function ExtraChargesPanel({ peerId, resolveJobId }: { peerId: string; re
             placeholder="Belopp (kr)"
             value={amount}
             onChange={(event) => setAmount(event.target.value.replace(/[^\d]/g, "").slice(0, 6))}
-            className="w-full rounded-xl border border-[#ECEEF1] px-3 py-2.5 text-[15px] outline-none focus:border-[#111111]"
+            className="w-full rounded-xl border border-[#ECEEF1] px-3 py-2.5 text-[1rem] outline-none focus:border-[#111111]"
           />
           <input
             placeholder="Anledning, t.ex. extra rördel"
             maxLength={200}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
-            className="w-full rounded-xl border border-[#ECEEF1] px-3 py-2.5 text-[15px] outline-none focus:border-[#111111]"
+            className="w-full rounded-xl border border-[#ECEEF1] px-3 py-2.5 text-[1rem] outline-none focus:border-[#111111]"
           />
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setFormOpen(false)} className="rounded-full border border-[#D9DCE1] py-2.5 text-[14px] font-semibold">
+            <button type="button" onClick={() => setFormOpen(false)} className="rounded-full border border-[#D9DCE1] py-2.5 text-[1rem] font-semibold">
               Avbryt
             </button>
-            <button type="button" disabled={busy === "send"} onClick={() => void send()} className={cn("rounded-full bg-[#111111] py-2.5 text-[14px] font-semibold text-white", busy === "send" && "opacity-40")}>
+            <button type="button" disabled={busy === "send"} onClick={() => void send()} className={cn("rounded-full bg-[#111111] py-2.5 text-[1rem] font-semibold text-white", busy === "send" && "opacity-40")}>
               Skicka
             </button>
           </div>

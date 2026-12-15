@@ -33,8 +33,8 @@ export function PlaceLink({ tone = "cream" }: { tone?: "cream" | "glass" }) {
       aria-label={placeLabel}
       onClick={onPlaceClick}
       className={cn(
-        "inline-flex max-w-[16rem] truncate rounded-full px-2.5 py-1 text-left text-[11px] leading-none font-medium tracking-wide",
-        glass ? "glass-dark text-paper" : "text-muted",
+        "inline-flex min-h-11 max-w-[18rem] items-center truncate rounded-full border border-[#B8AEA4] px-3.5 text-left text-[1rem] leading-none font-medium",
+        glass ? "glass-dark text-paper" : "bg-white text-ink",
         locationOn && (glass ? "text-[#d7f5df]" : "text-ok"),
       )}
     >
@@ -50,10 +50,13 @@ export function AppHeader({ tone = "cream", onBack }: { tone?: "cream" | "glass"
   const sheet = useVelio((state) => state.sheet);
   const unread = useVelio((state) => state.appNotifications.some((item) => !item.read));
   const screen = useVelio((state) => state.screen);
-  const atRoot = screen === "home" && !sheet && !onBack;
+  const accountMode = useVelio((state) => state.accountMode);
+  // Main tabs (Hem, Meddelanden, Profil) never show a back arrow: there is nowhere to go back to.
+  const atRoot = (screen === "home" || screen === "inbox" || screen === "profile") && !sheet && !onBack;
   const glass = tone === "glass";
   // The place chip belongs on the home and search screens; on account pages it just floats above the title.
-  const hidePlace = ["profile", "edit", "payments", "bookings", "posted", "business", "verify-id", "settings", "help", "favorites", "addresses", "wallet", "checkout", "notifications", "history"].includes(screen);
+  // The address chip only where an address matters: finding help as a customer.
+  const hidePlace = accountMode === "business" || Boolean(onBack) || !["home", "search", "service"].includes(screen);
 
   const back = () => {
     if (onBack) {
@@ -70,7 +73,7 @@ export function AppHeader({ tone = "cream", onBack }: { tone?: "cream" | "glass"
   return (
     <div className="px-4 pt-3 pb-1">
       {hidePlace ? null : <PlaceLink tone={tone} />}
-      <div className="mt-1 grid grid-cols-[2.25rem_1fr_2.25rem] items-center">
+      <div className="mt-1 grid grid-cols-[2.75rem_1fr_2.75rem] items-center">
         <button
           type="button"
           aria-label="Tillbaka"
@@ -78,7 +81,7 @@ export function AppHeader({ tone = "cream", onBack }: { tone?: "cream" | "glass"
           tabIndex={atRoot ? -1 : undefined}
           onClick={back}
           className={cn(
-            "grid size-10 place-items-center justify-self-start rounded-full",
+            "grid size-11 place-items-center justify-self-start rounded-full",
             atRoot && "invisible",
             glass ? "glass-dark text-paper" : "text-ink",
           )}
@@ -105,7 +108,7 @@ export function AppHeader({ tone = "cream", onBack }: { tone?: "cream" | "glass"
           aria-label="Notiser"
           onClick={() => go("notifications")}
           className={cn(
-            "relative grid size-10 place-items-center justify-self-end rounded-full",
+            "relative grid size-11 place-items-center justify-self-end rounded-full",
             glass ? "glass-dark text-paper" : "text-ink",
           )}
         >

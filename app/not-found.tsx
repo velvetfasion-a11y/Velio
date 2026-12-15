@@ -30,14 +30,14 @@ export default function NotFound() {
             </span>
           ))}
         </div>
-        <p className="mt-8 text-[13px] font-bold tracking-[0.18em] text-[#2563EB]">404</p>
+        <p className="mt-8 text-[0.8125rem] font-bold tracking-[0.18em] text-[#2563EB]">404</p>
         <h1 className="mt-1 text-[2rem] leading-tight font-extrabold tracking-[-0.03em]">Sidan hittades inte</h1>
-        <p className="mt-2 text-[15px] leading-relaxed text-[#6B7280]">
+        <p className="mt-2 text-[1rem] leading-relaxed text-[#6B7280]">
           Länken kan vara gammal eller felstavad. Hitta hjälp nära dig direkt från startsidan.
         </p>
         <a
           href={`${base}/`}
-          className="velio-tap mt-6 flex h-12 w-full items-center justify-center rounded-full bg-[#111111] text-[15px] font-bold text-white"
+          className="velio-tap mt-6 flex h-12 w-full items-center justify-center rounded-full bg-[#111111] text-[1rem] font-bold text-white"
         >
           Tillbaka till startsidan
         </a>
@@ -47,7 +47,7 @@ export default function NotFound() {
               key={chip.label}
               href={`${base}/`}
               style={{ ["--stagger" as string]: index + 2 }}
-              className="velio-card-in velio-tap inline-flex h-9 items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-white px-4 text-[13px] font-semibold"
+              className="velio-card-in velio-tap inline-flex h-9 items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-white px-4 text-[0.8125rem] font-semibold"
             >
               <span aria-hidden>{chip.emoji}</span> {chip.label}
             </a>

@@ -69,15 +69,15 @@ export function WalletScreen() {
       <section className="rounded-[1.5rem] bg-[#111111] px-5 py-5 text-white shadow-[0_12px_30px_rgba(17,17,17,0.18)]">
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <p className="text-[13px] font-semibold text-white/65">Saldo</p>
+            <p className="text-[0.8125rem] font-semibold text-white/65">Saldo</p>
             <p className="mt-1 text-[2rem] leading-none font-extrabold tracking-[-0.03em] tabular-nums">{kr(total)}</p>
           </div>
           <div>
-            <p className="text-[13px] font-semibold text-white/65">Tillgängligt att ta ut</p>
+            <p className="text-[0.8125rem] font-semibold text-white/65">Tillgängligt att ta ut</p>
             <p className="mt-1 text-[2rem] leading-none font-extrabold tracking-[-0.03em] tabular-nums">{kr(wallet.available)}</p>
           </div>
         </div>
-        {wallet.pending > 0 ? <p className="mt-4 border-t border-white/15 pt-3 text-[13px] font-medium text-white/65 tabular-nums">{kr(wallet.pending)} väntar</p> : null}
+        {wallet.pending > 0 ? <p className="mt-4 border-t border-white/15 pt-3 text-[0.8125rem] font-medium text-white/65 tabular-nums">{kr(wallet.pending)} väntar</p> : null}
       </section>
 
       <PayoutAccountCard account={wallet.account} />
@@ -91,7 +91,7 @@ export function WalletScreen() {
               </span>
               Uttaget är på väg
             </p>
-            <dl className="mt-3 space-y-2 text-sm">
+            <dl className="mt-3 space-y-2 text-[1rem]">
               <div className="flex justify-between"><dt className="text-muted">Belopp</dt><dd className="tabular-nums">{kr(done.amount)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Avgift</dt><dd className="tabular-nums">{kr(done.fee)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Du får</dt><dd className="font-semibold tabular-nums">{kr(done.net)}</dd></div>
@@ -103,7 +103,7 @@ export function WalletScreen() {
           </div>
         ) : (
           <>
-            <h3 className="text-sm font-semibold tracking-wide text-muted">Ta ut</h3>
+            <h3 className="text-[1rem] font-semibold tracking-wide text-muted">Ta ut</h3>
             <div className="mt-3 space-y-2" role="radiogroup" aria-label="Utbetalningstid">
               {SPEEDS.map((option) => {
                 const active = speed === option.id;
@@ -124,13 +124,13 @@ export function WalletScreen() {
                     </span>
                     <span className="font-semibold">{option.title}</span>
                     <span className="text-muted">·</span>
-                    <span className="text-sm text-muted">{option.note}</span>
+                    <span className="text-[1rem] text-muted">{option.note}</span>
                   </button>
                 );
               })}
             </div>
 
-            <label className="mt-4 block text-sm font-medium" htmlFor="payout-amount">
+            <label className="mt-4 block text-[1rem] font-medium" htmlFor="payout-amount">
               Belopp
             </label>
             <div className="mt-1 flex items-center gap-2">
@@ -156,15 +156,15 @@ export function WalletScreen() {
                   setAmount(String(Math.floor(wallet.available)));
                   requestId.current = "";
                 }}
-                className="h-14 shrink-0 rounded-2xl border border-line bg-paper px-4 text-sm font-semibold disabled:opacity-40"
+                className="h-14 shrink-0 rounded-2xl border border-line bg-paper px-4 text-[1rem] font-semibold disabled:opacity-40"
               >
                 Ta ut allt
               </button>
             </div>
-            {tooHigh ? <p className="mt-2 text-sm text-[#9B2C2C]">Högre än tillgängligt belopp.</p> : null}
-            {tooLow ? <p className="mt-2 text-sm text-[#9B2C2C]">Beloppet måste vara högre än avgiften.</p> : null}
+            {tooHigh ? <p className="mt-2 text-[1rem] text-[#9B2C2C]">Högre än tillgängligt belopp.</p> : null}
+            {tooLow ? <p className="mt-2 text-[1rem] text-[#9B2C2C]">Beloppet måste vara högre än avgiften.</p> : null}
 
-            <dl className="mt-4 space-y-2 text-sm">
+            <dl className="mt-4 space-y-2 text-[1rem]">
               <div className="flex justify-between"><dt className="text-muted">Belopp</dt><dd className="tabular-nums">{kr(numeric)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Avgift</dt><dd className="tabular-nums">{kr(fee)}</dd></div>
               <div className="flex justify-between border-t border-line pt-2"><dt className="font-semibold">Du får</dt><dd className="font-semibold tabular-nums">{kr(net)}</dd></div>
@@ -174,16 +174,16 @@ export function WalletScreen() {
               type="button"
               disabled={!canConfirm}
               onClick={() => void confirm()}
-              className="mt-4 h-14 w-full rounded-full bg-brown text-base font-semibold text-paper disabled:opacity-40"
+              className="mt-4 h-14 w-full rounded-full bg-brown text-[1.0625rem] font-semibold text-paper disabled:opacity-40"
             >
               {busy ? "Skickar…" : "Bekräfta uttag"}
             </button>
-            {!connected ? <p className="mt-2 text-center text-sm text-muted">Lägg till ett utbetalningskonto för att ta ut pengar.</p> : null}
+            {!connected ? <p className="mt-2 text-center text-[1rem] text-muted">Lägg till ett utbetalningskonto för att ta ut pengar.</p> : null}
           </>
         )}
       </section>
 
-      <h2 className="mt-6 text-sm font-semibold tracking-wide text-muted">HISTORIK</h2>
+      <h2 className="mt-6 text-[1rem] font-semibold tracking-wide text-muted">HISTORIK</h2>
       <ul className="mt-2 divide-y divide-line overflow-hidden rounded-[1.2rem] border border-line bg-paper">
         {wallet.txs.length ? (
           wallet.txs.map((tx) => (
@@ -195,11 +195,11 @@ export function WalletScreen() {
                   {kr(tx.amount)}
                 </p>
               </div>
-              <p className="text-xs text-muted">{tx.at}{tx.note ? ` · ${tx.note}` : ""}</p>
+              <p className="text-[0.8125rem] text-muted">{tx.at}{tx.note ? ` · ${tx.note}` : ""}</p>
             </li>
           ))
         ) : (
-          <li className="px-4 py-4 text-sm text-muted">Inga utbetalningar ännu.</li>
+          <li className="px-4 py-4 text-[1rem] text-muted">Inga utbetalningar ännu.</li>
         )}
       </ul>
     </div>

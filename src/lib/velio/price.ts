@@ -35,9 +35,20 @@ export function overBudget(amount: number, job: JobPrice) {
 export function jobPriceCard(job: JobPrice) {
   const next = normalizeJobPrice(job);
   if (next.priceType === "hourly") return `${formatKr(next.price).replace(/ kr$/, "")} kr/tim`;
-  if (next.priceType === "fixed") return `från ${formatKr(next.price)}`;
+  if (next.priceType === "fixed") return formatKr(next.price);
   if (next.priceType === "budget") return `Max ${formatKr(next.price)}`;
-  return "Ge offert";
+  return "Pris enligt offert";
+}
+
+/**
+ * Amount a worker's offer gets when they take the job as posted, or 0 when the worker must name a price
+ * (quote jobs, and hourly jobs without estimated hours).
+ */
+export function jobOfferAmount(job: JobPrice) {
+  const next = normalizeJobPrice(job);
+  if (next.priceType === "hourly") return next.estHours ? Math.round(next.price * next.estHours) : 0;
+  if (next.priceType === "fixed" || next.priceType === "budget") return next.price;
+  return 0;
 }
 
 /** Detail line. Never returns "0 kr". */

@@ -496,8 +496,8 @@ type VelioState = {
   loggedIn: boolean;
   loginIntro: boolean;
   /** Guests browse freely. Set to a start step to show the sign-in screen on top. Never persisted. */
-  loginOpen: null | "methods" | "email";
-  openLogin: (start?: "methods" | "email") => void;
+  loginOpen: null | "methods" | "email" | "signup";
+  openLogin: (start?: "methods" | "email" | "signup") => void;
   /** Starts BankID verification: opens it now when signed in, otherwise after sign-in. */
   startBankId: () => void;
   closeLogin: () => void;
@@ -550,7 +550,8 @@ type VelioState = {
   kycPending: { document: "passport" | "national-id" | "driving-licence"; submittedAt: string; reference: string } | null;
   markKycPending: (input: { document: "passport" | "national-id" | "driving-licence"; reference: string }) => void;
   wallet: WalletState;
-  publishDemoBusiness: (listing: Listing) => void;
+  /** Resolves true once the worker profile is saved in the cloud. */
+  publishDemoBusiness: (listing: Listing) => Promise<boolean>;
   /** In memory only. A completed BankID collect can set this. Never persisted. */
   bankIdPersonalNumber: string | null;
   rememberBankIdNumber: (value: string | null) => void;
@@ -654,7 +655,8 @@ type VelioState = {
   setProfileVisibility: (visibility: "public" | "private") => Promise<void>;
   /** Moves the worker's job area (centre + radius) and refreshes the job list. */
   setWorkArea: (input: { place: string; lat: number; lng: number; radiusKm: number }) => Promise<boolean>;
-  takePostedJob: (job: PostedJob) => void;
+  /** Sends the worker's offer (a price is required) and opens the chat. Resolves true when the offer was sent. */
+  takePostedJob: (job: PostedJob, amount?: number) => Promise<boolean>;
   answerTakeRequest: (peerKey: string, messageId: string, status: "accepted" | "declined") => void;
   submitReview: (rating: number, tip: number) => void;
 };
@@ -1668,7 +1670,7 @@ export const useVelio = create<VelioState>()(
           };
         });
         set({ cart: [], bookings: [...created, ...bookings], sheet: "request", activeBookingId: created[0]?.id ?? null, screen: "history" });
-        get().showToast("Förfrågningar skickade. Minimibeloppen är reserverade, inget dras om arbetet inte utförs.");
+        get().showToast("Förfrågningarna är skickade. Du betalar inget förrän ni är överens om priset.");
         for (const item of created) {
           const provider = providerById(item.providerId);
           get().pushNotification({
@@ -1826,32 +1828,27 @@ export const useVelio = create<VelioState>()(
           get().showToast(status === "accepted" ? "Utföraren får ta uppdraget" : "Förfrågan avböjd");
         })();
       },
-      takePostedJob: (job) => {
+      takePostedJob: async (job, amountOverride) => {
         const ownerId = job.ownerId;
         if (!ownerId) {
           get().showToast("Kunde inte hitta kunden");
-          return;
+          return false;
         }
         if (isCloudActive()) {
-          void (async () => {
+          {
             try {
               const { sendCloudOffer, sendPeerMessage, assertJobAvailable } = await import("@/lib/firebase/cloud");
+              const { jobOfferAmount, formatKr } = await import("@/lib/velio/price");
+              const amount = Math.round(Number(amountOverride) > 0 ? Number(amountOverride) : jobOfferAmount(job));
+              // An offer always carries a price: that is what the customer approves and pays.
+              if (!(amount > 0)) {
+                get().showToast("Skriv ditt pris i kronor först");
+                return false;
+              }
               // Someone else may have got the job while this one was on screen: stop before anything is sent.
               await assertJobAvailable(job.id);
-              const priced = job.priceType === "hourly" && job.estHours && job.price > 0
-                ? Math.round(job.price * job.estHours)
-                : job.priceType === "fixed" && job.price > 0
-                  ? job.price
-                  : job.priceType === "budget" && job.price > 0
-                    ? job.price
-                    : 0;
-              const amount = priced > 0 ? priced : 0;
-              const message = amount > 0
-                ? "Jag kan ta uppdraget."
-                : job.priceType === "hourly"
-                  ? "Jag kan ta uppdraget. Bekräfta antal timmar så vi kan sätta priset."
-                  : "Jag kan ta uppdraget. Föreslå ett pris i chatten så kunden kan betala.";
-              if (amount > 0) await sendCloudOffer({ jobId: job.id, jobOwnerId: ownerId, amount, message });
+              const message = `Hej! Jag kan göra jobbet för ${formatKr(amount)}. Om det låter bra trycker du på Godkänn och betala här i chatten. Då är jag bokad.`;
+              await sendCloudOffer({ jobId: job.id, jobOwnerId: ownerId, amount, message });
               await sendPeerMessage(ownerId, message, job.id);
               set({
                 providerId: ownerId,
@@ -1861,19 +1858,20 @@ export const useVelio = create<VelioState>()(
                   [ownerId]: { id: ownerId, name: get().identities[ownerId]?.publicName || job.ownerName || "Kund", providerId: null },
                 },
               });
-              get().showToast("Offerten är skickad");
+              get().showToast("Offerten är skickad. Nu väntar du på svar från kunden.");
+              return true;
             } catch (error) {
               const { cloudErrorSv } = await import("@/lib/firebase/cloud");
               get().showToast(cloudErrorSv(error));
+              return false;
             }
-          })();
-          return;
+          }
         }
-        void (async () => {
+        return await (async () => {
           const opened = await openConversation({ accountId: ownerId });
           if (!opened) {
             get().showToast("Kunde inte öppna chatten");
-            return;
+            return false;
           }
           const threadKey = opened.threadKey || ownerId;
           const serviceName = serviceById(job.serviceId)?.name ?? "Uppdrag";
@@ -1915,6 +1913,7 @@ export const useVelio = create<VelioState>()(
             },
           });
           get().showToast("Förfrågan skickad till kunden");
+          return true;
         })();
       },
       confirmBook: (whenLabel, location, note) => {
@@ -2058,7 +2057,7 @@ export const useVelio = create<VelioState>()(
         if (!get().idVerified) {
           set({ listing });
           get().go("verify-id");
-          get().showToast("Verifiera dig med ID-handling och selfie först");
+          get().showToast("Gör ID-kontrollen först (legitimation och selfie)");
           return;
         }
         const profile = get().profile;
@@ -2127,9 +2126,10 @@ export const useVelio = create<VelioState>()(
       setAccountMode: (accountMode) => {
         const own = ownBusiness({ accountId: get().accountId, directory: get().directory, loggedIn: true });
         const ownsListing = Boolean(own);
-        if (accountMode === "business" && !get().idVerified && !ownsListing) {
-          get().go("verify-id");
-          get().showToast("ID-handling och selfie krävs för VELIO Business");
+        if (accountMode === "business" && !ownsListing) {
+          // Worker mode only exists once a worker profile is published. Until then: the page that explains and starts it.
+          get().go("business");
+          get().showToast("Arbetsläget öppnas när din utförarprofil är publicerad.");
           return;
         }
         setPreferCustomer(accountMode === "customer");
@@ -2182,11 +2182,11 @@ export const useVelio = create<VelioState>()(
         const id = get().accountId;
         if (!id) {
           get().showToast("Logga in innan du publicerar");
-          return;
+          return Promise.resolve(false);
         }
         // The public badge itself is written server-side (businesses/{uid}.idVerified) after BankID or Stripe Identity.
         const verified = hasLiveIdentity(get().idVerified, get().idMethod);
-        void (async () => {
+        return (async () => {
           try {
             const { describeWorker, publishWorkerProfile } = await import("@/lib/firebase/cloud");
             const serviceIds = listing.serviceIds ?? (listing.serviceId ? [listing.serviceId] : []);
@@ -2274,9 +2274,11 @@ export const useVelio = create<VelioState>()(
               wallet: emptyWallet(),
             });
             get().showToast(verified ? liveIdentityPublishToast(get().idMethod) : "Profilen är publicerad. Du kan verifiera identiteten senare.");
+            return true;
           } catch (error) {
             const { cloudErrorSv } = await import("@/lib/firebase/cloud");
-            get().showToast(cloudErrorSv(error));
+            get().showToast(`Profilen kunde inte sparas. ${cloudErrorSv(error)} Dina val finns kvar, försök igen.`);
+            return false;
           }
         })();
       },
@@ -2295,7 +2297,7 @@ export const useVelio = create<VelioState>()(
             offerId: offer.id,
             jobId: offer.jobId,
             jobTitle: serviceById(job?.serviceId)?.name || "Uppdrag",
-            workerName: worker?.name || "Utförare",
+            workerName: worker?.name || get().peers[offer.ownerId]?.name || "utföraren",
             workerId: offer.ownerId,
             whenLabel: job?.when,
             priceSek: offer.amount,
@@ -2585,8 +2587,8 @@ export const useVelio = create<VelioState>()(
 export function bookingStatusLabel(status: Booking["status"]) {
   if (status === "done") return "Klar";
   if (status === "enroute") return "På väg";
-  if (status === "requested") return "Väntar";
-  if (status === "accepted") return "Accepterad";
+  if (status === "requested") return "Väntar på svar";
+  if (status === "accepted") return "Godkänd";
   if (status === "declined") return "Nekad";
   return "Planerad";
 }

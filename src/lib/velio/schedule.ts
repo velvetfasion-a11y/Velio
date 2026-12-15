@@ -12,7 +12,8 @@ export type WorkSchedule = {
 const KEY = "velio-schedule-v1";
 
 export const defaultSchedule = (): WorkSchedule => ({
-  days: [0, 1, 2, 3, 4],
+  // No preset hours: the worker chooses their own days.
+  days: [],
   from: "08:00",
   to: "17:00",
   dates: {},
@@ -54,7 +55,7 @@ export function loadSchedule(): WorkSchedule {
     const parsed = JSON.parse(raw) as Partial<WorkSchedule>;
     const days = Array.isArray(parsed.days) ? parsed.days.filter((day) => day >= 0 && day <= 6) : defaultSchedule().days;
     return {
-      days: days.length ? days : defaultSchedule().days,
+      days,
       from: typeof parsed.from === "string" ? parsed.from : "08:00",
       to: typeof parsed.to === "string" ? parsed.to : "17:00",
       dates: parsed.dates && typeof parsed.dates === "object" ? parsed.dates : {},

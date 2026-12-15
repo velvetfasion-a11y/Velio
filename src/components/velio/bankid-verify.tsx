@@ -181,7 +181,7 @@ export function BankIdVerify({
         <button type="button" onClick={startBankId} className={buttonClass}>
           Logga in och verifiera med BankID
         </button>
-        <p className="text-xs leading-snug text-muted">Logga in med Google eller e-post först. BankID öppnas direkt efter.</p>
+        <p className="text-[0.8125rem] leading-snug text-muted">Logga in med Google eller e-post först. BankID öppnas direkt efter.</p>
       </div>
     );
   }
@@ -191,37 +191,37 @@ export function BankIdVerify({
   return (
     <div className="mt-4 space-y-3">
       {statusLabel ? (
-        <p className="text-sm font-semibold">{statusLabel}{verifiedName && idVerified ? ` · ${verifiedName}` : ""}</p>
+        <p className="text-[1rem] font-semibold">{statusLabel}{verifiedName && idVerified ? ` · ${verifiedName}` : ""}</p>
       ) : null}
       {phase === "soon" ? (
-        <p className="rounded-2xl bg-sand px-3 py-3 text-sm leading-relaxed">
+        <p className="rounded-2xl bg-sand px-3 py-3 text-[1rem] leading-relaxed">
           BankID aktiveras så snart Idura-nycklarna är inlagda. Ingen verifiering görs innan dess, och kontot visas som inte verifierat.
         </p>
       ) : null}
       {phase === "wait" ? (
         <div className="rounded-2xl border border-line bg-paper p-4">
-          <p className="text-sm">{hint || "Öppna BankID på den här enheten, eller skanna koden med en annan."}</p>
+          <p className="text-[1rem]">{hint || "Öppna BankID på den här enheten, eller skanna koden med en annan."}</p>
           {autoStartUrl ? (
-            <a href={autoStartUrl} className="mt-3 flex h-12 items-center justify-center rounded-full bg-brown text-sm font-semibold text-paper">
+            <a href={autoStartUrl} className="mt-3 flex h-12 items-center justify-center rounded-full bg-brown text-[1rem] font-semibold text-paper">
               Öppna BankID
             </a>
           ) : null}
           {animatedQr ? <img src={animatedQr} alt="BankID QR-kod" className="mx-auto mt-4 size-52 rounded-xl bg-white p-2" /> : null}
-          <button type="button" onClick={() => void postIdentity("/api/identity/bankid/collect", { cancel: true }).finally(() => setPhase("idle"))} className="mt-3 w-full text-center text-sm font-semibold text-muted">
+          <button type="button" onClick={() => void postIdentity("/api/identity/bankid/collect", { cancel: true }).finally(() => setPhase("idle"))} className="mt-3 w-full text-center text-[1rem] font-semibold text-muted">
             Avbryt
           </button>
         </div>
       ) : null}
       {phase === "done" || bankIdVerified ? (
-        <p className="rounded-2xl bg-sand px-3 py-3 text-sm">BankID är klart. Identiteten är verifierad.</p>
+        <p className="rounded-2xl bg-sand px-3 py-3 text-[1rem]">BankID är klart. Identiteten är verifierad.</p>
       ) : phase === "idle" || phase === "failed" ? (
         <button type="button" onClick={() => void start()} className={buttonClass}>
           {phase === "failed" ? "Försök igen" : "Starta BankID"}
         </button>
       ) : null}
-      {error ? <p className="text-sm text-red-800">{error}</p> : null}
+      {error ? <p className="text-[1rem] text-red-800">{error}</p> : null}
       {compact ? null : (
-        <p className="text-xs leading-snug text-muted">
+        <p className="text-[0.8125rem] leading-snug text-muted">
           Personnumret sparas krypterat på servern och visas aldrig för andra.
           {emphasis === "primary" ? " Har du inte BankID kan du i stället använda ID-handling och selfie." : null}
         </p>
@@ -335,16 +335,16 @@ export function BankIdLogin({ onSignedIn }: { onSignedIn?: () => void }) {
 
   return (
     <div data-testid="bankid-login" className="mt-5 space-y-3">
-      {phase === "starting" ? <p className="rounded-2xl bg-sand px-4 py-3 text-center text-sm">Startar BankID…</p> : null}
-      {phase === "signing" ? <p className="rounded-2xl bg-sand px-4 py-3 text-center text-sm font-semibold">BankID klart – loggar in…</p> : null}
+      {phase === "starting" ? <p className="rounded-2xl bg-sand px-4 py-3 text-center text-[1rem]">Startar BankID…</p> : null}
+      {phase === "signing" ? <p className="rounded-2xl bg-sand px-4 py-3 text-center text-[1rem] font-semibold">BankID klart – loggar in…</p> : null}
       {phase === "soon" ? (
-        <p className="rounded-2xl bg-sand px-4 py-3 text-center text-sm">BankID-inloggning aktiveras snart. Logga in med Google eller e-post så länge.</p>
+        <p className="rounded-2xl bg-sand px-4 py-3 text-center text-[1rem]">BankID-inloggning aktiveras snart. Logga in med Google eller e-post så länge.</p>
       ) : null}
       {phase === "wait" ? (
         <div className="rounded-2xl border border-line bg-paper p-4">
-          <p className="text-center text-sm">{hint || "Öppna BankID på den här enheten, eller skanna koden med en annan."}</p>
+          <p className="text-center text-[1rem]">{hint || "Öppna BankID på den här enheten, eller skanna koden med en annan."}</p>
           {autoStartUrl ? (
-            <a href={autoStartUrl} className="mt-3 flex h-12 items-center justify-center rounded-full bg-[#183E4F] text-[15px] font-semibold text-white">
+            <a href={autoStartUrl} className="mt-3 flex h-12 items-center justify-center rounded-full bg-[#183E4F] text-[1rem] font-semibold text-white">
               Öppna BankID
             </a>
           ) : null}
@@ -356,22 +356,22 @@ export function BankIdLogin({ onSignedIn }: { onSignedIn?: () => void }) {
               setPhase("failed");
               setError("BankID avbröts.");
             }}
-            className="mt-3 w-full text-center text-sm font-semibold text-muted"
+            className="mt-3 w-full text-center text-[1rem] font-semibold text-muted"
           >
             Avbryt
           </button>
-          <p className="mt-2 text-center text-xs text-muted">
+          <p className="mt-2 text-center text-[0.8125rem] text-muted">
             Skanna QR-koden med BankID-appen på en annan enhet.
           </p>
         </div>
       ) : null}
       {phase === "failed" ? (
-        <button type="button" onClick={() => setAttempt((value) => value + 1)} className="h-12 w-full rounded-full bg-[#183E4F] text-[15px] font-semibold text-white">
+        <button type="button" onClick={() => setAttempt((value) => value + 1)} className="h-12 w-full rounded-full bg-[#183E4F] text-[1rem] font-semibold text-white">
           Försök igen
         </button>
       ) : null}
-      {error ? <p className="text-center text-sm text-red-700">{error}</p> : null}
-      <p className="text-center text-xs leading-snug text-muted">
+      {error ? <p className="text-center text-[1rem] text-red-700">{error}</p> : null}
+      <p className="text-center text-[0.8125rem] leading-snug text-muted">
         BankID loggar in dig och verifierar kontot i ett steg. Personnumret sparas krypterat och visas aldrig för andra.
       </p>
     </div>

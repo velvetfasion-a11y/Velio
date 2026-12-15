@@ -139,18 +139,18 @@ export function OutsideAreaBanner({ areaLabel, outside, radiusKm, onDismiss, onS
           <MapPin className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[15px] leading-snug font-extrabold text-[#111111]">
+          <p className="text-[1rem] leading-snug font-extrabold text-[#111111]">
             Du är utanför ditt jobbområde{areaLabel ? " (" + areaLabel + ")" : ""}.
           </p>
-          <p className="mt-0.5 text-[14px] leading-snug text-[#4B5563]">Vill du se uppdrag där du är nu?</p>
+          <p className="mt-0.5 text-[1rem] leading-snug text-[#4B5563]">Vill du se uppdrag där du är nu?</p>
         </div>
       </div>
       <div className="mt-3.5 flex gap-2">
-        <button type="button" disabled={busy} onClick={() => void switchArea()} className="velio-tap inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#111111] px-4 text-[14px] font-bold text-white disabled:opacity-70">
+        <button type="button" disabled={busy} onClick={() => void switchArea()} className="velio-tap inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#111111] px-4 text-[1rem] font-bold text-white disabled:opacity-70">
           {busy ? <Loader2 className="size-4 animate-spin" /> : null}
           <span className="truncate">{busy ? "Byter…" : "Byt till " + target}</span>
         </button>
-        <button type="button" disabled={busy} onClick={onDismiss} className="velio-tap h-11 shrink-0 rounded-full bg-white px-4 text-[14px] font-bold text-[#111111] shadow-[0_1px_2px_rgba(17,17,17,0.06)]">
+        <button type="button" disabled={busy} onClick={onDismiss} className="velio-tap h-11 shrink-0 rounded-full bg-white px-4 text-[1rem] font-bold text-[#111111] shadow-[0_1px_2px_rgba(17,17,17,0.06)]">
           Inte nu
         </button>
       </div>
@@ -166,7 +166,7 @@ export function WorkAreaChip({ label, radiusKm, onOpen, className }: { label: st
       onClick={onOpen}
       aria-label={"Jobbområde: " + (label || "inte valt") + ". Ändra"}
       className={cn(
-        "velio-tap inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[#111111] bg-white px-3 text-[13px] font-bold text-[#111111]",
+        "velio-tap inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[#111111] bg-white px-3 text-[0.8125rem] font-bold text-[#111111]",
         className,
       )}
     >
@@ -251,20 +251,20 @@ export function WorkAreaSheet({ label, radiusKm, onClose }: { label: string; rad
         className="velio-sheet-up max-h-[88vh] w-full max-w-[32rem] overflow-y-auto rounded-t-[1.75rem] bg-white px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_-12px_40px_rgba(0,0,0,0.18)]"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-[20px] font-extrabold tracking-[-0.02em]">Jobbområde</h2>
+          <h2 className="text-[1.25rem] font-extrabold tracking-[-0.02em]">Jobbområde</h2>
           <button type="button" aria-label="Stäng" onClick={onClose} className="velio-tap grid size-9 place-items-center rounded-full bg-[#F3F4F6]">
             <X className="size-4" />
           </button>
         </div>
-        <p className="mt-1 text-[14px] text-[#6B7280]">
+        <p className="mt-1 text-[1rem] text-[#6B7280]">
           Nu: <span className="font-semibold text-[#111111]">{label ? label + (radiusKm > 0 ? " · " + radiusKm + " km" : "") : "inte valt"}</span>. Du ser uppdrag inom området.
         </p>
 
-        <button type="button" disabled={locating} onClick={() => void locateMe()} className="velio-tap mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#111111] text-[15px] font-bold text-white disabled:opacity-70">
+        <button type="button" disabled={locating} onClick={() => void locateMe()} className="velio-tap mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#111111] text-[1rem] font-bold text-white disabled:opacity-70">
           {locating ? <Loader2 className="size-4 animate-spin" /> : <LocateFixed className="size-4" />}
           {locating ? "Hämtar plats…" : "Använd min nuvarande plats"}
         </button>
-        {note ? <p className="mt-2 text-[13px] text-[#B91C1C]">{note}</p> : null}
+        {note ? <p className="mt-2 text-[0.8125rem] text-[#B91C1C]">{note}</p> : null}
 
         <label className="mt-4 flex h-12 items-center gap-2 rounded-full bg-[#F3F4F6] px-4">
           <Search className="size-4 shrink-0 text-[#6B7280]" />
@@ -272,7 +272,7 @@ export function WorkAreaSheet({ label, radiusKm, onClose }: { label: string; rad
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Sök ort eller adress"
-            className="min-w-0 flex-1 bg-transparent text-[15px] outline-none"
+            className="min-w-0 flex-1 bg-transparent text-[1rem] outline-none"
             enterKeyHint="search"
             autoComplete="off"
           />
@@ -292,8 +292,8 @@ export function WorkAreaSheet({ label, radiusKm, onClose }: { label: string; rad
                   }}
                   className="velio-tap block w-full px-4 py-3 text-left"
                 >
-                  <span className="block truncate text-[14px] font-semibold">{hit.label}</span>
-                  <span className="block truncate text-[12px] text-[#6B7280]">{hit.detail}</span>
+                  <span className="block truncate text-[1rem] font-semibold">{hit.label}</span>
+                  <span className="block truncate text-[0.8125rem] text-[#6B7280]">{hit.detail}</span>
                 </button>
               </li>
             ))}
@@ -303,11 +303,11 @@ export function WorkAreaSheet({ label, radiusKm, onClose }: { label: string; rad
         {pick ? (
           <div className="velio-scale-in mt-4 flex items-center gap-3 rounded-[1.1rem] bg-[#EFF6FF] px-4 py-3">
             <MapPin className="size-4 shrink-0 text-[#2563EB]" />
-            <span className="min-w-0 flex-1 truncate text-[15px] font-bold">{publicAreaLabel(pick.place) || pick.place}</span>
+            <span className="min-w-0 flex-1 truncate text-[1rem] font-bold">{publicAreaLabel(pick.place) || pick.place}</span>
           </div>
         ) : null}
 
-        <p className="mt-5 text-[13px] font-semibold text-[#6B7280]">Hur långt reser du?</p>
+        <p className="mt-5 text-[0.8125rem] font-semibold text-[#6B7280]">Hur långt reser du?</p>
         <div className="biz-scroll -mx-5 mt-2 flex gap-2 overflow-x-auto px-5">
           {choices.map((value) => (
             <button
@@ -316,7 +316,7 @@ export function WorkAreaSheet({ label, radiusKm, onClose }: { label: string; rad
               aria-pressed={km === value}
               onClick={() => setKm(value)}
               className={cn(
-                "velio-tap h-10 shrink-0 rounded-full px-4 text-[14px] font-bold",
+                "velio-tap h-10 shrink-0 rounded-full px-4 text-[1rem] font-bold",
                 km === value ? "bg-[#111111] text-white" : "bg-[#F3F4F6] text-[#111111]",
               )}
             >
@@ -329,7 +329,7 @@ export function WorkAreaSheet({ label, radiusKm, onClose }: { label: string; rad
           type="button"
           disabled={!pick || saving}
           onClick={() => void save()}
-          className="velio-tap mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#2563EB] text-[15px] font-bold text-white disabled:opacity-40"
+          className="velio-tap mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#2563EB] text-[1rem] font-bold text-white disabled:opacity-40"
         >
           {saving ? <Loader2 className="size-4 animate-spin" /> : null}
           {pick ? "Spara jobbområde" : "Välj en plats ovan"}

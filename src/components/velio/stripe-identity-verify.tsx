@@ -245,7 +245,7 @@ export function StripeIdentityVerify({
 
   if (phase === "done" || (idVerified && idMethod === "stripe_identity")) {
     return (
-      <p className="rounded-2xl bg-sand px-3 py-3 text-sm">
+      <p className="rounded-2xl bg-sand px-3 py-3 text-[1rem]">
         ID-handlingen är kontrollerad{verifiedName ? ` · ${verifiedName}` : ""}. Bilderna sparas inte i VELIO.
       </p>
     );
@@ -254,37 +254,37 @@ export function StripeIdentityVerify({
   return (
     <div className="space-y-3">
       {phase === "soon" ? (
-        <p className="rounded-2xl bg-sand px-3 py-3 text-sm leading-relaxed">
+        <p className="rounded-2xl bg-sand px-3 py-3 text-[1rem] leading-relaxed">
           ID-kontrollen är inte aktiverad ännu. Inget dokument skickas innan dess.
         </p>
       ) : null}
       {phase === "processing" ? (
         <div>
-          <p role="status" aria-live="polite" className="rounded-2xl bg-sand px-3 py-3 text-sm leading-relaxed">
+          <p role="status" aria-live="polite" className="rounded-2xl bg-sand px-3 py-3 text-[1rem] leading-relaxed">
             ID-kontrollen granskas fortfarande. Det kan ta upp till en minut — du behöver inte skanna igen.
           </p>
           <button type="button" onClick={() => void recheck()} className={`${buttonClass} mt-3`}>
             Uppdatera status
           </button>
-          <button type="button" onClick={() => void start()} className="mt-2 block w-full text-center text-xs text-muted underline">
+          <button type="button" onClick={() => void start()} className="mt-2 block w-full text-center text-[0.8125rem] text-muted underline">
             Starta om kontrollen
           </button>
         </div>
       ) : phase === "wait" || phase === "checking" || (phase === "idle" && resumePending) ? (
         <div className="space-y-2">
-          <div role="status" aria-live="polite" className="flex h-12 items-center justify-center gap-2.5 rounded-full bg-[#F7C948] text-[15px] font-semibold text-[#1a1a1a]">
+          <div role="status" aria-live="polite" className="flex h-12 items-center justify-center gap-2.5 rounded-full bg-[#F7C948] text-[1rem] font-semibold text-[#1a1a1a]">
             <span className="size-4 animate-spin rounded-full border-2 border-[#1a1a1a]/30 border-t-[#1a1a1a]" aria-hidden />
             {phase === "wait" ? "Laddar…" : "Kontrollerar ID…"}
           </div>
-          {phase === "wait" ? null : <p className="text-center text-xs leading-snug text-muted">Det tar vanligtvis 10–30 sekunder.</p>}
+          {phase === "wait" ? null : <p className="text-center text-[0.8125rem] leading-snug text-muted">Det tar vanligtvis 10–30 sekunder.</p>}
         </div>
       ) : (
         <button type="button" onClick={() => void start()} className={buttonClass}>
-          {phase === "failed" ? "Försök med ID-handling igen" : "Verifiera med ID-handling och selfie"}
+          {phase === "failed" ? "Försök med ID-kontrollen igen" : "Starta ID-kontrollen"}
         </button>
       )}
-      {error && (phase === "failed" || phase === "soon") ? <p className="text-sm text-red-800">{error}</p> : null}
-      <p className="text-xs leading-snug text-muted">
+      {error && (phase === "failed" || phase === "soon") ? <p className="text-[1rem] text-red-800">{error}</p> : null}
+      <p className="text-[0.8125rem] leading-snug text-muted">
         Pass, körkort eller nationellt ID-kort, plus en selfie som tas i kameran. VELIO sparar att kontrollen är klar, inte bilderna.
       </p>
     </div>

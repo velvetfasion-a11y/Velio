@@ -41,14 +41,14 @@ export function HistoryScreen() {
         <h1 className="font-serif text-[2.6rem] leading-none font-medium">Historik</h1>
         {invoices.length ? (
           <div className="mt-4 space-y-3">
-            <h2 className="text-sm font-semibold text-muted">Kvitton</h2>
+            <h2 className="text-[1rem] font-semibold text-muted">Kvitton</h2>
             {invoices.map((invoice) => (
               <InvoiceRow key={invoice.id} invoice={invoice} />
             ))}
           </div>
         ) : null}
         <div className="mt-4 space-y-3">
-          {bookings.length === 0 ? <p className="text-sm text-muted">Inga bokningar ännu.</p> : null}
+          {bookings.length === 0 ? <p className="text-[1rem] text-muted">Inga bokningar ännu.</p> : null}
           {bookings.map((booking) => (
             <HistoryCard key={booking.id} booking={booking} onOpen={() => openReceipt(booking.id)} onRebook={() => rebook(booking.id)} />
           ))}
@@ -61,7 +61,7 @@ export function HistoryScreen() {
                 <span className="relative block overflow-hidden rounded-2xl">
                   <img src={item.image} alt="" className="aspect-square w-full object-cover" />
                 </span>
-                <span className="mt-1.5 block text-[11px] leading-tight font-medium">{item.label}</span>
+                <span className="mt-1.5 block text-[0.8125rem] leading-tight font-medium">{item.label}</span>
               </button>
             ))}
         </div>
@@ -79,13 +79,13 @@ function InvoiceRow({ invoice }: { invoice: VelioInvoice }) {
     <article className="flex items-center gap-3 rounded-[1.25rem] border border-line bg-paper p-3">
       <div className="min-w-0 flex-1">
         <p className="font-semibold">{invoice.number || "Kvitto"}</p>
-        <p className="text-[13px] text-muted">{invoice.title}</p>
-        <p className="text-[13px] text-muted">{kr(invoice.totalSek)} · Betald</p>
+        <p className="text-[0.8125rem] text-muted">{invoice.title}</p>
+        <p className="text-[0.8125rem] text-muted">{kr(invoice.totalSek)} · Betald</p>
       </div>
       <button
         type="button"
         onClick={() => void downloadInvoicePdf(invoice.id, `${invoice.number || "kvitto"}.pdf`).catch((reason: unknown) => showToast(safeError(reason, "Kvittot kunde inte hämtas")))}
-        className="shrink-0 rounded-full bg-[#1A1A1A] px-3 py-2 text-[13px] font-semibold text-white"
+        className="shrink-0 rounded-full bg-[#1A1A1A] px-3 py-2 text-[0.8125rem] font-semibold text-white"
       >
         Ladda ner kvitto
       </button>
@@ -108,14 +108,14 @@ export function HistoryCard({ booking, onOpen, onRebook }: { booking: Booking; o
       </button>
       <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
         <span className="block font-semibold">{service?.name}</span>
-        <span className="mt-0.5 block text-[13px] leading-tight text-muted">{booking.whenLabel}</span>
-        <span className="mt-0.5 block text-[13px] text-muted">{kr(booking.cost)}</span>
+        <span className="mt-0.5 block text-[0.8125rem] leading-tight text-muted">{booking.whenLabel}</span>
+        <span className="mt-0.5 block text-[0.8125rem] text-muted">{kr(booking.cost)}</span>
       </button>
-      <span className={cn("text-sm font-medium", booking.status === "done" ? "text-ok" : "text-ink")}>{status}</span>
-      <button type="button" onClick={onOpen} className="shrink-0 text-sm font-semibold text-ink">
+      <span className={cn("text-[1rem] font-medium", booking.status === "done" ? "text-ok" : "text-ink")}>{status}</span>
+      <button type="button" onClick={onOpen} className="shrink-0 text-[1rem] font-semibold text-ink">
         Kvitto
       </button>
-      <button type="button" onClick={onRebook} className="shrink-0 rounded-full bg-bronze px-3.5 py-2 text-sm font-semibold text-white">
+      <button type="button" onClick={onRebook} className="shrink-0 rounded-full bg-bronze px-3.5 py-2 text-[1rem] font-semibold text-white">
         Boka om
       </button>
     </article>

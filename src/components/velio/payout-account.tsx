@@ -90,12 +90,12 @@ export function PayoutAccountCard({ account }: { account: WalletState["account"]
   return (
     <section className="mt-4 rounded-[1.3rem] border border-line bg-paper p-4" aria-label="Utbetalningskonto och kort">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold tracking-wide text-muted">Utbetalningskonto &amp; kort</h3>
+        <h3 className="text-[1rem] font-semibold tracking-wide text-muted">Utbetalningskonto &amp; kort</h3>
         <span
           className={
             connected
-              ? "rounded-full bg-[#EEF7F0] px-2.5 py-1 text-[11px] font-semibold text-[#166534]"
-              : "rounded-full bg-soft px-2.5 py-1 text-[11px] font-semibold text-muted"
+              ? "rounded-full bg-[#EEF7F0] px-2.5 py-1 text-[0.8125rem] font-semibold text-[#166534]"
+              : "rounded-full bg-soft px-2.5 py-1 text-[0.8125rem] font-semibold text-muted"
           }
         >
           {connected ? "Kopplat" : account.state === "pending" ? "Pågår" : "Ej kopplat"}
@@ -107,7 +107,7 @@ export function PayoutAccountCard({ account }: { account: WalletState["account"]
         </span>
         <div className="min-w-0 flex-1">
           <p className="font-semibold">{title}</p>
-          <p className="truncate text-sm text-muted tabular-nums">{detail}</p>
+          <p className="truncate text-[1rem] text-muted tabular-nums">{detail}</p>
         </div>
         <button
           type="button"
@@ -115,14 +115,14 @@ export function PayoutAccountCard({ account }: { account: WalletState["account"]
           onClick={() => void act()}
           className={
             connected
-              ? "h-10 shrink-0 rounded-full border border-line bg-paper px-5 text-sm font-semibold disabled:opacity-50"
-              : "h-10 shrink-0 rounded-full bg-brown px-5 text-sm font-semibold text-paper disabled:opacity-50"
+              ? "h-10 shrink-0 rounded-full border border-line bg-paper px-5 text-[1rem] font-semibold disabled:opacity-50"
+              : "h-10 shrink-0 rounded-full bg-brown px-5 text-[1rem] font-semibold text-paper disabled:opacity-50"
           }
         >
           {busy ? "Öppnar…" : label}
         </button>
       </div>
-      {error ? <p className="mt-2 text-sm text-[#9B2C2C]">{error}</p> : null}
+      {error ? <p className="mt-2 text-[1rem] text-[#9B2C2C]">{error}</p> : null}
       {panel ? <div className="mt-4">{panel}</div> : null}
     </section>
   );

@@ -104,9 +104,9 @@ export default function AdminPage() {
       <div className="grid min-h-dvh place-items-center bg-[#FAF8F5] px-6 text-center">
         <div>
           <p className="font-serif text-2xl tracking-[0.22em]">VELIO</p>
-          <h1 className="mt-4 text-[28px] font-semibold">Ingen behörighet</h1>
-          <p className="mt-2 text-[14px] text-[#8A8178]">Den här sidan är bara för VELIO-administratörer. Logga in med ett administratörskonto.</p>
-          <a href="/?app=1" className="mt-6 inline-flex h-11 items-center rounded-full bg-[#1A1A1A] px-5 text-[14px] font-semibold text-white">
+          <h1 className="mt-4 text-[1.75rem] font-semibold">Ingen behörighet</h1>
+          <p className="mt-2 text-[1rem] text-[#5C534C]">Den här sidan är bara för VELIO-administratörer. Logga in med ett administratörskonto.</p>
+          <a href="/?app=1" className="mt-6 inline-flex h-11 items-center rounded-full bg-[#1A1A1A] px-5 text-[1rem] font-semibold text-white">
             Till Velio
           </a>
         </div>
@@ -119,14 +119,14 @@ export default function AdminPage() {
       <div className="mx-auto flex min-h-dvh max-w-6xl">
         <aside className="hidden w-52 shrink-0 border-r border-[#E6E1DB] px-4 py-6 md:block">
           <p className="font-serif text-[1.3rem] tracking-[0.22em]">VELIO</p>
-          <p className="mt-1 text-[12px] text-[#8A8178]">Admin</p>
+          <p className="mt-1 text-[0.8125rem] text-[#5C534C]">Admin</p>
           <nav className="mt-8 space-y-1">
             {nav.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`block w-full rounded-xl px-3 py-2 text-left text-[14px] ${tab === item.id || (tab === "user" && item.id === "users") ? "bg-[#1A1A1A] text-white" : "text-[#5C534C]"}`}
+                className={`block w-full rounded-xl px-3 py-2 text-left text-[1rem] ${tab === item.id || (tab === "user" && item.id === "users") ? "bg-[#1A1A1A] text-white" : "text-[#5C534C]"}`}
               >
                 {item.label}
               </button>
@@ -135,11 +135,11 @@ export default function AdminPage() {
         </aside>
         <main className="min-w-0 flex-1 px-5 py-6 md:px-8">
           <div className="flex items-center justify-between gap-3">
-            <h1 className="text-[28px] font-semibold tracking-[-0.03em]">{titleFor(tab)}</h1>
+            <h1 className="text-[1.75rem] font-semibold tracking-[-0.03em]">{titleFor(tab)}</h1>
           </div>
           <div className="mt-3 flex gap-2 overflow-x-auto md:hidden">
             {nav.map((item) => (
-              <button key={item.id} type="button" onClick={() => setTab(item.id)} className="shrink-0 rounded-full border border-[#E6E1DB] bg-white px-3 py-1.5 text-[13px]">
+              <button key={item.id} type="button" onClick={() => setTab(item.id)} className="shrink-0 rounded-full border border-[#E6E1DB] bg-white px-3 py-1.5 text-[0.8125rem]">
                 {item.label}
               </button>
             ))}
@@ -148,15 +148,15 @@ export default function AdminPage() {
           {tab === "support" ? <Inbox /> : null}
           {tab === "users" ? (
             <section className="mt-6">
-              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Sök namn eller e-post" aria-label="Sök användare" className="h-11 w-full rounded-xl border border-[#E6E1DB] bg-white px-3 text-[15px] outline-none" />
+              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Sök namn eller e-post" aria-label="Sök användare" className="h-11 w-full rounded-xl border border-[#E6E1DB] bg-white px-3 text-[1rem] outline-none" />
               <div className="mt-4 space-y-2">
                 {users.map((user) => (
                   <button key={user.uid} type="button" onClick={() => setTab("user")} className="flex w-full items-center justify-between rounded-2xl border border-[#E6E1DB] bg-white px-4 py-3 text-left">
                     <span>
-                      <span className="block text-[15px] font-semibold">{user.name}</span>
-                      <span className="text-[13px] text-[#8A8178]">{user.email} · {user.role}</span>
+                      <span className="block text-[1rem] font-semibold">{user.name}</span>
+                      <span className="text-[0.8125rem] text-[#5C534C]">{user.email} · {user.role}</span>
                     </span>
-                    <span className="text-[13px]">{user.status}</span>
+                    <span className="text-[0.8125rem]">{user.status}</span>
                   </button>
                 ))}
               </div>
@@ -194,22 +194,22 @@ function LiveDesk({ alerts }: { alerts: { id: string; title: string; body: strin
       <div className="mx-auto max-w-3xl px-5 py-8">
         <div className="flex items-center justify-between">
           <p className="font-serif text-[1.4rem] tracking-[0.22em]">VELIO</p>
-          <div className="flex gap-2 text-[13px]">
+          <div className="flex gap-2 text-[0.8125rem]">
             {nav.map((item) => (
-              <button key={item.id} type="button" onClick={() => setTab(item.id)} className={tab === item.id ? "font-semibold" : "text-[#8A8178]"}>
+              <button key={item.id} type="button" onClick={() => setTab(item.id)} className={tab === item.id ? "font-semibold" : "text-[#5C534C]"}>
                 {item.label}
               </button>
             ))}
           </div>
         </div>
-        <h1 className="mt-6 text-[28px] font-semibold tracking-[-0.03em]">{titleFor(tab)}</h1>
+        <h1 className="mt-6 text-[1.75rem] font-semibold tracking-[-0.03em]">{titleFor(tab)}</h1>
         {tab === "hem" ? (
           <div className="mt-4 space-y-2">
-            {alerts.length === 0 ? <p className="text-[14px] text-[#8A8178]">Inget som behöver dig just nu.</p> : null}
+            {alerts.length === 0 ? <p className="text-[1rem] text-[#5C534C]">Inget som behöver dig just nu.</p> : null}
             {alerts.map((alert) => (
               <div key={alert.id} className="rounded-2xl border border-[#E6E1DB] bg-white px-4 py-3">
                 <p className="font-semibold">{alert.title}</p>
-                <p className="text-[13px] text-[#8A8178]">{alert.body}</p>
+                <p className="text-[0.8125rem] text-[#5C534C]">{alert.body}</p>
               </div>
             ))}
           </div>
@@ -220,19 +220,19 @@ function LiveDesk({ alerts }: { alerts: { id: string; title: string; body: strin
             {users.map((user) => (
               <button key={user.uid} type="button" onClick={() => { setPicked(user); setTab("user"); }} className="mt-2 block w-full rounded-2xl border border-[#E6E1DB] bg-white px-4 py-3 text-left">
                 <span className="font-semibold">{user.displayName || user.uid}</span>
-                <span className="mt-1 block text-[13px] text-[#8A8178]">{user.email} · {user.status}</span>
+                <span className="mt-1 block text-[0.8125rem] text-[#5C534C]">{user.email} · {user.status}</span>
               </button>
             ))}
           </div>
         ) : null}
         {tab === "user" && picked ? (
           <div className="mt-4">
-            <h2 className="text-[32px] font-semibold">{picked.displayName || "Användare"}</h2>
-            <p className="text-[14px] text-[#8A8178]">{picked.email}</p>
-            <p className="mt-4 text-[14px]">Status {picked.status}. Personnummer är dolt.</p>
+            <h2 className="text-[2rem] font-semibold">{picked.displayName || "Användare"}</h2>
+            <p className="text-[1rem] text-[#5C534C]">{picked.email}</p>
+            <p className="mt-4 text-[1rem]">Status {picked.status}. Personnummer är dolt.</p>
           </div>
         ) : null}
-        {tab !== "hem" && tab !== "users" && tab !== "user" ? <p className="mt-4 text-[14px] text-[#8A8178]">Listan hämtas från VELIO.</p> : null}
+        {tab !== "hem" && tab !== "users" && tab !== "user" ? <p className="mt-4 text-[1rem] text-[#5C534C]">Listan hämtas från VELIO.</p> : null}
       </div>
     </div>
   );
@@ -259,8 +259,8 @@ function Home({ onOpen }: { onOpen: () => void }) {
           ["1", "Öppna ärenden"],
         ].map(([value, label]) => (
           <div key={label} className="rounded-2xl border border-[#E6E1DB] bg-white px-4 py-4">
-            <p className="text-[22px] font-semibold tracking-[-0.03em]">{value}</p>
-            <p className="mt-1 text-[12px] text-[#8A8178]">{label}</p>
+            <p className="text-[1.375rem] font-semibold tracking-[-0.03em]">{value}</p>
+            <p className="mt-1 text-[0.8125rem] text-[#5C534C]">{label}</p>
           </div>
         ))}
       </div>
@@ -269,8 +269,8 @@ function Home({ onOpen }: { onOpen: () => void }) {
           <button key={alert.id} type="button" onClick={onOpen} className="flex w-full items-start gap-3 rounded-2xl border border-[#E6E1DB] bg-white px-4 py-3 text-left">
             <span className={`mt-1 size-2 shrink-0 rounded-full ${alert.severity === "info" ? "bg-[#6B4226]" : "bg-[#1A1A1A]"}`} />
             <span>
-              <span className="block text-[15px] font-semibold">{alert.title}</span>
-              <span className="text-[13px] text-[#8A8178]">{alert.body}</span>
+              <span className="block text-[1rem] font-semibold">{alert.title}</span>
+              <span className="text-[0.8125rem] text-[#5C534C]">{alert.body}</span>
             </span>
           </button>
         ))}
@@ -283,16 +283,16 @@ function Inbox() {
   return (
     <section className="mt-6 grid gap-4 md:grid-cols-[240px_1fr]">
       <button type="button" className="rounded-2xl border border-[#1A1A1A] bg-white px-4 py-3 text-left">
-        <p className="text-[15px] font-semibold">Ada Kund</p>
-        <p className="text-[13px] text-[#8A8178]">Utföraren kom inte</p>
+        <p className="text-[1rem] font-semibold">Ada Kund</p>
+        <p className="text-[0.8125rem] text-[#5C534C]">Utföraren kom inte</p>
       </button>
       <div className="rounded-2xl border border-[#E6E1DB] bg-white p-4">
         {demo.thread.map((message) => (
-          <p key={message.text} className={`mb-3 max-w-[80%] rounded-2xl px-3 py-2 text-[14px] ${message.from === "admin" ? "ml-auto bg-[#1A1A1A] text-white" : "bg-[#FAF8F5]"}`}>
+          <p key={message.text} className={`mb-3 max-w-[80%] rounded-2xl px-3 py-2 text-[1rem] ${message.from === "admin" ? "ml-auto bg-[#1A1A1A] text-white" : "bg-[#FAF8F5]"}`}>
             {message.text}
           </p>
         ))}
-        <p className="mt-4 text-[12px] text-[#8A8178]">Kopplat till Hemstäd · 500 kr</p>
+        <p className="mt-4 text-[0.8125rem] text-[#5C534C]">Kopplat till Hemstäd · 500 kr</p>
       </div>
     </section>
   );
@@ -301,9 +301,9 @@ function Inbox() {
 function UserDetail({ onBack }: { onBack: () => void }) {
   return (
     <section className="mt-6 max-w-xl">
-      <button type="button" onClick={onBack} className="text-[13px] text-[#6B4226]">Tillbaka</button>
-      <h2 className="mt-3 text-[32px] font-semibold tracking-[-0.03em]">Ada Kund</h2>
-      <p className="text-[14px] text-[#8A8178]">ada@example.com · Kund · Stockholm</p>
+      <button type="button" onClick={onBack} className="text-[0.8125rem] text-[#6B4226]">Tillbaka</button>
+      <h2 className="mt-3 text-[2rem] font-semibold tracking-[-0.03em]">Ada Kund</h2>
+      <p className="text-[1rem] text-[#5C534C]">ada@example.com · Kund · Stockholm</p>
       <div className="mt-6 rounded-2xl border border-[#E6E1DB] bg-white">
         {[
           ["Status", "Aktiv"],
@@ -312,12 +312,12 @@ function UserDetail({ onBack }: { onBack: () => void }) {
           ["Personnummer", "Dolt"],
         ].map(([label, value]) => (
           <div key={label} className="flex justify-between border-t border-[#EFEBE6] px-4 py-3 first:border-t-0">
-            <span className="text-[14px] text-[#8A8178]">{label}</span>
-            <span className="text-[14px]">{value}</span>
+            <span className="text-[1rem] text-[#5C534C]">{label}</span>
+            <span className="text-[1rem]">{value}</span>
           </div>
         ))}
       </div>
-      <button type="button" className="mt-4 h-11 rounded-full border border-[#1A1A1A] px-4 text-[14px] font-semibold">Pausa konto</button>
+      <button type="button" className="mt-4 h-11 rounded-full border border-[#1A1A1A] px-4 text-[1rem] font-semibold">Pausa konto</button>
     </section>
   );
 }
@@ -333,17 +333,17 @@ function Analytics({ max }: { max: number }) {
           ["700 kr", "Avgift 10 %"],
         ].map(([value, label]) => (
           <div key={label} className="rounded-2xl border border-[#E6E1DB] bg-white px-4 py-4">
-            <p className="text-[22px] font-semibold tracking-[-0.03em]">{value}</p>
-            <p className="mt-1 text-[12px] text-[#8A8178]">{label}</p>
+            <p className="text-[1.375rem] font-semibold tracking-[-0.03em]">{value}</p>
+            <p className="mt-1 text-[0.8125rem] text-[#5C534C]">{label}</p>
           </div>
         ))}
       </div>
       <div className="mt-6 rounded-2xl border border-[#E6E1DB] bg-white p-4">
-        <p className="text-[13px] text-[#8A8178]">Tratt</p>
+        <p className="text-[0.8125rem] text-[#5C534C]">Tratt</p>
         <div className="mt-4 space-y-3">
           {demo.funnel.map((step) => (
             <div key={step.name}>
-              <div className="flex justify-between text-[13px]">
+              <div className="flex justify-between text-[0.8125rem]">
                 <span>{step.name}</span>
                 <span>{step.value}</span>
               </div>
@@ -355,11 +355,11 @@ function Analytics({ max }: { max: number }) {
         </div>
       </div>
       <div className="mt-4 rounded-2xl border border-[#E6E1DB] bg-white p-4">
-        <p className="text-[13px] text-[#8A8178]">Omsättning, sju dagar</p>
+        <p className="text-[0.8125rem] text-[#5C534C]">Omsättning, sju dagar</p>
         <svg viewBox="0 0 280 80" className="mt-3 h-24 w-full">
           <polyline fill="none" stroke="#6B4226" strokeWidth="2" points={demo.days.map((value, index) => `${index * 40 + 10},${70 - value * 2}`).join(" ")} />
         </svg>
-        <div className="mt-2 flex gap-4 text-[13px] text-[#5C534C]">
+        <div className="mt-2 flex gap-4 text-[0.8125rem] text-[#5C534C]">
           {demo.categories.map((item) => (
             <span key={item.name}>{item.name} {item.count}</span>
           ))}
@@ -374,8 +374,8 @@ function SimpleList({ rows }: { rows: string[][] }) {
     <div className="mt-6 space-y-2">
       {rows.map((row) => (
         <div key={row.join()} className="flex items-center justify-between rounded-2xl border border-[#E6E1DB] bg-white px-4 py-3">
-          <span className="text-[15px] font-semibold">{row[0]}</span>
-          <span className="text-[13px] text-[#8A8178]">{row[1]}</span>
+          <span className="text-[1rem] font-semibold">{row[0]}</span>
+          <span className="text-[0.8125rem] text-[#5C534C]">{row[1]}</span>
         </div>
       ))}
     </div>

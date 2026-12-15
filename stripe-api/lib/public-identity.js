@@ -28,7 +28,13 @@ function titleCase(word) {
   if (!word) return "";
   return word
     .split("-")
-    .map((part) => (part ? part.charAt(0).toLocaleUpperCase("sv-SE") + part.slice(1) : part))
+    // ID documents often give names in capitals ("OSAUWENSE"): show them as "Osauwense", never shouted.
+    .map((part) => {
+      if (!part) return part;
+      const rest = part.slice(1);
+      const shouted = part.length > 1 && part === part.toLocaleUpperCase("sv-SE") && part !== part.toLocaleLowerCase("sv-SE");
+      return part.charAt(0).toLocaleUpperCase("sv-SE") + (shouted ? rest.toLocaleLowerCase("sv-SE") : rest);
+    })
     .join("-");
 }
 
@@ -178,7 +184,7 @@ export async function fullNameOf(db, uid) {
 }
 
 /** The gate: posting a job, booking/paying and publishing as a worker need a finished ID check. */
-export const IDENTITY_REQUIRED_MESSAGE = "Verifiera din identitet först så att alla vet att du är den du säger.";
+export const IDENTITY_REQUIRED_MESSAGE = "Gör ID-kontrollen först så att alla vet att du är den du säger.";
 
 export function isIdentityVerified(user) {
   return user?.idVerified === true && LIVE_ID_METHODS.has(String(user?.idMethod || ""));

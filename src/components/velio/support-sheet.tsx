@@ -88,10 +88,10 @@ export function SupportHost() {
         <span className="size-9" />
       </div>
       <div className="flex flex-1 flex-col px-5 pt-6">
-        <p className="text-[13px] text-[#8A8178]">Kontakta support</p>
-        <h2 className="mt-1 text-[28px] font-semibold tracking-[-0.03em]">Vi svarar här</h2>
+        <p className="text-[0.8125rem] text-[#5C534C]">Kontakta support</p>
+        <h2 className="mt-1 text-[1.75rem] font-semibold tracking-[-0.03em]">Vi svarar här</h2>
         {sent ? (
-          <p className="mt-6 text-[15px] text-[#5C534C]">Tack. Meddelandet ligger hos VELIO.</p>
+          <p className="mt-6 text-[1rem] text-[#5C534C]">Tack. Meddelandet ligger hos VELIO.</p>
         ) : (
           <>
             <textarea
@@ -99,9 +99,9 @@ export function SupportHost() {
               onChange={(event) => setText(event.target.value)}
               rows={5}
               placeholder="Beskriv vad som hänt"
-              className="mt-6 w-full resize-none rounded-2xl border border-[#E6E1DB] bg-white px-4 py-3 text-[15px] outline-none"
+              className="mt-6 w-full resize-none rounded-2xl border border-[#E6E1DB] bg-white px-4 py-3 text-[1rem] outline-none"
             />
-            <button type="button" onClick={() => void send()} className="mt-4 h-[52px] rounded-[14px] bg-[#1A1A1A] text-[16px] font-semibold text-white active:scale-[0.98]">
+            <button type="button" onClick={() => void send()} className="mt-4 h-[52px] rounded-[14px] bg-[#1A1A1A] text-[1rem] font-semibold text-white active:scale-[0.98]">
               Skicka
             </button>
           </>
