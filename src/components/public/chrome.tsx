@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { appHref, href, seoAreas, seoCategories } from "@/lib/velio/seo";
 import { downloadHref } from "@/components/marketing/parts";
+import { SUPPORT_EMAIL } from "@/lib/velio/legal-entity";
 
 /** Server-rendered chrome for public, indexable pages. No client JS. */
 
@@ -57,8 +58,8 @@ export function PublicFooter({ wide = false }: { wide?: boolean }) {
           <p className="font-serif text-[1.3rem] font-semibold tracking-[0.28em] text-ink">VELIO</p>
           <p className="mt-3 leading-relaxed">Hjälp hemma. Direkt i appen.</p>
           <p className="mt-3">
-            <a href="mailto:hello@rense.se" className="inline-flex min-h-11 items-center font-semibold text-ink underline underline-offset-4">
-              hello@rense.se
+            <a href={"mailto:" + SUPPORT_EMAIL} className="inline-flex min-h-11 items-center font-semibold text-ink underline underline-offset-4">
+              {SUPPORT_EMAIL}
             </a>
           </p>
         </div>

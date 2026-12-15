@@ -599,6 +599,7 @@ export function InboxScreen() {
   const chats = useVelio((state) => state.chats);
   const peers = useVelio((state) => state.peers);
   const bookings = useVelio((state) => state.bookings);
+  const blockedIds = useVelio((state) => state.blockedIds);
   const openThread = useVelio((state) => state.openThread);
   const closeSheet = useVelio((state) => state.closeSheet);
   const go = useVelio((state) => state.go);
@@ -616,10 +617,11 @@ export function InboxScreen() {
   // Include booked providers even if a thread was never seeded (e.g. older sessions).
   const bookingPeerIds = bookings
     .filter((item) => item.status === "accepted" || item.status === "enroute" || item.status === "scheduled" || item.status === "requested")
-    .map((item) => item.providerId);
+    .map((item) => item.providerId)
+    .filter((id) => !blockedIds.includes(id));
 
   const threadIds = Array.from(
-    new Set([...Object.keys(chats), ...Object.keys(peers), ...bookingPeerIds].filter(Boolean)),
+    new Set([...Object.keys(chats), ...Object.keys(peers), ...bookingPeerIds].filter((id) => Boolean(id) && !blockedIds.includes(id))),
   ).filter((id) => (chats[id]?.length ?? 0) > 0 || bookingPeerIds.includes(id));
 
   const threads = threadIds

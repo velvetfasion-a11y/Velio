@@ -27,6 +27,7 @@ import { HistoryCard } from "@/components/velio/history";
 import { VerifyIdScreen } from "@/components/velio/verify-id";
 import { GetPaidCard } from "@/components/velio/get-paid";
 import { openSupportSheet } from "@/components/velio/support-sheet";
+import { LegalDoc } from "@/components/velio/legal-sheet";
 import { ownBusiness, useVelio, type Booking, type SavedAddress } from "@/lib/velio/store";
 import { formatListingFromPrice, jobPriceDetail, overBudget, priceOrQuote } from "@/lib/velio/price";
 import { cn } from "@/lib/cn";
@@ -39,6 +40,7 @@ import type { AddressHit } from "@/lib/velio/geo";
 import { AddressSearch } from "@/components/velio/address-search";
 import { JobEditSheet } from "@/components/velio/job-edit-sheet";
 import { ProfileVisibilityChoice } from "@/components/velio/profile-visibility";
+import { SUPPORT_EMAIL } from "@/lib/velio/legal-entity";
 
 const faqs: { q: string; a: string; settings?: boolean }[] = [
   {
@@ -320,6 +322,9 @@ export function ProfileScreens() {
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [issue, setIssue] = useState("");
   const [legal, setLegal] = useState<"privacy" | "terms" | null>(null);
+  const blockedIds = useVelio((state) => state.blockedIds);
+  const identities = useVelio((state) => state.identities);
+  const peerNames = useVelio((state) => state.peers);
   const [confirm, setConfirm] = useState<"business" | "account" | null>(null);
   const [deleteWord, setDeleteWord] = useState("");
   const [noticeAsk, setNoticeAsk] = useState(false);
@@ -676,12 +681,9 @@ export function ProfileScreens() {
             <button type="button" onClick={() => setLegal(null)} className="text-[1rem] font-semibold text-muted">
               Tillbaka
             </button>
-            <h2 className="mt-3 font-serif text-[1.7rem] leading-none">{legal === "privacy" ? "Integritetspolicy" : "Användarvillkor"}</h2>
-            <p className="mt-3 text-[1rem] leading-relaxed text-muted">
-              {legal === "privacy"
-                ? "VELIO använder namn, telefon och e-post för att visa din profil och koppla dig till uppdrag. Plats används bara när du själv delar den, för att hitta jobb i ditt område. Under Inställningar kan du ta bort VELIO Business eller radera hela kontot från den här enheten."
-                : "Ett uppdrag gäller den tid och det pris som båda har bekräftat. Avbokning görs från uppdraget. Betalning sker med den metod som valts för jobbet. Du kan avsluta VELIO Business eller radera kontot när du vill, under Inställningar."}
-            </p>
+            <div className="mt-3">
+              <LegalDoc kind={legal} />
+            </div>
           </div>
         ) : (
           <div className="space-y-5">
@@ -809,6 +811,31 @@ export function ProfileScreens() {
               </div>
             </section>
 
+            {blockedIds.length ? (
+              <section>
+                <h2 className="mb-2 px-1 text-[0.8125rem] font-semibold tracking-wide text-muted">BLOCKERADE</h2>
+                <div className="divide-y divide-[#f0ebe6] overflow-hidden rounded-[1.4rem] border border-line bg-white">
+                  {blockedIds.map((id) => (
+                    <div key={id} className="flex items-center gap-3 px-4 py-3">
+                      <span className="min-w-0 flex-1 truncate text-[1rem]">{identities[id]?.publicName || peerNames[id]?.name || "Användare"}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void import("@/lib/firebase/cloud")
+                            .then((m) => m.unblockUser(id))
+                            .then(() => showToast("Avblockerad"))
+                            .catch(() => showToast("Det gick inte att spara. Försök igen."));
+                        }}
+                        className="min-h-11 px-2 text-[1rem] font-semibold text-brown"
+                      >
+                        Avblockera
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
             <section>
               <h2 className="mb-2 px-1 text-[0.8125rem] font-semibold tracking-wide text-muted">OM VELIO</h2>
               <div className="overflow-hidden rounded-[1.4rem] border border-line bg-white">
@@ -920,11 +947,11 @@ export function ProfileScreens() {
     return (
       <div className="px-5 pt-2 pb-8">
         <ScreenHeader title="Hjälp och support" />
-        <a href="mailto:hello@rense.se?subject=VELIO%20support" className="mb-5 flex min-h-14 items-center gap-3 rounded-[1.4rem] bg-ink px-4 py-3 text-white">
+        <a href={`mailto:${SUPPORT_EMAIL}?subject=VELIO%20support`} className="mb-5 flex min-h-14 items-center gap-3 rounded-[1.4rem] bg-ink px-4 py-3 text-white">
           <Mail className="size-5 shrink-0" />
           <span className="min-w-0 flex-1">
             <span className="block text-[1.0625rem] font-semibold">Behöver du hjälp?</span>
-            <span className="block text-[1rem]">Mejla oss på hello@rense.se</span>
+            <span className="block text-[1rem]">Mejla oss på {SUPPORT_EMAIL}</span>
           </span>
         </a>
         <h2 className="mb-2 px-1 text-[1rem] font-semibold tracking-wide text-muted">VANLIGA FRÅGOR</h2>
@@ -952,8 +979,8 @@ export function ProfileScreens() {
           })}
         </div>
         <h2 className="mt-5 mb-2 px-1 text-[1rem] font-semibold tracking-wide text-muted">MEJLA OSS</h2>
-        <a href="mailto:hello@rense.se?subject=VELIO%20support" className="flex min-h-14 items-center justify-between rounded-[1.4rem] border-2 border-ink bg-white px-4 py-3 text-[1.0625rem] font-semibold">
-          hello@rense.se
+        <a href={`mailto:${SUPPORT_EMAIL}?subject=VELIO%20support`} className="flex min-h-14 items-center justify-between rounded-[1.4rem] border-2 border-ink bg-white px-4 py-3 text-[1.0625rem] font-semibold">
+          {SUPPORT_EMAIL}
           <ChevronRight className="size-5" />
         </a>
         <p className="mt-2 px-1 text-[1rem] leading-snug text-ink">Vi svarar oftast samma vardag.</p>
@@ -1023,7 +1050,7 @@ export function ProfileScreens() {
     { icon: User, label: "Namn, telefon och e-post", note: "Ändra dina uppgifter, notiser och konto.", onClick: () => go("settings") },
     ...(own || listing ? [{ icon: Wallet, label: "Utbetalningar", note: "Pengar du har tjänat som utförare.", onClick: () => go("wallet") }] : []),
     { icon: CreditCard, label: "Så betalar du", onClick: () => go("payments") },
-    { icon: HelpCircle, label: "Hjälp och support", note: "Vanliga frågor, eller mejla hello@rense.se", onClick: () => go("help") },
+    { icon: HelpCircle, label: "Hjälp och support", note: `Vanliga frågor, eller mejla ${SUPPORT_EMAIL}`, onClick: () => go("help") },
     { icon: LogOut, label: "Logga ut", onClick: logout },
   ];
 

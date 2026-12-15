@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { FileText, Star, Bell, Heart, BadgeCheck, Shield, Calendar, MessageCircle, Clock, ChevronDown, ChevronRight, MapPin, Camera, Wrench, Navigation, ClipboardCheck, Car, Check, Coins, CreditCard, Send, Briefcase, Pencil, Ban, ClipboardList, Headphones, X, ShieldCheck, Receipt, type LucideIcon } from "lucide-react";
+import { FileText, Star, Bell, Heart, BadgeCheck, Shield, Calendar, MessageCircle, Clock, ChevronDown, ChevronRight, MapPin, Camera, Wrench, Navigation, ClipboardCheck, Car, Check, Coins, CreditCard, Send, Briefcase, Pencil, Ban, ClipboardList, Headphones, X, ShieldCheck, Receipt, UserX, type LucideIcon } from "lucide-react";
 import { kr, providerById, providerDescription, providerTradeNames, ratingLabel, serviceById, sortLabels, whenOptions, type SortKey } from "@/lib/velio/data";
 import { ownBusiness, useVelio, bookingStatusLabel, type Booking, type ChatCard, type ChatMsg, type PostedJob } from "@/lib/velio/store";
 import { priceOrQuote, formatKr, normalizeJobPrice, jobPriceCard, formatListingFromPrice, formatPriceWithUnit, formatServiceOfferPrice } from "@/lib/velio/price";
@@ -31,6 +31,7 @@ import { safeError } from "@/lib/velio/safe-error";
 import { nearestQuarter, TimeButtons } from "@/components/velio/time-buttons";
 import { ID_CHECK_EXPLAINER } from "@/lib/velio/id-check";
 import { jobStage } from "@/lib/velio/job-stage";
+import { SUPPORT_EMAIL } from "@/lib/velio/legal-entity";
 
 /**
  * One way into payment: the real Stripe PaymentSheet for the worker's offer.
@@ -677,6 +678,7 @@ export function ChatSheet() {
   const [draft, setDraft] = useState("");
   const [help, setHelp] = useState<null | "menu" | "report" | "detail" | "change" | "rebook" | "problem" | "sure" | "cancel">(null);
   const [cancelReason, setCancelReason] = useState("");
+  const [blockOpen, setBlockOpen] = useState(false);
   const [issue, setIssue] = useState("");
   const [note, setNote] = useState("");
   const [changeDate, setChangeDate] = useState<Date | null>(null);
@@ -735,6 +737,21 @@ export function ChatSheet() {
     { icon: MessageCircle, label: "Annat problem", id: "other" },
     { icon: Headphones, label: "Kundtjänst", id: "support" },
   ];
+  // "Rapportera problem" writes a report (reports collection, status open) that the admin API lists.
+  const sendReport = async (text: string) => {
+    const known = ["noshow", "late", "quality", "pay"] as const;
+    const picked = issues.find((item) => item.label === issue)?.id;
+    const reason = known.find((item) => item === picked) ?? "other";
+    try {
+      const { reportUser } = await import("@/lib/firebase/cloud");
+      await reportUser({ targetUid: provider.id, jobId: chatJob, reason, note: text || issue });
+      return true;
+    } catch (error) {
+      const { cloudErrorSv } = await import("@/lib/firebase/cloud");
+      showToast(cloudErrorSv(error));
+      return false;
+    }
+  };
 
   return (
     <div className="absolute inset-0 z-30 flex h-full flex-col overflow-hidden bg-white">
@@ -1042,9 +1059,16 @@ export function ChatSheet() {
                 <span className="flex-1 text-[1rem] font-semibold">Avboka</span>
               </button>
             ) : null}
+            {help === "menu" || help === "report" ? (
+              <button type="button" onClick={() => setBlockOpen(true)} className="mt-3 flex w-full items-center gap-3 rounded-[1.2rem] border border-line bg-white px-3 py-3.5 text-left">
+                <UserX className="size-5" strokeWidth={1.6} />
+                <span className="flex-1 text-[1rem]">Blockera</span>
+              </button>
+            ) : null}
+            {blockOpen ? <BlockSheet name={provider.name} onClose={() => setBlockOpen(false)} onDone={() => { setBlockOpen(false); setHelp(null); backToInbox(); }} /> : null}
             {help === "sure" ? (
               <div>
-                <p className="text-[1rem] leading-snug text-muted">Vill du avboka uppdraget på grund av: {issue}? Har du betalat? Mejla hello@rense.se.</p>
+                <p className="text-[1rem] leading-snug text-muted">Vill du avboka uppdraget på grund av: {issue}? Har du betalat? Mejla {SUPPORT_EMAIL}.</p>
                 <div className="mt-4 grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => { setNote(""); setHelp("problem"); }} className="rounded-full border border-line bg-white py-3 font-semibold">
                     Nej
@@ -1078,9 +1102,12 @@ export function ChatSheet() {
                     type="button"
                     onClick={() => {
                       if (!note.trim()) return showToast("Skriv något, eller hoppa över");
-                      showToast("Tack, vi har tagit emot det");
-                      setNote("");
-                      setHelp(null);
+                      void sendReport(note.trim()).then((sent) => {
+                        if (!sent) return;
+                        showToast("Tack, vi har tagit emot det");
+                        setNote("");
+                        setHelp(null);
+                      });
                     }}
                     className="rounded-full bg-brown py-3 font-semibold text-white"
                   >
@@ -1096,10 +1123,13 @@ export function ChatSheet() {
                 <button
                   type="button"
                   onClick={() => {
-                    appendChat(provider.id, { id: `report-${Date.now()}`, from: "me", text: note.trim() ? `${issue}: ${note.trim()}` : issue, time: "21:40" });
-                    setHelp(null);
-                    openSupportSheet(issue);
-                    showToast("Rapporten är skickad");
+                    void sendReport(note.trim()).then((sent) => {
+                      if (!sent) return;
+                      appendChat(provider.id, { id: `report-${Date.now()}`, from: "me", text: note.trim() ? `${issue}: ${note.trim()}` : issue, time: "21:40" });
+                      setHelp(null);
+                      openSupportSheet(issue);
+                      showToast("Rapporten är skickad");
+                    });
                   }}
                   className="mt-3 w-full rounded-full bg-brown py-3 font-semibold text-white"
                 >
@@ -1284,6 +1314,7 @@ function SyncedPeerChat({
   const scroller = useRef<HTMLDivElement>(null);
   const showToast = useVelio((state) => state.showToast);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [blockOpen, setBlockOpen] = useState(false);
   const [changeOpen, setChangeOpen] = useState(false);
   const [changeDate, setChangeDate] = useState<Date | null>(null);
   const [changeTime, setChangeTime] = useState("");
@@ -1408,9 +1439,11 @@ function SyncedPeerChat({
         <JobMenu
           onChange={() => { setChangePlace(""); setChangeAbout(""); setMenuOpen(false); setChangeOpen(true); }}
           onCancel={() => { setCancelReason(""); setMenuOpen(false); setCancelOpen(true); }}
+          onBlock={() => { setMenuOpen(false); setBlockOpen(true); }}
           onClose={() => setMenuOpen(false)}
         />
       ) : null}
+      {blockOpen ? <BlockSheet name={peerName} onClose={() => setBlockOpen(false)} onDone={onClose} /> : null}
       {changeOpen ? (
         <div className="absolute inset-0 z-20 flex flex-col justify-end bg-black/25" onClick={() => setChangeOpen(false)}>
           <div className="max-h-[88%] overflow-y-auto rounded-t-[1.6rem] bg-cream px-4 pt-3 pb-6" onClick={(event) => event.stopPropagation()}>
@@ -1529,6 +1562,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
   const [editingPrice, setEditingPrice] = useState(false);
   const [draft, setDraft] = useState("");
   const [moreOpen, setMoreOpen] = useState(false);
+  const [blockOpen, setBlockOpen] = useState(false);
   const [changeOpen, setChangeOpen] = useState(false);
   const [changeDate, setChangeDate] = useState<Date | null>(null);
   const [changeTime, setChangeTime] = useState("");
@@ -1972,9 +2006,11 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
         <JobMenu
           onChange={() => { setMoreOpen(false); setChangeOpen(true); }}
           onCancel={() => { setCancelReason(""); setMoreOpen(false); setCancelOpen(true); }}
+          onBlock={() => { setMoreOpen(false); setBlockOpen(true); }}
           onClose={() => setMoreOpen(false)}
         />
       ) : null}
+      {blockOpen ? <BlockSheet name={customerName} onClose={() => setBlockOpen(false)} onDone={onClose} /> : null}
       {changeOpen ? (
         <div className="absolute inset-0 z-20 flex flex-col justify-end bg-black/25" onClick={() => setChangeOpen(false)}>
           <div className="max-h-[88%] overflow-y-auto rounded-t-[1.6rem] bg-cream px-4 pt-3 pb-6" onClick={(event) => event.stopPropagation()}>
@@ -2049,7 +2085,49 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
   );
 }
 
-function JobMenu({ onChange, onCancel, onClose }: { onChange: () => void; onCancel: () => void; onClose: () => void }) {
+/** Asks once, then blocks. The rules stop the person from writing to you; the app hides their chat, offers and jobs. */
+function BlockSheet({ name, onClose, onDone }: { name: string; onClose: () => void; onDone: () => void }) {
+  const showToast = useVelio((state) => state.showToast);
+  const providerId = useVelio((state) => state.providerId);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="absolute inset-0 z-40 flex flex-col justify-end bg-black/25" onClick={onClose}>
+      <div className="rounded-t-[1.6rem] bg-cream px-4 pt-3 pb-6" onClick={(event) => event.stopPropagation()}>
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />
+        <h3 className="font-serif text-[1.7rem] leading-none">Blockera {name}?</h3>
+        <p className="mt-3 text-[1rem] leading-snug text-muted">Ni kan inte skriva till varandra.</p>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <button type="button" onClick={onClose} className="rounded-full border border-line bg-white py-3 font-semibold">
+            Avbryt
+          </button>
+          <button
+            type="button"
+            disabled={busy || !providerId}
+            onClick={async () => {
+              if (!providerId) return;
+              setBusy(true);
+              try {
+                const { blockUser } = await import("@/lib/firebase/cloud");
+                await blockUser(providerId);
+                showToast("Blockerad");
+                onDone();
+              } catch (error) {
+                const { cloudErrorSv } = await import("@/lib/firebase/cloud");
+                showToast(cloudErrorSv(error));
+                setBusy(false);
+              }
+            }}
+            className="rounded-full bg-red-800 py-3 font-semibold text-white disabled:opacity-60"
+          >
+            Blockera
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function JobMenu({ onChange, onCancel, onBlock, onClose }: { onChange: () => void; onCancel: () => void; onBlock: () => void; onClose: () => void }) {
   return (
     <div className="absolute inset-0 z-20 flex flex-col justify-end bg-black/25" onClick={onClose}>
       <div className="rounded-t-[1.6rem] bg-cream px-4 pt-3 pb-6" onClick={(event) => event.stopPropagation()}>
@@ -2063,6 +2141,10 @@ function JobMenu({ onChange, onCancel, onClose }: { onChange: () => void; onCanc
           <button type="button" onClick={onCancel} className="flex w-full items-center gap-3 border-t border-line px-3 py-3.5 text-left text-red-800">
             <Ban className="size-5" strokeWidth={1.6} />
             <span className="flex-1 text-[1rem] font-semibold">Avboka</span>
+          </button>
+          <button type="button" onClick={onBlock} className="flex w-full items-center gap-3 border-t border-line px-3 py-3.5 text-left">
+            <UserX className="size-5" strokeWidth={1.6} />
+            <span className="flex-1 text-[1rem]">Blockera</span>
           </button>
         </div>
       </div>
@@ -2138,7 +2220,7 @@ function CancelJobSheet({
     <div>
       <p className="text-[1rem] leading-relaxed text-muted">
         {locked
-          ? "Betalda uppdrag avbokas via hello@rense.se."
+          ? `Betalda uppdrag avbokas via ${SUPPORT_EMAIL}.`
           : "Den andra parten får ett meddelande."}
       </p>
       {locked ? null : (

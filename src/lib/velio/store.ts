@@ -562,6 +562,8 @@ type VelioState = {
   cards: PayCard[];
   cart: CartItem[];
   chats: Record<string, ChatMsg[]>;
+  /** People the signed-in user has blocked (blocks/{me}_{them}). Their chats, offers and jobs are hidden. */
+  blockedIds: string[];
   bookings: Booking[];
   invoices: VelioInvoice[];
   posted: PostedJob[];
@@ -837,6 +839,7 @@ export const useVelio = create<VelioState>()(
       cards: [],
       cart: seedCart,
       chats: {},
+      blockedIds: [],
       bookings: seedBookings,
       invoices: [],
       posted: [],

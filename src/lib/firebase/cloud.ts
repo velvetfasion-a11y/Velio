@@ -45,6 +45,7 @@ import {
   type ServiceId,
 } from "@/lib/velio/data";
 import { messageFromFirestore } from "@/lib/velio/chat-codec";
+import { TERMS_VERSION } from "@/lib/velio/legal-entity";
 import { jobPriceIsLocked, normalizeJobPrice, servicePriceType, type ServiceOffer, type ServicePriceType } from "@/lib/velio/price";
 import { useVelio, type ChatMsg, type PostedJob, type SavedAddress, type VelioInvoice } from "@/lib/velio/store";
 import { safeError } from "@/lib/velio/safe-error";
@@ -66,6 +67,9 @@ const unsubs: Unsubscribe[] = [];
 const messageUnsubs = new Map<string, Unsubscribe>();
 const chatByPeer = new Map<string, { id: string; jobId?: string }>();
 const jobBuffer = new Map<string, PostedJob>();
+/** People I have blocked. Hidden in the app; velio's rules stop them from writing to me. */
+const blockedPeers = new Set<string>();
+const threadCache = new Map<string, { thread: ChatMsg[]; fallbackName: string }>();
 /** Jobs the signed-in helper was assigned to. They are no longer open, so they need their own listener. */
 const workerJobIds = new Set<string>();
 let openJobsReady = false;
@@ -548,7 +552,7 @@ function scheduleJobCoords(id: string) {
 
 function emitJobs() {
   if (!openJobsReady || !ownJobsReady) return;
-  useVelio.setState({ posted: [...jobBuffer.values()] });
+  useVelio.setState({ posted: [...jobBuffer.values()].filter((job) => !job.ownerId || !blockedPeers.has(job.ownerId)) });
   void ensureIdentities([...jobBuffer.values()].map((job) => job.ownerId ?? ""));
 }
 
@@ -563,6 +567,34 @@ function offerFromDoc(id: string, data: DocumentData): CloudOffer {
     message: asString(data.message),
     status: status === "accepted" || status === "declined" || status === "withdrawn" ? status : "pending",
   };
+}
+
+/** Shows a chat in the app, unless the person is blocked. Blocked chats disappear from the inbox. */
+function publishThread(peer: string) {
+  const cached = threadCache.get(peer);
+  const state = useVelio.getState();
+  if (blockedPeers.has(peer)) {
+    if (!(peer in state.chats) && !(peer in state.peers)) return;
+    const chats = { ...state.chats };
+    const peers = { ...state.peers };
+    delete chats[peer];
+    delete peers[peer];
+    useVelio.setState({ chats, peers });
+    return;
+  }
+  if (!cached) return;
+  const known = state.directory.find((provider) => provider.id === peer);
+  useVelio.setState({
+    chats: { ...state.chats, [peer]: cached.thread },
+    peers: {
+      ...state.peers,
+      [peer]: state.peers[peer] ?? {
+        id: peer,
+        name: known?.name || state.identities[peer]?.publicName || cached.fallbackName,
+        providerId: known ? peer : null,
+      },
+    },
+  });
 }
 
 function rememberChat(peer: string, id: string, jobId?: string) {
@@ -594,6 +626,9 @@ export async function ensureAccount(user: User) {
         uid,
         displayName: first || NAME_PLACEHOLDER,
         accountType: "private",
+        // The sign-in screen says that continuing accepts the terms and the privacy policy.
+        termsVersion: TERMS_VERSION,
+        termsAcceptedAt: serverTimestamp(),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
@@ -632,6 +667,8 @@ export function stopCloudSession() {
   messageUnsubs.clear();
   chatByPeer.clear();
   jobBuffer.clear();
+  blockedPeers.clear();
+  threadCache.clear();
   workerJobIds.clear();
   coordFilled.clear();
   openJobsReady = false;
@@ -640,7 +677,7 @@ export function stopCloudSession() {
   reviewTotals.clear();
   useRatings.getState().reset();
   forgetIdentities();
-  useVelio.setState({ identities: {}, myIdentity: null, bookingParties: {}, firstName: null });
+  useVelio.setState({ identities: {}, myIdentity: null, bookingParties: {}, firstName: null, blockedIds: [] });
   ownOrgNumber = "";
   ownCompanyForm = "";
   setCloudActive(false);
@@ -819,7 +856,9 @@ export function startCloudSession(uid: string) {
 
   const offers = new Map<string, CloudOffer>();
   const emitOffers = () => {
-    useVelio.setState({ jobOffers: [...offers.values()] });
+    // Offers to or from someone I blocked are hidden.
+    const visible = [...offers.values()].filter((offer) => !blockedPeers.has(offer.ownerId) && !blockedPeers.has(offer.jobOwnerId));
+    useVelio.setState({ jobOffers: visible });
     void ensureIdentities([...offers.values()].flatMap((offer) => [offer.ownerId, offer.jobOwnerId]));
   };
   const takeOffers = (snap: { docs: { id: string; data: () => DocumentData }[] }, mine: "author" | "owner") => {
@@ -833,6 +872,23 @@ export function startCloudSession(uid: string) {
   unsubs.push(onSnapshot(query(collection(database, "offers"), where("ownerId", "==", uid)), (snap) => takeOffers(snap, "author")));
   unsubs.push(
     onSnapshot(query(collection(database, "offers"), where("jobOwnerId", "==", uid)), (snap) => takeOffers(snap, "owner")),
+  );
+
+  unsubs.push(
+    onSnapshot(
+      query(collection(database, "blocks"), where("blockerId", "==", uid)),
+      (snap) => {
+        const next = new Set(snap.docs.map((item) => asString(item.data().blockedId)).filter(Boolean));
+        const changed = new Set([...next, ...blockedPeers].filter((id) => next.has(id) !== blockedPeers.has(id)));
+        blockedPeers.clear();
+        for (const id of next) blockedPeers.add(id);
+        useVelio.setState({ blockedIds: [...next] });
+        for (const id of changed) publishThread(id);
+        emitOffers();
+        emitJobs();
+      },
+      () => undefined,
+    ),
   );
 
   unsubs.push(
@@ -906,19 +962,8 @@ export function startCloudSession(uid: string) {
                 const body = message.data();
                 return messageFromFirestore(message.id, body, asString(body.senderId) === uid, clock(body.createdAt));
               });
-              const state = useVelio.getState();
-              const known = state.directory.find((provider) => provider.id === peer);
-              useVelio.setState({
-                chats: { ...state.chats, [peer]: thread },
-                peers: {
-                  ...state.peers,
-                  [peer]: state.peers[peer] ?? {
-                    id: peer,
-                    name: known?.name || state.identities[peer]?.publicName || "Kontakt",
-                    providerId: known ? peer : null,
-                  },
-                },
-              });
+              threadCache.set(peer, { thread, fallbackName: "Kontakt" });
+              publishThread(peer);
             },
           );
           messageUnsubs.set(item.id, unsub);
@@ -1494,6 +1539,39 @@ export function chatForPeer(peerUid: string) {
   return chatByPeer.get(peerUid) ?? null;
 }
 
+/** Blocks a user. The rules then refuse their messages, new chats and offers to me, and my app hides them. */
+export async function blockUser(peerUid: string) {
+  const uid = uidOrThrow();
+  if (!peerUid || peerUid === uid) return;
+  await setDoc(doc(db(), "blocks", `${uid}_${peerUid}`), { blockerId: uid, blockedId: peerUid, createdAt: serverTimestamp() });
+}
+
+export async function unblockUser(peerUid: string) {
+  const uid = uidOrThrow();
+  await deleteDoc(doc(db(), "blocks", `${uid}_${peerUid}`));
+}
+
+export type ReportReason = "noshow" | "late" | "quality" | "pay" | "abuse" | "off_platform" | "other";
+
+/** Writes a report the admin can list (reports collection, status open). */
+export async function reportUser(input: { targetUid: string; jobId?: string; reason: ReportReason; note?: string }) {
+  const uid = uidOrThrow();
+  const payload: Record<string, unknown> = {
+    reporterId: uid,
+    targetType: "user",
+    targetId: input.targetUid.slice(0, 128),
+    targetUid: input.targetUid.slice(0, 128),
+    reason: input.reason,
+    status: "open",
+    createdAt: serverTimestamp(),
+  };
+  const job = realJobId(input.jobId);
+  if (job) payload.jobId = job;
+  const note = input.note?.trim().slice(0, 4000);
+  if (note) payload.note = note;
+  await addDoc(collection(db(), "reports"), payload);
+}
+
 export async function sendMissedCall(peerUid: string, callId: string) {
   const meta = chatByPeer.get(peerUid);
   if (!meta) return;
@@ -1794,6 +1872,8 @@ export async function makeCloudDefaultAddress(id: string) {
 export async function deleteMyCloudData() {
   const uid = uidOrThrow();
   const database = db();
+  const blocks = await getDocs(query(collection(database, "blocks"), where("blockerId", "==", uid)));
+  for (const item of blocks.docs) await deleteDoc(item.ref).catch(() => undefined);
   const chats = await getDocs(query(collection(database, "chats"), where("participantIds", "array-contains", uid)));
   for (const chat of chats.docs) {
     const messages = await getDocs(collection(database, "chats", chat.id, "messages"));

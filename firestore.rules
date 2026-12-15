@@ -388,7 +388,7 @@ service cloud.firestore {
 
     function isValidUser(data) {
       return hasRequiredFields(['uid', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'companyForm', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'stripeVerificationSessionId', 'verifiedName', 'verifiedNameSource', 'firstName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'guardian', 'youthApproval', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'companyForm', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'stripeVerificationSessionId', 'verifiedName', 'verifiedNameSource', 'firstName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'guardian', 'youthApproval', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'termsVersion', 'termsAcceptedAt', 'createdAt', 'updatedAt']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         isValidTimestamp(data.createdAt) &&
@@ -398,6 +398,8 @@ service cloud.firestore {
         isValidOptionalString(data, 'phone', 0, 32) &&
         isValidOptionalString(data, 'displayName', 1, 80) &&
         isValidOptionalString(data, 'firstName', 1, 40) &&
+        isValidOptionalString(data, 'termsVersion', 1, 20) &&
+        (!('termsAcceptedAt' in data) || isValidTimestamp(data.termsAcceptedAt)) &&
         (!('accountType' in data) || data.accountType in ['private', 'business']) &&
         isValidOptionalString(data, 'orgNumber', 0, 32) &&
         (!('companyForm' in data) || data.companyForm in ['aktiebolag', 'enskild_firma', 'handelsbolag', 'kommanditbolag', 'ekonomisk_forening']) &&
@@ -641,6 +643,22 @@ service cloud.firestore {
         (!('paidAt' in data) || isValidTimestamp(data.paidAt));
     }
 
+    // Blocking: blocks/{blockerId}_{blockedId}. A block stops the blocked person from starting a chat with, messaging,
+    // or sending offers to the blocker (and the blocker's own app hides them). The rule looks the block up by id, so
+    // nobody can read who blocked them.
+    function blockExists(blockerId, blockedId) {
+      return exists(/databases/$(database)/documents/blocks/$(blockerId + '_' + blockedId));
+    }
+
+    function blockedBetween(a, b) {
+      return blockExists(a, b) || blockExists(b, a);
+    }
+
+    function chatPeerOf(chatId) {
+      let ids = get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
+      return ids[0] == request.auth.uid ? ids[1] : ids[0];
+    }
+
     function isValidChat(data) {
       return hasRequiredFields(['participantIds', 'createdAt']) &&
         hasOnlyAllowedFields(['participantIds', 'jobId', 'createdAt', 'updatedAt']) &&
@@ -678,6 +696,7 @@ service cloud.firestore {
     function isValidNewChat(data) {
       return isValidChat(data) &&
         data.participantIds.size() == 2 &&
+        !blockedBetween(request.auth.uid, data.participantIds[0] == request.auth.uid ? data.participantIds[1] : data.participantIds[0]) &&
         data.participantIds[0] is string &&
         data.participantIds[1] is string &&
         data.participantIds[0] != data.participantIds[1] &&
@@ -1140,6 +1159,7 @@ service cloud.firestore {
       allow create: if isAuthenticated() && accountIsOpen() &&
         request.resource.data.ownerId == request.auth.uid &&
         request.resource.data.jobOwnerId != request.auth.uid &&
+        !blockedBetween(request.auth.uid, request.resource.data.jobOwnerId) &&
         exists(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)) &&
         get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data.ownerId == request.resource.data.jobOwnerId &&
         get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data.status == 'open' &&
@@ -1170,7 +1190,7 @@ service cloud.firestore {
       match /messages/{messageId} {
         allow read: if isAuthenticated() &&
           request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
-        allow create: if isChatMember(chatId) && isValidMessage(request.resource.data);
+        allow create: if isChatMember(chatId) && !blockedBetween(request.auth.uid, chatPeerOf(chatId)) && isValidMessage(request.resource.data);
         allow update: if isChatMember(chatId) && (canConfirmTime() || canMarkPaid(chatId) || canUpdateEnroute() || canAnswerBookingChange());
         allow delete: if isAuthenticated() &&
           resource.data.senderId == request.auth.uid &&
@@ -1331,6 +1351,22 @@ service cloud.firestore {
           isValidSupportMessage(request.resource.data);
         allow update, delete: if false;
       }
+    }
+
+    match /blocks/{blockId} {
+      allow read: if isAuthenticated() && (resource.data.blockerId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() &&
+        request.resource.data.keys().hasOnly(['blockerId', 'blockedId', 'createdAt']) &&
+        request.resource.data.keys().hasAll(['blockerId', 'blockedId', 'createdAt']) &&
+        request.resource.data.blockerId == request.auth.uid &&
+        request.resource.data.blockedId is string &&
+        request.resource.data.blockedId.size() >= 1 &&
+        request.resource.data.blockedId.size() <= 128 &&
+        request.resource.data.blockedId != request.auth.uid &&
+        blockId == request.auth.uid + '_' + request.resource.data.blockedId &&
+        isValidTimestamp(request.resource.data.createdAt);
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.blockerId == request.auth.uid;
     }
 
     match /reports/{reportId} {

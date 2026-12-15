@@ -3,6 +3,7 @@ import { preload } from "react-dom";
 import { BASE_PATH, href, seoCategories } from "@/lib/velio/seo";
 import { DownloadCta, DownloadSection, Faq, H2, PhoneMock, Points, Section, Steps, TextLink, WRAP } from "@/components/marketing/parts";
 import { MarketingShell } from "@/components/marketing/shell";
+import { SUPPORT_EMAIL } from "@/lib/velio/legal-entity";
 
 export const trustPoints = [
   { icon: <BadgeCheck className="size-6" aria-hidden="true" />, title: "ID-kontroll", body: "Alla gör en ID-kontroll innan de publicerar." },
@@ -17,7 +18,7 @@ export const homeFaq = [
   { q: "Är det säkert att betala?", a: "Ja. Betalningen går via Stripe. Hjälparen får pengarna först när du godkänt jobbet." },
   { q: "Hur vet jag att hjälparen är på riktigt?", a: "Hjälpare gör en ID-kontroll innan de publicerar sin profil. Du ser också betyg och omdömen." },
   { q: "Kan jag boka på webben?", a: "Ja, men appen är enklast. Där chattar du med hjälparen och får besked direkt." },
-  { q: "Hur får jag hjälp om något går fel?", a: "Skriv till hello@rense.se. Vi svarar så snart vi kan." },
+  { q: "Hur får jag hjälp om något går fel?", a: `Skriv till ${SUPPORT_EMAIL}. Vi svarar så snart vi kan.` },
 ];
 
 export function CategoryGrid({ limit = 8 }: { limit?: number }) {
@@ -122,8 +123,8 @@ export async function HomePage() {
         <Faq items={homeFaq} />
         <p className="mt-8 text-[1.0625rem]">
           Fler frågor? Skriv till{" "}
-          <a href="mailto:hello@rense.se" className="font-semibold underline underline-offset-4">
-            hello@rense.se
+          <a href={"mailto:" + SUPPORT_EMAIL} className="font-semibold underline underline-offset-4">
+            {SUPPORT_EMAIL}
           </a>
         </p>
       </Section>

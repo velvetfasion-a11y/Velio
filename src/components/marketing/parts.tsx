@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { ArrowRight, Check, ChevronDown, Smartphone } from "lucide-react";
 import { appHref, BASE_PATH, href } from "@/lib/velio/seo";
 import { APP_STORE_URL, notifyMailto, storeIsLive } from "@/lib/velio/app-store";
+import { SUPPORT_EMAIL } from "@/lib/velio/legal-entity";
 
 /** Server-rendered building blocks for the marketing pages. No client JS. */
 
@@ -73,8 +74,8 @@ export async function DownloadCta({ tone = "light", notify = false, qr = true, c
             <TextLink href={appHref()} tone={onDark ? "light" : "dark"}>
               Använd webbversionen så länge
             </TextLink>
-            {notify ? (
-              <a href={notifyMailto()} className={"inline-flex min-h-11 items-center text-[1.0625rem] underline underline-offset-4 " + (onDark ? "text-white/90" : "text-muted")}>
+            {notify && notifyMailto(SUPPORT_EMAIL) ? (
+              <a href={notifyMailto(SUPPORT_EMAIL) ?? ""} className={"inline-flex min-h-11 items-center text-[1.0625rem] underline underline-offset-4 " + (onDark ? "text-white/90" : "text-muted")}>
                 Få besked när appen är ute
               </a>
             ) : null}

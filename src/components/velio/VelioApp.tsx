@@ -9,6 +9,7 @@ import { unreadCount } from "@/components/velio/chat-chrome";
 import { Toast } from "@/components/velio/ui";
 import { paymentsConnected } from "@/lib/stripe/config";
 import { FirstNameSheet } from "@/components/velio/first-name";
+import { LegalHost } from "@/components/velio/legal-sheet";
 
 /*
  * Only the shell, Home and Toast ship in the first app chunk. Every other screen and sheet is its own
@@ -266,6 +267,7 @@ export function VelioApp() {
     // which Chrome counted as one huge layout shift (CLS 0.38–0.48 on /?app=1).
     <div key="app" className="flex min-h-dvh justify-center bg-stage md:items-center md:p-4">
       <div className={cn("velio-frame relative flex h-dvh w-full max-w-phone flex-col overflow-hidden bg-cream md:h-[calc(100dvh-2rem)] md:rounded-[2rem] md:shadow-2xl lg:max-w-5xl lg:rounded-[1.75rem] lg:shadow-[0_24px_60px_rgba(17,17,17,0.10)] xl:max-w-6xl", accountMode === "business" && "velio-biz")}>
+        <LegalHost />
         {!loggedIn && loginOpen ? (
           <LoginScreen key={loginOpen} start={loginOpen} onClose={closeLogin} />
         ) : (

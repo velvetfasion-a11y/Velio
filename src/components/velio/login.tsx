@@ -5,6 +5,7 @@ import { useVelio } from "@/lib/velio/store";
 import { firstNameOf } from "@/lib/velio/identity";
 import { isProductionHost, useBankIdConfigured } from "@/lib/velio/bankid-gate";
 import { BankIdLogin } from "@/components/velio/bankid-verify";
+import { openLegal } from "@/components/velio/legal-sheet";
 
 type Step = "methods" | "email" | "signup" | "bankid";
 
@@ -133,6 +134,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
                 <Method label="Logga in med e-post" onClick={() => { setLocalError(null); setStep("email"); }} icon={<MailMark />} disabled={busy} />
               </div>
             </div>
+            <Consent />
             <div className="mt-6 rounded-[1.4rem] border border-line bg-white/80 p-4 text-center">
               <p className="text-[1rem] text-ink">Ny på VELIO?</p>
               <button type="button" onClick={() => { setLocalError(null); setStep("signup"); }} className="mt-2 h-12 w-full rounded-full bg-brown text-[1rem] font-semibold text-white">
@@ -186,6 +188,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
             <button type="button" disabled={busy} onClick={() => void onEmail("up")} className="mt-5 h-12 w-full rounded-full bg-brown text-[1rem] font-semibold text-white disabled:opacity-60">
               {busy ? "Vänta…" : "Skapa konto"}
             </button>
+            <Consent />
             <button type="button" onClick={() => { setLocalError(null); setStep("email"); }} className="mt-3 h-11 w-full text-center text-[1rem] font-semibold text-ink underline">
               Har du redan ett konto? Logga in
             </button>
@@ -205,6 +208,19 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
         {localError || authError ? <p role="alert" className="mt-4 text-center text-[1rem] font-medium text-red-700">{localError || authError}</p> : null}
       </div>
     </div>
+  );
+}
+
+/** Consent line at account creation and sign-in. Both texts open in the app's own legal viewer. */
+function Consent() {
+  const link = "inline min-h-0 font-semibold text-ink underline";
+  return (
+    <p className="mt-4 text-center text-[1rem] leading-snug text-[#4A4038]">
+      Genom att fortsätta godkänner du våra{" "}
+      <button type="button" onClick={() => openLegal("terms")} className={link}>Användarvillkor</button>
+      {" "}och{" "}
+      <button type="button" onClick={() => openLegal("privacy")} className={link}>Integritetspolicy</button>
+    </p>
   );
 }
 

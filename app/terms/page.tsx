@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PublicPage, Prose } from "@/components/public/chrome";
 import { href } from "@/lib/velio/seo";
+import { LEGAL_UPDATED, SUPPORT_EMAIL, companyLine } from "@/lib/velio/legal-entity";
 
 export const metadata: Metadata = {
   title: "Användarvillkor",
@@ -14,18 +15,19 @@ export default function TermsPage() {
     <PublicPage>
       <Prose
         title="Användarvillkor"
-        updated="11 december 2026"
+        updated={LEGAL_UPDATED}
         lead="De här villkoren gäller när du använder velio.nu och Velio-appen, som kund eller som hjälpare. Genom att skapa ett konto godkänner du villkoren."
       >
         <h2>1. Velios roll</h2>
         <p>
-          Velio är en digital marknadsplats som kopplar ihop personer som behöver hjälp i hemmet (kunder) med personer och företag som utför uppdrag (hjälpare). Avtalet om själva uppdraget ingås direkt mellan kund och hjälpare. Velio är inte arbetsgivare åt hjälparna och utför inte uppdragen, men tillhandahåller tjänsten, betalningslösningen och supporten.
+          Velio drivs av {companyLine()}. Velio är en digital marknadsplats som kopplar ihop personer som behöver hjälp i hemmet (kunder) med personer och företag som utför uppdrag (hjälpare). Avtalet om själva uppdraget ingås direkt mellan kund och hjälpare. Velio är inte arbetsgivare åt hjälparna och utför inte uppdragen, men tillhandahåller tjänsten, betalningslösningen och supporten.
         </p>
 
         <h2>2. Konto</h2>
         <ul>
           <li>Du ansvarar för att uppgifterna i ditt konto är korrekta och för att hålla dina inloggningsuppgifter hemliga.</li>
           <li>Vissa funktioner, till exempel att boka eller publicera uppdrag, kan kräva att du verifierar dig med ID-handling och selfie (eller med BankID när det finns).</li>
+          <li>Kunder ska vara minst 16 år. För hjälpare under 18 år gäller reglerna i avsnitt 7.</li>
           <li>Du kan radera ditt konto när du vill under Inställningar i appen.</li>
         </ul>
 
@@ -39,7 +41,8 @@ export default function TermsPage() {
         <h2>4. Betalning</h2>
         <ul>
           <li>Betalning sker i appen via vår betalpartner Stripe. Kunden ser totalbeloppet, inklusive Velios serviceavgift, innan betalningen.</li>
-          <li>Hjälparen får betalt för det överenskomna beloppet via Stripe när uppdraget är genomfört. Hjälpare som tar emot utbetalningar måste lämna de uppgifter Stripe och svensk lag kräver.</li>
+          <li>Hjälparen får betalt för det överenskomna beloppet via Stripe när uppdraget är genomfört. Hjälpare som tar emot utbetalningar måste lämna de uppgifter Stripe och svensk lag kräver och godkänna <a href="https://stripe.com/se/legal/connect-account">Stripes avtal för anslutna konton (Connected Account Agreement)</a>.</li>
+          <li>Identitetskontrollen görs av Stripe (Stripe Identity). Se integritetspolicyn för vad som behandlas.</li>
           <li>Betalning för uppdrag som förmedlats via Velio ska ske genom Velio och inte vid sidan av tjänsten.</li>
         </ul>
 
@@ -67,6 +70,9 @@ export default function TermsPage() {
         <p>
           Var schysst och ärlig. Det är inte tillåtet att lämna falska uppgifter eller omdömen, trakassera andra användare, använda tjänsten för olagliga uppdrag eller försöka kringgå betalningen. Velio kan pausa eller stänga konton som bryter mot villkoren.
         </p>
+        <p>
+          Du kan blockera en användare och rapportera problem direkt i chatten. En blockerad användare kan inte skriva till dig eller skicka offerter på dina uppdrag.
+        </p>
 
         <h2>9. Ansvarsbegränsning</h2>
         <p>
@@ -85,7 +91,9 @@ export default function TermsPage() {
         </p>
 
         <h2>Kontakt</h2>
-        <p>Frågor om villkoren skickar du via Hjälp &amp; support i appen.</p>
+        <p>
+          Frågor om villkoren skickar du till <a href={"mailto:" + SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a> eller via <strong>Hjälp &amp; support</strong> i appen under Profil.
+        </p>
       </Prose>
     </PublicPage>
   );

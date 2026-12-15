@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { notifyMailto, storeIsLive, SUPPORT_EMAIL } from "../src/lib/velio/app-store.ts";
+import { notifyMailto, storeIsLive } from "../src/lib/velio/app-store.ts";
+import { SUPPORT_EMAIL } from "../src/lib/velio/legal-entity.ts";
 
 test("the store link counts as live only when it is a real https link", () => {
   assert.equal(storeIsLive(""), false);
@@ -14,8 +15,9 @@ test("the store link counts as live only when it is a real https link", () => {
 test("until the app is released the config constant is empty, so no made-up App Store link ships", () => {
   const src = readFileSync(new URL("../src/lib/velio/app-store.ts", import.meta.url), "utf8");
   assert.match(src, /const APP_STORE_URL_CONFIG = "";/);
-  assert.equal(SUPPORT_EMAIL, "hello@rense.se");
-  assert.match(notifyMailto(), /^mailto:hello@rense\.se\?subject=/);
+  assert.equal(SUPPORT_EMAIL, "contact@velio.nu");
+  assert.match(notifyMailto(SUPPORT_EMAIL) ?? "", /^mailto:contact@velio\.nu\?subject=/);
+  assert.equal(notifyMailto(""), null);
 });
 
 test("the iOS app still opens the app UI at /: the boot script and the gate honour data-velio=app", () => {

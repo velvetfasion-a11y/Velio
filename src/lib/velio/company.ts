@@ -1,5 +1,9 @@
 import { paymentsApiBase } from "@/lib/stripe/config";
 
+// Legal entity, support email and terms version live in legal-entity.ts (no imports, so server pages and node tests can load it).
+// Re-exported here so company.ts is the one place to look.
+export * from "./legal-entity";
+
 /** Swedish bolagsformer. Enskild firma is a sole proprietorship; the rest are legal entities. */
 export const COMPANY_FORMS = [
   { id: "aktiebolag", label: "Aktiebolag" },

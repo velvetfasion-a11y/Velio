@@ -10,15 +10,16 @@ const APP_STORE_URL_CONFIG = "";
 
 export const APP_STORE_URL = (process.env.NEXT_PUBLIC_APP_STORE_URL || APP_STORE_URL_CONFIG).trim();
 
-export const SUPPORT_EMAIL = "hello@rense.se";
-
 /** True only for a real https link. Anything else counts as "not released yet". */
 export function storeIsLive(url: string = APP_STORE_URL): boolean {
   return /^https:\/\/[^\s]+$/.test(url);
 }
 
-export function notifyMailto(): string {
+/** mailto link for "notify me", or null while VELIO has no support email set (the link is then left out). */
+export function notifyMailto(email: string): string | null {
+  const to = email.trim();
+  if (!to) return null;
   const subject = encodeURIComponent("Meddela mig när VELIO finns i App Store");
   const body = encodeURIComponent("Hej! Meddela mig när VELIO-appen finns i App Store.");
-  return `mailto:${SUPPORT_EMAIL}?subject=${subject}&body=${body}`;
+  return `mailto:${to}?subject=${subject}&body=${body}`;
 }
