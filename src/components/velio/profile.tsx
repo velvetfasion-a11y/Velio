@@ -339,7 +339,7 @@ export function ProfileScreens() {
           <SecurePayNote />
         </div>
         <p className="mb-3 text-[1rem] leading-snug text-ink">
-          Du väljer sätt när du betalar. Inget behöver sparas i förväg.
+          Du väljer när du betalar.
         </p>
         <div className="mb-4 space-y-2">
           {[

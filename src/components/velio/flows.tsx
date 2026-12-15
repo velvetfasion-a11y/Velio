@@ -22,7 +22,7 @@ import { openCallSheet } from "@/components/velio/call-host";
 import { openSupportSheet } from "@/components/velio/support-sheet";
 import { MissedCallCard } from "@/components/velio/call-screen";
 import { MISSED_CALL_TEXT } from "@/lib/calls/ice";
-import { nothingPaidYetSentence, payNowSentence, paymentsConnected, quoteBreakdown, sek } from "@/lib/stripe/config";
+import { nothingPaidYetSentence, paymentsConnected, quoteBreakdown, sek } from "@/lib/stripe/config";
 import { companyFormLabel, publicOrgNumber } from "@/lib/velio/company";
 import { ExtraChargesPanel } from "@/components/velio/extra-charges";
 import { isDirectBookingKey, sectionOf, splitSections, type ThreadSection } from "@/lib/velio/threads";
@@ -1237,12 +1237,12 @@ function PendingOfferBar({ peerId, peerName }: { peerId: string; peerName: strin
   const [confirmDecline, setConfirmDecline] = useState(false);
   const offer = jobOffers.find((item) => item.status === "pending" && item.ownerId === peerId && item.jobOwnerId === accountId && item.amount > 0);
   if (!offer) return null;
-  const { work, fee, total } = quoteBreakdown(offer.amount);
+  const { work, total } = quoteBreakdown(offer.amount);
   return (
     <div className="border-b border-[#FDE68A] bg-[#FFFBEB] px-4 py-3">
       <p className="text-[1.0625rem] font-semibold text-[#111111]">Offert från {peerName}: {sek(work)}</p>
       <p className="mt-1 text-[1rem] leading-snug text-[#4B5563]">
-        Totalt {sek(total)} med serviceavgift {sek(fee)}.
+        Totalt {sek(total)}
       </p>
       {confirmDecline ? (
         <div className="mt-3">
