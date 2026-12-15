@@ -296,6 +296,7 @@ export async function notifyJobStatus(db, jobId, actorUid, deps = {}) {
   const status = String(job.status || "");
   const title = jobTitle(job);
   let note = null;
+  let notes = {};
   let to = [];
   if (status === "assigned" && worker) {
     to = [worker];
@@ -304,8 +305,12 @@ export async function notifyJobStatus(db, jobId, actorUid, deps = {}) {
     to = [owner];
     note = { title: "Uppdraget är klart", body: (await displayName(db, worker)) + " har markerat " + title + " som klart. Bekräfta i appen." };
   } else if (status === "completed" && worker) {
-    to = [worker];
-    note = { title: "Uppdraget är avslutat", body: "Kunden har bekräftat " + title + ". Utbetalningen är på väg." };
+    // Both sides are asked for a rating (lib/ratings.js). The one who approved is the actor and gets the prompt in the app instead.
+    to = [worker, owner];
+    note = { title: "Uppdraget är avslutat", body: "Kunden har bekräftat " + title + ". Utbetalningen är på väg. Betygsätt kunden i appen." };
+    notes = {
+      [owner]: { title: "Hur gick det?", body: "Betygsätt " + (await displayName(db, worker)) + " för " + title + "." },
+    };
   } else if (status === "cancelled") {
     to = [owner, worker];
     note = { title: "Bokningen är avbokad", body: title.charAt(0).toUpperCase() + title.slice(1) + " har avbokats." };
@@ -316,7 +321,7 @@ export async function notifyJobStatus(db, jobId, actorUid, deps = {}) {
   const peerFor = (uid) => (uid === owner ? worker : owner);
   let sent = 0;
   for (const uid of recipients) {
-    const result = await pushToUsers(db, [uid], { ...note, actorUid, thread: jobId, data: { kind: "job", jobId, peer: peerFor(uid) || "" } }, deps);
+    const result = await pushToUsers(db, [uid], { ...(notes[uid] || note), actorUid, thread: jobId, data: { kind: "job", jobId, peer: peerFor(uid) || "" } }, deps);
     sent += result.sent || 0;
   }
   return { sent };

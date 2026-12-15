@@ -93,11 +93,10 @@ test("full legal names are readable only by the customer and the booked worker",
   await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), "jobs", "paid1", "private", "parties")));
 });
 
-test("a review carries the reviewer's public short name, not a typed name", async () => {
+test("reviews are written by velio-api only: no client can create, change or delete one", async () => {
   const cust = env.authenticatedContext("cust").firestore();
   const review = (name) => ({ reviewerId: "cust", workerId: "w1", rating: 5, reviewerName: name, createdAt: T, updatedAt: T });
-  await assertSucceeds(setDoc(doc(cust, "reviews", "cust_w1"), review("Anna S.")));
-  await assertSucceeds(setDoc(doc(cust, "reviews", "cust_w1"), review("Anna")));
-  await assertFails(setDoc(doc(cust, "reviews", "cust_w1"), review("Anna Svensson")));
-  await assertFails(setDoc(doc(cust, "reviews", "cust_w1"), review("Kalle")));
+  await assertFails(setDoc(doc(cust, "reviews", "cust_w1"), review("Anna S.")));
+  await assertFails(setDoc(doc(cust, "reviews", "j1_customer"), review("Anna S.")));
+  await assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), "reviews", "j1_customer")));
 });

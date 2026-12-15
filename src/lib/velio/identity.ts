@@ -16,8 +16,12 @@ export type PublicIdentity = {
   /** ISO date, YYYY-MM-DD. */
   memberSince: string;
   completedJobs: number;
+  /** What customers gave this person as a helper. */
   ratingAvg: number;
   ratingCount: number;
+  /** What workers gave this person as a customer. The only thing shown about a customer besides the name. */
+  customerRatingAvg: number;
+  customerRatingCount: number;
 };
 
 export type BookingParties = { customerName: string; workerName: string };
@@ -72,7 +76,21 @@ export function identityFromData(uid: string, data: Record<string, unknown>): Pu
     completedJobs: Math.max(0, Math.round(num(data.completedJobs))),
     ratingAvg: num(data.ratingAvg),
     ratingCount: Math.max(0, Math.round(num(data.ratingCount))),
+    customerRatingAvg: num(data.customerRatingAvg),
+    customerRatingCount: Math.max(0, Math.round(num(data.customerRatingCount))),
   };
+}
+
+/** "4,8 (5)". Empty until somebody has rated. Never "0,0 (0)". */
+export function ratingSummary(avg: number, count: number) {
+  if (!count || !avg) return "";
+  return avg.toLocaleString("sv-SE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " (" + count + ")";
+}
+
+/** What workers think of this person as a customer, for a request card: "★ 4,8 (5)". */
+export function customerRatingLabel(identity: Pick<PublicIdentity, "customerRatingAvg" | "customerRatingCount"> | null | undefined) {
+  const text = identity ? ratingSummary(identity.customerRatingAvg, identity.customerRatingCount) : "";
+  return text ? "★ " + text : "";
 }
 
 /** "Medlem sedan mars 2026". Empty when unknown. */

@@ -93,6 +93,11 @@ export function manageConnectAccount() {
   return post<{ url: string }>("/api/connect/account", { action: "manage" });
 }
 
+/** After a job is completed each side rates the other once: 1 to 5 stars and an optional short comment. */
+export function submitRating(jobId: string, stars: number, comment = "") {
+  return post<{ ok: boolean; stars: number }>("/api/support/ratings/submit", { jobId, stars, comment });
+}
+
 export function releasePayout(jobId: string) {
   return post<{ payoutStatus: string }>("/api/release-payout", { jobId });
 }

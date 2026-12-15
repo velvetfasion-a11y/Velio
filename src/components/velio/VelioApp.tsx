@@ -38,6 +38,7 @@ const LoginScreen = dynamic(() => loadLogin().then((m) => m.LoginScreen), { ssr:
 const BusinessHome = dynamic(() => loadBusinessHome().then((m) => m.BusinessHome), { ssr: false });
 const PaymentSheet = dynamic(() => loadPayment().then((m) => m.PaymentSheet), { ssr: false });
 const CallHost = dynamic(() => loadCallHost().then((m) => m.CallHost), { ssr: false });
+const RatingHost = dynamic(() => import("@/components/velio/rating-prompt").then((m) => m.RatingHost), { ssr: false });
 const SupportHost = dynamic(() => loadSupport().then((m) => m.SupportHost), { ssr: false });
 const BankIdSheet = dynamic(() => loadFlows().then((m) => m.BankIdSheet), { ssr: false });
 const BankIdGateSheet = dynamic(() => loadFlows().then((m) => m.BankIdGateSheet), { ssr: false });
@@ -351,6 +352,7 @@ export function VelioApp() {
             {sheet === "onboard" ? <BusinessSetup /> : null}
             <HomeSheets />
             <CallHost />
+            <RatingHost />
             <SupportHost />
             {checkoutOpen && checkout ? (
               <PaymentSheet

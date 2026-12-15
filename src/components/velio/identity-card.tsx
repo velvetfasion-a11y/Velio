@@ -3,7 +3,7 @@
 import { useEffect, type ReactNode } from "react";
 import { BadgeCheck, ShieldAlert, Star } from "lucide-react";
 import { ensureIdentities } from "@/lib/firebase/identity-cloud";
-import { completedJobsLabel, formatOrgNumber, memberSinceLabel, type PublicIdentity } from "@/lib/velio/identity";
+import { completedJobsLabel, formatOrgNumber, memberSinceLabel, ratingSummary, type PublicIdentity } from "@/lib/velio/identity";
 import { useVelio } from "@/lib/velio/store";
 
 /** Loads another person's public card (publicIdentity/{uid}) once. Null until it arrives or when there is none. */
@@ -50,10 +50,10 @@ export function CustomerCard({ uid }: { uid: string | null | undefined }) {
       </div>
       <p className="mt-1 text-muted">{memberSinceLabel(identity.memberSince) || "Ny medlem"}</p>
       <p className="text-muted">{completedJobsLabel(identity.completedJobs)}</p>
-      {identity.ratingCount > 0 ? (
-        <p className="mt-1 inline-flex items-center gap-1 text-muted">
-          <Star className="size-3.5 fill-current" aria-hidden="true" />
-          {identity.ratingAvg.toFixed(1)} ({identity.ratingCount})
+      {ratingSummary(identity.customerRatingAvg, identity.customerRatingCount) ? (
+        <p className="mt-1 inline-flex items-center gap-1.5 text-[1rem] font-semibold" aria-label="Betyg som kund">
+          <Star className="size-4 fill-gold text-gold" aria-hidden="true" />
+          {ratingSummary(identity.customerRatingAvg, identity.customerRatingCount)}
         </p>
       ) : null}
     </div>

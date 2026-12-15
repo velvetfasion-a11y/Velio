@@ -549,28 +549,6 @@ service cloud.firestore {
           (data.work.size() < 4 || isPhotoData(data.work[3]))));
     }
 
-    // Public review: display name, stars and short text only. No email, phone or ID.
-    function isValidReview(data, reviewId) {
-      return hasRequiredFields(['reviewerId', 'workerId', 'rating', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['reviewerId', 'workerId', 'rating', 'text', 'reviewerName', 'jobId', 'createdAt', 'updatedAt']) &&
-        data.reviewerId == request.auth.uid &&
-        data.workerId is string &&
-        data.workerId.size() >= 1 &&
-        data.workerId.size() <= 128 &&
-        data.workerId != request.auth.uid &&
-        reviewId == request.auth.uid + '_' + data.workerId &&
-        data.rating is int &&
-        data.rating >= 1 &&
-        data.rating <= 5 &&
-        isValidOptionalString(data, 'text', 0, 1000) &&
-        isValidOptionalString(data, 'reviewerName', 0, 80) &&
-        (!('reviewerName' in data) || data.reviewerName == '' || (hasPublicIdentity() &&
-          (data.reviewerName == publicIdentityDoc(request.auth.uid).shortName || data.reviewerName == publicIdentityDoc(request.auth.uid).shortName.split(' ')[0]))) &&
-        isValidOptionalString(data, 'jobId', 0, 128) &&
-        isValidTimestamp(data.createdAt) &&
-        isValidTimestamp(data.updatedAt);
-    }
-
     function isValidBusinessUpdate(data) {
       return isValidBusiness(data) &&
         // idVerified is the public BankID badge, written only by the BankID API (Admin SDK).
@@ -1384,13 +1362,21 @@ service cloud.firestore {
       allow delete: if isOwner(userId);
     }
 
+    // Public reviews of a worker: stars, a short text and the reviewer's short name. Written only by velio-api
+    // (stripe-api/lib/ratings.js) when a customer rates a completed job, so nobody can write, change or delete one from the app.
     match /reviews/{reviewId} {
       allow read: if true;
-      allow create: if isAuthenticated() && isValidReview(request.resource.data, reviewId);
-      allow update: if isAuthenticated() && resource.data.reviewerId == request.auth.uid &&
-        isValidReview(request.resource.data, reviewId) &&
-        request.resource.data.createdAt == resource.data.createdAt;
-      allow delete: if isAuthenticated() && resource.data.reviewerId == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    // Two-way ratings ledger, one document per side per job: ratings/{jobId}_customer and ratings/{jobId}_worker.
+    // Written only by velio-api, which checks that the writer is that side of a completed job and that the side has not rated yet.
+    // Readable by the person who gave the rating (the app uses it to know which jobs still wait for a rating).
+    // A worker's rating of a customer is never readable by the customer or anyone else: there is no customer profile.
+    // The averages live in publicIdentity/{uid}: ratingAvg/ratingCount (as a helper), customerRatingAvg/customerRatingCount (as a customer).
+    match /ratings/{ratingId} {
+      allow read: if isAuthenticated() && (resource.data.raterId == request.auth.uid || isAdmin());
+      allow create, update, delete: if false;
     }
 
     match /payouts/{payoutId} {

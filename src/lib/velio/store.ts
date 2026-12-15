@@ -39,6 +39,7 @@ import { isCloudActive, setPreferCustomer } from "@/lib/firebase/session";
 import { emptyWallet, type WalletState } from "@/lib/velio/wallet";
 import { isPersonnummerShaped, type CompanyFormId } from "@/lib/velio/company";
 import { hasLiveIdentity, liveIdentityPublishToast } from "@/lib/velio/identity-label";
+import { useRatings } from "@/lib/velio/ratings";
 import { firstNameOf, type BookingParties, type PublicIdentity } from "@/lib/velio/identity";
 import type { ServiceOffer, ServicePriceType } from "@/lib/velio/price";
 
@@ -2042,16 +2043,6 @@ export const useVelio = create<VelioState>()(
             : get().bookings,
         });
         get().showToast(tip > 0 ? `Tack! ${kr(tip)} i dricks är skickat.` : "Tack för betyget");
-        if (providerId && get().loggedIn && isCloudActive()) {
-          void (async () => {
-            try {
-              const { saveCloudReview } = await import("@/lib/firebase/cloud");
-              await saveCloudReview({ workerId: providerId, rating, reviewerName: get().myIdentity?.shortName || firstNameOf(get().profile.name) });
-            } catch {
-              get().showToast("Betyget sparades bara på den här enheten");
-            }
-          })();
-        }
       },
       finishOnboard: (listing) => {
         if (!get().idVerified) {
@@ -2310,6 +2301,8 @@ export const useVelio = create<VelioState>()(
           try {
             const { completeCloudJob } = await import("@/lib/firebase/cloud");
             await completeCloudJob(jobId);
+            // Approved: ask for the rating right away (it opens as soon as the finished job reaches this phone).
+            useRatings.getState().open(jobId);
             try {
               const { releasePayout } = await import("@/lib/stripe/api");
               await releasePayout(jobId);

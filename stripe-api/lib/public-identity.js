@@ -90,6 +90,9 @@ export function buildPublicIdentity({ uid, user = {}, existing = {}, stats = {},
     completedJobs: Math.max(0, Math.round(Number(stats.completedJobs ?? existing.completedJobs) || 0)),
     ratingAvg: stats.ratingAvg != null ? Math.round(Number(stats.ratingAvg) * 10) / 10 : Number(existing.ratingAvg) || 0,
     ratingCount: Math.max(0, Math.round(Number(stats.ratingCount ?? existing.ratingCount) || 0)),
+    // What workers have given this person as a customer. There is no public customer profile: only these two numbers.
+    customerRatingAvg: stats.customerRatingAvg != null ? Math.round(Number(stats.customerRatingAvg) * 10) / 10 : Number(existing.customerRatingAvg) || 0,
+    customerRatingCount: Math.max(0, Math.round(Number(stats.customerRatingCount ?? existing.customerRatingCount) || 0)),
   };
   if (kind === "company") {
     out.companyName = savedCompany;
@@ -119,7 +122,17 @@ async function readStats(db, uid) {
   } catch {
     /* Keep the previous numbers. */
   }
-  return { completedJobs: completed, ratingAvg, ratingCount };
+  let customerRatingAvg;
+  let customerRatingCount;
+  try {
+    const given = await db.collection("ratings").where("rateeId", "==", uid).limit(500).get();
+    const stars = given.docs.filter((doc) => doc.data().raterRole === "worker").map((doc) => Number(doc.data().stars)).filter((value) => value >= 1 && value <= 5);
+    customerRatingCount = stars.length;
+    customerRatingAvg = stars.length ? stars.reduce((sum, value) => sum + value, 0) / stars.length : 0;
+  } catch {
+    /* Keep the previous numbers. */
+  }
+  return { completedJobs: completed, ratingAvg, ratingCount, customerRatingAvg, customerRatingCount };
 }
 
 /** profiles.displayName and businesses.companyName always carry publicName. Clients cannot set them (rules). */

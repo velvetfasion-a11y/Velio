@@ -5,6 +5,7 @@ import { stripeClient } from "./stripe.js";
 import { PayoutAmountError, payoutAmountOre, workerPartOfRefundOre } from "./money.js";
 import { transferPaidExtras } from "./extra-charges.js";
 import { safeRefresh } from "./public-identity.js";
+import { notifyJobStatus, safePush } from "./push.js";
 
 const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
 export const AUTO_RELEASE_MS = 48 * 60 * 60 * 1000;
@@ -81,6 +82,8 @@ export async function releaseDuePayouts(now = Date.now(), deps = {}) {
     );
     await safeRefresh(db, job.ownerId);
     await safeRefresh(db, job.workerId || job.assignedWorkerId);
+    // Nobody tapped approve: both sides hear that it is finished and are asked for a rating.
+    await safePush(() => notifyJobStatus(db, doc.id, ""));
     // The customer already had 48h to object, so no extra 3h wait.
     results.push({ ...(await transferJob(stripe, db, doc.id, job)), autoReleased: true });
   }

@@ -22,6 +22,8 @@ import {
 import { firebaseAuth, firebaseDb } from "@/lib/firebase/client";
 import { errorCode, takeSignupName } from "@/lib/firebase/auth";
 import { ensureIdentities, forgetIdentities, syncPublicIdentity, watchOwnIdentity } from "@/lib/firebase/identity-cloud";
+import { watchRatings } from "@/lib/firebase/ratings-cloud";
+import { useRatings } from "@/lib/velio/ratings";
 import { firstNameOf, unshout } from "@/lib/velio/identity";
 import { setCloudActive, setPreferCustomer, prefersCustomer } from "@/lib/firebase/session";
 import { notifyPush } from "@/lib/velio/push";
@@ -350,27 +352,7 @@ export async function loadOwnPhotos(uid: string): Promise<StoredPhotos | null> {
   }
 }
 
-/** One public review per customer and helper. Updating replaces the earlier stars. */
-export async function saveCloudReview(input: { workerId: string; rating: number; text?: string; reviewerName?: string; jobId?: string }) {
-  const uid = uidOrThrow();
-  if (input.workerId === uid) throw new Error("Du kan inte betygsätta dig själv.");
-  const ref = doc(db(), "reviews", `${uid}_${input.workerId}`);
-  const existing = await getDoc(ref).catch(() => null);
-  const payload: Record<string, unknown> = {
-    reviewerId: uid,
-    workerId: input.workerId,
-    rating: Math.min(5, Math.max(1, Math.round(input.rating))),
-    createdAt: existing?.exists() ? existing.data().createdAt : serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  };
-  const text = input.text?.trim().slice(0, 1000);
-  if (text) payload.text = text;
-  // The reviewer's public short name ("Anna S."), as the rules require.
-  const name = useVelio.getState().myIdentity?.shortName || firstNameOf(input.reviewerName);
-  if (name) payload.reviewerName = name.slice(0, 80);
-  if (input.jobId) payload.jobId = input.jobId.slice(0, 128);
-  await setDoc(ref, payload);
-}
+/** Ratings are stored by velio-api after a job is completed (stripe-api/lib/ratings.js, src/lib/stripe/api.ts submitRating). The app cannot write reviews. */
 
 function emitDirectory(raw: Provider[]) {
   lastDirectory = raw;
@@ -656,6 +638,7 @@ export function stopCloudSession() {
   ownJobsReady = false;
   lastDirectory = [];
   reviewTotals.clear();
+  useRatings.getState().reset();
   forgetIdentities();
   useVelio.setState({ identities: {}, myIdentity: null, bookingParties: {}, firstName: null });
   ownOrgNumber = "";
@@ -770,6 +753,7 @@ export function startCloudSession(uid: string) {
   );
 
   watchReviews();
+  unsubs.push(...watchRatings(uid));
   void loadOwnPhotos(uid).then((stored) => {
     if (stored?.avatar && firebaseAuth().currentUser?.uid === uid) {
       useVelio.setState({ profile: { ...useVelio.getState().profile, avatar: stored.avatar } });

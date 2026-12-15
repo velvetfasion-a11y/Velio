@@ -9,6 +9,7 @@ import { AppHeader } from "@/components/velio/header";
 import { ProfilePhoto } from "@/components/velio/ui";
 import { cn } from "@/lib/cn";
 import { asset } from "@/lib/velio/asset";
+import { customerRatingLabel } from "@/lib/velio/identity";
 import { badgeFor, bizPrice } from "@/lib/velio/category-badge";
 import { JobMap } from "@/components/velio/osm-map";
 
@@ -190,7 +191,13 @@ export function BusinessHome() {
           title: job.text,
           place: job.address,
           when: job.when,
-          tag: identities[job.ownerId ?? ""]?.verified ? (identities[job.ownerId ?? ""]?.shortName || "Kund") + " · Verifierad" : identities[job.ownerId ?? ""]?.shortName || job.ownerName || "Kund",
+          tag: [
+            identities[job.ownerId ?? ""]?.shortName || job.ownerName || "Kund",
+            customerRatingLabel(identities[job.ownerId ?? ""]),
+            identities[job.ownerId ?? ""]?.verified ? "Verifierad" : "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
           price: jobPriceCard(job),
           priceDetail: jobPriceDetail(job),
           category: serviceById(job.serviceId)?.name ?? "Uppdrag",

@@ -32,7 +32,8 @@ import { formatListingFromPrice, jobPriceDetail, overBudget, priceOrQuote } from
 import { cn } from "@/lib/cn";
 import { badgeFor } from "@/lib/velio/category-badge";
 import { liveIdentityLabel } from "@/lib/velio/identity-label";
-import { Btn, ProfilePhoto, ScreenHeader, SecurePayNote } from "@/components/velio/ui";
+import { Btn, ProfilePhoto, RatingOrNew, ScreenHeader, SecurePayNote } from "@/components/velio/ui";
+import { RateJobButton } from "@/components/velio/rating-prompt";
 import { asset } from "@/lib/velio/asset";
 import type { AddressHit } from "@/lib/velio/geo";
 import { AddressSearch } from "@/components/velio/address-search";
@@ -496,11 +497,20 @@ export function ProfileScreens() {
                         Markera som klart
                       </button>
                     ) : null}
+                    {job.status === "completed" ? <RateJobButton jobId={job.id} /> : null}
                     <div className="mt-2 space-y-2">
                       {jobOffers
                         .filter((offer) => offer.jobId === job.id)
                         .map((offer) => (
                           <div key={offer.id} className="rounded-2xl bg-sand px-3 py-2">
+                            {(() => {
+                              const worker = directory.find((person) => person.id === offer.ownerId);
+                              return worker && worker.reviews > 0 && worker.rating > 0 ? (
+                                <p className="mb-0.5 flex items-center gap-1.5 text-[1rem] font-semibold">
+                                  {worker.name.split(" ")[0]} <RatingOrNew rating={worker.rating} reviews={worker.reviews} />
+                                </p>
+                              ) : null;
+                            })()}
                             <p className="text-[1rem] font-semibold">
                               Offert {priceOrQuote(offer.amount)}
                               <span className="ml-2 font-medium text-muted">

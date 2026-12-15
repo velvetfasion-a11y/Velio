@@ -13,7 +13,7 @@ import { Bubble, ChatComposer, ChatHeader, DayDivider, PinnedJobStrip, StripActi
 import { cn } from "@/lib/cn";
 import { AppHeader } from "@/components/velio/header";
 import { CityMap } from "@/components/velio/osm-map";
-import { BottomSheet, Btn, FullScreen } from "@/components/velio/ui";
+import { BottomSheet, Btn, FullScreen, RatingOrNew } from "@/components/velio/ui";
 import { IdentityChoice } from "@/components/velio/identity-choice";
 import { liveIdentityLabel } from "@/lib/velio/identity-label";
 import { cancelBankIdGate, resumeBankIdGate, runWithBankId } from "@/lib/velio/bankid-gate";
@@ -1234,6 +1234,7 @@ function PendingOfferBar({ peerId, peerName }: { peerId: string; peerName: strin
   const jobOffers = useVelio((state) => state.jobOffers);
   const openCheckout = useVelio((state) => state.openCheckout);
   const declineOffer = useVelio((state) => state.declineOffer);
+  const worker = useVelio((state) => state.directory.find((person) => person.id === peerId));
   const [confirmDecline, setConfirmDecline] = useState(false);
   const offer = jobOffers.find((item) => item.status === "pending" && item.ownerId === peerId && item.jobOwnerId === accountId && item.amount > 0);
   if (!offer) return null;
@@ -1241,6 +1242,7 @@ function PendingOfferBar({ peerId, peerName }: { peerId: string; peerName: strin
   return (
     <div className="border-b border-[#FDE68A] bg-[#FFFBEB] px-4 py-3">
       <p className="text-[1.0625rem] font-semibold text-[#111111]">Offert från {peerName}: {sek(work)}</p>
+      {worker && worker.reviews > 0 && worker.rating > 0 ? <p className="mt-0.5 text-[1rem] font-semibold"><RatingOrNew rating={worker.rating} reviews={worker.reviews} /></p> : null}
       <p className="mt-1 text-[1rem] leading-snug text-[#4B5563]">
         Totalt {sek(total)}
       </p>
