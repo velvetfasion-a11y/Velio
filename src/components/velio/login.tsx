@@ -60,13 +60,12 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
         setHint("Om adressen finns hos oss skickar vi en länk för att välja ett nytt lösenord.");
         return;
       }
-      if (mode === "up") {
-        if (!firstNameOf(name)) {
-          setLocalError("Skriv ditt förnamn.");
-          return;
-        }
-        await signUpWithEmail(chosen, password, firstNameOf(name));
+      if (mode === "up" && !firstNameOf(name)) {
+        setLocalError("Skriv ditt förnamn.");
+        return;
       }
+      // Keep this as one if/else on one line each: scripts/patch-google-auth.mjs in the iOS wrapper matches the bundled shape.
+      if (mode === "up") await signUpWithEmail(chosen, password, name);
       else await signInWithEmail(chosen, password);
     } catch (error) {
       setLocalError(authErrorSv(error));
