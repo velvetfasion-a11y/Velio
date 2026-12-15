@@ -329,6 +329,12 @@ html[data-velio="app"] #velio-boot {
   display: block;
 }
 
+/* Download calls to action belong to the public web pages only: hidden inside the iOS app and the web app. */
+html[data-velio="app"] .web-only,
+html[data-velio-native] .web-only {
+  display: none !important;
+}
+
 /* Long-form public pages (privacy, terms, about). */
 .velio-prose h2 {
   margin-top: 2.25rem;

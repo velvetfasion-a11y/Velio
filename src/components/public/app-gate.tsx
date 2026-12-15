@@ -77,3 +77,8 @@ export function AppGate({ children }: { children: ReactNode }) {
     </>
   );
 }
+
+/** The app UI on its own route (/app/): the same app as inside the iOS shell and behind the gate, with no marketing page in front. */
+export function AppEntry() {
+  return <VelioApp />;
+}

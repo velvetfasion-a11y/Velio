@@ -53,7 +53,7 @@ export default function AboutPage() {
         </p>
         <p>
           <a href={appHref()} className="velio-cta">
-            Öppna Velio
+            Öppna webbversionen
           </a>
         </p>
       </Prose>

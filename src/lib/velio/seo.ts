@@ -20,9 +20,9 @@ export function absolute(path: string) {
   return `${SITE_URL}${href(path)}`;
 }
 
-/** Opens the app on a category. VelioApp reads ?tjanst= once and strips it. */
+/** Web version of the app (secondary to downloading the app). VelioApp reads ?tjanst= once and strips it. */
 export function appHref(serviceId?: string) {
-  return `${BASE_PATH}/?${serviceId ? `tjanst=${encodeURIComponent(serviceId)}` : "app=1"}`;
+  return `${BASE_PATH}/app/${serviceId ? `?tjanst=${encodeURIComponent(serviceId)}` : ""}`;
 }
 
 type RawCategory = (typeof catalog.categories)[number];
@@ -145,7 +145,7 @@ export function kr(value: number) {
 
 /** Public routes that belong in sitemap.xml. Internal routes (admin, checkout, samtal) never do. */
 export function sitemapPaths() {
-  return ["/", "/about", "/privacy", "/terms", ...allSeoPages().map((page) => `/${page.slug}`)];
+  return ["/", "/fa-hjalp", "/tjana-pengar", "/ladda-ner", "/about", "/privacy", "/terms", ...allSeoPages().map((page) => `/${page.slug}`)];
 }
 
 export function organizationJsonLd() {

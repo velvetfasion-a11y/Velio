@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { appHref, href, seoAreas, seoCategories } from "@/lib/velio/seo";
+import { downloadHref } from "@/components/marketing/parts";
 
 /** Server-rendered chrome for public, indexable pages. No client JS. */
 
@@ -9,22 +10,34 @@ export function JsonLd({ data }: { data: Record<string, unknown> | Record<string
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: json }} />;
 }
 
-export function PublicHeader() {
+export function PublicHeader({ wide = false }: { wide?: boolean }) {
+  const inner = wide ? "max-w-6xl" : "max-w-5xl";
+  const link = "min-h-11 items-center rounded-full px-3 text-[1rem] font-semibold text-ink hover:bg-soft";
   return (
     <header className="velio-safe-pad sticky top-0 z-20 border-b border-line bg-white/95 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-5">
-        <a href={href("/")} className="font-serif text-[1.45rem] font-semibold tracking-[0.28em] text-ink" aria-label="Velio startsida">
+      <div className={"mx-auto flex h-16 items-center justify-between gap-3 px-5 " + inner}>
+        <a href={href("/")} className="font-serif text-[1.45rem] font-semibold tracking-[0.28em] text-ink" aria-label="VELIO startsida">
           VELIO
         </a>
-        <nav aria-label="Huvudmeny" className="flex items-center gap-1 text-[14px] font-medium">
-          <a href={`${href("/")}#tjanster`} className="hidden rounded-full px-3 py-2 text-muted hover:text-ink sm:inline-block">
-            Tjänster
+        <nav aria-label="Huvudmeny" className="flex items-center gap-0.5">
+          <a href={href("/fa-hjalp")} className={link + " inline-flex"}>
+            Få hjälp
           </a>
-          <a href={href("/about")} className="hidden rounded-full px-3 py-2 text-muted hover:text-ink sm:inline-block">
-            Om Velio
+          <a href={href("/tjana-pengar")} className={link + " inline-flex"}>
+            <span className="sm:hidden">Tjäna</span>
+            <span className="hidden sm:inline">Tjäna pengar</span>
           </a>
-          <a href={appHref()} data-enter-app="" className="rounded-full bg-ink px-4 py-2 font-semibold text-white">
-            Öppna Velio
+          <a href={href("/") + "#sa-funkar-det"} className={link + " hidden lg:inline-flex"}>
+            Så funkar det
+          </a>
+          <a href={href("/") + "#fragor"} className={link + " hidden lg:inline-flex"}>
+            Frågor
+          </a>
+          <a href={appHref()} className="web-only ml-2 hidden min-h-11 items-center px-3 text-[1rem] text-muted underline underline-offset-4 xl:inline-flex">
+            Boka på webben
+          </a>
+          <a href={downloadHref()} className="web-only ml-1 hidden min-h-11 items-center rounded-full bg-ink px-5 text-[1rem] font-semibold text-white md:inline-flex">
+            Ladda ner appen
           </a>
         </nav>
       </div>
@@ -32,25 +45,49 @@ export function PublicHeader() {
   );
 }
 
-export function PublicFooter() {
+export function PublicFooter({ wide = false }: { wide?: boolean }) {
+  const inner = wide ? "max-w-6xl" : "max-w-5xl";
   const popular = seoCategories.slice(0, 8);
-  const local = seoAreas.slice(0, 6).map((area) => ({ slug: `stadning-${area.slug}`, label: `Städning ${area.prep}` }));
+  const local = seoAreas.slice(0, 6).map((area) => ({ slug: "stadning-" + area.slug, label: "Städning " + area.prep }));
+  const a = "inline-flex min-h-11 items-center hover:text-ink hover:underline";
   return (
-    <footer className="border-t border-line bg-soft text-[14px] text-muted">
-      <div className="mx-auto grid max-w-5xl gap-8 px-5 py-10 sm:grid-cols-4">
+    <footer className="border-t border-line bg-soft text-[1rem] text-muted">
+      <div className={"mx-auto grid gap-8 px-5 py-12 sm:grid-cols-2 lg:grid-cols-5 " + inner}>
         <div>
           <p className="font-serif text-[1.3rem] font-semibold tracking-[0.28em] text-ink">VELIO</p>
-          <p className="mt-3 leading-relaxed">Boka pålitlig hemhjälp i ditt område.</p>
+          <p className="mt-3 leading-relaxed">Hjälp hemma. Direkt i appen.</p>
           <p className="mt-3">
-            <a href="https://velio.nu" className="text-ink underline-offset-2 hover:underline">
-              velio.nu
+            <a href="mailto:hello@rense.se" className="inline-flex min-h-11 items-center font-semibold text-ink underline underline-offset-4">
+              hello@rense.se
             </a>
           </p>
         </div>
+        <FooterColumn title="Appen">
+          <li>
+            <a href={downloadHref()} className={a + " web-only"}>
+              Ladda ner appen
+            </a>
+          </li>
+          <li>
+            <a href={href("/fa-hjalp")} className={a}>
+              Få hjälp
+            </a>
+          </li>
+          <li>
+            <a href={href("/tjana-pengar")} className={a}>
+              Tjäna pengar med VELIO
+            </a>
+          </li>
+          <li>
+            <a href={appHref()} className={a + " web-only"}>
+              Boka på webben
+            </a>
+          </li>
+        </FooterColumn>
         <FooterColumn title="Tjänster">
           {popular.map((category) => (
             <li key={category.slug}>
-              <a href={href(category.slug)} className="hover:text-ink">
+              <a href={href(category.slug)} className={a}>
                 {category.name}
               </a>
             </li>
@@ -59,42 +96,37 @@ export function PublicFooter() {
         <FooterColumn title="I Stockholm">
           {local.map((item) => (
             <li key={item.slug}>
-              <a href={href(item.slug)} className="hover:text-ink">
+              <a href={href(item.slug)} className={a}>
                 {item.label}
               </a>
             </li>
           ))}
         </FooterColumn>
-        <FooterColumn title="Velio">
+        <FooterColumn title="VELIO">
           <li>
-            <a href={href("/about")} className="hover:text-ink">
-              Om Velio
+            <a href={href("/about")} className={a}>
+              Om VELIO
             </a>
           </li>
           <li>
-            <a href={href("/privacy")} className="hover:text-ink">
+            <a href={href("/privacy")} className={a}>
               Integritetspolicy
             </a>
           </li>
           <li>
-            <a href={href("/terms")} className="hover:text-ink">
+            <a href={href("/terms")} className={a}>
               Användarvillkor
             </a>
           </li>
           <li>
-            <a href={href("/krediter")} className="hover:text-ink">
+            <a href={href("/krediter")} className={a}>
               Bildkällor
-            </a>
-          </li>
-          <li>
-            <a href={appHref()} data-enter-app="" className="hover:text-ink">
-              Logga in
             </a>
           </li>
         </FooterColumn>
       </div>
       <div className="border-t border-line">
-        <p className="mx-auto max-w-5xl px-5 py-5 text-[13px]">© {new Date().getFullYear()} Velio · velio.nu</p>
+        <p className={"mx-auto px-5 py-5 pb-24 text-[1rem] md:pb-5 " + inner}>© {new Date().getFullYear()} VELIO · velio.nu</p>
       </div>
     </footer>
   );
@@ -103,18 +135,18 @@ export function PublicFooter() {
 function FooterColumn({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
-      <p className="text-[12px] font-semibold tracking-wide text-ink uppercase">{title}</p>
+      <p className="text-[1rem] font-semibold tracking-wide text-ink uppercase">{title}</p>
       <ul className="mt-3 space-y-2">{children}</ul>
     </div>
   );
 }
 
-export function PublicPage({ children }: { children: ReactNode }) {
+export function PublicPage({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   return (
     <div className="flex min-h-dvh flex-col bg-white text-ink">
-      <PublicHeader />
+      <PublicHeader wide={wide} />
       <main className="flex-1">{children}</main>
-      <PublicFooter />
+      <PublicFooter wide={wide} />
     </div>
   );
 }

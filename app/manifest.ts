@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "VELIO",
     short_name: "VELIO",
     description: "VELIO — boka elektriker, städning och andra tjänster nära dig.",
-    start_url: `${basePath}/`,
+    start_url: `${basePath}/app/`,
     scope: `${basePath}/`,
     display: "standalone",
     background_color: "#FAF8F5",

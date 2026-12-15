@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { JsonLd, PublicPage } from "@/components/public/chrome";
+import { downloadHref } from "@/components/marketing/parts";
 import {
   absolute,
   allSeoPages,
@@ -129,11 +130,11 @@ export default async function SeoLandingPage({ params }: { params: Promise<{ slu
             <h1 className="ios-title mt-3 text-[2.3rem] sm:text-[3rem]">{text.h1}</h1>
             <p className="mt-4 text-[1.0625rem] leading-relaxed text-muted">{text.lead}</p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <a href={appHref(category.id)} className="inline-flex h-12 items-center rounded-full bg-ink px-6 text-[1rem] font-semibold text-white">
-                Se hjälpare {area ? area.prep : "nära dig"}
+              <a href={downloadHref()} className="web-only inline-flex min-h-12 items-center rounded-full bg-ink px-6 text-[1rem] font-semibold text-white">
+                Ladda ner appen
               </a>
-              <a href={appHref()} className="inline-flex h-12 items-center rounded-full border border-line px-6 text-[1rem] font-semibold">
-                Öppna Velio
+              <a href={appHref(category.id)} className="inline-flex min-h-12 items-center rounded-full border border-line px-6 text-[1rem] font-semibold">
+                Boka på webben
               </a>
             </div>
           </div>
