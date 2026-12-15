@@ -1,7 +1,8 @@
 name: iOS TestFlight
 
 # Compile check (no signing, no upload) on pushes to ios-testflight.
-# TestFlight release (archive, upload, wait, internal tester) only when a tag
+# TestFlight release (archive with the stored distribution certificate, upload,
+# wait, internal tester) only when a tag
 # like testflight-1 is pushed or the workflow is run manually.
 # It never submits anything for App Store review.
 on:
@@ -91,6 +92,39 @@ jobs:
           cache: npm
       - run: npm ci
 
+      - name: Install stored signing certificate and App Store profile
+        # Reuses one Apple Distribution certificate from GitHub secrets, so CI never creates new certificates.
+        env:
+          IOS_DIST_P12: ${{ secrets.IOS_DIST_P12 }}
+          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          IOS_APPSTORE_PROFILE: ${{ secrets.IOS_APPSTORE_PROFILE }}
+        run: |
+          set -euo pipefail
+          for k in IOS_DIST_P12 IOS_DIST_P12_PASSWORD IOS_APPSTORE_PROFILE; do
+            [ -n "${!k}" ] || { echo "::error::Missing secret $k"; exit 1; }
+          done
+          KC="$RUNNER_TEMP/velio-signing.keychain-db"
+          KC_PASS="$(uuidgen)"
+          security create-keychain -p "$KC_PASS" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KC_PASS" "$KC"
+          printf '%s' "$IOS_DIST_P12" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security import "$RUNNER_TEMP/dist.p12" -k "$KC" -P "$IOS_DIST_P12_PASSWORD" -A -t cert -f pkcs12
+          rm -f "$RUNNER_TEMP/dist.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$KC" > /dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          PP="$RUNNER_TEMP/appstore.mobileprovision"
+          printf '%s' "$IOS_APPSTORE_PROFILE" | base64 --decode > "$PP"
+          security cms -D -i "$PP" > "$RUNNER_TEMP/pp.plist"
+          UUID=$(/usr/libexec/PlistBuddy -c 'Print UUID' "$RUNNER_TEMP/pp.plist")
+          NAME=$(/usr/libexec/PlistBuddy -c 'Print Name' "$RUNNER_TEMP/pp.plist")
+          for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$d"; cp "$PP" "$d/$UUID.mobileprovision"
+          done
+          echo "SIGNING_KEYCHAIN=$KC" >> "$GITHUB_ENV"
+          echo "PROFILE_NAME=$NAME" >> "$GITHUB_ENV"
+          security find-identity -v -p codesigning "$KC" | grep -q "Apple Distribution" || { echo "::error::No Apple Distribution identity in the keychain"; exit 1; }
+
       - name: Preflight (bundle ID and app record)
         run: node scripts/asc.mjs preflight
 
@@ -100,15 +134,15 @@ jobs:
 
       - run: npm run sync
 
+      - name: Manual signing for the App target (CI checkout only)
+        run: node scripts/ci-manual-signing.mjs "$PROFILE_NAME" "$APPLE_TEAM_ID"
+
       - name: Archive
         run: |
           set -o pipefail
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/VELIO.xcarchive" \
             -derivedDataPath ios/DerivedData \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
             PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
             MARKETING_VERSION="$MARKETING_VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             archive | tail -n 60
@@ -123,7 +157,9 @@ jobs:
             <key>method</key><string>app-store-connect</string>
             <key>destination</key><string>upload</string>
             <key>teamID</key><string>${APPLE_TEAM_ID}</string>
-            <key>signingStyle</key><string>automatic</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key><dict><key>${BUNDLE_ID}</key><string>${PROFILE_NAME}</string></dict>
             <key>uploadSymbols</key><true/>
             <key>manageAppVersionAndBuildNumber</key><false/>
           </dict></plist>
@@ -139,6 +175,8 @@ jobs:
       - name: Internal testing group and tester
         run: node scripts/asc.mjs testers
 
-      - name: Remove API key
+      - name: Remove API key and signing keychain
         if: always()
-        run: rm -rf "$RUNNER_TEMP/asc"
+        run: |
+          rm -rf "$RUNNER_TEMP/asc" "$RUNNER_TEMP/appstore.mobileprovision" "$RUNNER_TEMP/pp.plist"
+          [ -z "${SIGNING_KEYCHAIN:-}" ] || security delete-keychain "$SIGNING_KEYCHAIN" || true
