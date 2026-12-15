@@ -225,7 +225,7 @@ export function WorkAreaSheet({ label, radiusKm, onClose }: { label: string; rad
       setQuery("");
       setHits([]);
     } catch {
-      setNote("Platsen kunde inte hämtas. Sök efter en ort i stället, eller slå på platstjänster för VELIO.");
+      setNote("Platsen kunde inte hämtas. Sök efter en ort i stället.");
     } finally {
       setLocating(false);
     }

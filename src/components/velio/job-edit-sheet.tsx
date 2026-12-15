@@ -92,7 +92,7 @@ export function JobEditSheet({ job, onClose }: { job: PostedJob; onClose: () => 
         <p className="mb-3 text-[1rem] text-muted">{service?.name ?? "Uppdrag"}</p>
 
         {!editable ? (
-          <p className="mb-3 rounded-2xl bg-sand px-3 py-2 text-[1rem]">Det här uppdraget är avslutat och kan inte längre redigeras.</p>
+          <p className="mb-3 rounded-2xl bg-sand px-3 py-2 text-[1rem]">Uppdraget är avslutat och kan inte ändras.</p>
         ) : null}
 
         {service?.subcategories?.length ? (
@@ -177,7 +177,7 @@ export function JobEditSheet({ job, onClose }: { job: PostedJob; onClose: () => 
         <div className="mb-4">
           <p className="mb-1.5 text-[1rem] font-semibold">Pris</p>
           {priceLocked ? (
-            <p className="rounded-2xl bg-sand px-3 py-2 text-[1rem]">Priset är låst efter betalning. Använd tillägg vid behov.</p>
+            <p className="rounded-2xl bg-sand px-3 py-2 text-[1rem]">Priset är låst efter betalning.</p>
           ) : (
             <>
               <div className="grid grid-cols-2 gap-1 rounded-[1.15rem] bg-sand p-1">

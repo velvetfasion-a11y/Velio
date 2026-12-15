@@ -8,7 +8,7 @@ import { nearestQuarter } from "../src/lib/velio/quarter.ts";
 
 test("one exact total: job price plus 10 % fee, the same number the server charges", () => {
   assert.deepEqual(quoteBreakdown(900), { work: 900, fee: 90, total: 990 });
-  assert.equal(payNowSentence(990, "Anna"), "Du betalar 990 kr nu. Pengarna går till Anna först när du godkänt jobbet.");
+  assert.equal(payNowSentence(990, "Anna"), "Pengarna går till Anna när du godkänt jobbet.");
   assert.match(nothingPaidYetSentence("Anna"), /^Du betalar inget nu\./);
 });
 

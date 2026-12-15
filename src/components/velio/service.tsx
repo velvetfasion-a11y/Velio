@@ -386,7 +386,7 @@ export function ServiceScreen() {
                 <>
                   <p className="text-[1.0625rem] font-semibold text-ink">Inga utförare här ännu</p>
                   <p className="mt-1 text-[1rem] leading-relaxed text-ink">
-                    Lägg upp ditt uppdrag i stället. Då kan utförare i närheten se det och skicka dig ett pris.
+                    Lägg upp ditt uppdrag i stället.
                   </p>
                   <button
                     type="button"
@@ -406,7 +406,7 @@ export function ServiceScreen() {
                     ))}
                   </div>
                   <p className="text-[1.0625rem] font-bold text-ink">Ingen utförare passar ditt val just nu</p>
-                  <p className="mt-1 text-[1rem] leading-relaxed text-ink">Lägg upp ditt uppdrag. Då kan utförare i närheten se det och skicka dig ett pris.</p>
+                  <p className="mt-1 text-[1rem] leading-relaxed text-ink">Lägg upp ditt uppdrag så får du pris från utförare nära dig.</p>
                   <button
                     type="button"
                     onClick={() => setSheet("job")}

@@ -333,7 +333,7 @@ export function BusinessSetup() {
           <p className="text-[0.8125rem] font-semibold tracking-[0.22em] text-brown">VELIO BUSINESS</p>
           <h1 className="ios-title mt-3 text-[2.15rem] leading-none">Ta emot uppdrag. Få betalt när kunden godkänt jobbet.</h1>
           <p className="mt-4 text-[1rem] leading-relaxed text-muted">
-            Några korta steg. Du granskar din profil innan du publicerar.
+            Några korta steg.
           </p>
         </div>
         <div className="px-5 pt-2 pb-4">
@@ -357,7 +357,7 @@ export function BusinessSetup() {
           Tillbaka
         </button>
         <h1 className="ios-title mt-4 text-[1.85rem]">ID-handling och selfie</h1>
-        <p className="mt-3 text-[1rem] leading-relaxed text-muted">Använd pass, körkort eller nationellt ID-kort, och en selfie som tas i kameran.</p>
+        <p className="mt-3 text-[1rem] leading-relaxed text-muted">Pass, körkort eller ID-kort och en selfie.</p>
         <div className="mt-4">
           <StripeIdentityVerify onVerified={() => setIdentityVia("document")} />
         </div>
@@ -386,30 +386,30 @@ export function BusinessSetup() {
 
   const subtitle =
     step === "identity"
-      ? "Använd pass, körkort eller ID-kort och en live-selfie."
+      ? "Pass, körkort eller ID-kort och en selfie."
         : step === "org"
-        ? "Välj bolagsform. Aktiebolag har organisationsnummer. Enskild firma använder ditt personnummer, även om Bolagsverket inte har firman."
+        ? "Välj bolagsform."
         : step === "person"
           ? idVerified
             ? idMethod === "stripe_identity"
-              ? "Identiteten är verifierad med ID-handling och selfie. Personnumret visas inte för kunder."
-              : "BankID har redan bekräftat din identitet. Personnumret sparas krypterat och visas inte för kunder."
-            : "Personnumret sparas inte i det här formuläret. Gör ID-kontrollen (legitimation och selfie). Du kan också göra den senare."
+              ? "Identiteten är verifierad."
+              : "Identiteten är verifierad med BankID."
+            : "Gör ID-kontrollen (legitimation och selfie)."
           : step === "trades"
-            ? "Välj upp till tre. Förslagen på nästa steg följer det du väljer."
+            ? "Välj upp till tre."
             : step === "price"
-              ? "Förvalen är på. Ändra priset om ditt skiljer sig."
+              ? "Ändra priset om det behövs."
               : step === "area"
-                ? "Kunder inom radien kan hitta dig. Kartan är OpenStreetMap."
+                ? "Kunder inom radien kan hitta dig."
                 : step === "photo"
-                  ? "Valfritt. Bilden syns på profilen när du publicerar."
+                  ? "Valfritt."
                   : step === "work"
-                    ? "Valfritt. Högst fyra bilder. De sparas när du publicerar."
+                    ? "Valfritt. Högst fyra bilder."
                     : idVerified
                       ? idMethod === "stripe_identity"
                         ? "Profilen publiceras som verifierad med ID-handling."
                         : "Profilen publiceras som verifierad med BankID."
-                      : "Identiteten är inte verifierad ännu. Du kan publicera profilen och verifiera senare.";
+                      : "Identiteten är inte verifierad än.";
 
   return (
     <div className="absolute inset-0 z-40 flex flex-col bg-cream">
@@ -434,7 +434,7 @@ export function BusinessSetup() {
             <IdentityChoice
               onStripeVerified={() => setIdentityVia("document")}
               onBankIdVerified={() => setIdentityVia("bankid")}
-              stripeHint="Pass, körkort eller ID-kort. Kameran tar en live-selfie. Bilderna sparas inte i VELIO."
+              stripeHint="Pass, körkort eller ID-kort och en selfie."
             />
           ) : null}
 
@@ -463,8 +463,8 @@ export function BusinessSetup() {
             <div className="space-y-3">
               <p className="rounded-2xl bg-sand px-3 py-3 text-[1rem] leading-relaxed">
                 {idMethod === "stripe_identity"
-                  ? "Identiteten är verifierad med ID-handling och selfie. Personnumret visas inte för kunder."
-                  : "Personnumret är verifierat med BankID. Det sparas krypterat på servern och visas aldrig för kunder."}
+                  ? "Identiteten är verifierad."
+                  : "Verifierad med BankID."}
               </p>
             </div>
           ) : null}
@@ -472,7 +472,7 @@ export function BusinessSetup() {
           {step === "person" && !idVerified ? (
             <div className="space-y-3">
               <p className="rounded-2xl bg-sand px-3 py-3 text-[1rem] leading-relaxed">
-                Skriv inte personnumret här. En ID-handling med selfie kopplar identiteten till dig.
+                Skriv inte personnumret här.
               </p>
               <IdentityChoice
                 onStripeVerified={() => setIdentityVia("document")}
@@ -483,7 +483,7 @@ export function BusinessSetup() {
 
           {step === "trades" ? (
             <div className="space-y-2">
-            <p className="text-[1rem] text-muted">Välj Annat om du vill ta uppdrag som inte passar de andra tjänsterna. Högst tre tjänster.</p>
+            <p className="text-[1rem] text-muted">Välj högst tre tjänster.</p>
             <div className="grid grid-cols-2 gap-2">
               {services.map((service) => {
                 const on = trades.includes(service.id);
@@ -635,7 +635,7 @@ export function BusinessSetup() {
                   <>
                     <p className="mt-3 text-[1rem] font-semibold">{companyFormLabel(companyForm) || "Företag"}</p>
                     {isPersonnummerShaped(org) ? (
-                      <p className="mt-1 text-[1rem] text-muted">Personnumret sparas som organisationsnummer och visas inte på profilen.</p>
+                      <p className="mt-1 text-[1rem] text-muted">Visas inte på profilen.</p>
                     ) : (
                       <p className="mt-1 text-[1rem] text-muted">Org.nr {formatOrg(orgDigits(company?.orgNumber || org))}</p>
                     )}
@@ -753,7 +753,7 @@ function OrgNumberFields({
           className="h-14 w-full rounded-2xl border border-line bg-paper px-4 text-lg tracking-wide text-ink outline-none"
         />
       </label>
-      {invalid ? <p className="text-[1rem] text-red-800">Kontrollera numret. Det ska vara 10 siffror och kontrollsiffran ska stämma.</p> : null}
+      {invalid ? <p className="text-[1rem] text-red-800">Kontrollera numret (10 siffror).</p> : null}
       {busy ? <p className="text-[1rem] text-muted">Hämtar företagsuppgifter…</p> : null}
       {company?.name ? (
         <div className="rounded-2xl bg-sand px-3 py-3">
@@ -764,14 +764,14 @@ function OrgNumberFields({
       ) : ready && !busy ? (
         <p className="text-[1rem] text-muted">
           {enskild || isPersonnummerShaped(digits)
-            ? "Enskild firma använder personnummer som organisationsnummer. Bolagsverket listar inte alla enskilda firmor, så du kan gå vidare utan träff."
-            : "Vi hittade inget bolag i registret. Du kan ändå gå vidare."}
+            ? "Enskild firma använder ditt personnummer. Du kan gå vidare utan träff."
+            : "Inget bolag hittades. Du kan ändå gå vidare."}
         </p>
       ) : (
         <p className="text-[1rem] text-muted">
           {enskild
-            ? "Skriv personnumret med 10 siffror. Det behöver inte börja med 55."
-            : "Vi hämtar företagsuppgifterna automatiskt. Ett nummer behöver inte börja med 55."}
+            ? "Skriv personnumret med 10 siffror."
+            : "Vi hämtar uppgifterna automatiskt."}
         </p>
       )}
       <div>
@@ -795,7 +795,7 @@ function OrgNumberFields({
             </button>
           ))}
         </div>
-        <p className="mt-2 text-[0.8125rem] leading-snug text-muted">Svaret sparas bara på ditt konto. Det visas inte på profilen och kontrolleras inte mot Skatteverket.</p>
+        <p className="mt-2 text-[0.8125rem] leading-snug text-muted">Visas inte på profilen.</p>
       </div>
     </div>
   );

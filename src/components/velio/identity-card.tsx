@@ -84,7 +84,7 @@ export function WorkerIdentityBlock({ uid, fallback }: { uid: string; fallback?:
         <VerifiedBadge verified={identity.verified} />
       </div>
       <p className="mt-1 leading-relaxed text-muted">
-        Utföraren är privatperson och visas med förnamn och första bokstaven i efternamnet. Hela namnet syns på bokningen och fakturan när bokningen är betald. Skatt och RUT kan skilja sig mot ett uppdrag mot ett företag.
+        Privatperson. Hela namnet visas när bokningen är betald.
       </p>
       <p className="mt-1 text-muted">{memberSinceLabel(identity.memberSince)}{identity.completedJobs > 0 ? " · " + completedJobsLabel(identity.completedJobs) : ""}</p>
     </div>

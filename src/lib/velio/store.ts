@@ -1171,7 +1171,7 @@ export const useVelio = create<VelioState>()(
         const me = await createAccountRemote(input);
         if (!me.authenticated) {
           set({
-            authError: "Kontot kunde inte skapas. Kontrollera uppgifterna och försök igen.",
+            authError: "Kontot kunde inte skapas. Försök igen.",
             loggedIn: false,
           });
           return false;
@@ -1670,7 +1670,7 @@ export const useVelio = create<VelioState>()(
           };
         });
         set({ cart: [], bookings: [...created, ...bookings], sheet: "request", activeBookingId: created[0]?.id ?? null, screen: "history" });
-        get().showToast("Förfrågningarna är skickade. Du betalar inget förrän ni är överens om priset.");
+        get().showToast("Förfrågningarna är skickade.");
         for (const item of created) {
           const provider = providerById(item.providerId);
           get().pushNotification({
@@ -1847,7 +1847,7 @@ export const useVelio = create<VelioState>()(
               }
               // Someone else may have got the job while this one was on screen: stop before anything is sent.
               await assertJobAvailable(job.id);
-              const message = `Hej! Jag kan göra jobbet för ${formatKr(amount)}. Om det låter bra trycker du på Godkänn och betala här i chatten. Då är jag bokad.`;
+              const message = `Hej! Jag kan göra jobbet för ${formatKr(amount)}. `;
               await sendCloudOffer({ jobId: job.id, jobOwnerId: ownerId, amount, message });
               await sendPeerMessage(ownerId, message, job.id);
               set({
@@ -1858,7 +1858,7 @@ export const useVelio = create<VelioState>()(
                   [ownerId]: { id: ownerId, name: get().identities[ownerId]?.publicName || job.ownerName || "Kund", providerId: null },
                 },
               });
-              get().showToast("Offerten är skickad. Nu väntar du på svar från kunden.");
+              get().showToast("Offerten är skickad. Du får ett meddelande när kunden godkänt jobbet.");
               return true;
             } catch (error) {
               const { cloudErrorSv } = await import("@/lib/firebase/cloud");
@@ -1952,7 +1952,7 @@ export const useVelio = create<VelioState>()(
           activeBookingId: booking.id,
           sheet: "request",
         });
-        get().showToast("Förfrågan skickad. Inget dras förrän ni är överens och betalningen är gjord.");
+        get().showToast("Förfrågan skickad.");
         get().pushNotification({
           kind: "booking_requested",
           title: "Förfrågan skickad",
@@ -1972,7 +1972,7 @@ export const useVelio = create<VelioState>()(
               void import("@/lib/firebase/cloud").then(({ cloudErrorSv }) =>
                 get().showToast(
                   errorCodeOf(error) === "permission-denied"
-                    ? "Den här utföraren tar inte emot nya förfrågningar just nu."
+                    ? "Utföraren tar inte emot förfrågningar just nu."
                     : cloudErrorSv(error),
                 ),
               );
@@ -2000,7 +2000,7 @@ export const useVelio = create<VelioState>()(
           sheet: null,
           bookings: get().bookings.filter((item) => item.id !== id),
         });
-        get().showToast(held ? "Avbrutet. Inget har dragits — reservationen släpptes direkt." : "Uppdraget är avbokat");
+        get().showToast(held ? "Avbrutet. Inget har dragits." : "Uppdraget är avbokat");
       },
       cancelBooking: (id) => {
         set({
@@ -2108,7 +2108,7 @@ export const useVelio = create<VelioState>()(
         void updateProfileRemote({ accountMode: "business" }).then((saved) => {
           if (saved) set({ accountMode: saved.accountMode, idVerified: Boolean(saved.idVerified) || true });
         });
-        get().showToast("Din profil är publicerad. Öppna den under Profil → VELIO Business.");
+        get().showToast("Din profil är publicerad.");
         if (get().loggedIn && isCloudActive() && (listing.companyForm || listing.orgNumber)) {
           void import("@/lib/firebase/cloud").then(({ savePrivateIdentity }) =>
             savePrivateIdentity({
@@ -2273,7 +2273,7 @@ export const useVelio = create<VelioState>()(
               providerId: id,
               wallet: emptyWallet(),
             });
-            get().showToast(verified ? liveIdentityPublishToast(get().idMethod) : "Profilen är publicerad. Du kan verifiera identiteten senare.");
+            get().showToast(verified ? liveIdentityPublishToast(get().idMethod) : "Profilen är publicerad.");
             return true;
           } catch (error) {
             const { cloudErrorSv } = await import("@/lib/firebase/cloud");

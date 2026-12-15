@@ -40,7 +40,7 @@ export function PublicFooter() {
       <div className="mx-auto grid max-w-5xl gap-8 px-5 py-10 sm:grid-cols-4">
         <div>
           <p className="font-serif text-[1.3rem] font-semibold tracking-[0.28em] text-ink">VELIO</p>
-          <p className="mt-3 leading-relaxed">Boka pålitlig hemhjälp i ditt område. Hjälpare och kunder möts, chattar och gör upp i appen.</p>
+          <p className="mt-3 leading-relaxed">Boka pålitlig hemhjälp i ditt område.</p>
           <p className="mt-3">
             <a href="https://velio.nu" className="text-ink underline-offset-2 hover:underline">
               velio.nu

@@ -150,7 +150,7 @@ export function FinalPriceMessage({
         ) : (
           <p className="flex justify-between gap-2 py-1 text-[#5B6168]"><span>Jobbpris</span><span className="text-[#0B0B0C]">{sek(parts.work)}</span></p>
         )}
-        <p className="flex justify-between gap-2 py-1 text-[#5B6168]"><span>Serviceavgift VELIO</span><span className="text-[#0B0B0C]">{sek(parts.fee)}</span></p>
+        <p className="flex justify-between gap-2 py-1 text-[#5B6168]"><span>Serviceavgift</span><span className="text-[#0B0B0C]">{sek(parts.fee)}</span></p>
         <p className="mt-1 flex justify-between gap-2 border-t border-[#ECEEF1] pt-1.5 text-[1rem] font-bold text-[#0B0B0C]"><span>Totalt</span><span>{sek(parts.total)}</span></p>
         {budgetJob ? <p className="mt-1 text-[0.8125rem] font-medium text-[#B45309]">Över kundens budget</p> : null}
       </div>

@@ -244,7 +244,7 @@ export function SecurePayNote() {
   return (
     <p className="flex items-center gap-2 text-[0.8125rem] leading-snug text-muted">
       <Lock className="size-3.5 shrink-0 text-brown" aria-hidden="true" />
-      Säker betalning via Stripe. Pengarna går till utföraren först när du har godkänt jobbet.
+      Säker betalning via Stripe.
     </p>
   );
 }

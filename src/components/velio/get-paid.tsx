@@ -101,12 +101,12 @@ export function GetPaidCard() {
       {complete ? (
         <p className="mt-3 flex items-center gap-2 rounded-2xl bg-[#EEF7F0] px-3 py-3 text-[1rem] font-semibold text-[#166534]">
           <CheckCircle2 className="size-4" />
-          Klart. Du kan ta emot betalningar och utbetalningar.
+          Klart. Du kan få betalt.
         </p>
       ) : (
         <>
           <p className="mt-2 text-[1rem] leading-relaxed text-muted">
-            {status?.accountId ? "Din Stripe-registrering är inte klar än. Fortsätt där du slutade." : "Du får betalt när kunden har godkänt jobbet, eller automatiskt 48 timmar efter att du markerat det som klart."}
+            {status?.accountId ? "Registreringen är inte klar. Fortsätt där du slutade." : "Du får betalt när kunden godkänt jobbet."}
           </p>
           {status?.accountState === "rejected" ? (
             <p className="mt-2 text-[1rem] text-[#9B2C2C]">Stripe har stoppat kontot. Kontakta supporten så hjälper vi dig.</p>

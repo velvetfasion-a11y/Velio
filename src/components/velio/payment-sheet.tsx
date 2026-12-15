@@ -68,6 +68,7 @@ export function PaymentSheet({
   const [phase, setPhase] = useState<Phase>(initialPhase);
   const [method, setMethod] = useState<Method>("apple");
   const [picker, setPicker] = useState(false);
+  const [howOpen, setHowOpen] = useState(false);
   const [error, setError] = useState("");
   const [pdfNote, setPdfNote] = useState("");
   const [drag, setDrag] = useState(0);
@@ -256,7 +257,7 @@ export function PaymentSheet({
         ) : phase === "processing" ? (
           <div className="px-6 py-16 text-center">
             <p className="text-[1.125rem] font-semibold text-[#1A1A1A]">Betalningen behandlas</p>
-            <p className="mt-2 text-[1rem] leading-relaxed text-[#4A4038]">Uppdraget markeras som betalt när pengarna har dragits. Du kan stänga den här vyn.</p>
+            <p className="mt-2 text-[1rem] leading-relaxed text-[#4A4038]">Du kan stänga rutan.</p>
             <button type="button" onClick={onClose} className="mt-6 h-12 rounded-full bg-[#111111] px-6 text-[1rem] font-semibold text-white">Stäng</button>
           </div>
         ) : picker ? (
@@ -288,15 +289,14 @@ export function PaymentSheet({
               <p className="mt-2 text-[0.8125rem] text-[#6E6560]">Testläge – inga riktiga kort debiteras ännu</p>
             ) : null}
             <p className="mt-3 text-[1rem] text-[#4A4038]">{detail}</p>
-            <p className="mt-3 rounded-2xl bg-[#F6F3EF] px-4 py-3 text-[1rem] leading-snug font-medium text-[#1A1A1A]">
-              {payNowSentence(totalSek, workerFirst)}
-            </p>
+            <p className="mt-1 text-[1rem] leading-snug text-[#1A1A1A]">{payNowSentence(totalSek, workerFirst)}</p>
             <div className="mt-3 space-y-1 text-[1rem] text-[#4A4038]">
               <p className="flex justify-between"><span>{order.extraChargeId ? "Tillägg" : "Jobbpris"}</span><span>{sek(parts.work)}</span></p>
-              <p className="flex justify-between"><span>Serviceavgift VELIO (10 %)</span><span>{sek(parts.fee)}</span></p>
+              <p className="flex justify-between"><span>Serviceavgift</span><span>{sek(parts.fee)}</span></p>
               <p className="flex justify-between border-t border-[#EFEBE6] pt-1 font-semibold text-[#1A1A1A]"><span>Totalt</span><span>{sek(totalSek)}</span></p>
             </div>
-            <p className="mt-2 text-[1rem] leading-snug text-[#5C534C]">{AUTO_RELEASE_NOTE} Du får ett kvitto.</p>
+            <button type="button" onClick={() => setHowOpen((open) => !open)} aria-expanded={howOpen} className="mt-2 min-h-11 text-[1rem] font-semibold text-[#1A1A1A] underline underline-offset-2">Så funkar betalningen</button>
+            {howOpen ? <p className="text-[1rem] leading-snug text-[#4A4038]">{AUTO_RELEASE_NOTE}</p> : null}
 
             <div className="mt-5 grid grid-cols-1 gap-2.5">
               {live && clientSecret ? (
@@ -318,7 +318,7 @@ export function PaymentSheet({
             >
               <MethodMark method={method} />
               <span className="min-w-0 flex-1">
-                <span className="block text-[1rem] text-[#5C534C]">Betalningssätt – tryck för att byta</span>
+                <span className="block text-[1rem] text-[#5C534C]">Byt betalningssätt</span>
                 <span className="block text-[1rem] text-[#1A1A1A]">{methodLabel[method]}</span>
               </span>
               <ChevronRight className="size-4 text-[#6E6560]" />
@@ -405,7 +405,7 @@ function DemoCard({ method, total, onPay }: { method: Method; total: number; onP
         onPay();
       }}
     >
-      <p className="text-[1rem] text-[#4A4038]">{method === "card" ? "Kortuppgifterna skrivs in i Stripes säkra betalruta. VELIO sparar aldrig ditt kortnummer." : "Klarna öppnar sin bekräftelse."}</p>
+      <p className="text-[1rem] text-[#4A4038]">{method === "card" ? "Kortet skrivs in säkert hos Stripe." : "Klarna öppnar sin bekräftelse."}</p>
       <button type="submit" className="mt-4 h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold text-white active:scale-[0.98]">
         Betala {sek(total)}
       </button>
@@ -595,7 +595,7 @@ function Success({
           <span>{sek(work)}</span>
         </div>
         <div className="mt-1 flex justify-between text-[1rem] text-[#5C534C]">
-          <span>Serviceavgift VELIO</span>
+          <span>Serviceavgift</span>
           <span>{sek(fee)}</span>
         </div>
         <div className="mt-3 flex justify-between border-t border-[#EFEBE6] pt-3 text-[1rem] font-semibold">
@@ -606,7 +606,7 @@ function Success({
           <span>Betalsätt</span>
           <span>{method}</span>
         </div>
-        <p className="mt-3 text-[1rem] leading-snug text-[#1A1A1A]">Betald. Pengarna går till {order.workerName ? order.workerName.split(" ")[0] : "utföraren"} först när du godkänt jobbet.</p>
+        <p className="mt-3 text-[1rem] leading-snug text-[#1A1A1A]">Pengarna går till {order.workerName ? order.workerName.split(" ")[0] : "utföraren"} när du godkänt jobbet.</p>
       </div>
       <button type="button" onClick={onPdf} className="mt-4 h-[52px] w-full rounded-[14px] bg-[#1A1A1A] text-[1rem] font-semibold text-white active:scale-[0.98]">
         Ladda ner kvitto

@@ -41,7 +41,7 @@ export function FirstNameSheet() {
         <div className="mx-auto mb-4 h-[3px] w-9 rounded-full bg-line" />
         <h2 className="font-serif text-[1.85rem] leading-none font-semibold tracking-tight">Vad heter du?</h2>
         <p className="mt-2 text-[1rem] leading-relaxed text-muted">
-          Skriv ditt förnamn. Efter ID-kontrollen visas du för andra som förnamn och första bokstaven i efternamnet, till exempel Anna S. Hela namnet visas först när en bokning är betald.
+          Andra ser förnamn och första bokstaven i efternamnet, till exempel Anna S.
         </p>
         <input
           value={value}

@@ -48,16 +48,18 @@ export function quoteBreakdown(priceSek: number) {
 /** The one sentence about money, used everywhere the customer is about to pay. True to velio-api: the total is charged now and kept by VELIO until the customer approves the job. */
 export function payNowSentence(totalSek: number, workerName?: string) {
   const who = (workerName || "").trim() || "utföraren";
-  return `Du betalar ${sek(totalSek)} nu. Pengarna går till ${who} först när du godkänt jobbet.`;
+  void totalSek;
+  return `Pengarna går till ${who} när du godkänt jobbet.`;
 }
 
 /** velio-api also pays out automatically 48 h after the worker marks the job done, unless the customer reports a problem. */
-export const AUTO_RELEASE_NOTE = "Om du inte svarar betalas pengarna ut automatiskt 48 timmar efter att jobbet markerats som klart. Är något fel? Tryck på Rapportera problem i chatten innan dess.";
+export const AUTO_RELEASE_NOTE = "VELIO håller pengarna tills du godkänt jobbet. Svarar du inte betalas de ut 48 timmar efter att jobbet markerats som klart. Är något fel? Tryck på Rapportera problem i chatten.";
 
 /** Shown before anything is paid: a booking request costs nothing. */
 export function nothingPaidYetSentence(workerName?: string) {
   const who = (workerName || "").trim() || "utföraren";
-  return `Du betalar inget nu. När ${who} har svarat och ni är överens om priset betalar du i appen. Pengarna går till ${who} först när du godkänt jobbet.`;
+  void who;
+  return "Du betalar inget nu. Först när ni är överens om priset.";
 }
 
 export function paymentReturnUrl() {

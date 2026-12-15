@@ -167,7 +167,7 @@ export function CityMap({
       ) : null}
       {!people.length && !you ? (
         <div className="pointer-events-none absolute inset-x-4 bottom-4 rounded-2xl bg-white px-3 py-2 text-center text-[0.8125rem] text-[#6B7280] shadow-[0_4px_12px_rgba(0,0,0,0.12)]">
-          Dela din plats uppe till vänster för att se dig själv på kartan.
+          Dela din plats för att se dig på kartan.
         </div>
       ) : null}
     </div>

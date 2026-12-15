@@ -71,7 +71,7 @@ export function buildInvoice({ intent, job, buyer, workerUser, business, buyerFu
     velio: { name: seller.name || "VELIO", email: seller.email },
     lines: [
       { title: "Jobbpris", amountOre: workOre },
-      { title: "Serviceavgift VELIO", amountOre: feeOre },
+      { title: "Serviceavgift", amountOre: feeOre },
     ],
     totalOre,
     payment: {
@@ -217,7 +217,7 @@ function drawInvoice(doc, invoice) {
     y += bold ? 24 : 20;
   };
   if (work) amountRow("Jobbpris", work.amountOre);
-  if (fee) amountRow("Serviceavgift VELIO", fee.amountOre);
+  if (fee) amountRow("Serviceavgift", fee.amountOre);
   doc.moveTo(300, y).lineTo(547, y).strokeColor(LINE).stroke();
   y += 10;
   amountRow("Totalt", invoice.totalOre, true);

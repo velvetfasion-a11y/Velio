@@ -255,13 +255,13 @@ export function StripeIdentityVerify({
     <div className="space-y-3">
       {phase === "soon" ? (
         <p className="rounded-2xl bg-sand px-3 py-3 text-[1rem] leading-relaxed">
-          ID-kontrollen är inte aktiverad ännu. Inget dokument skickas innan dess.
+          ID-kontrollen är inte igång än.
         </p>
       ) : null}
       {phase === "processing" ? (
         <div>
           <p role="status" aria-live="polite" className="rounded-2xl bg-sand px-3 py-3 text-[1rem] leading-relaxed">
-            ID-kontrollen granskas fortfarande. Det kan ta upp till en minut — du behöver inte skanna igen.
+            Granskas fortfarande. Du behöver inte skanna igen.
           </p>
           <button type="button" onClick={() => void recheck()} className={`${buttonClass} mt-3`}>
             Uppdatera status
@@ -285,7 +285,7 @@ export function StripeIdentityVerify({
       )}
       {error && (phase === "failed" || phase === "soon") ? <p className="text-[1rem] text-red-800">{error}</p> : null}
       <p className="text-[0.8125rem] leading-snug text-muted">
-        Pass, körkort eller nationellt ID-kort, plus en selfie som tas i kameran. VELIO sparar att kontrollen är klar, inte bilderna.
+        Pass, körkort eller ID-kort och en selfie. VELIO sparar inte bilderna.
       </p>
     </div>
   );

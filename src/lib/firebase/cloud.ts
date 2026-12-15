@@ -85,16 +85,16 @@ function uidOrThrow() {
 export function cloudErrorSv(error: unknown) {
   const code = errorCode(error);
   if (code === "permission-denied") {
-    if (!firebaseAuth().currentUser) return "Du är utloggad. Logga in igen och försök sedan en gång till.";
+    if (!firebaseAuth().currentUser) return "Du är utloggad. Logga in igen.";
     const state = useVelio.getState();
     if (!(state.idVerified && (state.idMethod === "stripe_identity" || state.idMethod === "bankid"))) {
-      return "Gör ID-kontrollen först. Sedan kan du försöka igen.";
+      return "Gör ID-kontrollen först.";
     }
-    return "Det gick inte, uppdraget eller profilen har ändrats sedan du öppnade den. Gå tillbaka och försök igen. Hjälper det inte, mejla hello@rense.se.";
+    return "Något har ändrats. Gå tillbaka och försök igen.";
   }
   if (code === "unavailable" || code === "deadline-exceeded") return "Ingen kontakt med VELIO just nu. Kontrollera internet och försök igen.";
   if (code === "not-found") return "Det finns inte längre. Det kan ha tagits bort.";
-  return safeError(error, "Det gick inte att spara. Kontrollera internet och försök igen.");
+  return safeError(error, "Det gick inte att spara. Försök igen.");
 }
 
 function cleanName(value: string | null | undefined, fallback: string, max = 80) {
@@ -1282,7 +1282,7 @@ export async function deleteCloudJob(jobId: string) {
       emitJobs();
     }
     if (errorCode(error) === "permission-denied") {
-      throw new Error("Uppdraget kan inte tas bort. Ett betalt uppdrag sparas för kvitto och bokföring.");
+      throw new Error("Ett betalt uppdrag kan inte tas bort.");
     }
     throw error;
   }
@@ -1360,7 +1360,7 @@ export async function updateCloudJob(jobId: string, input: CloudJobEdit) {
     await updateDoc(ref, patch);
   } catch (error) {
     if (errorCode(error) === "permission-denied") {
-      throw new Error("Uppdraget kan inte ändras just nu. Ett betalt eller avslutat uppdrag går inte att redigera.");
+      throw new Error("Betalda eller klara uppdrag kan inte ändras.");
     }
     throw error;
   }

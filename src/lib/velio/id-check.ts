@@ -5,4 +5,4 @@
 export const ID_CHECK_NAME = "ID-kontroll";
 
 export const ID_CHECK_EXPLAINER =
-  "ID-kontrollen gör du en gång. Du fotar din legitimation (pass, körkort eller ID-kort) och tar en selfie. Det tar ungefär två minuter och sköts av Stripe. Andra ser bara ditt förnamn och första bokstaven i efternamnet.";
+  "Legitimation och selfie. Görs en gång och tar cirka två minuter.";

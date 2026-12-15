@@ -37,10 +37,10 @@ const hours = Array.from({ length: 16 }, (_, index) => `${String(index + 6).padS
 const dayNames = ["Mån", "Tis", "Ons", "Tor", "Fre", "Lör", "Sön"];
 
 const blurbs = [
-  "Namn, yrke och bild visas för kunder. Vi frågar så att rätt person kan anlita dig.",
-  "Tjänster och kvalifikationer syns på profilen. Inget publiceras förrän du själv trycker publicera.",
-  "Plats och tider styr vilka uppdrag du ser. Platsen delas bara när du slår på den.",
-  "Pris, företagsuppgifter och identitet. Aktiebolag, enskild firma och andra bolagsformer sparas som dina uppgifter — VELIO kontrollerar dem inte automatiskt.",
+  "Visas för kunder.",
+  "Inget publiceras förrän du trycker Publicera.",
+  "Styr vilka uppdrag du ser.",
+  "Pris, företag och ID-kontroll.",
 ];
 
 type Offer = { id: string; name: string; hours: string; price: number; on: boolean; priceType?: ServicePriceType };
@@ -202,7 +202,7 @@ export function OnboardSheet() {
     if (rawOrg && (rawOrg.length < 10 || (rawOrg.length !== 10 && rawOrg.length < 12) || !validOrg(orgDigits))) {
       return showToast(companyForm === "enskild_firma"
         ? "Enskild firma använder personnummer som 10 siffror (ÅÅMMDD-XXXX)."
-        : "Kontrollera organisationsnumret. Det ska vara 10 siffror och behöver inte börja med 55.");
+        : "Kontrollera organisationsnumret (10 siffror).");
     }
     const primary = serviceIds[0] ?? "rep";
     saveWeekTemplate(days, from, to);
@@ -489,7 +489,7 @@ function StepInfo(props: {
     <div className="space-y-4">
       <div>
         <Label icon={Briefcase}>Dina yrken *</Label>
-        <p className="mb-2 text-[1rem] text-muted">Välj upp till tre. Tryck en gång till för att ta bort.</p>
+        <p className="mb-2 text-[1rem] text-muted">Välj upp till tre.</p>
         <div className="flex flex-wrap gap-1.5">
           {services.map((service) => {
             const active = props.serviceIds.includes(service.id);
@@ -548,7 +548,7 @@ function StepInfo(props: {
       </div>
       <div>
         <Label icon={MessageSquare}>Beskrivning *</Label>
-        <textarea value={props.desc} maxLength={500} onChange={(event) => props.onDesc(event.target.value)} placeholder="Berätta kort om dig, ditt företag och vad du erbjuder." className="h-24 w-full rounded-2xl border border-line bg-white px-4 py-3 text-[1rem] outline-none" />
+        <textarea value={props.desc} maxLength={500} onChange={(event) => props.onDesc(event.target.value)} placeholder="Berätta kort om dig." className="h-24 w-full rounded-2xl border border-line bg-white px-4 py-3 text-[1rem] outline-none" />
         <p className="text-right text-[0.8125rem] text-muted">{props.desc.length}/500</p>
       </div>
       <div>
@@ -731,7 +731,7 @@ function StepArea(props: {
     <div className="space-y-5">
       <div>
         <Label icon={MapPin}>Önskad plats *</Label>
-        <p className="mb-2 text-[1rem] text-muted">Utgår från var du är. Använd platstjänster för fler jobbalternativ, eller sätt en pin på önskad plats.</p>
+        <p className="mb-2 text-[1rem] text-muted">Utgår från var du är.</p>
         {props.place ? <p className="mb-2 rounded-2xl bg-sand px-3 py-2 text-[1rem] font-semibold">{props.place}</p> : null}
         <button type="button" onClick={props.onUseGps} className="w-full rounded-full border border-line bg-white py-2.5 text-[1rem] font-semibold">
           {props.gpsBusy ? "Hämtar plats…" : props.gpsOn && props.gpsLabel ? "Uppdatera min plats" : "Använd platstjänster för fler jobbalternativ"}
@@ -787,7 +787,7 @@ function StepArea(props: {
       </div>
       <div>
         <Label icon={Calendar}>Undantag</Label>
-        <p className="mb-2 text-[1rem] text-muted">Lägg till datum då du inte är tillgänglig (t.ex. semester).</p>
+        <p className="mb-2 text-[1rem] text-muted">Lägg till lediga dagar, t.ex. semester.</p>
         <div className="mb-2 flex flex-wrap gap-2">
           {props.offs.map((day) => (
             <span key={day} className="rounded-full bg-sand px-3 py-1 text-[1rem]">{day}</span>
@@ -862,7 +862,7 @@ function StepPay(props: {
     <div className="space-y-4">
       <div className="rounded-2xl border border-line bg-white p-3">
         <Label icon={Wallet}>Minsta summa *</Label>
-        <p className="mb-2 text-[1rem] text-muted">Skriv det lägsta beloppet du tar betalt för ett uppdrag, i hela kronor. Till exempel 500.</p>
+        <p className="mb-2 text-[1rem] text-muted">Lägsta pris för ett uppdrag, i kronor.</p>
         <label className="flex items-center gap-2 rounded-2xl border border-line px-4">
           <input
             inputMode="numeric"
@@ -877,11 +877,11 @@ function StepPay(props: {
       </div>
       <p className="flex gap-2 rounded-2xl bg-sand px-3 py-3 text-[1rem]">
         <Info className="mt-0.5 size-4 shrink-0" />
-        Det slutliga priset bestäms i samråd med kunden innan arbetet bekräftas. Kunden betalar när jobbet är klart.
+        Slutpriset bestämmer ni tillsammans.
       </p>
       <div className="rounded-2xl border border-line bg-paper p-3">
         <Label icon={Landmark}>Företag</Label>
-        <p className="mb-2 text-[1rem] text-muted">Aktiebolag, enskild firma eller annan bolagsform. Enskild firma använder personnummer som organisationsnummer. Bolagsverket behöver inte ha en träff.</p>
+        <p className="mb-2 text-[1rem] text-muted">Aktiebolag, enskild firma eller annat.</p>
         <label className="mb-2 block">
           <span className="mb-1 block text-[1rem] font-medium">Bolagsform</span>
           <select
@@ -920,20 +920,20 @@ function StepPay(props: {
             </button>
           ))}
         </div>
-        <p className="mt-2 text-[0.8125rem] leading-snug text-muted">F-skatt behövs för att fakturera som företag i Sverige. VELIO sparar ditt svar men kontrollerar det inte mot Skatteverket.</p>
+        <p className="mt-2 text-[0.8125rem] leading-snug text-muted">Behövs för att fakturera som företag.</p>
         <button type="button" onClick={props.onVerify} className="mt-3 h-11 w-full rounded-full border border-line text-[1rem] font-semibold">
           Gör ID-kontrollen
         </button>
-        <p className="mt-2 text-[0.8125rem] leading-snug text-muted">Profilen publiceras som verifierad först när ID-handling med selfie har slutförts. Utan det förblir statusen inte verifierad.</p>
+        <p className="mt-2 text-[0.8125rem] leading-snug text-muted">Profilen blir verifierad när ID-kontrollen är klar.</p>
       </div>
       <div>
         <Label icon={Landmark}>Utbetalning</Label>
-        <p className="mb-2 text-[1rem] text-muted">Välj hur du vill få dina pengar från ditt Velio-konto.</p>
+        <p className="mb-2 text-[1rem] text-muted">Välj hur du vill få dina pengar.</p>
         <button type="button" onClick={() => props.onPayout(!props.payout)} className="flex w-full items-center gap-3 rounded-2xl border border-line bg-soft px-3 py-3 text-left">
           <Wallet className="size-5 shrink-0" />
           <span className="min-w-0 flex-1">
             <span className="block font-semibold">Automatisk utbetalning</span>
-            <span className="block text-[0.8125rem] text-muted">Du tar själv ut pengarna under Saldo när du vill.</span>
+            <span className="block text-[0.8125rem] text-muted">Ta ut pengarna under Saldo när du vill.</span>
           </span>
           <span className={cn("relative h-6 w-11 shrink-0 rounded-full", props.payout ? "bg-bronze" : "bg-line")}>
             <span className={cn("absolute top-0.5 size-5 rounded-full bg-white", props.payout ? "right-0.5" : "left-0.5")} />

@@ -60,7 +60,7 @@ async function openOfferCheckout(input: {
           item.status !== "withdrawn",
       );
   if (!offer && paymentsConnected()) {
-    state.showToast("Det finns inget pris att betala än. Be utföraren skicka en offert i chatten.");
+    state.showToast("Inget pris än. Be utföraren skicka en offert.");
     return;
   }
   useVelio.setState({
@@ -598,7 +598,7 @@ export function ProviderSheet() {
               <div className="mt-4 rounded-2xl border border-line bg-paper px-4 py-3 text-[1rem]">
                 <p className="font-semibold">Privatperson</p>
                 <p className="mt-1 leading-relaxed text-muted">
-                  Utföraren är privatperson. Skatt och RUT kan därför skilja sig mot ett uppdrag mot ett företag. VELIO har inte kontrollerat uppgifterna.
+                  Privatperson – skatt och RUT kan skilja sig från ett företag.
                 </p>
               </div>
             ) : provider.orgNumber || provider.companyName || provider.companyForm || provider.fTax ? (
@@ -1044,7 +1044,7 @@ export function ChatSheet() {
             ) : null}
             {help === "sure" ? (
               <div>
-                <p className="text-[1rem] leading-snug text-muted">Vill du avboka uppdraget på grund av: {issue}? Har du inte betalat än dras inget. Har du redan betalat, mejla hello@rense.se så hjälper vi dig.</p>
+                <p className="text-[1rem] leading-snug text-muted">Vill du avboka uppdraget på grund av: {issue}? Har du betalat? Mejla hello@rense.se.</p>
                 <div className="mt-4 grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => { setNote(""); setHelp("problem"); }} className="rounded-full border border-line bg-white py-3 font-semibold">
                     Nej
@@ -1091,7 +1091,7 @@ export function ChatSheet() {
             ) : null}
             {help === "detail" && issue !== "Avboka uppdraget" ? (
               <div>
-                <p className="text-[1rem] text-muted">Berätta kort vad som hänt så att vi kan hjälpa dig.</p>
+                <p className="text-[1rem] text-muted">Berätta kort vad som hänt.</p>
                 <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={3} placeholder="Beskriv problemet" className="mt-3 w-full rounded-2xl border border-line bg-white px-3 py-2 text-[1rem] outline-none" />
                 <button
                   type="button"
@@ -1112,7 +1112,7 @@ export function ChatSheet() {
                 <p className="text-[1rem] leading-relaxed text-muted">Bokningen är betald eller klar och kan inte ändras.</p>
               ) : (
                 <>
-                  <p className="mb-3 text-[1rem] leading-relaxed text-muted">Föreslå en ny tid. Adress och beskrivning kan du också ändra. Utföraren godkänner innan bokningen ändras.</p>
+                  <p className="mb-3 text-[1rem] leading-relaxed text-muted">Föreslå en ny tid. Utföraren godkänner ändringen.</p>
                   <label className="mb-1 block text-[0.8125rem] font-semibold" htmlFor="change-place">Adress</label>
                   <input id="change-place" value={changePlace} onChange={(event) => setChangePlace(event.target.value.slice(0, 200))} placeholder="Valfritt" className="mb-3 w-full rounded-2xl border border-line bg-white px-3 py-2 text-[1rem] outline-none" />
                   <label className="mb-1 block text-[0.8125rem] font-semibold" htmlFor="change-about">Beskrivning</label>
@@ -1242,7 +1242,7 @@ function PendingOfferBar({ peerId, peerName }: { peerId: string; peerName: strin
     <div className="border-b border-[#FDE68A] bg-[#FFFBEB] px-4 py-3">
       <p className="text-[1.0625rem] font-semibold text-[#111111]">Offert från {peerName}: {sek(work)}</p>
       <p className="mt-1 text-[1rem] leading-snug text-[#4B5563]">
-        {payNowSentence(total, peerName)} ({sek(work)} + serviceavgift {sek(fee)})
+        Totalt {sek(total)} med serviceavgift {sek(fee)}.
       </p>
       {confirmDecline ? (
         <div className="mt-3">
@@ -1865,7 +1865,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
             <span className="grid size-9 place-items-center rounded-full border border-line"><Calendar className="size-4" /></span>
             <span>
               <span className="block font-semibold">Bekräfta tid</span>
-              <span className="block text-[1rem] text-muted">Välj datum och starttid, och skicka till kunden.</span>
+              <span className="block text-[1rem] text-muted">Välj datum och tid.</span>
             </span>
           </div>
           <ChangeWhen
@@ -1919,7 +1919,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
               if (!amount) return showToast(hourlyJob ? "Fyll i timmar och timpris" : "Ange ett slutpris");
               // The customer pays the amount of the worker's offer. Keep the offer and the price card the same.
               if (linkedOffer && linkedOffer.status === "accepted" && linkedOffer.amount !== amount) {
-                return showToast("Kunden har redan godkänt priset. Behövs mer betalt? Använd Tillägg.");
+                return showToast("Priset är redan godkänt. Använd Tillägg för mer.");
               }
               if (linkedJob && isCloudActive() && (!linkedOffer || (linkedOffer.status === "pending" && linkedOffer.amount !== amount))) {
                 const ownerId = linkedJob.ownerId || threadKey;
@@ -2027,7 +2027,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
           <div className="rounded-t-[1.6rem] bg-cream px-4 pt-3 pb-6" onClick={(event) => event.stopPropagation()}>
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />
             <h3 className="font-serif text-[1.7rem] leading-none">Ungefärlig tid</h3>
-            <p className="mt-2 text-[1rem] leading-relaxed text-muted">Vi kan inte använda din position. Välj ungefär hur lång tid det tar. Kunden ser det som ungefär, utan karta.</p>
+            <p className="mt-2 text-[1rem] leading-relaxed text-muted">Välj ungefär hur lång tid det tar.</p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               {etaHint ? (
                 <button type="button" onClick={() => void sendApprox(Math.max(5, etaHint - 5), etaHint + 5)} className="col-span-2 rounded-full border border-line bg-white py-3 text-[1rem] font-semibold">
@@ -2102,8 +2102,8 @@ function BookingChangeForm({
     <div className="mt-2">
       <p className="text-[1rem] leading-relaxed text-muted">
         {role === "customer"
-          ? "Föreslå en ny tid. Adress och beskrivning kan du också ändra. Utföraren godkänner innan bokningen ändras."
-          : "Föreslå en ny tid. Kunden godkänner innan bokningen ändras."}
+          ? "Föreslå en ny tid. Utföraren godkänner ändringen."
+          : "Föreslå en ny tid. Kunden godkänner ändringen."}
       </p>
       {role === "customer" ? (
         <>
@@ -2136,8 +2136,8 @@ function CancelJobSheet({
     <div>
       <p className="text-[1rem] leading-relaxed text-muted">
         {locked
-          ? "Uppdraget är betalt eller klart och kan inte avbokas här. Behöver du hjälp? Mejla hello@rense.se."
-          : "Uppdraget avbokas och den andra parten får ett meddelande. Har du redan betalat går det inte att avboka här – mejla hello@rense.se så hjälper vi dig."}
+          ? "Betalda uppdrag avbokas via hello@rense.se."
+          : "Den andra parten får ett meddelande."}
       </p>
       {locked ? null : (
         <textarea
@@ -2236,7 +2236,7 @@ function FinalPriceCard({
         <p className="text-2xl font-bold tracking-tight">{amount > 0 ? formatKr(amount) : "Ange ett pris"}</p>
       )}
       {hourly && amount > 0 ? <p className="mt-3 text-2xl font-semibold tracking-tight">{formatKr(amount)}</p> : null}
-      <p className="text-[0.8125rem] text-[#6B7280]">Serviceavgift VELIO läggs till.</p>
+      <p className="text-[0.8125rem] text-[#6B7280]">Plus serviceavgift.</p>
       <div className="mt-2 space-y-0.5 border-t border-[#ECEEF1] pt-2">
         <ChatMeta icon={<Calendar className="size-3.5" />}>{when.replace(/\s*[–-]\s*\d{1,2}:\d{2}\s*$/, "")}</ChatMeta>
         <ChatMeta icon={<MapPin className="size-3.5" />}>{place}</ChatMeta>
@@ -2390,8 +2390,7 @@ export function PaySheet() {
       <div role="dialog" aria-label="Betala" className="sheet-in rounded-t-[1.7rem] bg-paper px-5 pt-3 pb-8 shadow-soft" onClick={(event) => event.stopPropagation()}>
         <div className="mx-auto mb-4 h-[3px] w-9 rounded-full bg-line" />
         <h2 className="font-serif text-[1.8rem] font-medium">Betala</h2>
-        <p className="mt-3 text-[1rem] leading-snug text-ink">{nothingPaidYetSentence(first)}</p>
-        <p className="mt-3 text-[1rem] leading-snug text-ink">Betalningen öppnas i chatten när {first} har skickat ett pris. Tryck då på Betala.</p>
+        <p className="mt-3 text-[1rem] leading-snug text-ink">Du kan betala när {first} har skickat ett pris i chatten.</p>
         <button type="button" onClick={() => setSheet("chat")} className="mt-5 h-12 w-full rounded-full bg-brown text-[1rem] font-semibold text-white">
           Tillbaka till chatten
         </button>
@@ -2679,7 +2678,7 @@ export function CartSheet() {
   return (
     <BottomSheet title="Kundvagn" onClose={closeSheet}>
       {cart.length === 0 ? (
-        <p className="mb-4 text-[1rem] text-muted">Inget sparat ännu. Lägg till en utförare från deras profil.</p>
+        <p className="mb-4 text-[1rem] text-muted">Inget sparat ännu.</p>
       ) : (
         <div className="mb-4 space-y-2">
           {cart.map((item) => {
@@ -2747,12 +2746,12 @@ export function ReceiptSheet() {
           </div>
           <div className="mt-4 space-y-1.5 border-t border-line pt-3 text-[1rem]">
             <p className="flex justify-between"><span>Jobbpris</span><span>{kr(work)}</span></p>
-            <p className="flex justify-between text-muted"><span>Serviceavgift VELIO</span><span>{kr(fee)}</span></p>
+            <p className="flex justify-between text-muted"><span>Serviceavgift</span><span>{kr(fee)}</span></p>
             <p className="flex justify-between border-t border-line pt-2 font-semibold"><span>Totalt</span><span>{kr(total)}</span></p>
           </div>
           <p className="mt-3 text-[1rem] text-muted">Betalsätt Kort</p>
         </div>
-        <Btn onClick={() => showToast("Kvittot sparas när betalningen är registrerad. Det ligger under Historik.")}>
+        <Btn onClick={() => showToast("Kvittot hittar du under Historik.")}>
           <FileText className="size-4" /> Ladda ner kvitto
         </Btn>
         <Btn onClick={() => rebook(booking.id)}>Boka om</Btn>
@@ -2879,7 +2878,7 @@ export function LocationSheet() {
   const go = useVelio((state) => state.go);
   return (
     <BottomSheet title="Adress" onClose={closeSheet}>
-      <p className="mb-3 text-[1rem] leading-relaxed text-muted">Välj vart uppdraget ska utgå ifrån. Den aktiva adressen används för utförare nära dig.</p>
+      <p className="mb-3 text-[1rem] leading-relaxed text-muted">Välj vilken adress uppdraget gäller.</p>
       {locationError ? <p className="mb-3 text-[1rem] leading-relaxed text-red-800">{locationError}</p> : null}
       <div className="space-y-2">
         {addresses.map((item) => {

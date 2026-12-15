@@ -229,12 +229,12 @@ export function locationErrorSv(error: unknown) {
     return "Platstjänster kräver en säker anslutning (https). Välj en adress i stället.";
   }
   if (code === 1) {
-    return "Plats är blockerad för den här sidan. I Safari: tryck aA i adressfältet, välj Webbplatsinställningar och slå på Plats. Tryck sedan Använd min plats igen.";
+    return "Plats är avstängd. Slå på den i inställningarna, eller välj en adress.";
   }
-  if (code === 2) return "Telefonen hittade ingen plats. Slå på platstjänster och prova igen, eller välj en adress.";
-  if (code === 3) return "Det tog för lång tid att hämta platsen. Försök igen, eller välj en adress.";
-  if (code === 0) return "Den här enheten har ingen platstjänst. Välj en adress i stället.";
-  return "Ingen plats kom fram. Slå på platstjänster för VELIO och försök igen.";
+  if (code === 2) return "Ingen plats hittades. Välj en adress.";
+  if (code === 3) return "Det tog för lång tid. Försök igen eller välj en adress.";
+  if (code === 0) return "Ingen platstjänst. Välj en adress.";
+  return "Ingen plats hittades. Försök igen.";
 }
 
 function requestPosition(options: PositionOptions): Promise<GeolocationPosition> {

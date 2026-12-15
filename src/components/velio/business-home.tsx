@@ -332,7 +332,7 @@ export function BusinessHome() {
         >
           <ArrowLeftRight className="size-5" /> Byt till kundläge
         </button>
-        <p className="mt-2 text-[1rem] leading-snug text-[#4B5563]">I kundläget bokar du hjälp själv. Här i arbetsläget hittar du uppdrag att ta.</p>
+        <p className="mt-2 text-[1rem] leading-snug text-[#4B5563]">Här hittar du uppdrag. I kundläget bokar du hjälp.</p>
         {tradeNames.length || areaChip ? (
           <div className="biz-scroll -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 sm:-mx-6 sm:px-6">
             {areaChip}
@@ -545,7 +545,7 @@ export function BusinessHome() {
               {!open ? (
                 <div className="velio-card-in rounded-[1.5rem] bg-[#F7F8FA] px-5 py-7 text-center">
                   <p className="text-[1.0625rem] font-extrabold">Du är offline</p>
-                  <p className="mx-auto mt-1 max-w-[18rem] text-[1rem] leading-relaxed text-[#4B5563]">När du är online ser du nya uppdrag i dina yrken här. Du kan gå offline igen när du vill.</p>
+                  <p className="mx-auto mt-1 max-w-[18rem] text-[1rem] leading-relaxed text-[#4B5563]">Gå online för att se nya uppdrag.</p>
                   <button type="button" onClick={() => { setOpen(true); showToast("Du är online för uppdrag"); }} className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[1rem] font-bold text-white">
                     Gå online
                   </button>
@@ -562,7 +562,7 @@ export function BusinessHome() {
                   {tradeNames.length === 0 ? (
                     <>
                       <p className="text-[1.0625rem] font-extrabold">Publicera ditt yrke</p>
-                      <p className="mx-auto mt-1 max-w-[17rem] text-[1rem] leading-relaxed text-[#6B7280]">Välj vad du gör, så dyker matchande jobb upp här direkt.</p>
+                      <p className="mx-auto mt-1 max-w-[17rem] text-[1rem] leading-relaxed text-[#6B7280]">Välj vad du gör, så dyker jobb upp här.</p>
                       <button type="button" onClick={() => setSheet("onboard")} className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[1rem] font-bold text-white">
                         Kom igång
                       </button>
@@ -790,7 +790,7 @@ function OffersPage({
                 {preview.own ? (
                   confirmDelete ? (
                     <div>
-                      <p className="mb-2 text-[1rem] leading-snug text-[#374151]">Vill du ta bort uppdraget? Det försvinner från kartan och Mina uppdrag.</p>
+                      <p className="mb-2 text-[1rem] leading-snug text-[#374151]">Ta bort uppdraget?</p>
                       <div className="grid grid-cols-2 gap-2.5">
                         <button type="button" onClick={() => setConfirmDelete(false)} className="velio-tap h-12 rounded-full border border-[#E5E7EB] bg-white text-[1rem] font-bold text-[#111111]">Avbryt</button>
                         <button type="button" onClick={() => { onDeleteOwn(preview.id); setPicked(null); setConfirmDelete(false); }} className="velio-tap h-12 rounded-full bg-[#111111] text-[1rem] font-bold text-white">Ta bort</button>
@@ -916,7 +916,6 @@ function JobSheet({ job, canAct, onClose, onTake }: { job: Offer; canAct: boolea
             {needsPrice ? (
               <label className="mt-4 block">
                 <span className="block text-[1rem] font-semibold">Ditt pris för hela jobbet (kr)</span>
-                <span className="mt-0.5 block text-[1rem] text-[#4B5563]">Kunden har inte satt något pris. Skriv vad du vill ha betalt.</span>
                 <input
                   inputMode="numeric"
                   value={price}
@@ -930,7 +929,7 @@ function JobSheet({ job, canAct, onClose, onTake }: { job: Offer; canAct: boolea
               <p className="mt-4 text-[1rem] leading-snug text-[#111111]">Du erbjuder kunden jobbet för <span className="font-bold">{job.priceDetail || job.price}</span>.</p>
             )}
             <p className="mt-3 rounded-2xl bg-[#F3F4F6] px-4 py-3 text-[1rem] leading-snug text-[#111111]">
-              Kunden får din offert i chatten. Ni ser båda <span className="font-semibold">Väntar på svar</span> tills kunden har godkänt och betalat. Först då är du bokad.
+              Du får ett meddelande när kunden godkänt jobbet.
             </p>
             {error ? <p role="alert" className="mt-3 text-[1rem] font-semibold text-[#B91C1C]">{error}</p> : null}
             <button type="button" onClick={() => void send()} disabled={busy} className="velio-tap mt-4 h-14 w-full rounded-full bg-[#111111] text-[1.0625rem] font-bold text-white disabled:opacity-70">
@@ -975,7 +974,7 @@ function HoursEditor(props: {
       <AppHeader onBack={props.onBack} />
       <div className="px-4">
       <h1 className="mt-2 text-[2rem] leading-none font-extrabold tracking-[-0.03em]">Jobbtider</h1>
-      <p className="mt-2 text-[1rem] text-muted">Välj vilka dagar och tider du är tillgänglig för uppdrag.</p>
+      <p className="mt-2 text-[1rem] text-muted">Välj dagar och tider du kan jobba.</p>
 
       <div className="mt-4 flex items-center justify-between rounded-full border border-line bg-paper/80 backdrop-blur-xl px-2 py-2">
         <button type="button" aria-label="Föregående vecka" onClick={() => setOffset(offset - 1)} className="grid size-8 place-items-center">

@@ -57,7 +57,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
     try {
       if (mode === "reset") {
         await sendReset(chosen);
-        setHint("Om adressen finns hos oss skickar vi en länk för att välja ett nytt lösenord.");
+        setHint("Vi skickar en länk om adressen finns hos oss.");
         return;
       }
       if (mode === "up" && !firstNameOf(name)) {
@@ -98,11 +98,11 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
           <>
             <h1 className="mt-8 text-center font-serif text-[2.7rem] leading-none font-medium text-ink">Logga in</h1>
             <p className="mx-auto mt-3 max-w-[19rem] text-center text-[1rem] leading-snug text-[#4A4038]">
-              {showBankId ? "Har du redan ett konto? Logga in med BankID, Google eller e-post." : "Har du redan ett konto? Logga in med Google eller e-post."}
+              {showBankId ? "Har du redan ett konto? Logga in." : "Har du redan ett konto? Logga in med Google eller e-post."}
             </p>
             {bankIdAfterLogin && bankIdConfigured !== true ? (
               <p className="mx-auto mt-3 max-w-[19rem] rounded-2xl bg-sand px-3 py-2.5 text-center text-[1rem] leading-snug">
-                Välj Google eller e-post. BankID öppnas direkt när du är inloggad.
+                Välj Google eller e-post.
               </p>
             ) : null}
             <div className="mt-8 rounded-[1.7rem] border border-white/80 bg-paper/60 p-3 shadow-[0_18px_50px_rgba(70,50,20,0.08)] backdrop-blur-xl">
@@ -151,7 +151,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
           <>
             <h1 className="mt-4 text-center font-serif text-[2.2rem] leading-none font-medium text-ink">Logga in</h1>
             <p className="mx-auto mt-3 max-w-[19rem] text-center text-[1rem] leading-snug text-[#4A4038]">
-              Skriv e-postadressen och lösenordet du använde när du skapade kontot.
+              Samma uppgifter som när du skapade kontot.
             </p>
             <div className="mt-5 space-y-3">
               <Field label="E-post" value={email} onChange={setEmail} placeholder="namn@exempel.se" type="email" autoComplete="email" />
@@ -174,7 +174,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
           <>
             <h1 className="mt-4 text-center font-serif text-[2.2rem] leading-none font-medium text-ink">Skapa konto</h1>
             <p className="mx-auto mt-3 max-w-[19rem] text-center text-[1rem] leading-snug text-[#4A4038]">
-              Det är gratis. Du behöver bara ditt förnamn, din e-post och ett lösenord.
+              Det är gratis.
             </p>
             <div className="mt-5 space-y-3">
               <Method label="Skapa konto med Google" onClick={() => void onGoogle()} icon={<GoogleMark />} disabled={busy} />
@@ -196,7 +196,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
           <>
             <h1 className="mt-4 text-center font-serif text-[2.2rem] leading-none font-medium text-ink">BankID</h1>
             <p className="mx-auto mt-3 max-w-[18rem] text-center text-[1rem] leading-snug text-muted">
-              Logga in med BankID. Nytt hos VELIO? Kontot skapas och verifieras direkt.
+              Logga in med BankID.
             </p>
             <BankIdLogin onSignedIn={onClose} />
           </>

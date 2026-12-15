@@ -3,16 +3,16 @@ import { preload } from "react-dom";
 import { PublicFooter, PublicHeader } from "@/components/public/chrome";
 
 const steps = [
-  { title: "Beskriv vad du behöver", body: "Välj tjänst, skriv några rader och när det passar. Du kan också bläddra bland hjälpare nära dig direkt." },
-  { title: "Få erbjudanden nära dig", body: "Hjälpare i ditt område svarar med pris. Jämför profiler, betyg och omdömen och chatta innan du bestämmer dig." },
-  { title: "Boka och betala tryggt", body: "Godkänn ett erbjudande och betala med kort i appen. Du ser totalpriset innan du betalar." },
+  { title: "Beskriv vad du behöver", body: "Välj tjänst, skriv kort och välj tid." },
+  { title: "Få erbjudanden nära dig", body: "Hjälpare nära dig svarar med pris." },
+  { title: "Boka och betala tryggt", body: "Godkänn och betala i appen." },
 ];
 
 const trust = [
-  { title: "Ditt område, inte din adress", body: "På kartan visas hjälpare med ett ungefärligt område. Exakta adresser visas inte öppet." },
+  { title: "Ditt område, inte din adress", body: "Kartan visar ungefärligt område, aldrig exakt adress." },
   { title: "Säker kortbetalning", body: "Betalningar hanteras av Stripe. Velio sparar aldrig ditt kortnummer." },
-  { title: "Chatt i appen", body: "Ställ frågor och kom överens om detaljer utan att lämna ut ditt nummer." },
-  { title: "Betyg och omdömen", body: "Efter varje uppdrag kan kunden lämna betyg, så att nästa person vet vem som levererar." },
+  { title: "Chatt i appen", body: "Chatta utan att lämna ut ditt nummer." },
+  { title: "Betyg och omdömen", body: "Kunder betygsätter efter varje uppdrag." },
 ];
 
 export function Landing() {
@@ -42,7 +42,7 @@ export function Landing() {
             <p className="text-[13px] font-semibold tracking-[0.18em] text-white/80 uppercase">Hemhjälp i Stockholm</p>
             <h1 className="ios-title mt-3 max-w-[38rem] text-[2.6rem] sm:text-[3.6rem]">Pålitlig hemhjälp i ditt område</h1>
             <p className="mt-4 max-w-[32rem] text-[17px] leading-relaxed text-white/90">
-              Velio hjälper dig hitta rätt person för jobbet – städning, trädgård, flytt, montering, el och mycket mer. Snabbt, tryggt och enkelt, med hjälpare som finns nära dig.
+              Hitta rätt person för jobbet – nära dig.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <a href={appHref()} data-enter-app="" className="inline-flex h-12 items-center rounded-full bg-white px-6 text-[16px] font-semibold text-ink">
@@ -57,7 +57,7 @@ export function Landing() {
 
         <section id="tjanster" className="mx-auto max-w-5xl scroll-mt-16 px-5 py-14">
           <h2 className="ios-section text-[1.9rem]">Vad behöver du hjälp med?</h2>
-          <p className="mt-2 max-w-2xl text-[16px] text-muted">Välj en tjänst för att se vad som ingår, ungefärliga priser och hjälpare i ditt område.</p>
+          <p className="mt-2 max-w-2xl text-[16px] text-muted">Välj en tjänst.</p>
           <ul className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {featured.map((category) => (
               <li key={category.slug}>
@@ -113,7 +113,7 @@ export function Landing() {
         <section className="bg-soft">
           <div className="mx-auto max-w-5xl px-5 py-14">
             <h2 className="ios-section text-[1.9rem]">Hemhjälp i hela Stockholm</h2>
-            <p className="mt-2 max-w-2xl text-[16px] text-muted">Hjälpare anger själva hur långt de kan åka, så du ser vilka som tar uppdrag där du bor.</p>
+            <p className="mt-2 max-w-2xl text-[16px] text-muted">Se vilka hjälpare som tar uppdrag där du bor.</p>
             <ul className="mt-6 flex flex-wrap gap-2">
               {seoAreas.map((area) => (
                 <li key={area.slug}>
@@ -132,7 +132,7 @@ export function Landing() {
             <div className="p-5">
               <dt className="text-[16px] font-semibold">Vad kostar det?</dt>
               <dd className="mt-2 text-[15px] leading-relaxed text-muted">
-                Hjälparen anger sitt pris i erbjudandet. Innan du betalar ser du totalbeloppet, inklusive Velios serviceavgift. Priserna på sidan är uppskattningar, inte offerter.
+                Hjälparen sätter priset. Du ser totalen innan du betalar.
               </dd>
             </div>
             <div className="p-5">
@@ -141,7 +141,7 @@ export function Landing() {
             </div>
             <div className="p-5">
               <dt className="text-[16px] font-semibold">Behöver jag ett konto för att titta?</dt>
-              <dd className="mt-2 text-[15px] leading-relaxed text-muted">Nej. Du kan bläddra bland tjänster och hjälpare utan konto. Du loggar in först när du vill skicka en förfrågan, chatta eller boka.</dd>
+              <dd className="mt-2 text-[15px] leading-relaxed text-muted">Nej. Du loggar in när du vill boka eller chatta.</dd>
             </div>
             <div className="p-5">
               <dt className="text-[16px] font-semibold">Kan jag tjäna pengar som hjälpare?</dt>

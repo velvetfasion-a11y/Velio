@@ -341,12 +341,12 @@ export async function notifyJobPaid(db, jobId, deps = {}) {
   }, deps);
 }
 
-/** "Anna S. kan göra jobbet för 900 kr. Du betalar 990 kr inklusive serviceavgift om du godkänner." */
+/** "Anna S. kan göra jobbet för 900 kr. Totalt 990 kr." */
 export function offerPushBody(name, amount) {
   const kr = (value) => new Intl.NumberFormat("sv-SE").format(value) + " kr";
   if (!(Number(amount) > 0)) return name + " skickade en offert.";
   const total = breakdownFromSek(Number(amount)).totalOre / 100;
-  return name + " kan göra jobbet för " + kr(Number(amount)) + ". Du betalar " + kr(total) + " inklusive serviceavgift om du godkänner.";
+  return name + " kan göra jobbet för " + kr(Number(amount)) + ". Totalt " + kr(total) + ".";
 }
 
 async function notifyOffer(db, uid, offerId, deps) {

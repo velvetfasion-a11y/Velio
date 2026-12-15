@@ -305,7 +305,7 @@ export function Home() {
           <span className="min-w-0">
             <span className="ios-section block text-[1.05rem]">Behöver du hjälp redan idag?</span>
             <span className="mt-1 block text-[0.8125rem] leading-snug text-muted">
-              Posta ditt uppdrag och få svar från tillgängliga proffs direkt.
+              Lägg upp ditt uppdrag och få svar direkt.
             </span>
           </span>
         </button>
@@ -391,7 +391,7 @@ function NearbyEmpty({ filtered, onAll, onJob, onProfile }: { filtered: boolean;
       </div>
       <p className="text-[1.0625rem] font-extrabold text-[#111111]">{filtered ? "Ingen matchar din sökning här" : "Proffsen är på väg in"}</p>
       <p className="mx-auto mt-1 max-w-[18rem] text-[1rem] leading-relaxed text-[#6B7280]">
-        {filtered ? "Visa alla områden och tjänster, eller posta ditt uppdrag så hör rätt person av sig." : "VELIO visar bara riktiga, publicerade profiler. Posta ditt uppdrag så hör tillgängliga proffs av sig."}
+        {filtered ? "Eller lägg upp ditt uppdrag." : "VELIO visar bara riktiga, publicerade profiler. Posta ditt uppdrag så hör tillgängliga proffs av sig."}
       </p>
       <div className="mt-5 grid grid-cols-2 gap-2.5">
         {filtered ? (
@@ -642,12 +642,12 @@ export function InboxScreen() {
       <div className="pt-4 pb-8">
         <div className="px-4">
           <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight text-[#0B0B0C]">Meddelanden</h1>
-          <p className="mt-1 mb-2 text-[1rem] text-[#4B5563]">Betala alltid i VELIO. Då går pengarna till utföraren först när du godkänt jobbet.</p>
+          <p className="mt-1 mb-2 text-[1rem] text-[#4B5563]">Betala alltid i VELIO – då är du skyddad.</p>
         </div>
         {threads.length === 0 ? (
           <div className="mx-4 mt-6 rounded-2xl bg-[#F8F9FA] px-5 py-8 text-center">
             <p className="text-[1.0625rem] font-semibold text-[#0B0B0C]">Inga meddelanden ännu</p>
-            <p className="mt-1 text-[1rem] text-[#4B5563]">{accountMode === "business" ? "När du skickar en offert på ett uppdrag hamnar chatten med kunden här." : "När du bokar någon eller får svar på ett uppdrag hamnar chatten här."}</p>
+            <p className="mt-1 text-[1rem] text-[#4B5563]">{accountMode === "business" ? "Chattar med kunder hamnar här." : "Dina chattar hamnar här."}</p>
             <button type="button" onClick={() => go("home")} className="mt-4 h-12 rounded-full bg-[#111111] px-5 text-[1rem] font-semibold text-white">
               {accountMode === "business" ? "Se nya uppdrag" : "Hitta hjälp"}
             </button>
@@ -959,7 +959,7 @@ function JobSheet() {
         {step === 0 && needsIdCheck ? (
           <div className="mt-2 rounded-2xl border border-[#B8AEA4] bg-white px-3.5 py-3">
             <p className="text-[1rem] font-semibold text-ink">Innan du publicerar: ID-kontroll</p>
-            <p className="mt-1 text-[1rem] leading-snug text-ink">Du fotar din legitimation och tar en selfie. Det tar ungefär två minuter och görs en gång.</p>
+            <p className="mt-1 text-[1rem] leading-snug text-ink">Legitimation och selfie. Görs en gång och tar cirka två minuter.</p>
             <button type="button" onClick={() => runWithBankId(() => showToast("ID-kontrollen är klar. Fortsätt med uppdraget."))} className="velio-tap mt-2 h-11 w-full rounded-full border border-ink text-[1rem] font-semibold">
               Gör ID-kontrollen nu
             </button>
@@ -972,12 +972,12 @@ function JobSheet() {
         ) : null}
         <p className={cn("leading-snug text-muted", step === 0 ? "mt-1 text-[1rem]" : "mt-2 text-[1rem]")}>
           {step === 4
-            ? "Välj hur priset ska anges. Du betalar inget nu – först när du har godkänt en utförares pris. Pengarna går till utföraren först när du godkänt jobbet."
+            ? "Du betalar inget nu."
             : step === 0
               ? "Välj en tjänst."
               : step === 2
                 ? "Välj hur snabbt du vill ha hjälp."
-                : "Kort steg för steg. Du kan gå tillbaka och ändra innan du publicerar."}
+                : "Du kan ändra innan du publicerar."}
         </p>
         </div>
         <div key={step} className={cn("velio-screen-in", step === 0 ? "mt-2 min-h-0 flex-1 overflow-y-auto pb-2" : "mt-4 space-y-3")}>
@@ -1071,7 +1071,7 @@ function JobSheet() {
             <ClipboardList className="mt-0.5 size-5" />
             <div>
               <p className="font-semibold">Beskriv uppdraget</p>
-              <p className="text-[1rem] text-muted">{needsDetail ? "Skriv vad som ska göras, så att rätt person kan svara." : "Berätta kort vad som ska göras."}</p>
+              <p className="text-[1rem] text-muted">{needsDetail ? "Skriv vad som ska göras." : "Berätta kort vad som ska göras."}</p>
             </div>
           </div>
           <textarea value={text} onChange={(event) => setText(event.target.value)} rows={4} placeholder={needsDetail ? "Beskriv vad du behöver hjälp med" : "T.ex. flyttstädning av 3 rum och kök."} className="w-full rounded-2xl border border-line px-3 py-3 text-[1rem] outline-none" />
@@ -1231,7 +1231,7 @@ function JobSheet() {
               </label>
             ) : null}
             <div className="mt-3">
-              <TrustNote>Betalningen hålls tills jobbet är klart. Kvitto sparas i appen.</TrustNote>
+              <TrustNote>Du betalar inget nu.</TrustNote>
             </div>
           </section>
         ) : null}
@@ -1267,7 +1267,7 @@ function JobSheet() {
               <Check className="size-10" strokeWidth={2.4} />
             </span>
             <h2 className="font-serif text-3xl">Uppdraget är publicerat</h2>
-            <p className="text-[1rem] leading-snug text-ink">Utförare i närheten kan nu se det och skicka dig ett pris. Du får ett meddelande i Meddelanden när någon svarar.</p>
+            <p className="text-[1rem] leading-snug text-ink">Du får ett meddelande när någon svarar.</p>
           </div>
           <div className="mt-5 rounded-2xl border border-line bg-white px-4 py-3 text-[1rem]">
             <p className="font-semibold">{needsDetail && jobTitle.trim() ? jobTitle.trim() : serviceName}</p>

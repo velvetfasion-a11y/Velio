@@ -195,7 +195,7 @@ export function BankIdVerify({
       ) : null}
       {phase === "soon" ? (
         <p className="rounded-2xl bg-sand px-3 py-3 text-[1rem] leading-relaxed">
-          BankID aktiveras så snart Idura-nycklarna är inlagda. Ingen verifiering görs innan dess, och kontot visas som inte verifierat.
+          BankID är inte igång än.
         </p>
       ) : null}
       {phase === "wait" ? (
@@ -338,7 +338,7 @@ export function BankIdLogin({ onSignedIn }: { onSignedIn?: () => void }) {
       {phase === "starting" ? <p className="rounded-2xl bg-sand px-4 py-3 text-center text-[1rem]">Startar BankID…</p> : null}
       {phase === "signing" ? <p className="rounded-2xl bg-sand px-4 py-3 text-center text-[1rem] font-semibold">BankID klart – loggar in…</p> : null}
       {phase === "soon" ? (
-        <p className="rounded-2xl bg-sand px-4 py-3 text-center text-[1rem]">BankID-inloggning aktiveras snart. Logga in med Google eller e-post så länge.</p>
+        <p className="rounded-2xl bg-sand px-4 py-3 text-center text-[1rem]">BankID kommer snart. Logga in med Google eller e-post.</p>
       ) : null}
       {phase === "wait" ? (
         <div className="rounded-2xl border border-line bg-paper p-4">
@@ -372,7 +372,7 @@ export function BankIdLogin({ onSignedIn }: { onSignedIn?: () => void }) {
       ) : null}
       {error ? <p className="text-center text-[1rem] text-red-700">{error}</p> : null}
       <p className="text-center text-[0.8125rem] leading-snug text-muted">
-        BankID loggar in dig och verifierar kontot i ett steg. Personnumret sparas krypterat och visas aldrig för andra.
+        Logga in och verifiera dig i ett steg.
       </p>
     </div>
   );

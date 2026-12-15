@@ -42,47 +42,51 @@ import { ProfileVisibilityChoice } from "@/components/velio/profile-visibility";
 const faqs: { q: string; a: string; settings?: boolean }[] = [
   {
     q: "Hur raderar jag mitt konto?",
-    a: "Öppna Profil och sedan Inställningar. Välj Radera konto. Skriv RADERA med stora bokstäver och bekräfta med Radera konto. Namn, kontaktuppgifter och VELIO Business tas bort från den här enheten, och du loggas ut.",
+    a: "Inställningar → Radera konto. Skriv RADERA och bekräfta.",
     settings: true,
   },
   {
     q: "Hur tar jag bort VELIO Business?",
-    a: "Öppna Inställningar och välj Radera VELIO Business. Företagsprofilen och uppdrag du tar som utförare försvinner. Ditt kundkonto är kvar.",
+    a: "Inställningar → Radera VELIO Business. Ditt kundkonto finns kvar.",
     settings: true,
   },
     {
       q: "Hur ändrar jag namn eller e-post?",
-      a: "Öppna Inställningar. Skriv i fältet och tryck Spara till höger om just det fältet.",
+      a: "Inställningar. Ändra och tryck Spara.",
       settings: true,
     },
     {
       q: "Var finns favoriter och adresser?",
-      a: "Öppna Profil. Under Snabbval finns Favoriter och Adresser. Tryck på hjärtat hos en utförare för att spara personen. Under Adresser skriver du namn och adress och trycker Spara.",
+      a: "Profil → Favoriter eller Adresser. Tryck på hjärtat för att spara en utförare.",
     },
     {
       q: "Hur sätter jag på notifikationer?",
-      a: "Öppna Inställningar och tryck på Notifikationer. Välj Sätt på notifikationer och tillåt aviseringar när telefonen frågar. Står det att det inte gick, kontakta support.",
+      a: "Inställningar → Notifikationer → Sätt på.",
       settings: true,
     },
     {
       q: "Hur delar jag min plats?",
-    a: "Tryck Dela plats högst upp, eller slå på Plats under Inställningar. Du kan också skriva en önskad plats i arbetsinformationen.",
+    a: "Tryck Dela plats högst upp, eller slå på Plats i Inställningar.",
   },
   {
     q: "Hur hittar jag uppdrag?",
-    a: "Publicera först din utförarprofil under Profil → VELIO Business. Sedan öppnar du arbetsläget, trycker Online och ser nya uppdrag inom ditt yrke.",
+    a: "Publicera din utförarprofil, öppna arbetsläget och tryck Gå online.",
   },
   {
     q: "Kan jag avboka?",
-    a: "Öppna uppdraget och välj Avbryt. Gör det så tidigt du kan, så att den andra parten hinner se det.",
+    a: "Öppna uppdraget och välj Avbryt. Gör det i god tid.",
   },
   {
     q: "Hur betalar jag?",
-    a: "När jobbet är klart betalar du med Apple Pay, kort, Swish eller kontant. Sparade kort finns under Profil och Betalningsmetoder.",
+    a: "I appen med Apple Pay, Google Pay, kort eller Klarna, när ni är överens om priset.",
+  },
+  {
+    q: "Så funkar betalningen",
+    a: "VELIO håller pengarna tills du godkänt jobbet. Svarar du inte betalas de ut 48 timmar efter att jobbet markerats som klart. Är något fel? Tryck på Rapportera problem i chatten.",
   },
   {
     q: "Hur fungerar RUT-avdrag?",
-    a: "På många hushållsnära tjänster kan RUT dras på priset. Utföraren ser om jobbet kvalificerar innan ni startar.",
+    a: "Ofta, för hushållsnära tjänster. Fråga utföraren.",
   },
 ];
 
@@ -190,7 +194,7 @@ function AddressScreen({
     <div className="px-4 pt-4 pb-6">
       <ScreenHeader title="Adresser" />
       <div className="rounded-[1.3rem] border border-line bg-paper/80 p-4 backdrop-blur-xl">
-        <p className="text-[1rem] text-muted">Spara hem, jobb eller en annan plats. Den valda adressen används för uppdrag nära dig.</p>
+        <p className="text-[1rem] text-muted">Spara hem, jobb eller en annan plats.</p>
         <p className="mt-3 text-[1rem] font-medium">Namn</p>
         <div className="mt-2 flex gap-2">
           {names.map((name) => (
@@ -335,14 +339,14 @@ export function ProfileScreens() {
           <SecurePayNote />
         </div>
         <p className="mb-3 text-[1rem] leading-snug text-ink">
-          Du behöver inte lägga till något i förväg. När du betalar ett jobb väljer du hur du vill betala i Stripes säkra betalruta.
+          Du väljer sätt när du betalar. Inget behöver sparas i förväg.
         </p>
         <div className="mb-4 space-y-2">
           {[
-            ["Apple Pay", "Om du har Apple Pay på telefonen"],
-            ["Google Pay", "Om du har Google Pay på telefonen"],
-            ["Kort", "Skrivs in i Stripes betalruta. VELIO sparar aldrig ditt kortnummer."],
-            ["Klarna", "Om Klarna visas i betalrutan"],
+            ["Apple Pay", "Om du har det i telefonen"],
+            ["Google Pay", "Om du har det i telefonen"],
+            ["Kort", "VELIO sparar aldrig kortnumret"],
+            ["Klarna", "Om det visas när du betalar"],
           ].map(([label, detail]) => (
             <div key={label} className="rounded-2xl border border-line p-4">
               <div className="text-[1rem] font-semibold">{label}</div>
@@ -396,7 +400,7 @@ export function ProfileScreens() {
         ) : (
           <div className="rounded-[1.3rem] border border-line bg-paper/80 backdrop-blur-xl px-4 py-8 text-center">
             <p className="font-semibold">Inga favoriter ännu</p>
-            <p className="mt-1 text-[1rem] text-muted">Öppna en utförare och tryck på hjärtat. Personen hamnar här.</p>
+            <p className="mt-1 text-[1rem] text-muted">Tryck på hjärtat hos en utförare.</p>
             <button type="button" onClick={() => go("home")} className="mt-4 h-11 rounded-full bg-brown px-5 text-[1rem] font-semibold text-white">
               Hitta utförare
             </button>
@@ -454,7 +458,7 @@ export function ProfileScreens() {
                     {open ? (
                       confirmDeleteId === job.id ? (
                         <div className="rounded-2xl bg-sand px-3 py-3">
-                          <p className="text-[1rem] leading-snug">Vill du ta bort uppdraget? Det försvinner från kartan och Mina uppdrag.</p>
+                          <p className="text-[1rem] leading-snug">Ta bort uppdraget?</p>
                           <div className="mt-3 flex gap-2">
                             <button type="button" onClick={() => setConfirmDeleteId(null)} className="h-9 flex-1 rounded-full border border-line text-[1rem] font-semibold">
                               Avbryt
@@ -547,7 +551,7 @@ export function ProfileScreens() {
     const unverified = !idVerified || Boolean(own?.demo || idMethod === "demo");
     const verifyLabel = unverified ? "Ej verifierad" : liveIdentityLabel(idMethod);
     const points = [
-      { icon: ShieldCheck, title: verifyLabel, text: unverified ? "Gör ID-kontrollen (legitimation och selfie) innan profilen kan publiceras." : "Kunder ser att du är på riktigt.", emoji: "🛡️", bg: "#EFF6FF" },
+      { icon: ShieldCheck, title: verifyLabel, text: unverified ? "Gör ID-kontrollen innan du publicerar." : "Kunder ser att du är på riktigt.", emoji: "🛡️", bg: "#EFF6FF" },
       { icon: Layers, title: "Få uppdrag direkt", text: "Nya jobb i ditt område landar i appen.", emoji: "⚡", bg: "#FEF9C3" },
       { icon: TrendingUp, title: "Bygg ditt företag", text: "Betyg, stamkunder och säkra utbetalningar.", emoji: "📈", bg: "#E8F8EE" },
     ];
@@ -564,7 +568,7 @@ export function ProfileScreens() {
           </span>
           <p className="mt-10 text-[0.8125rem] font-bold tracking-[0.18em] text-white/55">FÖR UTFÖRARE</p>
           <h3 className="mt-1.5 text-[1.85rem] leading-[1.05] font-extrabold tracking-[-0.03em]">Jobba när du vill. Få betalt säkert.</h3>
-          <p className="mt-2 max-w-[18rem] text-[1rem] leading-snug text-white/70">Städning, trädgård, ärenden, körning och mer — ta uppdrag nära dig med ett tryck.</p>
+          <p className="mt-2 max-w-[18rem] text-[1rem] leading-snug text-white/70">Ta uppdrag nära dig.</p>
           <button
             type="button"
             onClick={() => setSheet("onboard")}
@@ -589,7 +593,7 @@ export function ProfileScreens() {
         {!own ? (
           <p className="velio-card-in mt-3 flex gap-2 rounded-[1.1rem] bg-[#F3F4F6] px-4 py-3 text-[0.8125rem] leading-relaxed text-[#5B6168]" style={{ ["--stagger" as string]: 4 }}>
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#2563EB]" />
-            ID-kontrollen (legitimation och selfie) ingår i stegen och krävs innan profilen publiceras. Du ser hela profilen innan du publicerar.
+            ID-kontrollen ingår i stegen.
           </p>
         ) : null}
         {activeListing && listed ? (
@@ -739,7 +743,7 @@ export function ProfileScreens() {
                   {noticeAsk ? (
                     <div className="border-t border-line px-4 py-3.5">
                       <p className="text-[1rem] font-semibold">Sätt på notifikationer</p>
-                      <p className="mt-1 text-[1rem] leading-relaxed text-muted">Du får aviseringar om uppdrag och meddelanden. Telefonen frågar om lov.</p>
+                      <p className="mt-1 text-[1rem] leading-relaxed text-muted">Notiser om uppdrag och meddelanden.</p>
                       <div className="mt-3 flex gap-2">
                         <button type="button" onClick={() => setNoticeAsk(false)} className="h-10 flex-1 rounded-full border border-line text-[1rem] font-semibold">
                           Inte nu
@@ -823,8 +827,8 @@ export function ProfileScreens() {
                   <h3 className="font-serif text-[1.45rem] leading-none">{confirm === "business" ? "Ta bort VELIO Business?" : "Radera konto"}</h3>
                   <p className="mt-2 text-[1rem] leading-relaxed text-muted">
                     {confirm === "business"
-                      ? "Företagsprofilen tas bort. Du är kvar som kund och kan logga in som vanligt."
-                      : "Kontot, profilen, uppdragen, offerterna och adresserna raderas. Chattar kan inte tas bort helt med de här reglerna. Skriv RADERA med stora bokstäver för att bekräfta."}
+                      ? "Företagsprofilen tas bort. Ditt kundkonto finns kvar."
+                      : "Kontot, uppdrag, offerter och adresser raderas. Chattar kan finnas kvar. Skriv RADERA för att bekräfta."}
                   </p>
                   {confirm === "account" ? (
                     <label className="mt-3 block">
@@ -942,7 +946,7 @@ export function ProfileScreens() {
           hello@rense.se
           <ChevronRight className="size-5" />
         </a>
-        <p className="mt-2 px-1 text-[1rem] leading-snug text-ink">Skriv vad som hänt så svarar vi så snart vi kan, oftast samma vardag.</p>
+        <p className="mt-2 px-1 text-[1rem] leading-snug text-ink">Vi svarar oftast samma vardag.</p>
         <h2 className="mt-5 mb-2 px-1 text-[1rem] font-semibold tracking-wide text-muted">BILDKÄLLOR</h2>
         <a href={asset("/krediter/")} className="mb-5 flex items-center justify-between rounded-[1.4rem] border border-line bg-white px-4 py-3.5 text-[1rem]">
           Fotografer och licenser
@@ -984,7 +988,7 @@ export function ProfileScreens() {
         <div className="font-display text-4xl font-bold tracking-tight">VELIO</div>
         <h2 className="mt-3 font-display text-2xl font-semibold">Välkommen</h2>
         <p className="mt-2 mb-6 max-w-xs text-[1rem] leading-relaxed text-muted">
-          Logga in med Google, e-post eller mobil. Utförare verifieras med ID-handling och selfie.
+          Logga in med Google eller e-post.
         </p>
         <Btn variant="bank" onClick={() => useVelio.getState().startBankId()}>
           <Shield className="size-4" /> Gör ID-kontrollen
@@ -1139,7 +1143,7 @@ export function ProfileScreens() {
         </span>
         <p className="relative mt-4 text-[1.35rem] leading-tight font-extrabold tracking-[-0.02em]">VELIO Business</p>
         <p className="relative mt-1 max-w-[17rem] text-[1rem] leading-snug text-white/75">
-          {managesBusiness ? "Hantera dina tjänster, priser och din profil." : "Erbjud dina tjänster och få jobb direkt från kunder."}
+          {managesBusiness ? "Hantera dina tjänster, priser och din profil." : "Erbjud dina tjänster."}
         </p>
         <span className="relative mt-4 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-[1rem] font-bold text-[#111111]">
           {managesBusiness ? "Redigera din information" : "Börja jobba med VELIO"} <span aria-hidden className="velio-nudge inline-block">→</span>

@@ -15,7 +15,7 @@ import { useVelio } from "@/lib/velio/store";
  */
 export function IdentityChoice({
   onStripeVerified,
-  stripeHint = "Pass, körkort eller nationellt ID-kort. Selfien måste tas live, inte som ett uppladdat foto.",
+  stripeHint = "Pass, körkort eller ID-kort och en selfie.",
 }: {
   onStripeVerified?: (name: string) => void;
   /** Passed through again when BankIdVerify is rendered after Production BankID approval. */
