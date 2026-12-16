@@ -933,7 +933,7 @@ export function startCloudSession(uid: string) {
               amount: withdrawal ? -kr : kr,
               bucket: withdrawal ? ("sent" as const) : ("available" as const),
               at: whenStamp(data.createdAt) || "Sparad",
-              note: withdrawal ? (asString(data.method) === "instant" ? `Direkt · avgift ${(Math.round(asNumber(data.feeOre)) / 100).toLocaleString("sv-SE")} kr` : "24 timmar") : "",
+              note: withdrawal ? (asString(data.method) === "instant" ? `Direkt · avgift ${(Math.round(asNumber(data.feeOre)) / 100).toLocaleString("sv-SE")} kr` : "Standard") : "",
             },
           };
         })

@@ -13,7 +13,7 @@ function kr(value: number) {
 }
 
 const SPEEDS: { id: PayoutSpeed; title: string; note: string }[] = [
-  { id: "standard", title: "24 timmar", note: "Ingen avgift" },
+  { id: "standard", title: "Standard", note: "Ingen avgift · minst 3 bankdagar + bankens tid" },
   { id: "instant", title: "Direkt", note: `Avgift ${INSTANT_FEE_LABEL}` },
 ];
 
@@ -95,7 +95,7 @@ export function WalletScreen() {
               <div className="flex justify-between"><dt className="text-muted">Belopp</dt><dd className="tabular-nums">{kr(done.amount)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Avgift</dt><dd className="tabular-nums">{kr(done.fee)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Du får</dt><dd className="font-semibold tabular-nums">{kr(done.net)}</dd></div>
-              <div className="flex justify-between"><dt className="text-muted">Tid</dt><dd>{done.speed === "instant" ? "Direkt" : "24 timmar"}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">Tid</dt><dd>{done.speed === "instant" ? "Direkt" : "Standard"}</dd></div>
             </dl>
             <button type="button" onClick={() => setDone(null)} className="mt-4 h-12 w-full rounded-full border border-line bg-paper font-semibold">
               Klart

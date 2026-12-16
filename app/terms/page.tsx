@@ -41,7 +41,7 @@ export default function TermsPage() {
         <h2>4. Betalning</h2>
         <ul>
           <li>Betalning sker i appen via vår betalpartner Stripe. Kunden ser totalbeloppet, inklusive Velios serviceavgift, innan betalningen.</li>
-          <li>Hjälparen får betalt för det överenskomna beloppet via Stripe när uppdraget är genomfört. Hjälpare som tar emot utbetalningar måste lämna de uppgifter Stripe och svensk lag kräver och godkänna <a href="https://stripe.com/se/legal/connect-account">Stripes avtal för anslutna konton (Connected Account Agreement)</a>.</li>
+          <li>Hjälparen får betalt för det överenskomna beloppet via Stripe när uppdraget är genomfört. Hjälpare som tar emot utbetalningar måste lämna de uppgifter Stripe och svensk lag kräver och godkänna <a href="https://stripe.com/se/legal/connect-account">Stripes avtal för anslutna konton (Connected Account Agreement)</a>. Väljer hjälparen direktutbetalning dras en avgift på 5 kr + 1,5 % av beloppet från utbetalningen.</li>
           <li>Identitetskontrollen görs av Stripe (Stripe Identity). Se integritetspolicyn för vad som behandlas.</li>
           <li>Betalning för uppdrag som förmedlats via Velio ska ske genom Velio och inte vid sidan av tjänsten.</li>
           <li>Dricks är frivillig och betalas separat när uppdraget är godkänt. Hela dricksen går till hjälparen, Velio tar ingen avgift. Om dricksen återbetalas eller bestrids dras den tillbaka från hjälparen.</li>
