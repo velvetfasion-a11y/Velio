@@ -47,7 +47,7 @@ function walletStripe({ available = 250000, pending = 64000, account = COMPLETE,
 
 const seed = () => fakeDb({ users: { w1: { stripeAccountId: "acct_1" } } });
 
-test("planWithdrawal: standard is free, instant costs 5 kr + 1,5 % rounded up, taken from the amount", () => {
+test("planWithdrawal: standard is free, instant costs 5 kr + 1,5 % rounded-up, taken from the amount", () => {
   assert.deepEqual(planWithdrawal({ amountSek: 500, method: "standard" }), { method: "standard", grossOre: 50000, feeOre: 0, netOre: 50000 });
   // 5 + 7,50 = 12,50 -> 13 kr
   assert.deepEqual(planWithdrawal({ amountSek: 500, method: "instant" }), { method: "instant", grossOre: 50000, feeOre: 1300, netOre: 48700 });

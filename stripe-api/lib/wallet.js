@@ -1,7 +1,7 @@
 /**
  * Worker wallet: what can be withdrawn from the Connect account and the withdrawal itself.
  * - walletBalance: available/pending (kr) on the worker's connected account plus the payout account (last 4).
- * - planWithdrawal: amount + method -> öre math. Direkt costs 5 kr + 1,5 % of the amount (rounded up to whole kr), taken from the amount sent.
+ * - planWithdrawal: amount + method -> öre math. Direkt costs 5 kr + 1,5 % of the amount (rounded-up to whole kr), taken from the amount sent.
  * - createWithdrawal: one Stripe payout (standard or instant) on the connected account, recorded in payouts/.
  *   Direkt: after the payout, the fee is pulled to the platform with a Stripe Account Debit
  *   (charges.create with source = the connected account). Supported because VELIO is the
@@ -12,7 +12,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { refreshConnectStatus } from "./connect-account.js";
 import { upsertAlert } from "./alerts.js";
 
-// Direkt fee: 5 kr + 1,5 % of the withdrawal, rounded up to whole kr. Covers Stripe's cost for an
+// Direkt fee: 5 kr + 1,5 % of the withdrawal, rounded-up to whole kr. Covers Stripe's cost for an
 // instant payout to a connected account (0,25 % + 5 kr per payout + 1 % Instant Payouts = 1,25 % + 5 kr).
 // The app shows the same formula (src/lib/velio/wallet.ts); this server value is what gets deducted.
 export const INSTANT_FEE_BASE_SEK = 5;

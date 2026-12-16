@@ -20,7 +20,7 @@ export type WalletState = {
 };
 
 /**
- * Direkt (instant) payout fee: 5 kr + 1,5 % of the amount, rounded up to whole kr.
+ * Direkt (instant) payout fee: 5 kr + 1,5 % of the amount, rounded-up to whole kr.
  * Taken from the amount, so the worker receives amount minus fee.
  * Same formula as velio-api (stripe-api/lib/wallet.js instantFeeSek), which is what gets deducted.
  */
