@@ -1,5 +1,6 @@
 "use client";
 
+import { friendlyFailure, reportError } from "@/lib/velio/error-dialog";
 import { FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Elements, ExpressCheckoutElement, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { loadStripe } from "@stripe/stripe-js/pure";
@@ -100,7 +101,7 @@ export function PaymentSheet({
         }
       })
       .catch((reason: unknown) => {
-        if (!cancelled) setError(safeError(reason, "Betalningen kunde inte startas"));
+        if (!cancelled) setError(friendlyFailure(reason, safeError(reason, "Betalningen kunde inte startas"), { source: "payment-start" }));
       });
     return () => {
       cancelled = true;
@@ -274,7 +275,10 @@ export function PaymentSheet({
             onPaid={live && !clientSecret ? () => setError("Betalningen förbereds. Försök igen om ett ögonblick.") : succeed}
             onProcessing={() => setPhase("processing")}
             onFail={(message) => {
-              setError(message);
+              // Card problems (declined, wrong CVC) stay inline so the customer can fix them; anything else gets the popup.
+              reportError(new Error(message), "payment-confirm");
+              const inline = friendlyFailure(message, message, { source: "payment-confirm" });
+              setError(inline || "Betalningen gick inte igenom. Försök igen.");
               setPhase("failed");
               setPicker(false);
             }}

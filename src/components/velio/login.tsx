@@ -1,3 +1,4 @@
+import { friendlyFailure } from "@/lib/velio/error-dialog";
 import { useState, type ReactNode } from "react";
 import { ArrowLeft, X } from "lucide-react";
 import { authErrorSv, sendReset, signInWithEmail, signInWithGoogle, signUpWithEmail } from "@/lib/firebase/auth";
@@ -42,7 +43,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
     const pending = signInWithGoogle();
     setBusy(true);
     void pending
-      .catch((error: unknown) => setLocalError(authErrorSv(error)))
+      .catch((error: unknown) => setLocalError(loginError(error)))
       .finally(() => setBusy(false));
   };
 
@@ -69,7 +70,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
       if (mode === "up") await signUpWithEmail(chosen, password, name);
       else await signInWithEmail(chosen, password);
     } catch (error) {
-      setLocalError(authErrorSv(error));
+      setLocalError(loginError(error));
     } finally {
       setBusy(false);
     }
@@ -308,4 +309,9 @@ function MailMark() {
       <path d="M4 7l8 6 8-6" fill="none" stroke="#2a211c" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
+}
+
+/** Login problems the user can fix stay inline; unexpected failures open the friendly popup. */
+function loginError(error: unknown) {
+  return friendlyFailure(error, authErrorSv(error), { source: "login" });
 }

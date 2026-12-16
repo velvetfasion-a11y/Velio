@@ -1,5 +1,6 @@
 "use client";
 
+import { friendlyFailure } from "@/lib/velio/error-dialog";
 import { useState, type ReactNode } from "react";
 import { Landmark } from "lucide-react";
 import { connectOnboardingLink, createAccountSession, createConnectAccount, manageConnectAccount } from "@/lib/stripe/api";
@@ -70,7 +71,7 @@ export function PayoutAccountCard({ account }: { account: WalletState["account"]
       }
       await onboard();
     } catch (reason) {
-      setError(safeError(reason, "Det gick inte att öppna Stripe", "payout"));
+      setError(friendlyFailure(reason, safeError(reason, "Det gick inte att öppna Stripe", "payout"), { source: "payout-account" }));
     } finally {
       setBusy(false);
     }

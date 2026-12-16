@@ -1,5 +1,6 @@
 "use client";
 
+import { friendlyFailure } from "@/lib/velio/error-dialog";
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Wallet } from "lucide-react";
 import { connectOnboardingLink, connectStatus, createAccountSession, createConnectAccount, type ConnectStatus } from "@/lib/stripe/api";
@@ -83,7 +84,7 @@ export function GetPaidCard() {
       );
       setOpen(true);
     } catch (reason) {
-      setError(safeError(reason, "Utbetalningar kunde inte öppnas", "payout"));
+      setError(friendlyFailure(reason, safeError(reason, "Utbetalningar kunde inte öppnas", "payout"), { source: "get-paid" }));
     } finally {
       setBusy(false);
     }

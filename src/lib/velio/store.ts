@@ -1,3 +1,4 @@
+import { routeToast } from "@/lib/velio/error-dialog";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import {
@@ -976,6 +977,8 @@ export const useVelio = create<VelioState>()(
       setArea: (area) => set({ area }),
       showToast: (toast) => {
         if (/bankid-användare|inloggad med/i.test(toast)) return;
+        // Unexpected failures open the friendly error popup instead of a small toast (VE-20).
+        if (routeToast(toast)) return;
         if (toastTimer) clearTimeout(toastTimer);
         set({ toast });
         toastTimer = setTimeout(() => set({ toast: null }), 2600);

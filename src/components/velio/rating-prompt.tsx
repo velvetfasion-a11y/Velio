@@ -1,5 +1,6 @@
 "use client";
 
+import { friendlyFailure } from "@/lib/velio/error-dialog";
 import { useEffect, useState } from "react";
 import { Star } from "lucide-react";
 import { usePublicIdentity } from "@/components/velio/identity-card";
@@ -56,7 +57,7 @@ function RatingSheet({ task }: { task: RatingTask }) {
         done(task.jobId);
         showToast("Du har redan betygsatt");
       } else {
-        setError(message);
+        setError(friendlyFailure(failure, message, { source: "rating" }));
         setBusy(false);
       }
     }

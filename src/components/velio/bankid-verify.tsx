@@ -1,5 +1,7 @@
 "use client";
 
+import { friendlyFailure } from "@/lib/velio/error-dialog";
+
 import { useEffect, useState } from "react";
 import { paymentsApiBase } from "@/lib/stripe/config";
 import { firebaseAuth } from "@/lib/firebase/client";
@@ -138,7 +140,7 @@ export function BankIdVerify({
       } catch (reason) {
         if (!stopped) {
           setPhase("failed");
-          setError(reason instanceof Error ? reason.message : "BankID kunde inte kontrolleras");
+          setError(friendlyFailure(reason, "BankID kunde inte kontrolleras", { source: "bankid-verify" }));
         }
       }
     };
@@ -166,12 +168,18 @@ export function BankIdVerify({
       setPhase("wait");
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : "BankID kunde inte startas";
-      if (/kommer snart|failed to fetch|networkerror|load failed/i.test(message)) {
+      if (/kommer snart/i.test(message)) {
         setPhase("soon");
         return;
       }
+      if (/failed to fetch|networkerror|load failed/i.test(message)) {
+        // No connection is not "BankID kommer snart": say what happened.
+        setPhase("failed");
+        setError(friendlyFailure(reason, "BankID kunde inte startas", { retry: () => void start(), source: "bankid-verify" }));
+        return;
+      }
       setPhase("failed");
-      setError(message);
+      setError(friendlyFailure(reason, "BankID kunde inte startas", { retry: () => void start(), source: "bankid-verify" }));
     }
   };
 
@@ -285,7 +293,7 @@ export function BankIdLogin({ onSignedIn }: { onSignedIn?: () => void }) {
         if (!alive) return;
         const message = reason instanceof Error ? reason.message : "BankID kunde inte startas";
         setPhase(/kommer snart/i.test(message) ? "soon" : "failed");
-        setError(message);
+        setError(/kommer snart/i.test(message) ? "" : friendlyFailure(reason, "BankID kunde inte startas", { retry: () => setAttempt((value) => value + 1), source: "bankid-login" }));
       });
     return () => {
       alive = false;
@@ -320,7 +328,7 @@ export function BankIdLogin({ onSignedIn }: { onSignedIn?: () => void }) {
       } catch (reason) {
         stopped = true;
         setPhase("failed");
-        setError(reason instanceof Error ? reason.message : "BankID kunde inte kontrolleras");
+        setError(friendlyFailure(reason, "BankID kunde inte kontrolleras", { retry: () => setAttempt((value) => value + 1), source: "bankid-login" }));
       } finally {
         busy = false;
       }

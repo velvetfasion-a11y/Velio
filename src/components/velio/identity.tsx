@@ -1,3 +1,4 @@
+import { friendlyFailure } from "@/lib/velio/error-dialog";
 import { useState } from "react";
 import { Camera, Check, ChevronLeft, CreditCard, IdCard, ScanFace, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -59,7 +60,7 @@ export function IdentityFlow({ onBack, onContinue }: { onBack: () => void; onCon
       setSelfie(null);
       setStep("pending");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Kunde inte sparas lokalt");
+      setError(friendlyFailure(err, "Kunde inte sparas lokalt", { source: "identity" }) || "Kunde inte sparas. Försök igen.");
     } finally {
       setBusy(false);
     }

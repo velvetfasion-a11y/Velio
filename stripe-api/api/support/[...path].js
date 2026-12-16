@@ -7,6 +7,8 @@ import { applyBookingChangeForUser } from "../../lib/booking-change.js";
 import { notifyForUser, registerDevice, unregisterDevice } from "../../lib/push.js";
 import { syncIdentityForUser } from "../../lib/public-identity.js";
 import { submitRating } from "../../lib/ratings.js";
+import { handleClientError } from "../../lib/client-error.js";
+import { userFromRequest as optionalUser } from "../../lib/firebase.js";
 
 function parts(req) {
   const value = req.query.p || req.query.path;
@@ -17,6 +19,8 @@ function parts(req) {
 export default async function handler(req, res) {
   if (applyCors(req, res)) return;
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
+  // Client error reports (VE-20), reached as /api/client-error via the rewrite in vercel.json. Sign-in optional.
+  if (parts(req)[0] === "client-error") return handleClientError(req, res, { adminDb, userFromRequest: optionalUser });
   try {
     const user = await userFromRequest(req);
     const db = adminDb();

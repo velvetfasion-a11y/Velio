@@ -1,5 +1,6 @@
 "use client";
 
+import { friendlyFailure } from "@/lib/velio/error-dialog";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { loadStripe } from "@stripe/stripe-js/pure";
 import { firebaseAuth } from "@/lib/firebase/client";
@@ -163,12 +164,13 @@ export function StripeIdentityVerify({
       { message: reason instanceof Error ? reason.message : "" },
       "ID-kontrollen kunde inte startas",
     );
-    if (/kommer snart|failed to fetch|networkerror|load failed/i.test(message)) {
+    if (/kommer snart/i.test(message)) {
       setPhase("soon");
       return;
     }
     setPhase("failed");
-    setError(message);
+    // Network and unexpected failures: friendly popup instead of "inte aktiverad ännu".
+    setError(friendlyFailure(reason, message, { source: "stripe-identity" }));
   };
 
   const recheck = async () => {
@@ -215,7 +217,7 @@ export function StripeIdentityVerify({
       if (!current()) return;
       if (result.error) {
         setPhase("failed");
-        setError(readableIdentityError({ message: result.error.message }, "ID-kontrollen avbröts."));
+        setError(friendlyFailure(result.error.message, readableIdentityError({ message: result.error.message }, "ID-kontrollen avbröts."), { source: "stripe-identity" }) || readableIdentityError({ message: result.error.message }, "ID-kontrollen avbröts."));
         return;
       }
       setPhase("checking");

@@ -490,3 +490,14 @@ html[data-velio-native] {
 .velio-safe-pad {
   padding-top: var(--velio-safe-top);
 }
+
+/* Friendly error popup (VE-20): soft iOS-alert entrance. */
+.velio-error-backdrop { animation: velio-fade-in 180ms ease-out backwards; }
+.velio-error-card { animation: velio-error-pop 260ms var(--ease-spring) backwards; }
+@keyframes velio-error-pop {
+  from { opacity: 0; transform: scale(0.94) translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .velio-error-backdrop, .velio-error-card { animation: none !important; }
+}

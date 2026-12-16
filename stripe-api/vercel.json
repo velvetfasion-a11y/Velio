@@ -18,6 +18,10 @@
     {
       "source": "/api/support/:a/:b",
       "destination": "/api/support/multi?p=:a/:b"
+    },
+    {
+      "source": "/api/client-error",
+      "destination": "/api/support/client-error"
     }
   ]
 }
