@@ -265,6 +265,10 @@ export function reportError(error: unknown, source = "unknown") {
         userAgent: scrub(navigator.userAgent, 300),
         app: /capacitor/i.test(navigator.userAgent) || window.location.protocol === "capacitor:" || (window as Window & { Capacitor?: unknown }).Capacitor ? "ios" : "web",
         online: navigator.onLine !== false,
+        // VE-21: context for the error alert (what the user was doing, device, channel).
+        action: scrub(recentAction() ? source + " | " + recentAction() : source, 80),
+        ...detectDevice(),
+        build: scrub(buildId(), 60),
         uid,
       });
       const headers: Record<string, string> = { "Content-Type": "text/plain" };
@@ -311,6 +315,110 @@ export function reloadOnceForChunkError(error: unknown) {
 
 let installed = false;
 
+// ---------------------------------------------------------------- VE-21: what the user was doing
+
+let lastAction = { label: "", at: 0 };
+const ACTION_MAX_AGE_MS = 2 * 60 * 1000;
+
+function labelOf(target: EventTarget | null) {
+  let el = target instanceof Element ? target : null;
+  for (let depth = 0; el && depth < 6; depth += 1, el = el.parentElement) {
+    const tag = el.tagName.toLowerCase();
+    const role = el.getAttribute("role") || "";
+    if (tag === "button" || tag === "a" || tag === "summary" || role === "button" || role === "tab" || role === "menuitem" || (tag === "input" && /^(submit|button)$/.test((el as HTMLInputElement).type))) {
+      const label =
+        el.getAttribute("aria-label") ||
+        el.getAttribute("data-action") ||
+        (el.textContent || "").trim() ||
+        (el as HTMLInputElement).value ||
+        el.getAttribute("title") ||
+        tag;
+      return "tap: " + label.replace(/\s+/g, " ").trim().slice(0, 60);
+    }
+    if (tag === "form") return "submit form";
+  }
+  return "";
+}
+
+function rememberAction(event: Event) {
+  try {
+    if (event.type === "submit") {
+      const form = event.target instanceof Element ? event.target : null;
+      const label = form?.getAttribute("aria-label") || form?.getAttribute("name") || form?.id || "";
+      lastAction = { label: ("submit: " + (label || "form")).slice(0, 70), at: Date.now() };
+      return;
+    }
+    const label = labelOf(event.target);
+    if (label) lastAction = { label, at: Date.now() };
+  } catch {
+    // never interfere with the user's click
+  }
+}
+
+/** The UI action (e.g. the button the user last tapped) within the last two minutes, if any. */
+export function recentAction() {
+  if (!lastAction.label || Date.now() - lastAction.at > ACTION_MAX_AGE_MS) return "";
+  return lastAction.label;
+}
+
+// ---------------------------------------------------------------- VE-21: platform and channel
+
+type CapacitorGlobal = {
+  isNativePlatform?: () => boolean;
+  getPlatform?: () => string;
+};
+
+export type DeviceInfo = {
+  platform: "ios" | "android" | "web";
+  channel: "testflight" | "app-store" | "web" | "ios-native" | "android-native";
+};
+
+/**
+ * ios / android / web from the Capacitor bridge when running inside the native app, else from the user agent
+ * (iPadOS reports itself as a Mac with touch). Channel: the web site is "web"; a native app whose build
+ * channel cannot be read from the web view is "ios-native" / "android-native". A native build can mark itself
+ * by adding "VelioChannel/testflight" or "VelioChannel/app-store" to the user agent, or by setting
+ * window.__VELIO_CHANNEL.
+ */
+export function detectDevice(): DeviceInfo {
+  if (typeof window === "undefined") return { platform: "web", channel: "web" };
+  const cap = (window as Window & { Capacitor?: CapacitorGlobal }).Capacitor;
+  const ua = navigator.userAgent || "";
+  const native =
+    Boolean(cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform()) ||
+    window.location.protocol === "capacitor:" ||
+    window.location.protocol === "ionic:";
+  const capPlatform = cap && typeof cap.getPlatform === "function" ? cap.getPlatform() : "";
+  let platform: DeviceInfo["platform"] = "web";
+  if (native) {
+    if (capPlatform === "android" || /android/i.test(ua)) platform = "android";
+    else platform = "ios";
+  } else if (/android/i.test(ua)) platform = "android";
+  else if (/iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) platform = "ios";
+  if (!native) return { platform, channel: "web" };
+  const marked = String((window as Window & { __VELIO_CHANNEL?: unknown }).__VELIO_CHANNEL || (/VelioChannel\/(testflight|app-store)/i.exec(ua)?.[1] ?? "")).toLowerCase();
+  if (marked === "testflight" || marked === "app-store") return { platform, channel: marked };
+  return { platform, channel: platform === "android" ? "android-native" : "ios-native" };
+}
+
+function buildId() {
+  try {
+    const scripts = Array.from(document.querySelectorAll<HTMLScriptElement>('script[src*="/_next/static/"]'));
+    for (const script of scripts) {
+      const match = /\/_next\/static\/([^/]+)\/_buildManifest\.js/.exec(script.src);
+      if (match) return match[1];
+    }
+    // App Router flight data: ..."b":"<buildId>"...
+    for (const script of Array.from(document.scripts)) {
+      const match = /\\?"b\\?":\\?"([A-Za-z0-9_-]{8,40})/.exec(script.textContent || "");
+      if (match && (script.textContent || "").includes("__next_f")) return match[1];
+    }
+    return "";
+  } catch {
+    return "";
+  }
+}
+
 function isIgnorable(error: unknown) {
   const info = describe(error);
   const text = `${info.name} ${info.message}`;
@@ -321,6 +429,9 @@ function isIgnorable(error: unknown) {
 export function installGlobalErrorHandlers() {
   if (installed || typeof window === "undefined") return;
   installed = true;
+  // VE-21: remember the last tapped button / submitted form so error reports say what the user was doing.
+  window.addEventListener("click", rememberAction, true);
+  window.addEventListener("submit", rememberAction, true);
   window.addEventListener(
     "error",
     (event) => {

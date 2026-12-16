@@ -1,4 +1,5 @@
 import { FieldValue } from "firebase-admin/firestore";
+import { sendErrorAlert } from "./error-alert.js";
 
 /**
  * Client error reports (VE-20). The app posts here whenever the friendly "Hoppsan, något gick fel" popup
@@ -25,6 +26,13 @@ export function rateLimited(key, now = Date.now()) {
   }
   bucket.count += 1;
   return bucket.count > MAX_PER_WINDOW;
+}
+
+const PLATFORMS = new Set(["ios", "android", "web"]);
+const CHANNELS = new Set(["testflight", "app-store", "web", "ios-native", "android-native"]);
+
+function pick(value, allowed, fallback) {
+  return typeof value === "string" && allowed.has(value) ? value : fallback;
 }
 
 function text(value, max) {
@@ -58,6 +66,12 @@ export function parseReport(body) {
     userAgent: text(data.userAgent, 300),
     app: data.app === "ios" ? "ios" : "web",
     online: data.online !== false,
+    // VE-21: what the user was doing, device platform and distribution channel.
+    action: text(data.action, 80),
+    platform: pick(data.platform, PLATFORMS, data.app === "ios" ? "ios" : "web"),
+    channel: pick(data.channel, CHANNELS, data.app === "ios" ? "ios-native" : "web"),
+    appVersion: text(data.appVersion, 40),
+    build: text(data.build, 60),
   };
 }
 
@@ -80,10 +94,25 @@ export async function handleClientError(req, res, deps) {
   const uid = await optionalUid(req, deps);
   const entry = { ...report, uid, createdAt: FieldValue.serverTimestamp() };
   console.error("client-error", JSON.stringify({ ...report, uid, stack: report.stack.slice(0, 600) }));
+  let id = "";
+  let db = null;
+  let stored = false;
   try {
-    await deps.adminDb().collection("clientErrors").add(entry);
+    db = deps.adminDb();
+    const ref = await db.collection("clientErrors").add(entry);
+    id = String(ref?.id || "");
+    stored = true;
   } catch (error) {
     console.error("client-error store failed", String(error?.message || error));
+  }
+  // VE-21: alert the assistant about every stored report. Awaited with a short timeout so the POST
+  // finishes before the function is frozen; failures never change the response.
+  if (stored) {
+    try {
+      await (deps.sendErrorAlert || sendErrorAlert)({ db, id, report, uid });
+    } catch (error) {
+      console.error("client-error alert failed", String(error?.message || error));
+    }
   }
   return res.status(202).json({ ok: true });
 }
