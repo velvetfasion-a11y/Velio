@@ -43,7 +43,38 @@ export type ConnectStatus = {
   livemode?: boolean;
   replaced?: boolean;
   url?: string;
+  /** Only sent while the server flag CONNECT_HIDDEN_ONBOARDING is on: show the in-app form instead of Stripe. */
+  hiddenOnboarding?: boolean;
+  onboardingMode?: "hidden" | "express" | "none" | string;
+  bankLast4?: string;
+  messages?: string[];
 };
+
+export type HiddenOnboardingResult = {
+  accountId: string;
+  onboardingStatus: string;
+  accountState?: string;
+  requirements?: string[];
+  messages?: string[];
+  bankLast4?: string;
+};
+
+export type HiddenPrefill = { givenName: string; surname: string; dob: string; phone: string; nationality: string; verified: boolean };
+
+/** In-app payout form (hidden onboarding): data we already know from BankID and the profile. */
+export function hiddenOnboardingPrefill() {
+  return post<HiddenPrefill>("/api/connect/account", { action: "hidden_prefill" });
+}
+
+/** Sends the in-app payout form. The bank account goes to the payment partner, not to Velio's database. */
+export function submitHiddenOnboarding(form: Record<string, string>) {
+  return post<HiddenOnboardingResult>("/api/connect/account", { ...form, action: "hidden_submit" });
+}
+
+/** In-app bank change for accounts made with the in-app form. */
+export function updateHiddenBank(bank: Record<string, string>) {
+  return post<HiddenOnboardingResult>("/api/connect/account", { ...bank, action: "hidden_bank" });
+}
 
 /** Makes sure the worker has a Connect account in the API's Stripe mode (stale test accounts are replaced). */
 export function createConnectAccount() {
@@ -88,9 +119,9 @@ export function withdraw(amountSek: number, method: "standard" | "instant", requ
   return post<WithdrawalResult>("/api/connect/account", { action: "payout", amountSek, method, requestId });
 }
 
-/** Stripe dashboard link to change the payout account or card. */
+/** Stripe dashboard link to change the payout account or card, or { inApp: true } for in-app accounts. */
 export function manageConnectAccount() {
-  return post<{ url: string }>("/api/connect/account", { action: "manage" });
+  return post<{ url?: string; inApp?: boolean }>("/api/connect/account", { action: "manage" });
 }
 
 /** After a job is completed each side rates the other once: 1 to 5 stars and an optional short comment. */

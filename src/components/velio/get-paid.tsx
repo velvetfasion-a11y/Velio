@@ -6,6 +6,7 @@ import { CheckCircle2, Wallet } from "lucide-react";
 import { connectOnboardingLink, connectStatus, createAccountSession, createConnectAccount, type ConnectStatus } from "@/lib/stripe/api";
 import { paymentsMode, showTestBadge, stripePublishableKey } from "@/lib/stripe/config";
 import { safeError } from "@/lib/velio/safe-error";
+import { HiddenPayoutForm } from "@/components/velio/payout-onboarding-form";
 
 export function GetPaidCard() {
   const [open, setOpen] = useState(false);
@@ -42,6 +43,20 @@ export function GetPaidCard() {
       const account = await createConnectAccount();
       setStatus(account);
       if (account.onboardingStatus === "complete") return;
+      // Server flag CONNECT_HIDDEN_ONBOARDING: the in-app form replaces Stripe's onboarding.
+      if (account.hiddenOnboarding) {
+        setPanel(
+          <HiddenPayoutForm
+            onCancel={() => setOpen(false)}
+            onDone={() => {
+              setOpen(false);
+              void refresh();
+            }}
+          />,
+        );
+        setOpen(true);
+        return;
+      }
       // Embedded onboarding needs a publishable key from the same Stripe mode as velio-api.
       // On a mismatch (e.g. pk_test on the site, live API) use Stripe's hosted onboarding instead.
       const sameMode = typeof account.livemode === "boolean" ? account.livemode === (mode === "live") : true;
@@ -110,7 +125,16 @@ export function GetPaidCard() {
             {status?.accountId ? "Registreringen är inte klar. Fortsätt där du slutade." : "Du får betalt när kunden godkänt jobbet."}
           </p>
           {status?.accountState === "rejected" ? (
-            <p className="mt-2 text-[1rem] text-[#9B2C2C]">Stripe har stoppat kontot. Kontakta supporten så hjälper vi dig.</p>
+            <p className="mt-2 text-[1rem] text-[#9B2C2C]">
+              {status.hiddenOnboarding ? "Kontot är stoppat." : "Stripe har stoppat kontot."} Kontakta supporten så hjälper vi dig.
+            </p>
+          ) : null}
+          {status?.hiddenOnboarding && status.messages?.length ? (
+            <ul className="mt-2 space-y-1 text-[1rem] text-[#9B2C2C]">
+              {status.messages.map((message) => (
+                <li key={message}>{message}</li>
+              ))}
+            </ul>
           ) : null}
           <ol className="mt-3 space-y-1 text-[1rem] text-muted">
             <li>1. Koppla kontot</li>
@@ -124,7 +148,7 @@ export function GetPaidCard() {
             className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#6B4226] text-[1rem] font-semibold text-white disabled:opacity-60"
           >
             <Wallet className="size-4" />
-            {busy ? "Öppnar Stripe…" : status?.accountId ? "Slutför registreringen" : "Få betalt"}
+            {busy ? (status?.hiddenOnboarding ? "Öppnar…" : "Öppnar Stripe…") : status?.accountId ? "Slutför registreringen" : "Få betalt"}
           </button>
         </>
       )}

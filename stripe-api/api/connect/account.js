@@ -4,6 +4,16 @@ import { ensureConnectAccount, onboardingLink, refreshConnectStatus } from "../.
 import { stripeClient, stripeIsLive, stripeV2 } from "../../lib/stripe.js";
 import { createWithdrawal, manageLink, walletBalance } from "../../lib/wallet.js";
 import { clientError } from "../../lib/api-errors.js";
+import {
+  hiddenAvailableFor,
+  hiddenOnboardingEnabled,
+  hiddenPrefill,
+  hiddenRequirementsReport,
+  onboardingModeFor,
+  requirementMessages,
+  submitHiddenOnboarding,
+  updateHiddenBank,
+} from "../../lib/hidden-onboarding.js";
 
 /**
  * POST /api/connect/account
@@ -16,6 +26,14 @@ import { clientError } from "../../lib/api-errors.js";
  *   { action: "payout", amountSek, method: "standard"|"instant", requestId } -> one withdrawal.
  *                          "instant" costs 15 kr, taken from the amount sent and pulled to
  *                          the platform with an Account Debit (lib/wallet.js collectInstantFee).
+ * Hidden onboarding (VE-24, only when CONNECT_HIDDEN_ONBOARDING=on, see lib/hidden-onboarding.js):
+ *   { action: "hidden_prefill" } -> name, date of birth and phone we already know (for the in-app form).
+ *   { action: "hidden_submit", ...form } -> creates the dashboard "none" account, terms, bank account.
+ *   { action: "hidden_bank", iban | clearing+account } -> in-app bank change for those accounts.
+ *   { action: "hidden_requirements", probe?: "1" } -> test mode only: requirements report (6-month review).
+ *   With the flag on, {} and "link" no longer create an Express account for helpers without a finished
+ *   Express account; they return hiddenOnboarding: true and the app shows the in-app form instead.
+ *   "manage" returns { inApp: true } for hidden accounts instead of an Express dashboard link.
  * (One function file: the Vercel Hobby plan caps the project at 12 functions.)
  */
 export default async function handler(req, res) {
@@ -27,6 +45,7 @@ export default async function handler(req, res) {
     const stripe = stripeClient();
     const action = String(req.body?.action || "");
     const livemode = stripeIsLive();
+    const hiddenOn = hiddenOnboardingEnabled();
     if (action === "status") {
       const status = await refreshConnectStatus({ db, stripe, uid: user.uid });
       return res.status(200).json({
@@ -35,12 +54,25 @@ export default async function handler(req, res) {
         accountState: status.stripeAccountState,
         requirements: status.stripeRequirements,
         livemode,
+        ...(hiddenOn ? await hiddenFields({ db, uid: user.uid, status }) : {}),
       });
+    }
+    if (action === "hidden_prefill" || action === "hidden_submit" || action === "hidden_bank" || action === "hidden_requirements") {
+      if (!hiddenOn) return res.status(404).json({ error: "Finns inte" });
+      if (action === "hidden_requirements") {
+        // Test mode only: used for the six-month requirements review (README.md).
+        return res.status(200).json(await hiddenRequirementsReport({ db, stripe, stripeV2, user, probe: String(req.body?.probe || "") === "1", livemode }));
+      }
+      if (action === "hidden_prefill") return res.status(200).json(await hiddenPrefill({ db, user }));
+      if (action === "hidden_bank") return res.status(200).json({ ...(await updateHiddenBank({ db, stripe, user, body: req.body || {} })), livemode });
+      const result = await submitHiddenOnboarding({ db, stripe, stripeV2, user, req, body: req.body || {} });
+      return res.status(200).json({ ...result, hiddenOnboarding: true, onboardingMode: "hidden", livemode });
     }
     if (action === "balance") {
       return res.status(200).json({ ...(await walletBalance({ db, stripe, uid: user.uid })), livemode });
     }
     if (action === "manage") {
+      if (hiddenOn && (await onboardingModeFor({ db, uid: user.uid })) === "hidden") return res.status(200).json({ inApp: true });
       return res.status(200).json(await manageLink({ db, stripe, uid: user.uid }));
     }
     if (action === "payout") {
@@ -53,6 +85,24 @@ export default async function handler(req, res) {
         requestId: req.body?.requestId,
       });
       return res.status(200).json(result);
+    }
+    if (hiddenOn && (action === "" || action === "link")) {
+      const profileSnap = await db.collection("users").doc(user.uid).get();
+      const profile = profileSnap.exists ? profileSnap.data() || {} : {};
+      const mode = await onboardingModeFor({ db, uid: user.uid });
+      const finishedExpress = mode === "express" && profile.stripeOnboardingStatus === "complete";
+      if (hiddenAvailableFor(profile) && !finishedExpress) {
+        // No Express account and no Stripe link: the app shows the in-app form.
+        const status = mode ? await refreshConnectStatus({ db, stripe, uid: user.uid }) : null;
+        return res.status(200).json({
+          accountId: mode === "hidden" ? status?.accountId || "" : "",
+          onboardingStatus: mode === "hidden" && status && !status.missing ? status.stripeOnboardingStatus : "none",
+          accountState: mode === "hidden" ? status?.stripeAccountState || "" : "",
+          requirements: mode === "hidden" ? status?.stripeRequirements || [] : [],
+          livemode,
+          ...(await hiddenFields({ db, uid: user.uid, status })),
+        });
+      }
     }
     const ensured = await ensureConnectAccount({ db, stripe, stripeV2, user });
     const status = await refreshConnectStatus({ db, stripe, uid: user.uid, account: ensured.account || undefined });
@@ -72,6 +122,21 @@ export default async function handler(req, res) {
     await logPlatformContext();
     return res.status(failure.status).json({ error: failure.message });
   }
+}
+
+/** Extra status fields while CONNECT_HIDDEN_ONBOARDING is on (never sent with the flag off). */
+async function hiddenFields({ db, uid, status }) {
+  const [profileSnap, payoutSnap] = await Promise.all([db.collection("users").doc(uid).get(), db.collection("payoutAccounts").doc(uid).get()]);
+  const profile = profileSnap.exists ? profileSnap.data() || {} : {};
+  const payout = payoutSnap.exists ? payoutSnap.data() || {} : {};
+  const mode = await onboardingModeFor({ db, uid });
+  const finishedExpress = mode === "express" && profile.stripeOnboardingStatus === "complete";
+  return {
+    hiddenOnboarding: hiddenAvailableFor(profile) && !finishedExpress,
+    onboardingMode: mode || "none",
+    bankLast4: mode === "hidden" ? String(payout.bankLast4 || "") : "",
+    messages: requirementMessages(status?.stripeRequirements || []),
+  };
 }
 
 /** Logs which Stripe account/mode the API key belongs to (ids only, never the key) to make failures traceable. */

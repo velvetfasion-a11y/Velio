@@ -8,6 +8,7 @@ import { paymentsMode, stripePublishableKey } from "@/lib/stripe/config";
 import { refreshWalletBalance } from "@/lib/velio/wallet-sync";
 import type { WalletState } from "@/lib/velio/wallet";
 import { safeError } from "@/lib/velio/safe-error";
+import { HiddenPayoutForm } from "@/components/velio/payout-onboarding-form";
 
 /**
  * "Utbetalningskonto & kort". Three states:
@@ -23,6 +24,11 @@ export function PayoutAccountCard({ account }: { account: WalletState["account"]
     const created = await createConnectAccount();
     if (created.onboardingStatus === "complete") {
       await refreshWalletBalance();
+      return;
+    }
+    // Server flag CONNECT_HIDDEN_ONBOARDING: the in-app form replaces Stripe's onboarding.
+    if (created.hiddenOnboarding) {
+      setPanel(<HiddenPayoutForm onCancel={() => setPanel(null)} onDone={closeAndRefresh} />);
       return;
     }
     // Embedded onboarding needs a publishable key from the same Stripe mode as velio-api, otherwise use the hosted page.
@@ -55,6 +61,11 @@ export function PayoutAccountCard({ account }: { account: WalletState["account"]
     );
   };
 
+  const closeAndRefresh = () => {
+    setPanel(null);
+    void refreshWalletBalance();
+  };
+
   const act = async () => {
     setError("");
     if (mode === "demo") {
@@ -64,7 +75,12 @@ export function PayoutAccountCard({ account }: { account: WalletState["account"]
     setBusy(true);
     try {
       if (account.state === "connected") {
-        const { url } = await manageConnectAccount();
+        const { url, inApp } = await manageConnectAccount();
+        if (inApp) {
+          // Accounts made with the in-app form change their bank account here, not in a Stripe dashboard.
+          setPanel(<HiddenPayoutForm mode="bank" onCancel={() => setPanel(null)} onDone={closeAndRefresh} />);
+          return;
+        }
         if (!url) throw new Error("Stripe-länken kunde inte skapas");
         window.location.assign(url);
         return;
