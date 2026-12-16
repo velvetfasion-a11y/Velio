@@ -1,9 +1,9 @@
 /**
  * Worker wallet: what can be withdrawn from the Connect account and the withdrawal itself.
  * - walletBalance: available/pending (kr) on the worker's connected account plus the payout account (last 4).
- * - planWithdrawal: amount + method -> öre math. Direkt costs 15 kr, taken from the amount sent.
+ * - planWithdrawal: amount + method -> öre math. Direkt costs 5 kr + 1,5 % of the amount (rounded up to whole kr), taken from the amount sent.
  * - createWithdrawal: one Stripe payout (standard or instant) on the connected account, recorded in payouts/.
- *   Direkt: after the payout, the 15 kr fee is pulled to the platform with a Stripe Account Debit
+ *   Direkt: after the payout, the fee is pulled to the platform with a Stripe Account Debit
  *   (charges.create with source = the connected account). Supported because VELIO is the
  *   losses_collector for its Express accounts and both sides are in SE (SEPA region).
  * Payouts are manual, so the worker decides when money leaves VELIO.
@@ -12,7 +12,17 @@ import { FieldValue } from "firebase-admin/firestore";
 import { refreshConnectStatus } from "./connect-account.js";
 import { upsertAlert } from "./alerts.js";
 
-export const INSTANT_FEE_ORE = 1500;
+// Direkt fee: 5 kr + 1,5 % of the withdrawal, rounded up to whole kr. Covers Stripe's cost for an
+// instant payout to a connected account (0,25 % + 5 kr per payout + 1 % Instant Payouts = 1,25 % + 5 kr).
+// The app shows the same formula (src/lib/velio/wallet.ts); this server value is what gets deducted.
+export const INSTANT_FEE_BASE_SEK = 5;
+export const INSTANT_FEE_PERCENT = 1.5;
+export function instantFeeSek(amountSek) {
+  // Integer math in half-öre so 1,5 % never hits floating-point rounding.
+  // öre, doubled to stay in integers: 2 x (500 + 1,5 x amount)
+  const twiceOre = INSTANT_FEE_BASE_SEK * 200 + 3 * amountSek;
+  return Math.ceil(twiceOre / 200);
+}
 export const MAX_WITHDRAWAL_SEK = 1_000_000;
 
 function httpError(message, status = 400) {
@@ -41,9 +51,9 @@ export function planWithdrawal({ amountSek, method }) {
   if (amount > MAX_WITHDRAWAL_SEK) throw httpError("Beloppet är för stort");
   if (method !== "standard" && method !== "instant") throw httpError("Välj hur du vill ta ut pengarna");
   const grossOre = amount * 100;
-  const feeOre = method === "instant" ? INSTANT_FEE_ORE : 0;
+  const feeOre = method === "instant" ? instantFeeSek(amount) * 100 : 0;
   const netOre = grossOre - feeOre;
-  if (netOre <= 0) throw httpError("Beloppet måste vara högre än avgiften på 15 kr");
+  if (netOre <= 0) throw httpError("Beloppet måste vara högre än avgiften");
   return { method, grossOre, feeOre, netOre };
 }
 

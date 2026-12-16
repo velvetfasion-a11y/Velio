@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
-import { INSTANT_PAYOUT_FEE, normalizeWallet, payoutFee, type PayoutSpeed } from "@/lib/velio/wallet";
+import { INSTANT_FEE_LABEL, normalizeWallet, payoutFee, type PayoutSpeed } from "@/lib/velio/wallet";
 import { refreshWalletBalance } from "@/lib/velio/wallet-sync";
 import { useVelio } from "@/lib/velio/store";
 import { PayoutAccountCard } from "@/components/velio/payout-account";
@@ -14,7 +14,7 @@ function kr(value: number) {
 
 const SPEEDS: { id: PayoutSpeed; title: string; note: string }[] = [
   { id: "standard", title: "24 timmar", note: "Ingen avgift" },
-  { id: "instant", title: "Direkt", note: `Avgift ${INSTANT_PAYOUT_FEE} kr` },
+  { id: "instant", title: "Direkt", note: `Avgift ${INSTANT_FEE_LABEL}` },
 ];
 
 type Done = { amount: number; fee: number; net: number; speed: PayoutSpeed };
@@ -36,10 +36,10 @@ export function WalletScreen() {
 
   const connected = wallet.account.state === "connected";
   const numeric = Number(amount) || 0;
-  const fee = payoutFee(speed);
+  const fee = payoutFee(speed, numeric);
   const net = Math.max(0, numeric - fee);
   const tooHigh = numeric > wallet.available;
-  const tooLow = speed === "instant" && numeric > 0 && numeric <= INSTANT_PAYOUT_FEE;
+  const tooLow = speed === "instant" && numeric > 0 && numeric <= fee;
   const canConfirm = connected && !busy && numeric > 0 && !tooHigh && !tooLow;
   const total = wallet.available + wallet.pending;
 

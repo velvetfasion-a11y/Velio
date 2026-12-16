@@ -38,6 +38,24 @@ export function sekFromOre(ore) {
   return `${ore < 0 ? "−" : ""}${body} kr`;
 }
 
+/**
+ * Receipt split into job price and Velio service fee. The customer pays the job price + 10 %,
+ * so the fee is 1/11 of the total (same as money.js breakdownFromSek), not 10 % of the total.
+ * Uses workOre/feeOre from the intent metadata when they are present and add up to the total.
+ */
+export function receiptSplit(intent, totalOre) {
+  const meta = intent?.metadata || {};
+  const hasWork = meta.workOre !== undefined && meta.workOre !== null && meta.workOre !== "";
+  const hasFee = meta.feeOre !== undefined && meta.feeOre !== null && meta.feeOre !== "";
+  const work = Number(meta.workOre);
+  const fee = Number(meta.feeOre);
+  if (hasWork && hasFee && Number.isInteger(work) && Number.isInteger(fee) && work >= 0 && fee >= 0 && work + fee === totalOre) {
+    return { workOre: work, feeOre: fee };
+  }
+  const feeOre = Math.round(totalOre / 11);
+  return { workOre: Math.max(0, totalOre - feeOre), feeOre };
+}
+
 function text(value, max) {
   return String(value || "").replace(/\s+/g, " ").trim().slice(0, max);
 }
@@ -45,9 +63,7 @@ function text(value, max) {
 export function buildInvoice({ intent, job, buyer, workerUser, business, buyerFullName = "", workerFullName = "", now = new Date() }) {
   const seller = sellerConfig();
   const totalOre = Math.round(Number(intent.amount) || 0);
-  const extra = intent.metadata?.feeModel === "extra";
-  const workOre = extra ? Number(intent.metadata.workOre) || 0 : Math.max(0, totalOre - Math.round(totalOre * 0.1));
-  const feeOre = extra ? Number(intent.metadata.feeOre) || 0 : Math.round(totalOre * 0.1);
+  const { workOre, feeOre } = receiptSplit(intent, totalOre);
   // The invoice carries the full legal names: the verified name, or the company name for a legal entity.
   const workerName = text(workerFullName || workerUser?.verifiedName || business?.companyName || workerUser?.displayName, 120) || "Utförare";
   const when = text(job?.schedule?.when || job?.schedule?.date, 120);

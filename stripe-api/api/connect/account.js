@@ -24,7 +24,7 @@ import {
  *   { action: "balance" } -> withdrawable kr, pending kr and the payout account (last 4) of the worker.
  *   { action: "manage" }  -> Stripe Express dashboard link to change the payout account or card.
  *   { action: "payout", amountSek, method: "standard"|"instant", requestId } -> one withdrawal.
- *                          "instant" costs 15 kr, taken from the amount sent and pulled to
+ *                          "instant" costs 5 kr + 1,5 % (rounded up to whole kr), taken from the amount sent and pulled to
  *                          the platform with an Account Debit (lib/wallet.js collectInstantFee).
  * Hidden onboarding (VE-24, only when CONNECT_HIDDEN_ONBOARDING=on, see lib/hidden-onboarding.js):
  *   { action: "hidden_prefill" } -> name, date of birth and phone we already know (for the in-app form).

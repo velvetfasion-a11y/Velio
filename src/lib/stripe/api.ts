@@ -124,7 +124,7 @@ export function walletBalance() {
 
 export type WithdrawalResult = { payoutId: string; method: "standard" | "instant"; amount: number; fee: number; net: number; status: string };
 
-/** One withdrawal. "instant" costs 15 kr, taken from the amount. requestId makes a retry safe. */
+/** One withdrawal. "instant" costs 5 kr + 1,5 % (rounded up to whole kr), taken from the amount. requestId makes a retry safe. */
 export function withdraw(amountSek: number, method: "standard" | "instant", requestId: string) {
   return post<WithdrawalResult>("/api/connect/account", { action: "payout", amountSek, method, requestId });
 }
