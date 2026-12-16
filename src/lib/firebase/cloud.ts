@@ -25,6 +25,7 @@ import { ensureIdentities, forgetIdentities, syncPublicIdentity, watchOwnIdentit
 import { watchRatings } from "@/lib/firebase/ratings-cloud";
 import { useRatings } from "@/lib/velio/ratings";
 import { firstNameOf, unshout } from "@/lib/velio/identity";
+import { formatPublicName } from "@/lib/velio/person-name";
 import { setCloudActive, setPreferCustomer, prefersCustomer } from "@/lib/firebase/session";
 import { notifyPush } from "@/lib/velio/push";
 import { isCompanyFormId, type CompanyFormId } from "@/lib/velio/company";
@@ -206,7 +207,8 @@ function businessToProvider(id: string, data: DocumentData): Provider {
   const own = id === firebaseAuth().currentUser?.uid;
   return {
     id,
-    name: companyName,
+    // VE-27: a private helper is shown as "Förnamn E." (shared formatPublicName); a company keeps its name.
+    name: sellerKind === "private" ? formatPublicName(companyName) || companyName : companyName,
     initials: initialsOf(companyName) || "V",
     serviceId: serviceIds[0] ?? "stad",
     serviceIds,
@@ -312,7 +314,7 @@ function watchReviews() {
               sum: prev.sum + rating,
               count: prev.count + 1,
               text: text || prev.text,
-              name: text ? asString(data.reviewerName) : prev.name,
+              name: text ? formatPublicName(asString(data.reviewerName)) : prev.name,
             });
           }
           emitDirectory(lastDirectory);

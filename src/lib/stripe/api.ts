@@ -69,7 +69,7 @@ export type HiddenOnboardingResult = {
   bankLast4?: string;
 };
 
-export type HiddenPrefill = { givenName: string; surname: string; dob: string; phone: string; nationality: string; verified: boolean };
+export type HiddenPrefill = { givenName: string; middleName?: string; surname: string; nameReviewed?: boolean; dob: string; phone: string; nationality: string; verified: boolean };
 
 /** In-app payout form (hidden onboarding): data we already know from BankID and the profile. */
 export function hiddenOnboardingPrefill() {

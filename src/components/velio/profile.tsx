@@ -22,6 +22,7 @@ import {
   User,
   Wallet,
 } from "lucide-react";
+import { shownName } from "@/lib/velio/person-name";
 import { contactEmail, isDiscoverable, isSignInEmail, providerTradeNames, publicDisplayName, serviceById } from "@/lib/velio/data";
 import { HistoryCard } from "@/components/velio/history";
 import { GivenNameChoice } from "@/components/velio/given-name-choice";
@@ -513,7 +514,7 @@ export function ProfileScreens() {
                               const worker = directory.find((person) => person.id === offer.ownerId);
                               return worker && worker.reviews > 0 && worker.rating > 0 ? (
                                 <p className="mb-0.5 flex items-center gap-1.5 text-[1rem] font-semibold">
-                                  {worker.name.split(" ")[0]} <RatingOrNew rating={worker.rating} reviews={worker.reviews} />
+                                  {shownName(worker)} <RatingOrNew rating={worker.rating} reviews={worker.reviews} />
                                 </p>
                               ) : null;
                             })()}

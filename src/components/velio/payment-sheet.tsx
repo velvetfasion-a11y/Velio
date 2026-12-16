@@ -20,6 +20,7 @@ import {
   type CheckoutOrder,
 } from "@/lib/stripe/config";
 import { safeError } from "@/lib/velio/safe-error";
+import { formatPublicName } from "@/lib/velio/person-name";
 
 type Method = "apple" | "google" | "card" | "klarna";
 type Phase = "form" | "processing" | "failed" | "success";
@@ -187,7 +188,7 @@ export function PaymentSheet({
   const isTip = Boolean(order.tipRequestId);
   const parts = isTip ? { work: Math.round(order.priceSek), fee: 0, total: Math.round(order.priceSek) } : quoteBreakdown(order.priceSek);
   const totalSek = chargedOre > 0 ? Math.round(chargedOre) / 100 : parts.total;
-  const workerFirst = (order.workerName || "").split(" ")[0];
+  const workerFirst = formatPublicName(order.workerName || "");
 
   return (
     <div className={`${contained ? "absolute" : "fixed"} inset-0 z-[80] flex items-end justify-center md:items-center md:p-8`}>
@@ -600,7 +601,7 @@ function Success({
 }) {
   const isTip = Boolean(order.tipRequestId);
   const { work, fee } = isTip ? { work: Math.round(order.priceSek), fee: 0 } : quoteBreakdown(order.priceSek);
-  const first = order.workerName ? order.workerName.split(" ")[0] : "utföraren";
+  const first = order.workerName ? formatPublicName(order.workerName) || "utföraren" : "utföraren";
   return (
     <div className="flex flex-col items-center px-6 pt-8 pb-6">
       <span className="velio-pop grid size-16 place-items-center rounded-full bg-[#1A1A1A] text-white">

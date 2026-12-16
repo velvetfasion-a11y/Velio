@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeftRight, Briefcase, Calendar, Check, ChevronLeft, ChevronRight, Clock, Coffee, MapPin, MessageCircle } from "lucide-react";
+import { formatPublicName } from "@/lib/velio/person-name";
 import { approximateJobCoords, distanceKm, greetingName, publicAreaLabel, serviceById, SERVICE_IDS, type ServiceId } from "@/lib/velio/data";
 import { OutsideAreaBanner, useOutsideWorkArea, WorkAreaChip, WorkAreaSheet } from "@/components/velio/work-area";
 import { jobOfferAmount, jobPriceCard, jobPriceDetail } from "@/lib/velio/price";
@@ -192,7 +193,7 @@ export function BusinessHome() {
           place: job.address,
           when: job.when,
           tag: [
-            identities[job.ownerId ?? ""]?.shortName || job.ownerName || "Kund",
+            formatPublicName(identities[job.ownerId ?? ""]?.shortName || job.ownerName || "") || "Kund",
             customerRatingLabel(identities[job.ownerId ?? ""]),
             identities[job.ownerId ?? ""]?.verified ? "Verifierad" : "",
           ]

@@ -41,6 +41,7 @@ import { isPersonnummerShaped, type CompanyFormId } from "@/lib/velio/company";
 import { hasLiveIdentity, liveIdentityPublishToast } from "@/lib/velio/identity-label";
 import { useRatings } from "@/lib/velio/ratings";
 import { firstNameOf, type BookingParties, type PublicIdentity } from "@/lib/velio/identity";
+import { formatPublicName, shownName } from "@/lib/velio/person-name";
 import type { ServiceOffer, ServicePriceType } from "@/lib/velio/price";
 
 function mapSyncedMessages(
@@ -1863,7 +1864,7 @@ export const useVelio = create<VelioState>()(
                 sheet: "chat",
                 peers: {
                   ...get().peers,
-                  [ownerId]: { id: ownerId, name: get().identities[ownerId]?.publicName || job.ownerName || "Kund", providerId: null },
+                  [ownerId]: { id: ownerId, name: formatPublicName(get().identities[ownerId]?.publicName || job.ownerName || "") || "Kund", providerId: null },
                 },
               });
               get().showToast("Offerten är skickad. Du får ett meddelande när kunden godkänt jobbet.");
@@ -1964,7 +1965,7 @@ export const useVelio = create<VelioState>()(
         get().pushNotification({
           kind: "booking_requested",
           title: "Förfrågan skickad",
-          body: `Väntar på att ${provider.name.split(" ")[0]} svarar.`,
+          body: `Väntar på att ${shownName(provider)} svarar.`,
           bookingId: booking.id,
         });
         if (isCloudActive()) {

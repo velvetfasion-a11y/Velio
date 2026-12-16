@@ -224,7 +224,8 @@ test("requirement messages and prefill", async () => {
   ]);
   const db = fakeDb({ users: { h1: { uid: "h1", verifiedName: "Anna Maria Andersson", firstName: "Maria", dob: "1990-05-31", phoneE164: "+46701234567", idVerified: true } } });
   const prefill = await hiddenPrefill({ db, user: { uid: "h1", email: "a@example.com" } });
-  assert.deepEqual(prefill, { givenName: "Maria", surname: "Andersson", dob: "1990-05-31", phone: "+46701234567", nationality: "SE", verified: true, email: "a@example.com" });
+  // VE-27: prefill follows the split rule (first word = first name), and the helper reviews the parts before saving.
+  assert.deepEqual(prefill, { givenName: "Anna", middleName: "Maria", surname: "Andersson", nameReviewed: false, dob: "1990-05-31", phone: "+46701234567", nationality: "SE", verified: true, email: "a@example.com" });
 });
 
 test("requirements report is test-mode only and summarizes the own account", async () => {

@@ -95,6 +95,7 @@ export function HiddenPayoutForm({
   const countries = useMemo(countryOptions, []);
   const [form, setForm] = useState({
     givenName: "",
+    middleName: "",
     surname: "",
     dob: "",
     nationality: "SE",
@@ -111,6 +112,10 @@ export function HiddenPayoutForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<HiddenOnboardingResult | null>(initialResult);
+  // VE-27: review step. The name from BankID is split automatically, and double surnames ("Johansson Berg")
+  // or particles ("af Klint") can come out wrong, so the helper checks the three name fields before saving.
+  const [reviewing, setReviewing] = useState(false);
+  const [verified, setVerified] = useState(false);
 
   useEffect(() => {
     if (mode !== "onboard") return;
@@ -121,11 +126,13 @@ export function HiddenPayoutForm({
         setForm((current) => ({
           ...current,
           givenName: current.givenName || prefill.givenName || "",
+          middleName: current.middleName || prefill.middleName || "",
           surname: current.surname || prefill.surname || "",
           dob: current.dob || prefill.dob || "",
           phone: current.phone || prefill.phone || "",
           nationality: current.nationality || prefill.nationality || "SE",
         }));
+        setVerified(Boolean(prefill.verified));
       })
       .catch(() => undefined);
     return () => {
@@ -146,6 +153,11 @@ export function HiddenPayoutForm({
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
     if (!canSubmit) return;
+    if (mode === "onboard" && !reviewing) {
+      setReviewing(true);
+      setError("");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -154,6 +166,7 @@ export function HiddenPayoutForm({
           ? await updateHiddenBank(bankFields)
           : await submitHiddenOnboarding({
               givenName: form.givenName,
+              middleName: form.middleName,
               surname: form.surname,
               dob: form.dob,
               nationality: form.nationality,
@@ -181,19 +194,46 @@ export function HiddenPayoutForm({
           <Landmark className="size-5" />
         </span>
         <div>
-          <h3 className="text-[1.125rem] font-bold tracking-[-0.01em]">{mode === "bank" ? "Byt bankkonto" : "Dina uppgifter för utbetalning"}</h3>
+          <h3 className="text-[1.125rem] font-bold tracking-[-0.01em]">
+            {mode === "bank" ? "Byt bankkonto" : reviewing ? "Kontrollera ditt namn" : "Dina uppgifter för utbetalning"}
+          </h3>
           <p className="mt-0.5 text-[0.9375rem] leading-snug text-muted">
-            {mode === "bank" ? "Nya utbetalningar går till kontot du anger här." : "Uppgifterna behövs enligt lag för att vi ska kunna betala ut till dig."}
+            {mode === "bank"
+              ? "Nya utbetalningar går till kontot du anger här."
+              : reviewing
+                ? "Stämmer förnamn, mellannamn och efternamn med din legitimation? Ändra om något är fel, till exempel ett dubbelt efternamn."
+                : "Uppgifterna behövs enligt lag för att vi ska kunna betala ut till dig."}
           </p>
         </div>
       </div>
 
       {mode === "onboard" ? (
         <>
-          <div className="grid grid-cols-2 gap-3">
-            <Input label="Förnamn" autoComplete="given-name" value={form.givenName} onChange={set("givenName")} />
-            <Input label="Efternamn" autoComplete="family-name" value={form.surname} onChange={set("surname")} />
-          </div>
+          <Input label="Förnamn" autoComplete="given-name" value={form.givenName} onChange={set("givenName")} />
+          <Input
+            label="Mellannamn (valfritt)"
+            autoComplete="additional-name"
+            value={form.middleName}
+            onChange={set("middleName")}
+            hint={reviewing ? "Mellannamn skickas inte till vår betalpartner." : undefined}
+          />
+          <Input
+            label="Efternamn"
+            autoComplete="family-name"
+            value={form.surname}
+            onChange={set("surname")}
+            hint="Har du ett dubbelt efternamn, till exempel Johansson Berg, skriv hela efternamnet här."
+          />
+          {reviewing && verified ? (
+            <p className="-mt-1 mb-3.5 text-[0.8125rem] text-muted">Namnet är hämtat från din verifierade identitet.</p>
+          ) : null}
+        </>
+      ) : null}
+
+      {reviewing ? null : (
+        <>
+      {mode === "onboard" ? (
+        <>
           <Input label="Födelsedatum" type="date" autoComplete="bday" value={form.dob} onChange={set("dob")} max={new Date().toISOString().slice(0, 10)} />
           <label className="mb-3.5 block">
             <span className="mb-1.5 block text-[0.9375rem] font-semibold">Medborgarskap</span>
@@ -261,6 +301,8 @@ export function HiddenPayoutForm({
           </span>
         </label>
       ) : null}
+        </>
+      )}
 
       {error ? (
         <p className="mb-3 rounded-2xl bg-[#FDF2F2] px-3.5 py-2.5 text-[0.9375rem] text-[#9B2C2C]" role="alert">
@@ -273,9 +315,13 @@ export function HiddenPayoutForm({
         disabled={!canSubmit}
         className="velio-tap h-12 w-full rounded-full bg-[#111111] text-[1rem] font-semibold text-white disabled:opacity-40"
       >
-        {busy ? "Sparar…" : mode === "bank" ? "Spara bankkonto" : "Spara och fortsätt"}
+        {busy ? "Sparar…" : mode === "bank" ? "Spara bankkonto" : reviewing ? "Bekräfta och spara" : "Granska namnet"}
       </button>
-      {onCancel ? (
+      {reviewing ? (
+        <button type="button" onClick={() => setReviewing(false)} className="mt-2 h-11 w-full rounded-full text-[1rem] font-semibold text-muted">
+          Tillbaka
+        </button>
+      ) : onCancel ? (
         <button type="button" onClick={onCancel} className="mt-2 h-11 w-full rounded-full text-[1rem] font-semibold text-muted">
           Avbryt
         </button>

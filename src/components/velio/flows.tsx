@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { DEMO_TIP_PICKERS } from "@/lib/velio/flags";
 import { FileText, Star, Bell, Heart, BadgeCheck, Shield, Calendar, MessageCircle, Clock, ChevronDown, ChevronRight, MapPin, Camera, Wrench, Navigation, ClipboardCheck, Car, Check, Coins, CreditCard, Send, Briefcase, Pencil, Ban, ClipboardList, Headphones, X, ShieldCheck, Receipt, UserX, type LucideIcon } from "lucide-react";
+import { formatPublicName, shownName } from "@/lib/velio/person-name";
 import { kr, providerById, providerDescription, providerTradeNames, ratingLabel, serviceById, sortLabels, whenOptions, type SortKey } from "@/lib/velio/data";
 import { ownBusiness, useVelio, bookingStatusLabel, type Booking, type ChatCard, type ChatMsg, type PostedJob } from "@/lib/velio/store";
 import { priceOrQuote, formatKr, normalizeJobPrice, jobPriceCard, formatListingFromPrice, formatPriceWithUnit, formatServiceOfferPrice } from "@/lib/velio/price";
@@ -883,7 +884,7 @@ export function ChatSheet() {
                 message={message}
                 onDetails={() => (booking ? openReceipt(booking.id) : showToast("Ingen bokning att visa"))}
                 onCalendar={() => showToast("Tid tillagd i kalendern")}
-                onFollow={() => showToast(`${provider.name.split(" ")[0]} är cirka 10 minuter bort`)}
+                onFollow={() => showToast(`${shownName(provider)} är cirka 10 minuter bort`)}
                 onPay={() => {
                   if (!paymentsConnected()) {
                     setSheet("pay");
@@ -949,7 +950,7 @@ export function ChatSheet() {
                 <span className="text-[1.0625rem] font-bold tracking-tight">{formatPriceWithUnit(provider.price, provider.offers)}</span>
               </div>
               <p className="mt-2.5 text-[1rem] leading-[1.45] text-muted">
-                {nothingPaidYetSentence(provider.name.split(" ")[0])}
+                {nothingPaidYetSentence(shownName(provider))}
               </p>
             </div>
             <label className="mt-4 mb-1.5 block text-[1rem] font-semibold" htmlFor="rebook-when">När?</label>
@@ -1519,7 +1520,9 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
   const chatJobId = useVelio((state) => (threadKey ? state.chatJobs[threadKey] : undefined));
   const parties = useVelio((state) => (chatJobId ? state.bookingParties[chatJobId] : undefined));
   // A paid booking shows the customer's full name (jobs/{id}/private/parties). Before that only "Anna S.".
-  const customerName = parties?.customerName || customerIdentity?.publicName || peer?.name || marketplace?.name || "kunden";
+  // VE-27: always "Förnamn E." (shared formatPublicName), also after payment; a company keeps its name.
+  const customerFull = parties?.customerName || customerIdentity?.publicName || peer?.name || marketplace?.name || "";
+  const customerName = (customerIdentity?.kind === "company" ? customerFull : formatPublicName(customerFull)) || "kunden";
   const messages = useVelio((state) => (threadKey ? state.chats[threadKey] ?? EMPTY_CHAT : EMPTY_CHAT));
   useEffect(() => {
     if (chatJobId) void import("@/lib/firebase/identity-cloud").then((m) => m.loadBookingParties(chatJobId));
@@ -2469,7 +2472,7 @@ export function PaySheet() {
   const setSheet = useVelio((state) => state.setSheet);
   const providerId = useVelio((state) => state.providerId);
   const provider = providerById(providerId);
-  const first = provider?.name.split(" ")[0] ?? "utföraren";
+  const first = provider ? shownName(provider) || "utföraren" : "utföraren";
   return (
     <div className="absolute inset-0 z-40 flex flex-col justify-end bg-black/30" onClick={() => setSheet("chat")}>
       <div role="dialog" aria-label="Betala" className="sheet-in rounded-t-[1.7rem] bg-paper px-5 pt-3 pb-8 shadow-soft" onClick={(event) => event.stopPropagation()}>
@@ -2598,7 +2601,7 @@ export function BookSheet() {
   const [placeId, setPlaceId] = useState(primary?.id ?? "");
   if (!provider) return null;
   const service = serviceById(provider.serviceId);
-  const first = provider.name.split(" ")[0];
+  const first = shownName(provider);
 
   return (
     <div className="absolute inset-0 z-40 flex flex-col justify-end bg-ink/45" onClick={closeSheet}>
@@ -2713,7 +2716,7 @@ export function RequestSheet() {
   if (!booking) return null;
   const provider = providerById(booking.providerId);
   const accepted = booking.status === "accepted" || booking.status === "enroute" || booking.status === "scheduled";
-  const first = provider?.name.split(" ")[0] ?? "Personen";
+  const first = provider ? shownName(provider) || "Personen" : "Personen";
 
   return (
     <BottomSheet title={accepted ? "Förfrågan accepterad" : "Förfrågan skickad"} onClose={closeSheet}>
@@ -2944,7 +2947,7 @@ export function TrackSheet() {
                   openChat();
                 }}
               >
-                Skriv till {provider.name.split(" ")[0]}
+                Skriv till {shownName(provider)}
               </Btn>
               <Btn onClick={() => setDoneStep(true)}>Markera som klar</Btn>
               <button type="button" onClick={cancelActive} className="w-full py-2 text-[1rem] font-semibold text-muted">

@@ -1,5 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { isLegalEntityOrgNumber } from "./company-form.js";
+import { formatPublicName } from "./person-name.js";
 
 /**
  * The one place that decides what other people may see of an account.
@@ -96,9 +97,8 @@ export function shortNameFromVerified(fullName, preferred = "") {
   const first = displayFirstName(text, preferred);
   if (!first) return "";
   if (words.length < 2) return first;
-  const last = words[words.length - 1].replace(/^[^\p{L}]+/u, "");
-  const initial = last ? last.charAt(0).toLocaleUpperCase("sv-SE") : "";
-  return initial && /\p{L}/u.test(initial) ? first + " " + initial + "." : first;
+  // VE-27: formatted by the shared helper (first name + first letter of the last name).
+  return formatPublicName(first, words[words.length - 1]);
 }
 
 function isoDate(value) {

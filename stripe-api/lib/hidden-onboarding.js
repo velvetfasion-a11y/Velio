@@ -23,6 +23,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { SITE_URL, connectStatusFromAccount, isMissingAccountError, refreshConnectStatus } from "./connect-account.js";
 import { entityTypeFor } from "./connect-gate.js";
 import { normalizeBankAccount } from "./se-bank-account.js";
+import { accountHolderName, splitRegisteredName } from "./person-name.js";
 
 export const HIDDEN_FLAG = "CONNECT_HIDDEN_ONBOARDING";
 export const HIDDEN_TERMS_VERSION = "velio-helper-terms-2026-12-16";
@@ -74,6 +75,8 @@ export function parsePostalCode(raw) {
 export function validateHiddenForm(body = {}, now = new Date()) {
   const givenName = clean(body.givenName, 60);
   const surname = clean(body.surname, 60);
+  // VE-27: optional middle name, stored separately and never sent to Stripe.
+  const middleName = clean(body.middleName, 60);
   if (!givenName) throw fail("Fyll i ditt förnamn.", 400, "givenName");
   if (!surname) throw fail("Fyll i ditt efternamn.", 400, "surname");
   const dob = parseDob(body.dob, now);
@@ -88,7 +91,7 @@ export function validateHiddenForm(body = {}, now = new Date()) {
   const accepted = body.acceptTerms === true || body.acceptTerms === "1" || body.acceptTerms === "true";
   if (!accepted) throw fail("Du behöver godkänna villkoren för att få utbetalningar.", 400, "acceptTerms");
   const bank = normalizeBankAccount({ iban: body.iban, clearing: body.clearing, account: body.account });
-  return { person: { givenName, surname, dob, nationality, line1, postalCode, city, phone }, bank };
+  return { person: { givenName, middleName, surname, dob, nationality, line1, postalCode, city, phone }, bank };
 }
 
 /** Request metadata for the Stripe terms attestation. */
@@ -105,6 +108,7 @@ function identityFor(person, email, attestation) {
     country: "se",
     entity_type: "individual",
     individual: {
+      // VE-27: first name and last name only. The middle name is never sent.
       given_name: person.givenName,
       surname: person.surname,
       date_of_birth: person.dob,
@@ -121,7 +125,7 @@ function identityFor(person, email, attestation) {
 export function hiddenAccountBody({ uid, email, person, attestation }) {
   return {
     contact_email: email || undefined,
-    display_name: (person.givenName + " " + person.surname).slice(0, 100),
+    display_name: accountHolderName(person.givenName, person.surname).slice(0, 100),
     dashboard: "none",
     identity: identityFor(person, email, attestation),
     configuration: {
@@ -186,13 +190,20 @@ export async function hiddenPrefill({ db, user }) {
   const snap = await db.collection("users").doc(user.uid).get();
   const profile = snap.exists ? snap.data() || {} : {};
   const verified = clean(profile.verifiedName, 120);
-  const parts = verified ? verified.split(" ") : [];
-  const givenName = clean(profile.firstName, 60) || parts[0] || "";
-  const surname = parts.length > 1 ? parts[parts.length - 1] : ""; // editable in the form
+  const payoutSnap = await db.collection("payoutAccounts").doc(user.uid).get();
+  const saved = payoutSnap.exists ? payoutSnap.data()?.nameParts || null : null;
+  // VE-27: a name the helper already reviewed and saved wins; otherwise split the verified name
+  // (first word = first name, last word = last name, words in between = middle names).
+  const split = splitRegisteredName(verified);
+  const givenName = clean(saved?.givenName, 60) || split.firstName || clean(profile.firstName, 60);
+  const middleName = saved ? clean(saved.middleName, 60) : split.middleName;
+  const surname = clean(saved?.surname, 60) || split.lastName; // editable in the form
   const dob = /^\d{4}-\d{2}-\d{2}$/.test(String(profile.dob || "")) ? String(profile.dob) : "";
   return {
     givenName,
+    middleName,
     surname,
+    nameReviewed: Boolean(saved),
     dob,
     phone: clean(profile.phoneE164 || profile.phone, 20),
     nationality: "SE",
@@ -296,6 +307,8 @@ export async function submitHiddenOnboarding({ db, stripe, stripeV2, user, req, 
         termsVersion: HIDDEN_TERMS_VERSION,
         businessUrl: HELPER_BUSINESS_URL,
         requirementsReviewDue: REQUIREMENTS_REVIEW_DUE,
+        // VE-27: the name parts the helper reviewed. Only names, no bank data.
+        nameParts: { givenName: person.givenName, middleName: person.middleName, surname: person.surname },
         ...(replaced ? { replacedAccountId: replaced } : {}),
         updatedAt: FieldValue.serverTimestamp(),
         ...(payout.createdAt ? {} : { createdAt: FieldValue.serverTimestamp() }),
@@ -306,7 +319,7 @@ export async function submitHiddenOnboarding({ db, stripe, stripeV2, user, req, 
       { stripeAccountId: accountId, stripeOnboardingStatus: "pending", updatedAt: FieldValue.serverTimestamp() },
       { merge: true },
     );
-    await attachBank({ stripe, accountId, bank, holderName: person.givenName + " " + person.surname });
+    await attachBank({ stripe, accountId, bank, holderName: accountHolderName(person.givenName, person.surname) });
   } catch (error) {
     throw friendlyHiddenError(error);
   }
@@ -331,7 +344,16 @@ export async function updateHiddenBank({ db, stripe, user, body }) {
     throw fail("Koppla ett utbetalningskonto först", 409);
   }
   const bank = normalizeBankAccount({ iban: body?.iban, clearing: body?.clearing, account: body?.account });
-  const holder = clean(profile.verifiedName || profile.displayName, 100) || undefined;
+  // VE-27: first name + last name only (the reviewed parts when saved, otherwise the split verified name).
+  const savedParts = payout.nameParts || null;
+  const splitHolder = splitRegisteredName(profile.verifiedName);
+  const holder =
+    clean(
+      savedParts
+        ? accountHolderName(savedParts.givenName, savedParts.surname)
+        : accountHolderName(splitHolder.firstName, splitHolder.lastName) || profile.displayName,
+      100,
+    ) || undefined;
   try {
     await attachBank({ stripe, accountId, bank, holderName: holder });
   } catch (error) {
