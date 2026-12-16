@@ -5,7 +5,6 @@ import {
   areaCoords,
   fuzzCoords,
   initialsOf,
-  kr,
   providerById,
   providers,
   contactEmail,
@@ -2048,7 +2047,7 @@ export const useVelio = create<VelioState>()(
             ? get().bookings.map((item) => (item.id === target.id ? { ...item, status: "done", rating, tip } : item))
             : get().bookings,
         });
-        get().showToast(tip > 0 ? `Tack! ${kr(tip)} i dricks är skickat.` : "Tack för betyget");
+        get().showToast("Tack för betyget!");
       },
       finishOnboard: (listing) => {
         if (!get().idVerified) {
