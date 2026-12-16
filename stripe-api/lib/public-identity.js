@@ -48,12 +48,52 @@ export function firstNameOf(value) {
   return word ? titleCase(word.slice(0, 40)) : "";
 }
 
-/** "Anna Maria Svensson" -> "Anna S.". One word -> "Anna". */
-export function shortNameFromVerified(fullName) {
+/**
+ * The given names on an ID document, in document order. Stripe gives every given name in first_name
+ * ("OSAUWENSE JULIA" + "RUPERTSSON"), so all words but the last name are given names.
+ * One word -> that word. Returns [] for mailbox-like or placeholder text.
+ */
+export function givenNamesOf(fullName) {
+  const text = clean(fullName);
+  if (!text || MAILBOX_OR_PLACEHOLDER.test(text)) return [];
+  const words = text.split(" ").filter(Boolean);
+  const given = words.length < 2 ? words : words.slice(0, -1);
+  const out = [];
+  for (const word of given) {
+    const name = firstNameOf(word);
+    if (name && !out.some((seen) => foldName(seen) === foldName(name))) out.push(name);
+  }
+  return out;
+}
+
+function foldName(value) {
+  return String(value || "").normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("sv-SE");
+}
+
+/** The given name from the document that matches `choice` (case and accents ignored), or "". */
+export function matchGivenName(fullName, choice) {
+  const want = firstNameOf(choice);
+  if (!want) return "";
+  return givenNamesOf(fullName).find((name) => foldName(name) === foldName(want)) || "";
+}
+
+/**
+ * Which given name to show. The first given name by default, never a middle one by accident.
+ * A person with several given names may choose the one they go by (identityPrivate.preferredFirstName, set by velio-api only);
+ * it counts only while it is still one of the given names on the document.
+ */
+export function displayFirstName(fullName, preferred) {
+  const given = givenNamesOf(fullName);
+  if (!given.length) return "";
+  return (preferred && matchGivenName(fullName, preferred)) || given[0];
+}
+
+/** "Anna Maria Svensson" -> "Anna S.". One word -> "Anna". `preferred`: a chosen given name. */
+export function shortNameFromVerified(fullName, preferred = "") {
   const text = clean(fullName);
   if (!text || MAILBOX_OR_PLACEHOLDER.test(text)) return "";
   const words = text.split(" ").filter(Boolean);
-  const first = firstNameOf(words[0]);
+  const first = displayFirstName(text, preferred);
   if (!first) return "";
   if (words.length < 2) return first;
   const last = words[words.length - 1].replace(/^[^\p{L}]+/u, "");
@@ -70,7 +110,7 @@ function isoDate(value) {
 export function buildPublicIdentity({ uid, user = {}, existing = {}, stats = {}, companyName = "", now = new Date() } = {}) {
   const live = user.idVerified === true && LIVE_ID_METHODS.has(String(user.idMethod || ""));
   const fromDocument = user.verifiedNameSource !== "profile";
-  const verifiedShort = live && user.verifiedName ? shortNameFromVerified(user.verifiedName) : "";
+  const verifiedShort = live && user.verifiedName ? shortNameFromVerified(user.verifiedName, user.preferredFirstName) : "";
   let shortName;
   if (verifiedShort && fromDocument) shortName = verifiedShort;
   else if (verifiedShort) shortName = firstNameOf(user.verifiedName);
@@ -144,17 +184,36 @@ async function syncPublicDocs(db, uid, publicName) {
   }
 }
 
+/**
+ * Keeps users.firstName/displayName (the greeting "Hej …" and the own profile) on the shown given name.
+ * Only for a verified name read from the document, and only when it differs.
+ */
+async function syncOwnFirstName(db, uid, user, body) {
+  const live = user.idVerified === true && LIVE_ID_METHODS.has(String(user.idMethod || ""));
+  if (!live || !user.verifiedName || user.verifiedNameSource === "profile" || body.kind === "company") return;
+  const first = displayFirstName(user.verifiedName, user.preferredFirstName);
+  if (!first) return;
+  if (user.firstName === first && user.displayName === first) return;
+  await db.collection("users").doc(uid).set({ firstName: first, displayName: first, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+}
+
 /** Recomputes and stores publicIdentity/{uid}. Returns the stored fields. */
 export async function refreshPublicIdentity(db, uid, { companyName = "", withStats = true, now = new Date() } = {}) {
   if (!uid) return null;
-  const [userSnap, existingSnap] = await Promise.all([db.collection("users").doc(uid).get(), db.collection("publicIdentity").doc(uid).get()]);
-  const user = userSnap.exists ? userSnap.data() : {};
+  const [userSnap, existingSnap, privateSnap] = await Promise.all([
+    db.collection("users").doc(uid).get(),
+    db.collection("publicIdentity").doc(uid).get(),
+    // The chosen given name lives in identityPrivate (Admin SDK only), so clients can never write it.
+    db.collection("identityPrivate").doc(uid).get(),
+  ]);
+  const user = { ...(userSnap.exists ? userSnap.data() : {}), preferredFirstName: privateSnap.exists ? privateSnap.data().preferredFirstName || "" : "" };
   const existing = existingSnap.exists ? existingSnap.data() : {};
   const stats = withStats ? await readStats(db, uid) : {};
   const body = buildPublicIdentity({ uid, user, existing, stats, companyName, now });
   const ref = db.collection("publicIdentity").doc(uid);
   await ref.set({ ...body, updatedAt: FieldValue.serverTimestamp() });
   await syncPublicDocs(db, uid, body.publicName);
+  await syncOwnFirstName(db, uid, user, body).catch(() => undefined);
   return body;
 }
 
@@ -240,6 +299,9 @@ export function cleanCompanyName(value) {
  */
 export async function syncIdentityForUser(db, uid, body = {}) {
   let companyName = "";
+  if (body.preferredFirstName !== undefined && body.preferredFirstName !== null && body.preferredFirstName !== "") {
+    await choosePreferredFirstName(db, uid, body.preferredFirstName);
+  }
   if (body.companyName) {
     await requireVerifiedIdentity(db, uid);
     const snap = await db.collection("users").doc(uid).get();
@@ -256,11 +318,39 @@ export async function syncIdentityForUser(db, uid, body = {}) {
     }
   }
   const identity = await refreshPublicIdentity(db, uid, { companyName });
+  const [snap, priv] = await Promise.all([db.collection("users").doc(uid).get(), db.collection("identityPrivate").doc(uid).get()]);
+  const user = { ...(snap.exists ? snap.data() : {}), preferredFirstName: priv.exists ? priv.data().preferredFirstName || "" : "" };
+  const verifiedDoc = isIdentityVerified(user) && user.verifiedName && user.verifiedNameSource !== "profile";
   return {
     ok: true,
+    ...(verifiedDoc ? { givenNames: givenNamesOf(user.verifiedName), firstName: displayFirstName(user.verifiedName, user.preferredFirstName) } : {}),
     shortName: identity.shortName,
     publicName: identity.publicName,
     verified: identity.verified,
     kind: identity.kind,
   };
+}
+
+/**
+ * The person picks which of their given names is shown ("Julia" instead of "Osauwense").
+ * Only a given name from their own verified ID document is accepted, so nobody can pick an arbitrary public name.
+ */
+export async function choosePreferredFirstName(db, uid, choice) {
+  await requireVerifiedIdentity(db, uid);
+  const snap = await db.collection("users").doc(uid).get();
+  const user = snap.exists ? snap.data() : {};
+  if (!user.verifiedName || user.verifiedNameSource === "profile") {
+    const error = new Error("Namnet kan inte ändras.");
+    error.status = 400;
+    throw error;
+  }
+  const match = matchGivenName(user.verifiedName, choice);
+  if (!match) {
+    const error = new Error("Välj ett av dina förnamn.");
+    error.status = 400;
+    error.code = "not_a_given_name";
+    throw error;
+  }
+  await db.collection("identityPrivate").doc(uid).set({ preferredFirstName: match, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  return match;
 }

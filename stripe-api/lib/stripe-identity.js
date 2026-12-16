@@ -1,5 +1,5 @@
 import { FieldValue } from "firebase-admin/firestore";
-import { safeRefresh } from "./public-identity.js";
+import { matchGivenName, safeRefresh } from "./public-identity.js";
 import {
   ageBandFor,
   birthDateFromPersonalNumber,
@@ -297,7 +297,12 @@ async function writeVerifiedDocument(db, uid, session, assessed) {
   const lookupRef = lookupHash ? db.collection("identityLookup").doc(lookupHash) : null;
   await db.runTransaction(async (tx) => {
     const userSnap = await tx.get(userRef);
+    const privateSnap = await tx.get(privateRef);
     const lookupSnap = lookupRef ? await tx.get(lookupRef) : null;
+    // Several given names: if the first name the person gave earlier ("Julia") is one of them, keep showing that one.
+    const before = userSnap.exists ? userSnap.data() : {};
+    const chosenBefore = privateSnap.exists ? privateSnap.data()?.preferredFirstName : "";
+    const callingName = !chosenBefore && assessed.nameFromDocument && assessed.name ? matchGivenName(assessed.name, before.firstName || before.displayName) : "";
     const businessSnap = await tx.get(businessRef);
     const otherUid = lookupSnap?.exists ? lookupSnap.data()?.uid : null;
     if (otherUid && otherUid !== uid) {
@@ -311,6 +316,7 @@ async function writeVerifiedDocument(db, uid, session, assessed) {
       ...(assessed.birth?.iso ? { dob: assessed.birth.iso } : {}),
       ...(assessed.ageBand ? { ageBand: assessed.ageBand } : {}),
       ...(assessed.name ? { verifiedName: assessed.name } : {}),
+      ...(callingName ? { preferredFirstName: callingName } : {}),
       verifiedAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     };

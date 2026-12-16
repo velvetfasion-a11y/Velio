@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { contactEmail, isDiscoverable, isSignInEmail, providerTradeNames, publicDisplayName, serviceById } from "@/lib/velio/data";
 import { HistoryCard } from "@/components/velio/history";
+import { GivenNameChoice } from "@/components/velio/given-name-choice";
 import { VerifyIdScreen } from "@/components/velio/verify-id";
 import { GetPaidCard } from "@/components/velio/get-paid";
 import { openSupportSheet } from "@/components/velio/support-sheet";
@@ -702,6 +703,7 @@ export function ProfileScreens() {
                     return saveContact({ name }, "Namn sparat");
                   }}
                 />
+                <GivenNameChoice />
                 <ContactRow
                   label="Telefon"
                   value={profile.phone}

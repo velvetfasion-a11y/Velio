@@ -12,7 +12,7 @@ import { useVelio } from "@/lib/velio/store";
 const requested = new Set<string>();
 
 /** Asks velio-api to refresh the signed-in user's card (and creates it for new accounts). Null when offline. */
-export async function syncPublicIdentity(options: { companyName?: string } = {}): Promise<PublicIdentity | null> {
+export async function syncPublicIdentity(options: { companyName?: string; preferredFirstName?: string } = {}): Promise<PublicIdentity | null> {
   const base = paymentsApiBase();
   const user = firebaseAuth().currentUser;
   if (!base || !user) return null;
@@ -21,7 +21,7 @@ export async function syncPublicIdentity(options: { companyName?: string } = {})
   const response = await fetch(base + "/api/support/identity/sync", {
     method: "POST",
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-    body: JSON.stringify(options.companyName ? { companyName: options.companyName } : {}),
+    body: JSON.stringify({ ...(options.companyName ? { companyName: options.companyName } : {}), ...(options.preferredFirstName ? { preferredFirstName: options.preferredFirstName } : {}) }),
   }).catch(() => null);
   if (!response) return null;
   const body = (await response.json().catch(() => ({}))) as { error?: string };
