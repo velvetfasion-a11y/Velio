@@ -6,7 +6,7 @@ import { Elements, ExpressCheckoutElement, PaymentElement, useElements, useStrip
 import { loadStripe } from "@stripe/stripe-js/pure";
 import type { Appearance } from "@stripe/stripe-js";
 import { Check, ChevronRight, X } from "lucide-react";
-import { createPaymentIntent, payExtraCharge } from "@/lib/stripe/api";
+import { createPaymentIntent, payExtraCharge, payTip } from "@/lib/stripe/api";
 import { downloadInvoicePdf } from "@/lib/invoices";
 import {
   AUTO_RELEASE_NOTE,
@@ -91,7 +91,11 @@ export function PaymentSheet({
   useEffect(() => {
     if (!open || !live) return;
     let cancelled = false;
-    const start = order.extraChargeId ? payExtraCharge(order.jobId, order.extraChargeId) : createPaymentIntent(order.offerId);
+    const start = order.tipRequestId
+      ? payTip(order.jobId, Math.round(order.priceSek), order.tipRequestId)
+      : order.extraChargeId
+        ? payExtraCharge(order.jobId, order.extraChargeId)
+        : createPaymentIntent(order.offerId);
     void start
       .then((result) => {
         if (!cancelled) {
@@ -106,7 +110,7 @@ export function PaymentSheet({
     return () => {
       cancelled = true;
     };
-  }, [open, live, order.offerId, order.jobId, order.extraChargeId]);
+  }, [open, live, order.offerId, order.jobId, order.extraChargeId, order.tipRequestId, order.priceSek]);
 
   useEffect(() => {
     if (!open) return;
@@ -179,7 +183,9 @@ export function PaymentSheet({
 
   const detail = [order.jobTitle, order.workerName, order.whenLabel].filter(Boolean).join(" · ");
   // One exact total everywhere: job price + 10 % VELIO fee, and the server's own amount once it has answered.
-  const parts = quoteBreakdown(order.priceSek);
+  // A tip has no service fee: the whole amount goes to the helper.
+  const isTip = Boolean(order.tipRequestId);
+  const parts = isTip ? { work: Math.round(order.priceSek), fee: 0, total: Math.round(order.priceSek) } : quoteBreakdown(order.priceSek);
   const totalSek = chargedOre > 0 ? Math.round(chargedOre) / 100 : parts.total;
   const workerFirst = (order.workerName || "").split(" ")[0];
 
@@ -245,6 +251,10 @@ export function PaymentSheet({
                 setPdfNote("Tillägget syns i din bokning.");
                 return;
               }
+              if (order.tipRequestId) {
+                setPdfNote("Dricksen syns i din bokning.");
+                return;
+              }
               if (!paymentIntentId) {
                 setPdfNote("PDF:en skapas när betalningen är registrerad.");
                 return;
@@ -293,14 +303,18 @@ export function PaymentSheet({
               <p className="mt-2 text-[0.8125rem] text-[#6E6560]">Testläge – inga riktiga kort debiteras ännu</p>
             ) : null}
             <p className="mt-3 text-[1rem] text-[#4A4038]">{detail}</p>
-            <p className="mt-1 text-[1rem] leading-snug text-[#1A1A1A]">{payNowSentence(totalSek, workerFirst)}</p>
+            <p className="mt-1 text-[1rem] leading-snug text-[#1A1A1A]">{isTip ? "Hela dricksen går till " + (workerFirst || "utföraren") + "." : payNowSentence(totalSek, workerFirst)}</p>
             <div className="mt-3 space-y-1 text-[1rem] text-[#4A4038]">
-              <p className="flex justify-between"><span>{order.extraChargeId ? "Tillägg" : "Jobbpris"}</span><span>{sek(parts.work)}</span></p>
-              <p className="flex justify-between"><span>Serviceavgift</span><span>{sek(parts.fee)}</span></p>
+              <p className="flex justify-between"><span>{isTip ? "Dricks" : order.extraChargeId ? "Tillägg" : "Jobbpris"}</span><span>{sek(parts.work)}</span></p>
+              {isTip ? null : <p className="flex justify-between"><span>Serviceavgift</span><span>{sek(parts.fee)}</span></p>}
               <p className="flex justify-between border-t border-[#EFEBE6] pt-1 font-semibold text-[#1A1A1A]"><span>Totalt</span><span>{sek(totalSek)}</span></p>
             </div>
-            <button type="button" onClick={() => setHowOpen((open) => !open)} aria-expanded={howOpen} className="mt-2 min-h-11 text-[1rem] font-semibold text-[#1A1A1A] underline underline-offset-2">Så funkar betalningen</button>
-            {howOpen ? <p className="text-[1rem] leading-snug text-[#4A4038]">{AUTO_RELEASE_NOTE}</p> : null}
+            {isTip ? null : (
+              <>
+                <button type="button" onClick={() => setHowOpen((open) => !open)} aria-expanded={howOpen} className="mt-2 min-h-11 text-[1rem] font-semibold text-[#1A1A1A] underline underline-offset-2">Så funkar betalningen</button>
+                {howOpen ? <p className="text-[1rem] leading-snug text-[#4A4038]">{AUTO_RELEASE_NOTE}</p> : null}
+              </>
+            )}
 
             <div className="mt-5 grid grid-cols-1 gap-2.5">
               {live && clientSecret ? (
@@ -584,24 +598,35 @@ function Success({
   onPdf: () => void;
   onClose: () => void;
 }) {
-  const { work, fee } = quoteBreakdown(order.priceSek);
+  const isTip = Boolean(order.tipRequestId);
+  const { work, fee } = isTip ? { work: Math.round(order.priceSek), fee: 0 } : quoteBreakdown(order.priceSek);
+  const first = order.workerName ? order.workerName.split(" ")[0] : "utföraren";
   return (
     <div className="flex flex-col items-center px-6 pt-8 pb-6">
       <span className="velio-pop grid size-16 place-items-center rounded-full bg-[#1A1A1A] text-white">
         <Check className="size-8" strokeWidth={2.4} />
       </span>
-      <p className="mt-5 text-[1.75rem] font-semibold tracking-[-0.03em]">Betalt!</p>
+      <p className="mt-5 text-center text-[1.75rem] font-semibold tracking-[-0.03em]">{isTip ? "Dricksen är skickad till " + first : "Betalt!"}</p>
       <div className="mt-6 w-full rounded-2xl border border-[#EFEBE6] px-4 py-3">
         <p className="text-[1rem] text-[#5C534C]">Kvitto</p>
         <p className="mt-1 text-[1rem]">{order.jobTitle}</p>
-        <div className="mt-3 flex justify-between text-[1rem]">
-          <span>{order.workerName}</span>
-          <span>{sek(work)}</span>
-        </div>
-        <div className="mt-1 flex justify-between text-[1rem] text-[#5C534C]">
-          <span>Serviceavgift</span>
-          <span>{sek(fee)}</span>
-        </div>
+        {isTip ? (
+          <div className="mt-3 flex justify-between text-[1rem]">
+            <span>Dricks till {first}</span>
+            <span>{sek(work)}</span>
+          </div>
+        ) : (
+          <>
+            <div className="mt-3 flex justify-between text-[1rem]">
+              <span>{order.workerName}</span>
+              <span>{sek(work)}</span>
+            </div>
+            <div className="mt-1 flex justify-between text-[1rem] text-[#5C534C]">
+              <span>Serviceavgift</span>
+              <span>{sek(fee)}</span>
+            </div>
+          </>
+        )}
         <div className="mt-3 flex justify-between border-t border-[#EFEBE6] pt-3 text-[1rem] font-semibold">
           <span>Totalt</span>
           <span>{sek(total)}</span>
@@ -610,7 +635,7 @@ function Success({
           <span>Betalsätt</span>
           <span>{method}</span>
         </div>
-        <p className="mt-3 text-[1rem] leading-snug text-[#1A1A1A]">Pengarna går till {order.workerName ? order.workerName.split(" ")[0] : "utföraren"} när du godkänt jobbet.</p>
+        <p className="mt-3 text-[1rem] leading-snug text-[#1A1A1A]">{isTip ? "Hela dricksen går till " + first + ", VELIO tar ingen avgift." : "Pengarna går till " + first + " när du godkänt jobbet."}</p>
       </div>
       <button type="button" onClick={onPdf} className="mt-4 h-[52px] w-full rounded-[14px] bg-[#1A1A1A] text-[1rem] font-semibold text-white active:scale-[0.98]">
         Ladda ner kvitto

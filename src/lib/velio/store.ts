@@ -328,6 +328,8 @@ export type CheckoutDraft = {
   priceSek: number;
   /** Set when paying an approved Tilläggsbelopp instead of the offer. */
   extraChargeId?: string;
+  /** Set when paying a tip (dricks) after an approved job. */
+  tipRequestId?: string;
 };
 
 export type JobOffer = {

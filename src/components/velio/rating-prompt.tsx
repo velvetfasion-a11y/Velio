@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { submitRating } from "@/lib/stripe/api";
 import { starWord, useRatings, type RatingTask } from "@/lib/velio/ratings";
 import { safeError } from "@/lib/velio/safe-error";
+import { TIP_MAX_SEK, TIP_MIN_SEK, TIPS_ENABLED } from "@/lib/velio/flags";
 import { useVelio } from "@/lib/velio/store";
 
 /** Five big stars. One tap picks, nothing else is needed. 56 pt targets, labelled for screen readers. */
@@ -41,21 +42,48 @@ function RatingSheet({ task }: { task: RatingTask }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const name = identity?.shortName || (task.role === "customer" ? "utföraren" : "kunden");
+  // Dricks: only the customer tips the helper, only when tips are switched on. Nothing is charged here;
+  // the payment sheet takes the money and only its success says the tip was sent.
+  const canTip = TIPS_ENABLED && task.role === "customer";
+  const [tipChoice, setTipChoice] = useState<number | "custom">(0);
+  const [customTip, setCustomTip] = useState("");
+  const [tipRequestId] = useState(() => "tip_" + (globalThis.crypto?.randomUUID?.() ?? String(Date.now()) + Math.random().toString(36).slice(2)));
+  const tipSek = !canTip ? 0 : tipChoice === "custom" ? Math.round(Number(customTip) || 0) : tipChoice;
+  const tipInvalid = tipSek !== 0 && (tipSek < TIP_MIN_SEK || tipSek > TIP_MAX_SEK);
+
+  function openTipPayment() {
+    useVelio.setState({
+      sheet: null,
+      checkoutOpen: true,
+      checkout: {
+        offerId: "tip",
+        jobId: task.jobId,
+        jobTitle: task.title ? "Dricks · " + task.title : "Dricks",
+        workerName: name,
+        workerId: task.rateeId,
+        priceSek: tipSek,
+        tipRequestId,
+      },
+      checkoutAfter: () => showToast("Dricksen är skickad till " + name),
+    });
+  }
 
   async function send() {
-    if (!stars || busy) return;
+    if (!stars || busy || tipInvalid) return;
     setBusy(true);
     setError("");
     try {
       await submitRating(task.jobId, stars, comment.trim());
       done(task.jobId);
-      showToast("Tack för ditt betyg");
+      if (tipSek > 0) openTipPayment();
+      else showToast("Tack för ditt betyg");
     } catch (failure) {
       const message = safeError(failure, "Betyget kunde inte skickas. Försök igen.");
       // Already rated (for example on another phone): nothing more to ask.
       if (/redan betygsatt/i.test(message)) {
         done(task.jobId);
-        showToast("Du har redan betygsatt");
+        if (tipSek > 0) openTipPayment();
+        else showToast("Du har redan betygsatt");
       } else {
         setError(friendlyFailure(failure, message, { source: "rating" }));
         setBusy(false);
@@ -91,6 +119,43 @@ function RatingSheet({ task }: { task: RatingTask }) {
           placeholder="Något kort (valfritt)"
           className="mt-3 h-12 w-full rounded-2xl border border-line bg-white px-4 text-[1rem] outline-none focus:border-ink"
         />
+        {canTip ? (
+          <div className="mt-4">
+            <p className="text-[1rem] font-semibold">Ge dricks till {name} (valfritt)</p>
+            <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label="Dricks">
+              {([0, 20, 50, 100, "custom"] as const).map((choice) => (
+                <button
+                  key={String(choice)}
+                  type="button"
+                  role="radio"
+                  aria-checked={tipChoice === choice}
+                  onClick={() => setTipChoice(choice)}
+                  className={cn(
+                    "velio-tap min-h-11 rounded-full px-4 text-[1rem] font-semibold",
+                    tipChoice === choice ? "bg-ink text-paper" : "border border-line bg-white text-ink",
+                  )}
+                >
+                  {choice === 0 ? "Ingen" : choice === "custom" ? "Eget" : choice + " kr"}
+                </button>
+              ))}
+            </div>
+            {tipChoice === "custom" ? (
+              <input
+                inputMode="numeric"
+                value={customTip}
+                onChange={(event) => setCustomTip(event.target.value.replace(/[^\d]/g, "").slice(0, 4))}
+                aria-label="Belopp i kr"
+                placeholder={"Belopp i kr (" + TIP_MIN_SEK + "–" + TIP_MAX_SEK + ")"}
+                className="mt-2 h-12 w-full rounded-2xl border border-line bg-white px-4 text-[1rem] outline-none focus:border-ink"
+              />
+            ) : null}
+            {tipInvalid ? (
+              <p className="mt-1 text-[0.9375rem] text-muted">Dricks kan vara {TIP_MIN_SEK} till {TIP_MAX_SEK} kr.</p>
+            ) : tipSek > 0 ? (
+              <p className="mt-1 text-[0.9375rem] text-muted">Hela dricksen går till {name}. Du betalar den i nästa steg.</p>
+            ) : null}
+          </div>
+        ) : null}
         {error ? (
           <p role="alert" className="mt-3 text-center text-[1rem] font-semibold text-[#B42318]">
             {error}
@@ -99,10 +164,10 @@ function RatingSheet({ task }: { task: RatingTask }) {
         <button
           type="button"
           onClick={() => void send()}
-          disabled={!stars || busy}
+          disabled={!stars || busy || tipInvalid}
           className="velio-tap mt-4 flex min-h-14 w-full items-center justify-center rounded-full bg-brown px-4 text-[1.125rem] font-semibold text-paper shadow-soft disabled:opacity-40"
         >
-          {busy ? "Skickar…" : "Skicka betyg"}
+          {busy ? "Skickar…" : tipSek > 0 ? "Skicka betyg och ge dricks" : "Skicka betyg"}
         </button>
         <button type="button" onClick={later} className="velio-tap mt-2 flex min-h-12 w-full items-center justify-center rounded-full text-[1rem] font-semibold text-muted">
           Inte nu

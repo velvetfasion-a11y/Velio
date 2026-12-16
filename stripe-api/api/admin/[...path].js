@@ -307,6 +307,21 @@ async function refundPayment(db, actorUid, paymentIntentId, body) {
   }
   const stripe = stripeClient();
   const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
+  if (intent.metadata?.type === "tip") {
+    // A tip is refunded on its own; the charge.refunded webhook reverses the helper's tip transfer. The job is untouched.
+    const chargeId = typeof intent.latest_charge === "string" ? intent.latest_charge : intent.latest_charge?.id;
+    const charge = chargeId ? await stripe.charges.retrieve(chargeId) : null;
+    const left = (intent.amount_received || intent.amount || 0) - (charge?.amount_refunded || 0);
+    const tipAmount = Math.min(Number(body.amountOre) || left, left);
+    if (!tipAmount || tipAmount < 1) {
+      const error = new Error("Inget kvar att återbetala");
+      error.status = 409;
+      throw error;
+    }
+    const tipRefund = await stripe.refunds.create({ payment_intent: paymentIntentId, amount: tipAmount });
+    await writeAudit(db, actorUid, "payment.refund", "payment", paymentIntentId, { jobId: intent.metadata.jobId || "", tip: true, amountOre: tipAmount, refundId: tipRefund.id });
+    return { ok: true, refundId: tipRefund.id, refundedOre: tipAmount };
+  }
   const jobId = body.jobId || intent.metadata?.jobId;
   if (!jobId) {
     const error = new Error("Betalningen saknar uppdrag");

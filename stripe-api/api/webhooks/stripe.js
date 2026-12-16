@@ -6,6 +6,7 @@ import { connectStatusFromAccount } from "../../lib/connect-account.js";
 import { handleChargeRefunded, handleDisputeEvent, shouldApplyPaymentUpdate, trustedSplit } from "../../lib/stripe-events.js";
 import { applyStripeIdentityEvent } from "../../lib/stripe-identity.js";
 import { applyExtraChargeIntent, findExtraByIntent, handleExtraChargeRefunded, handleExtraDispute, isExtraIntent } from "../../lib/extra-charges.js";
+import { applyTipIntent, findTipByIntent, handleTipDispute, handleTipRefunded, isTipIntent } from "../../lib/tips.js";
 import { stripeClient, stripeIsLive, webhookSecrets } from "../../lib/stripe.js";
 import { notifyJobPaid, safePush } from "../../lib/push.js";
 import { writeBookingParties } from "../../lib/public-identity.js";
@@ -52,12 +53,18 @@ export default async function handler(req, res) {
   }
   const db = adminDb();
   try {
-    const extraIntentEvent = (event.type === "payment_intent.succeeded" || event.type === "payment_intent.payment_failed") && isExtraIntent(event.data.object);
+    const intentEvent = event.type === "payment_intent.succeeded" || event.type === "payment_intent.payment_failed";
+    const tipIntentEvent = intentEvent && (isTipIntent(event.data.object) || event.data.object?.metadata?.type === "tip");
+    if (tipIntentEvent && isTipIntent(event.data.object)) {
+      // Dricks: its own PaymentIntent, paid straight on to the helper, never on the job's payment fields.
+      await applyTipIntent(db, stripe, event.data.object, event.type === "payment_intent.succeeded" ? "succeeded" : "failed");
+    }
+    const extraIntentEvent = intentEvent && !tipIntentEvent && isExtraIntent(event.data.object);
     if (extraIntentEvent) {
       // Tilläggsbelopp: its own PaymentIntent, recorded on the extra, never on the job's payment fields.
       await applyExtraChargeIntent(db, stripe, event.data.object, event.type === "payment_intent.succeeded" ? "succeeded" : "failed");
     }
-    if (!extraIntentEvent && (event.type === "payment_intent.succeeded" || event.type === "payment_intent.payment_failed")) {
+    if (!extraIntentEvent && !tipIntentEvent && intentEvent) {
       const intent = event.data.object;
       const status = event.type === "payment_intent.succeeded" ? "succeeded" : "failed";
       const jobId = intent.metadata?.jobId;
@@ -151,24 +158,35 @@ export default async function handler(req, res) {
         }
       }
     }
-    if (event.type === "charge.dispute.created" || event.type === "charge.dispute.updated" || event.type === "charge.dispute.closed") {
+    const tipDisputeOnly = event.type === "charge.dispute.funds_withdrawn" || event.type === "charge.dispute.funds_reinstated";
+    if (event.type === "charge.dispute.created" || event.type === "charge.dispute.updated" || event.type === "charge.dispute.closed" || tipDisputeOnly) {
       const disputed = event.data.object;
       const disputedIntent = typeof disputed.payment_intent === "string" ? disputed.payment_intent : disputed.payment_intent?.id;
-      const extraFound = await findExtraByIntent(db, disputedIntent);
-      if (extraFound) await handleExtraDispute(db, stripe, event, extraFound);
-      else await handleDisputeEvent(db, stripe, event);
+      const tipFound = await findTipByIntent(db, disputedIntent);
+      if (tipFound) await handleTipDispute(db, stripe, event, tipFound);
+      else if (!tipDisputeOnly) {
+        const extraFound = await findExtraByIntent(db, disputedIntent);
+        if (extraFound) await handleExtraDispute(db, stripe, event, extraFound);
+        else await handleDisputeEvent(db, stripe, event);
+      }
     }
     if (event.type === "charge.refunded") {
       const refunded = event.data.object;
       const refundedIntent = typeof refunded.payment_intent === "string" ? refunded.payment_intent : refunded.payment_intent?.id;
-      const extraFound = await findExtraByIntent(db, refundedIntent);
-      if (extraFound) await handleExtraChargeRefunded(db, stripe, refunded, extraFound);
-      else await handleChargeRefunded(db, stripe, refunded);
+      const tipFound = await findTipByIntent(db, refundedIntent);
+      if (tipFound) await handleTipRefunded(db, stripe, refunded, tipFound);
+      else if (refunded.metadata?.type !== "tip") {
+        const extraFound = await findExtraByIntent(db, refundedIntent);
+        if (extraFound) await handleExtraChargeRefunded(db, stripe, refunded, extraFound);
+        else await handleChargeRefunded(db, stripe, refunded);
+      }
     }
     if (event.type === "transfer.created" || event.type === "transfer.updated" || event.type === "transfer.reversed") {
       const transfer = event.data.object;
       // transfer_group is also set on the PaymentIntent, so it is not a payout id.
-      const jobId = transfer.metadata?.jobId;
+      const tipTransfer = transfer.metadata?.type === "tip";
+      // Tip transfers are recorded by lib/tips.js and must never touch the job's own payout fields.
+      const jobId = tipTransfer ? "" : transfer.metadata?.jobId;
       const extraTransferId = transfer.metadata?.extraId;
       if (jobId && extraTransferId) {
         // A Tilläggsbelopp transfer: update the extra, never the job's own transferId.

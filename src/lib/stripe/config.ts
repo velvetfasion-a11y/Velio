@@ -7,6 +7,8 @@ export type CheckoutOrder = {
   priceSek: number;
   /** Set when paying an approved Tilläggsbelopp instead of the offer. */
   extraChargeId?: string;
+  /** Set when paying a tip (dricks): priceSek is the tip, no service fee, 100 % to the helper. */
+  tipRequestId?: string;
 };
 
 /** In-app payments. Live keys charge real cards, test keys use Stripe test mode, no key stays in the local demo. */

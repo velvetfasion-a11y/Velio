@@ -35,6 +35,16 @@ export function payExtraCharge(jobId: string, extraId: string) {
   });
 }
 
+/** Dricks after an approved job: its own PaymentIntent, 100 % to the helper (same endpoint, action "tip_pay"). requestId makes a retry safe. */
+export function payTip(jobId: string, amountSek: number, requestId: string) {
+  return post<{ clientSecret: string; paymentIntentId: string; amount: number; currency: string; tipId: string }>("/api/create-payment-intent", {
+    action: "tip_pay",
+    jobId,
+    amountSek,
+    requestId,
+  });
+}
+
 export type ConnectStatus = {
   accountId: string;
   onboardingStatus: "none" | "pending" | "complete" | string;

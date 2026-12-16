@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { TIPS_ENABLED } from "@/lib/velio/flags";
+import { DEMO_TIP_PICKERS } from "@/lib/velio/flags";
 import { FileText, Star, Bell, Heart, BadgeCheck, Shield, Calendar, MessageCircle, Clock, ChevronDown, ChevronRight, MapPin, Camera, Wrench, Navigation, ClipboardCheck, Car, Check, Coins, CreditCard, Send, Briefcase, Pencil, Ban, ClipboardList, Headphones, X, ShieldCheck, Receipt, UserX, type LucideIcon } from "lucide-react";
 import { kr, providerById, providerDescription, providerTradeNames, ratingLabel, serviceById, sortLabels, whenOptions, type SortKey } from "@/lib/velio/data";
 import { ownBusiness, useVelio, bookingStatusLabel, type Booking, type ChatCard, type ChatMsg, type PostedJob } from "@/lib/velio/store";
@@ -2536,7 +2536,7 @@ export function RateSheet() {
               </button>
             ))}
           </div>
-          {TIPS_ENABLED ? (
+          {DEMO_TIP_PICKERS ? (
           <>
           <p className="mt-5 font-semibold">Lägg till dricks (valfritt)</p>
           <div className="mt-3 grid grid-cols-4 gap-2">
@@ -2573,8 +2573,8 @@ export function RateSheet() {
           ) : null}
         </div>
         <div className="px-4 pb-5">
-          <button type="button" onClick={() => submitReview(stars, TIPS_ENABLED ? tip : 0)} className="h-12 w-full rounded-full bg-bronze font-semibold text-white">
-            {TIPS_ENABLED ? "Skicka betyg & dricks" : "Skicka betyg"}
+          <button type="button" onClick={() => submitReview(stars, DEMO_TIP_PICKERS ? tip : 0)} className="h-12 w-full rounded-full bg-bronze font-semibold text-white">
+            {DEMO_TIP_PICKERS ? "Skicka betyg & dricks" : "Skicka betyg"}
           </button>
         </div>
       </div>
@@ -2915,7 +2915,7 @@ export function TrackSheet() {
                   </button>
                 ))}
               </div>
-              {TIPS_ENABLED ? (
+              {DEMO_TIP_PICKERS ? (
               <div className="flex gap-2">
                 {[0, 20, 50, 100].map((amount) => (
                   <button
@@ -2933,7 +2933,7 @@ export function TrackSheet() {
                 ))}
               </div>
               ) : null}
-              <Btn onClick={() => completeActive(rating, TIPS_ENABLED ? tip : 0)}>Skicka betyg</Btn>
+              <Btn onClick={() => completeActive(rating, DEMO_TIP_PICKERS ? tip : 0)}>Skicka betyg</Btn>
             </>
           ) : (
             <>

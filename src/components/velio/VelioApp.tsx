@@ -368,10 +368,11 @@ export function VelioApp() {
                   whenLabel: checkout.whenLabel,
                   priceSek: checkout.priceSek,
                   extraChargeId: checkout.extraChargeId,
+                  tipRequestId: checkout.tipRequestId,
                 }}
                 onClose={() => closeCheckout()}
                 onPaid={() => {
-                  if (checkout.offerId !== "demo" && !checkout.extraChargeId) acceptOffer(checkout.offerId);
+                  if (checkout.offerId !== "demo" && !checkout.extraChargeId && !checkout.tipRequestId) acceptOffer(checkout.offerId);
                   useVelio.getState().checkoutAfter?.();
                 }}
               />

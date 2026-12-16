@@ -13,8 +13,8 @@ export const ADDRESS = "";
 export const SUPPORT_EMAIL = "contact@velio.nu";
 export const SUPPORT_IN_APP = "Hjälp & support i appen (Profil)";
 /** Version recorded on the user's account when they accept at sign-up. */
-export const TERMS_VERSION = "2026-12-15";
-export const LEGAL_UPDATED = "15 december 2026";
+export const TERMS_VERSION = "2026-12-16";
+export const LEGAL_UPDATED = "16 december 2026";
 
 /** The email as a plain string, or "" when not set. */
 export function supportEmail() {

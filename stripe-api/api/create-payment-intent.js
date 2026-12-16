@@ -1,6 +1,7 @@
 import { applyCors } from "../lib/cors.js";
 import { preparePaymentIntent } from "../lib/checkout.js";
 import { prepareExtraChargePayment } from "../lib/extra-charges.js";
+import { prepareTipPayment } from "../lib/tips.js";
 import { adminDb, userFromRequest } from "../lib/firebase.js";
 import { stripeClient } from "../lib/stripe.js";
 import { clientError } from "../lib/api-errors.js";
@@ -25,6 +26,18 @@ export default async function handler(req, res) {
         extraId: String(req.body?.extraId || ""),
       });
       return res.status(200).json(extra);
+    }
+    // action "tip_pay": the customer tips the helper after an approved job (own PaymentIntent, 100 % to the helper).
+    if (req.body?.action === "tip_pay") {
+      const tip = await prepareTipPayment({
+        db,
+        stripe: stripeClient(),
+        uid: user.uid,
+        jobId: String(req.body?.jobId || ""),
+        amountSek: Number(req.body?.amountSek),
+        requestId: String(req.body?.requestId || ""),
+      });
+      return res.status(200).json(tip);
     }
     const result = await preparePaymentIntent({
       db,
