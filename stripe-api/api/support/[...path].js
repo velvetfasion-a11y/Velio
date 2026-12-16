@@ -20,7 +20,8 @@ export default async function handler(req, res) {
   if (applyCors(req, res)) return;
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
   // Client error reports (VE-20), reached as /api/client-error via the rewrite in vercel.json. Sign-in optional.
-  if (parts(req)[0] === "client-error") return handleClientError(req, res, { adminDb, userFromRequest: optionalUser });
+  const urlPath = String(req.url || "").split("?")[0];
+  if (parts(req)[0] === "client-error" || /(^|\/)client-error\/?$/.test(urlPath)) return handleClientError(req, res, { adminDb, userFromRequest: optionalUser });
   try {
     const user = await userFromRequest(req);
     const db = adminDb();
