@@ -129,10 +129,14 @@ const ACTIONABLE = [
   /^(skriv|välj|ange|lägg|fyll)\b/i,
 ];
 
+export function isActionableMessage(message: string) {
+  return ACTIONABLE.some((pattern) => pattern.test((message || "").trim()));
+}
+
 export function isUnexpectedFailure(message: string) {
   const text = (message || "").trim();
   if (!text) return false;
-  if (ACTIONABLE.some((pattern) => pattern.test(text))) return false;
+  if (isActionableMessage(text)) return false;
   return UNEXPECTED.some((pattern) => pattern.test(text));
 }
 
@@ -157,6 +161,10 @@ export function friendlyFailure(
 ) {
   const raw = reason instanceof Error ? reason.message : typeof reason === "string" ? reason : "";
   const candidate = raw && !isTechnicalText(raw) ? raw : fallback;
+  // A clear message the user can act on (wrong password, missing field, card problem) stays inline,
+  // even though the underlying provider error text is technical English.
+  if (candidate !== fallback && isActionableMessage(candidate)) return candidate;
+  if (isActionableMessage(fallback) && !isTechnicalText(fallback) && !isOffline()) return fallback;
   if (isOffline() || isUnexpectedFailure(candidate) || isTechnicalText(raw)) {
     showError(reason ?? candidate, { retry: options.retry ?? null, source: options.source || "inline" });
     return "";
