@@ -17,7 +17,7 @@ test("no screen claims a tip was sent unless a payment succeeded", () => {
 
 test("tip pickers: real one behind TIPS_ENABLED, demo ones never shown", () => {
   const flags = read("src/lib/velio/flags.ts");
-  assert.match(flags, /TIPS_ENABLED = process\.env\.NEXT_PUBLIC_TIPS_ENABLED === "1"/);
+  assert.match(flags, /TIPS_ENABLED = process\.env\.NEXT_PUBLIC_TIPS_ENABLED !== "0"/);
   assert.match(flags, /DEMO_TIP_PICKERS = false/);
   const flows = read("src/components/velio/flows.tsx");
   assert.doesNotMatch(flows, /TIPS_ENABLED/);
@@ -35,10 +35,12 @@ test("a tip payment has no service fee, its own receipt line, and never accepts 
   assert.match(app, /!checkout\.extraChargeId && !checkout\.tipRequestId\) acceptOffer/);
 });
 
-test("terms: tips go 100 % to the helper and VELIO carries chargeback losses after payout", () => {
+test("terms: one neutral sentence on the tip card fee, no 100 % claims, VELIO carries chargeback losses after payout", () => {
   const terms = read("app/terms/page.tsx");
-  assert.match(terms, /Hela dricksen går till hjälparen, Velio tar ingen avgift/);
+  assert.equal(terms.split("En avgift för kortbetalningen dras från dricksen innan den betalas ut till hjälparen.").length - 1, 1);
   assert.match(terms, /står Velio för förlusten/);
   assert.match(terms, /bedrägeri eller brott mot villkoren får Velio dra beloppet från hjälparens kommande utbetalningar/);
-  assert.match(read("src/components/velio/legal-sheet.tsx"), /Dricks går till 100 % till utföraren/);
+  for (const file of ["app/terms/page.tsx", "src/components/velio/legal-sheet.tsx", "src/components/velio/payment-sheet.tsx", "src/components/velio/rating-prompt.tsx", "src/components/velio/wallet.tsx", "src/components/velio/history.tsx"]) {
+    assert.doesNotMatch(read(file), /[Hh]ela dricksen|100 % till (utföraren|hjälparen)|Dricks går till 100/, file);
+  }
 });

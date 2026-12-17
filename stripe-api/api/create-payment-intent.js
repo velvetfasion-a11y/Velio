@@ -27,7 +27,7 @@ export default async function handler(req, res) {
       });
       return res.status(200).json(extra);
     }
-    // action "tip_pay": the customer tips the helper after an approved job (own PaymentIntent, 100 % to the helper).
+    // action "tip_pay": the customer tips the helper after an approved job (own PaymentIntent, helper gets the tip minus the card fee).
     if (req.body?.action === "tip_pay") {
       const tip = await prepareTipPayment({
         db,

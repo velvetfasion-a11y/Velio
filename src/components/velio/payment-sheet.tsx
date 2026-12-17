@@ -304,7 +304,7 @@ export function PaymentSheet({
               <p className="mt-2 text-[0.8125rem] text-[#6E6560]">Testläge – inga riktiga kort debiteras ännu</p>
             ) : null}
             <p className="mt-3 text-[1rem] text-[#4A4038]">{detail}</p>
-            <p className="mt-1 text-[1rem] leading-snug text-[#1A1A1A]">{isTip ? "Hela dricksen går till " + (workerFirst || "hjälparen") + "." : payNowSentence(totalSek, workerFirst)}</p>
+            <p className="mt-1 text-[1rem] leading-snug text-[#1A1A1A]">{isTip ? "Dricks till " + (workerFirst || "hjälparen") : payNowSentence(totalSek, workerFirst)}</p>
             <div className="mt-3 space-y-1 text-[1rem] text-[#4A4038]">
               <p className="flex justify-between"><span>{isTip ? "Dricks" : order.extraChargeId ? "Tillägg" : "Jobbpris"}</span><span>{sek(parts.work)}</span></p>
               {isTip ? null : <p className="flex justify-between"><span>Serviceavgift</span><span>{sek(parts.fee)}</span></p>}
@@ -636,7 +636,7 @@ function Success({
           <span>Betalsätt</span>
           <span>{method}</span>
         </div>
-        <p className="mt-3 text-[1rem] leading-snug text-[#1A1A1A]">{isTip ? "Hela dricksen går till " + first + ", VELIO tar ingen avgift." : "Pengarna går till " + first + " när du godkänt jobbet."}</p>
+        <p className="mt-3 text-[1rem] leading-snug text-[#1A1A1A]">{isTip ? "Dricks till " + first + "." : "Pengarna går till " + first + " när du godkänt jobbet."}</p>
       </div>
       <button type="button" onClick={onPdf} className="mt-4 h-[52px] w-full rounded-[14px] bg-[#1A1A1A] text-[1rem] font-semibold text-white active:scale-[0.98]">
         Ladda ner kvitto

@@ -7,7 +7,7 @@ export type CheckoutOrder = {
   priceSek: number;
   /** Set when paying an approved Tilläggsbelopp instead of the offer. */
   extraChargeId?: string;
-  /** Set when paying a tip (dricks): priceSek is the tip, no service fee, 100 % to the helper. */
+  /** Set when paying a tip (dricks): priceSek is the tip; the customer sees no fee breakdown. */
   tipRequestId?: string;
 };
 

@@ -5,8 +5,11 @@ import { upsertAlert } from "./alerts.js";
  * Dricks (tips). After a job is finished and accepted (status "completed": the customer approved it,
  * or the 48 h auto-release ran), the customer may tip the helper once.
  * - The tip is its own PaymentIntent, never part of the job charge.
- * - 100 % goes to the helper: no VELIO fee (application fee 0), one Transfer of the full amount,
- *   made from the tip's own charge (source_transaction) as soon as the payment succeeds.
+ * - The tip is its own PaymentIntent. The card payment fee (1,5 % + 1,80 kr, rounded to whole öre)
+ *   is deducted from the tip; the helper gets tip minus fee, transferred from the tip's own charge
+ *   (source_transaction) as soon as the payment succeeds. Separate charges and transfers have no
+ *   application_fee_amount, so the fee is simply kept back from the transfer.
+ * - Refunds and disputes reverse the helper's part pro rata on what was transferred (tip minus fee).
  * - A refund or dispute of the tip reverses the tip transfer pro rata. A refund of the job never
  *   touches the tip, and a refunded tip never touches the job.
  * Stored on jobs/{jobId}/tips/{tipId} (server-only) with a summary on the job (tipStatus, tipAmountOre).
@@ -14,6 +17,21 @@ import { upsertAlert } from "./alerts.js";
  */
 
 export const TIP_MIN_SEK = 10;
+/** Card payment fee on a tip: 1,5 % + 1,80 kr (Stripe SE card pricing), deducted from the tip. */
+export const TIP_FEE_PERCENT = 0.015;
+export const TIP_FEE_FIXED_ORE = 180;
+
+export function tipFeeOre(amountOre) {
+  const amount = Math.max(0, Math.round(Number(amountOre) || 0));
+  if (!amount) return 0;
+  return Math.min(amount, Math.round(amount * TIP_FEE_PERCENT) + TIP_FEE_FIXED_ORE);
+}
+
+/** What the helper gets: the tip minus the card fee. */
+export function tipNetOre(amountOre) {
+  const amount = Math.max(0, Math.round(Number(amountOre) || 0));
+  return Math.max(0, amount - tipFeeOre(amount));
+}
 export const TIP_MAX_SEK = 2000;
 const PAID = new Set(["succeeded", "partially_refunded"]);
 const CANCELABLE = new Set(["requires_payment_method", "requires_confirmation", "requires_action"]);
@@ -119,7 +137,7 @@ export async function prepareTipPayment({ db, stripe, uid, jobId, amountSek, req
         helperId,
         customerId: uid,
         transfer_group: transferGroup,
-        feeOre: "0",
+        feeOre: String(tipFeeOre(amountOre)),
       },
     },
     { idempotencyKey: "tip:" + jobId + ":" + tipId + ":" + amountOre },
@@ -132,7 +150,8 @@ export async function prepareTipPayment({ db, stripe, uid, jobId, amountSek, req
       helperId,
       amountOre,
       currency: "sek",
-      feeOre: 0,
+      feeOre: tipFeeOre(amountOre),
+      netOre: tipNetOre(amountOre),
       paymentIntentId: intent.id,
       status: "requires_payment",
       createdAt: existing?.createdAt || FieldValue.serverTimestamp(),
@@ -233,7 +252,11 @@ export async function transferTip(db, stripe, { jobId, tipId, ref, tip }) {
       chargeId = typeof intent.latest_charge === "string" ? intent.latest_charge : intent.latest_charge?.id || "";
     }
     if (!chargeId) throw Object.assign(new Error("Betalningen är inte klar"), { reason: "charge_not_ready" });
-    const amount = Number(claimed.amountOre) - (Number(claimed.refundedOre) || 0);
+    const grossOre = Number(claimed.amountOre);
+    const feeOre = tipFeeOre(grossOre);
+    const netOre = tipNetOre(grossOre);
+    // Refunded before the transfer: take the helper's pro-rata part (of the net) off.
+    const amount = netOre - tipPartOre(claimed.refundedOre, { amountOre: grossOre, transferAmountOre: netOre });
     if (!Number.isInteger(amount) || amount <= 0) throw Object.assign(new Error("Inget kvar att betala ut"), { reason: "nothing_left" });
     const transfer = await stripe.transfers.create(
       {
@@ -246,7 +269,8 @@ export async function transferTip(db, stripe, { jobId, tipId, ref, tip }) {
       },
       { idempotencyKey: "tip-transfer:" + jobId + ":" + tipId },
     );
-    await ref.set({ payoutStatus: "paid", transferId: transfer.id, transferAmountOre: amount, transferredAt: FieldValue.serverTimestamp() }, { merge: true });
+    await ref.set({ payoutStatus: "paid", transferId: transfer.id, transferAmountOre: amount, feeOre, netOre, transferredAt: FieldValue.serverTimestamp() }, { merge: true });
+    await createTipStatement(db, { jobId, tipId, tip: claimed, transferId: transfer.id, grossOre, feeOre, netOre: amount }).catch(() => null);
     await setJobTip(db, jobId, tipId, { tipTransferId: transfer.id });
     await db.collection("payouts").doc(transfer.id).set({
       ownerId: claimed.helperId || "",
@@ -275,6 +299,48 @@ export async function transferTip(db, stripe, { jobId, tipId, ref, tip }) {
   }
 }
 
+/**
+ * The helper's statement for a tip (invoices/tip_{transferId}): Dricks, "Avgift dricks", total = net.
+ * Only the helper (workerId) can read it; no customer is attached and nothing is emailed.
+ */
+export async function createTipStatement(db, { jobId, tipId, tip, transferId, grossOre, feeOre, netOre }) {
+  const ref = db.collection("invoices").doc("tip_" + transferId);
+  const existing = await ref.get();
+  if (existing.exists) return existing.data();
+  const jobSnap = await db.collection("jobs").doc(jobId).get().catch(() => null);
+  const job = jobSnap?.exists ? jobSnap.data() : {};
+  const statement = {
+    kind: "tip",
+    buyerId: "",
+    workerId: tip.helperId || "",
+    jobId,
+    tipId,
+    transferId,
+    title: "Dricks",
+    issuedAt: new Date().toISOString(),
+    job: { category: "Dricks", title: "Dricks", date: "", address: "" },
+    lines: [
+      { title: "Dricks", amountOre: grossOre },
+      { title: "Avgift dricks", amountOre: -feeOre },
+    ],
+    totalOre: netOre,
+    velio: { name: String(process.env.VELIO_COMPANY_NAME || "").trim() || "VELIO" },
+    createdAt: FieldValue.serverTimestamp(),
+  };
+  await db.runTransaction(async (tx) => {
+    const current = await tx.get(ref);
+    if (current.exists) return;
+    const counterRef = db.collection("counters").doc("invoices");
+    const counter = await tx.get(counterRef);
+    const year = Number(statement.issuedAt.slice(0, 4));
+    const data = counter.exists ? counter.data() : {};
+    const value = data.year === year ? Number(data.value || 0) + 1 : 1;
+    tx.set(counterRef, { year, value, updatedAt: FieldValue.serverTimestamp() });
+    tx.set(ref, { ...statement, number: "VELIO-" + year + "-" + String(value).padStart(6, "0") });
+  });
+  return statement;
+}
+
 /** Reverse the tip transfer until `target` öre in total has been reversed (never more than is left). */
 async function reverseTipTo(stripe, found, target, metadata, idempotencyKey) {
   const transfer = await stripe.transfers.retrieve(found.tip.transferId);
@@ -292,7 +358,7 @@ async function reverseTipTo(stripe, found, target, metadata, idempotencyKey) {
   return { reversal, reversedOre: reversed + missing, leftOre: left - missing };
 }
 
-/** Helper's share of a refunded/disputed tip amount: the tip transfer is 100 %, so pro rata on what was transferred. */
+/** Helper's share of a refunded/disputed tip amount: pro rata on what was transferred (tip minus the card fee). */
 export function tipPartOre(refundOre, tip) {
   const refund = Math.max(0, Math.round(Number(refundOre) || 0));
   const total = Number(tip?.amountOre) || 0;

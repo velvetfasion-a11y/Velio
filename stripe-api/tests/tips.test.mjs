@@ -60,7 +60,7 @@ test("create: separate PaymentIntent for the tip, no fee, tip metadata, idempote
   assert.equal(params.metadata.jobId, "j1");
   assert.equal(params.metadata.helperId, "w1");
   assert.equal(params.metadata.transfer_group, "tip_j1");
-  assert.equal(params.metadata.feeOre, "0");
+  assert.equal(params.metadata.feeOre, "255");
   assert.equal(params.transfer_group, "tip_j1");
   assert.equal(stripe.calls.createOpts[0].idempotencyKey, "tip:j1:" + RID + ":5000");
   const tip = db.raw(TIPS, RID);
@@ -126,13 +126,13 @@ async function paidTip() {
   return { db, stripe, intents, transfers, intent, piId: out.paymentIntentId };
 }
 
-test("webhook payment_intent.succeeded (tip): 100 % transferred at once from the tip charge, idempotent", async () => {
+test("webhook payment_intent.succeeded (tip): tip minus card fee transferred at once from the tip charge, idempotent", async () => {
   const { db, stripe, intent, piId } = await paidTip();
   const out = await applyTipIntent(db, stripe, intent, "succeeded");
   assert.equal(out.handled, true);
   assert.equal(stripe.calls.transfers.length, 1);
   const { params, opts } = stripe.calls.transfers[0];
-  assert.equal(params.amount, 5000);
+  assert.equal(params.amount, 4745, "50 kr minus 1,5 % + 1,80 kr = 47,45 kr");
   assert.equal(params.destination, "acct_w1");
   assert.equal(params.source_transaction, "ch_tip");
   assert.equal(params.metadata.type, "tip");
@@ -172,7 +172,7 @@ test("helper without payout account at payment time: transfer held with an alert
 async function transferredTip() {
   const ctx = await paidTip();
   const out = await applyTipIntent(ctx.db, ctx.stripe, ctx.intent, "succeeded");
-  ctx.transfers[out.transferId] = { id: out.transferId, amount: 5000, amount_reversed: 0 };
+  ctx.transfers[out.transferId] = { id: out.transferId, amount: 4745, amount_reversed: 0 };
   ctx.tipTransferId = out.transferId;
   return ctx;
 }
@@ -185,10 +185,10 @@ test("tip refund (full): reverses the whole tip transfer, job untouched", async 
   assert.equal(out.status, "refunded");
   assert.equal(stripe.calls.reversals.length, 1);
   assert.equal(stripe.calls.reversals[0].id, tipTransferId);
-  assert.equal(stripe.calls.reversals[0].params.amount, 5000);
+  assert.equal(stripe.calls.reversals[0].params.amount, 4745);
   const tip = db.raw(TIPS, RID);
   assert.equal(tip.payoutStatus, "reversed");
-  assert.equal(tip.transferReversedOre, 5000);
+  assert.equal(tip.transferReversedOre, 4745);
   const j = db.raw("jobs", "j1");
   assert.equal(j.paymentStatus, "succeeded");
   assert.equal(j.payoutStatus, "paid");
@@ -199,14 +199,14 @@ test("tip refund (full): reverses the whole tip transfer, job untouched", async 
 test("tip refund (partial, then rest): reverses pro rata, never twice", async () => {
   const { db, stripe, piId } = await transferredTip();
   await handleTipRefunded(db, stripe, { id: "ch_tip", payment_intent: piId, amount: 5000, amount_refunded: 2000, refunded: false }, await findTipByIntent(db, piId));
-  assert.equal(stripe.calls.reversals[0].params.amount, 2000);
+  assert.equal(stripe.calls.reversals[0].params.amount, 1898, "40 % of the 47,45 kr transferred");
   assert.equal(db.raw(TIPS, RID).status, "partially_refunded");
   // Same event again: nothing more.
   await handleTipRefunded(db, stripe, { id: "ch_tip", payment_intent: piId, amount: 5000, amount_refunded: 2000, refunded: false }, await findTipByIntent(db, piId));
   assert.equal(stripe.calls.reversals.length, 1);
   await handleTipRefunded(db, stripe, { id: "ch_tip", payment_intent: piId, amount: 5000, amount_refunded: 5000, refunded: true }, await findTipByIntent(db, piId));
   assert.equal(stripe.calls.reversals.length, 2);
-  assert.equal(stripe.calls.reversals[1].params.amount, 3000);
+  assert.equal(stripe.calls.reversals[1].params.amount, 2847);
 });
 
 test("tip dispute created: disputed amount reversed from the helper; won: paid back once", async () => {
@@ -215,7 +215,7 @@ test("tip dispute created: disputed amount reversed from the helper; won: paid b
   await handleTipDispute(db, stripe, { type: "charge.dispute.created", data: { object: dispute } }, await findTipByIntent(db, piId));
   assert.equal(stripe.calls.reversals.length, 1);
   assert.equal(stripe.calls.reversals[0].id, tipTransferId);
-  assert.equal(stripe.calls.reversals[0].params.amount, 5000);
+  assert.equal(stripe.calls.reversals[0].params.amount, 4745);
   assert.equal(stripe.calls.reversals[0].opts.idempotencyKey, "tip-dispute-reversal:dp_1");
   assert.equal(db.raw(TIPS, RID).status, "disputed");
   // funds_withdrawn for the same dispute: nothing more to reverse.
@@ -225,7 +225,7 @@ test("tip dispute created: disputed amount reversed from the helper; won: paid b
   await handleTipDispute(db, stripe, { type: "charge.dispute.closed", data: { object: { ...dispute, status: "won" } } }, await findTipByIntent(db, piId));
   assert.equal(stripe.calls.transfers.length, transfersBefore + 1);
   const repay = stripe.calls.transfers.at(-1);
-  assert.equal(repay.params.amount, 5000);
+  assert.equal(repay.params.amount, 4745);
   assert.equal(repay.params.destination, "acct_w1");
   assert.equal(repay.opts.idempotencyKey, "tip-dispute-won:dp_1");
   assert.equal(db.raw(TIPS, RID).status, "succeeded");
@@ -267,4 +267,34 @@ test("tipPartOre: pro rata on the transferred amount, capped", () => {
   assert.equal(tipPartOre(2500, { amountOre: 5000, transferAmountOre: 5000 }), 2500);
   assert.equal(tipPartOre(9000, { amountOre: 5000, transferAmountOre: 5000 }), 5000);
   assert.equal(tipPartOre(0, { amountOre: 5000 }), 0);
+});
+
+test("tip fee: 1,5 % + 1,80 kr, rounded to whole öre; helper gets the rest", async () => {
+  const { tipFeeOre, tipNetOre } = await import("../lib/tips.js");
+  assert.equal(tipFeeOre(1000), 195);
+  assert.equal(tipNetOre(1000), 805);
+  assert.equal(tipFeeOre(2000), 210);
+  assert.equal(tipFeeOre(5000), 255);
+  assert.equal(tipFeeOre(10000), 330);
+  assert.equal(tipFeeOre(1100), 197, "16,5 öre rounds to 17");
+  assert.equal(tipFeeOre(200000), 3180);
+});
+
+test("helper statement: Dricks, Avgift dricks, net total; helper-only, payout record is the net", async () => {
+  const { db, stripe, intent } = await paidTip();
+  const out = await applyTipIntent(db, stripe, intent, "succeeded");
+  const st = db.raw("invoices", "tip_" + out.transferId);
+  assert.ok(st, "statement created");
+  assert.equal(st.kind, "tip");
+  assert.equal(st.workerId, "w1");
+  assert.equal(st.buyerId, "");
+  assert.deepEqual(st.lines, [{ title: "Dricks", amountOre: 5000 }, { title: "Avgift dricks", amountOre: -255 }]);
+  assert.equal(st.totalOre, 4745);
+  assert.match(st.number, /^VELIO-\d{4}-\d{6}$/);
+  assert.equal(db.raw("payouts", out.transferId).amount, 4745);
+  const { renderInvoicePdf } = await import("../lib/invoice.js");
+  const pdf = await renderInvoicePdf(st);
+  const text = pdf.toString("latin1");
+  assert.ok(pdf.length > 500);
+  assert.match(text, /7667696674206472/); // "vgift dr"
 });

@@ -1014,7 +1014,7 @@ export function startCloudSession(uid: string) {
             id: item.id,
             number: asString(data.number),
             status: data.status === "issued" ? "issued" : "draft",
-            totalSek: Math.round(totalOre / 100),
+            totalSek: data.kind === "tip" ? totalOre / 100 : Math.round(totalOre / 100),
             title: asString((data.job as { title?: unknown } | undefined)?.title) || "Uppdrag",
             buyerId: asString(data.buyerId),
             workerId: asString(data.workerId),

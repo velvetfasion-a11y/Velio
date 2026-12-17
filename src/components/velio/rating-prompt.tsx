@@ -152,7 +152,7 @@ function RatingSheet({ task }: { task: RatingTask }) {
             {tipInvalid ? (
               <p className="mt-1 text-[0.9375rem] text-muted">Dricks kan vara {TIP_MIN_SEK} till {TIP_MAX_SEK} kr.</p>
             ) : tipSek > 0 ? (
-              <p className="mt-1 text-[0.9375rem] text-muted">Hela dricksen går till {name}. Du betalar den i nästa steg.</p>
+              <p className="mt-1 text-[0.9375rem] text-muted">Du betalar dricksen i nästa steg.</p>
             ) : null}
           </div>
         ) : null}

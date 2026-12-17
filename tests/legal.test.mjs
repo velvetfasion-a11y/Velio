@@ -31,7 +31,7 @@ test("the sign-in screen asks for consent with both texts linked, and the accoun
   assert.match(login, /Genom att fortsätta godkänner du våra/);
   assert.match(login, /openLegal\("terms"\)/);
   assert.match(login, /openLegal\("privacy"\)/);
-  assert.equal(TERMS_VERSION, "2026-12-16");
+  assert.equal(TERMS_VERSION, "2026-12-17");
   const cloud = read("src/lib/firebase/cloud.ts");
   assert.match(cloud, /termsVersion: TERMS_VERSION/);
   assert.match(cloud, /termsAcceptedAt: serverTimestamp\(\)/);

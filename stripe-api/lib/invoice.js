@@ -225,6 +225,19 @@ function drawInvoice(doc, invoice) {
   y += 6;
   doc.moveTo(48, y).lineTo(547, y).strokeColor(LINE).stroke();
   y += 16;
+  if (invoice.kind === "tip") {
+    // Helper's statement for a tip: the tip, the plain fee line, and the total paid out.
+    const amountRowTip = (label, ore, bold) => {
+      doc.fillColor(INK).font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(bold ? 13 : 11).text(label, 48, y);
+      doc.text(sekFromOre(ore), 360, y, { width: 187, align: "right" });
+      y += bold ? 24 : 20;
+    };
+    for (const line of invoice.lines || []) amountRowTip(String(line.title || ""), Number(line.amountOre) || 0);
+    doc.moveTo(300, y).lineTo(547, y).strokeColor(LINE).stroke();
+    y += 10;
+    amountRowTip("Totalt", invoice.totalOre, true);
+    return;
+  }
   const work = (invoice.lines || []).find((line) => line.title === "Jobbpris") || invoice.lines?.[0];
   const fee = (invoice.lines || []).find((line) => String(line.title || "").includes("Serviceavgift"));
   const amountRow = (label, ore, bold) => {
