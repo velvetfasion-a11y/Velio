@@ -1,11 +1,26 @@
 /**
  * Edit / unsend own chat messages, like iMessage (Apple: edit within 15 min, max 5 edits; unsend within 2 min).
- * Run: SRC_ROOT=$PWD/src node --experimental-strip-types --loader <loader resolving @/ and .ts> --test tests/chat-edit-unsend.test.mjs
+ * Run like the other tests: node --test tests/chat-edit-unsend.test.mjs
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import {
+// Node cannot resolve the app's extensionless "./chat-codec" import, so resolve it (test only).
+import { registerHooks } from "node:module";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if ((specifier.startsWith("./") || specifier.startsWith("../")) && !/\.[a-z]+$/.test(specifier) && context.parentURL) {
+      const candidate = new URL(specifier + ".ts", context.parentURL);
+      if (existsSync(fileURLToPath(candidate))) return nextResolve(specifier + ".ts", context);
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const {
   EDIT_WINDOW_MS,
   MAX_EDITS,
   UNSEND_WINDOW_MS,
@@ -13,8 +28,8 @@ import {
   canUnsendMessage,
   isPlainTextMessage,
   unsentNotice,
-} from "../src/lib/velio/chat-actions.ts";
-import { messageFromFirestore } from "../src/lib/velio/chat-codec.ts";
+} = await import("../src/lib/velio/chat-actions.ts");
+const { messageFromFirestore } = await import("../src/lib/velio/chat-codec.ts");
 
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const T0 = 1_800_000_000_000;
