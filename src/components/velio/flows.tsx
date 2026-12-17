@@ -6,6 +6,7 @@ import { kr, providerById, providerDescription, providerTradeNames, ratingLabel,
 import { ownBusiness, useVelio, bookingStatusLabel, type Booking, type ChatCard, type ChatMsg, type PostedJob } from "@/lib/velio/store";
 import { priceOrQuote, formatKr, normalizeJobPrice, jobPriceCard, formatListingFromPrice, formatPriceWithUnit, formatServiceOfferPrice } from "@/lib/velio/price";
 import { displayMessage } from "@/lib/velio/chat-codec";
+import { currentBookingWhen } from "@/lib/velio/reschedule-detect";
 import { capturePosition, locationErrorSv, resolveCurrentLocation, type AddressHit } from "@/lib/velio/geo";
 import { AddressSearch } from "@/components/velio/address-search";
 import { etaFromArea, geocodePlace, routeEta } from "@/lib/velio/route-eta";
@@ -32,6 +33,8 @@ import { isDirectBookingKey, sectionOf, splitSections, type ThreadSection } from
 import { parseBookingMessage } from "@/lib/velio/booking-message";
 import { safeError } from "@/lib/velio/safe-error";
 import { nearestQuarter, TimeButtons } from "@/components/velio/time-buttons";
+import { LightWhenPicker } from "@/components/velio/light-when-picker";
+import { RescheduleSuggestion, type RescheduleProposal } from "@/components/velio/reschedule-suggestion";
 import { ID_CHECK_EXPLAINER } from "@/lib/velio/id-check";
 import { jobStage } from "@/lib/velio/job-stage";
 import { SUPPORT_EMAIL } from "@/lib/velio/legal-entity";
@@ -202,6 +205,19 @@ function useChatBottom(scroller: RefObject<HTMLDivElement | null>, threadKey: st
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [threadKey, revision]);
+}
+
+/** Default day/time for "Ändra bokning": the booking's current day and time, otherwise today 09:00. */
+function defaultChangeWhen(messages: ChatMsg[], fallbackWhen?: string): { date: Date; time: string } {
+  const now = new Date();
+  let current = currentBookingWhen(messages.map(displayMessage), now);
+  if (!current.date && !current.time && fallbackWhen) {
+    current = currentBookingWhen([{ card: { kind: "slot", when: fallbackWhen } }], now);
+  }
+  return {
+    date: current.date ?? new Date(now.getFullYear(), now.getMonth(), now.getDate()),
+    time: current.time && /^([01]\d|2[0-3]):[0-5]\d$/.test(current.time) ? current.time : "09:00",
+  };
 }
 
 function clockNow() {
@@ -690,6 +706,25 @@ export function ChatSheet() {
   const [changeTime, setChangeTime] = useState("");
   const [changePlace, setChangePlace] = useState("");
   const [changeAbout, setChangeAbout] = useState("");
+  const openChange = (prefill?: RescheduleProposal) => {
+    const base = defaultChangeWhen(secMessages, postedJob?.when || booking?.whenLabel || parsedBooking.when);
+    setChangeDate(prefill?.date ?? base.date);
+    setChangeTime(prefill ? prefill.time ?? "" : base.time);
+    setHelp("change");
+  };
+  const sendSuggestedChange = (proposal: RescheduleProposal & { time: string }) => {
+    if (!providerId) return;
+    void linkedJobId(providerId).then((jobId) => publishCard(providerId, {
+      kind: "booking_change",
+      date: proposal.dateLabel,
+      time: proposal.time,
+      place: "",
+      service: jobTitle,
+      status: "pending",
+    }, jobId));
+    setDraft("");
+    showToast("Förslag skickat");
+  };
   const [rebookWhen, setRebookWhen] = useState<(typeof whenOptions)[number]>(whenOptions[0]);
   const thread = useThreadSections(providerId || "", messages);
   const scroller = useRef<HTMLDivElement>(null);
@@ -795,7 +830,7 @@ export function ChatSheet() {
             </div>
           ) : (
             <>
-              <StripAction onClick={() => setHelp("change")}><ClipboardList className="size-4" /> Ändra bokning</StripAction>
+              <StripAction onClick={openChange}><ClipboardList className="size-4" /> Ändra bokning</StripAction>
               <StripAction onClick={() => { setCancelReason(""); setHelp("cancel"); }}><Calendar className="size-4" /> Avboka</StripAction>
             </>
           )
@@ -818,7 +853,7 @@ export function ChatSheet() {
                 mine={message.from === "me"}
                 time={message.time}
                 onAccept={() => void patchCard(provider.id, message.id, { status: "confirmed" })}
-                onPropose={() => setHelp("change")}
+                onPropose={openChange}
               />
             ) : message.card?.kind === "booking_change" ? (
               <BookingChangeCard
@@ -931,6 +966,15 @@ export function ChatSheet() {
       {cancelled ? (
         <p className="px-4 py-4 text-center text-[1rem]">Reservera jobbet igen för att chatta med {provider.name}.</p>
       ) : (
+      <>
+      <RescheduleSuggestion
+        draft={draft}
+        messages={secMessages}
+        fallbackWhen={postedJob?.when || booking?.whenLabel || parsedBooking.when}
+        enabled={!(paid || finished)}
+        onSend={sendSuggestedChange}
+        onOpen={(proposal) => openChange(proposal)}
+      />
       <ChatComposer
         draft={draft}
         setDraft={setDraft}
@@ -940,6 +984,7 @@ export function ChatSheet() {
           setDraft("");
         }}
       />
+      </>
       )}
       {help === "rebook" ? (
         <div className="absolute inset-0 z-20 flex flex-col justify-end bg-black/30" onClick={() => setHelp(null)}>
@@ -1012,7 +1057,7 @@ export function ChatSheet() {
               </button>
             </div>
             {help === "menu" ? (
-              <button type="button" onClick={() => { setChangePlace(jobPlace); setChangeAbout(""); setHelp("change"); }} className="mb-3 flex w-full items-center gap-3 rounded-[1.2rem] border border-line bg-white px-3 py-3.5 text-left">
+              <button type="button" onClick={() => { setChangePlace(jobPlace); setChangeAbout(""); openChange(); }} className="mb-3 flex w-full items-center gap-3 rounded-[1.2rem] border border-line bg-white px-3 py-3.5 text-left">
                 <Calendar className="size-5" strokeWidth={1.6} />
                 <span className="flex-1 text-[1rem]">Ändra bokning</span>
                 <ChevronRight className="size-4 text-muted" />
@@ -1152,14 +1197,10 @@ export function ChatSheet() {
                   <input id="change-place" value={changePlace} onChange={(event) => setChangePlace(event.target.value.slice(0, 200))} placeholder="Valfritt" className="mb-3 w-full rounded-2xl border border-line bg-white px-3 py-2 text-[1rem] outline-none" />
                   <label className="mb-1 block text-[0.8125rem] font-semibold" htmlFor="change-about">Beskrivning</label>
                   <textarea id="change-about" value={changeAbout} onChange={(event) => setChangeAbout(event.target.value.slice(0, 2000))} rows={2} placeholder="Valfritt" className="mb-2 w-full rounded-2xl border border-line bg-white px-3 py-2 text-[1rem] outline-none" />
-                  <ChangeWhen
-                    date={changeDate}
-                    time={changeTime}
-                    onDate={setChangeDate}
-                    onTime={setChangeTime}
-                    hint=""
-                    submitLabel="Skicka förslag"
-                    onSend={() => {
+                  <LightWhenPicker date={changeDate} time={changeTime} onDate={setChangeDate} onTime={setChangeTime} />
+                  <button
+                    type="button"
+                    onClick={() => {
                       if (!changeDate || !changeTime) return showToast("Välj datum och tid");
                       const dateLabel = changeDate.toLocaleDateString("sv-SE", { day: "numeric", month: "short" }).replace(".", "");
                       void linkedJobId(provider.id).then((jobId) => publishCard(provider.id, {
@@ -1174,7 +1215,10 @@ export function ChatSheet() {
                       setHelp(null);
                       showToast("Förslag skickat");
                     }}
-                  />
+                    className="mt-4 h-14 w-full rounded-full bg-brown text-[1.0625rem] font-semibold text-white"
+                  >
+                    Skicka förslag
+                  </button>
                 </>
               )
             ) : null}
@@ -1328,6 +1372,14 @@ function SyncedPeerChat({
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const thread = useThreadSections(peerId, messages);
+  const peerMessages = thread.section.messages.map(displayMessage);
+  const peerPaid = peerMessages.some((message) => (message.card?.kind === "final_price" && message.card.status === "paid") || message.card?.kind === "paid");
+  const openChange = (prefill?: RescheduleProposal) => {
+    const base = defaultChangeWhen(peerMessages);
+    setChangeDate(prefill?.date ?? base.date);
+    setChangeTime(prefill ? prefill.time ?? "" : base.time);
+    setChangeOpen(true);
+  };
   const lastId = messages[messages.length - 1]?.id;
   useChatBottom(scroller, peerId, `${lastId ?? ""}:${messages.length}`);
   const waitingOffer = useVelio((state) => state.jobOffers.some((item) => item.status === "pending" && (item.ownerId === peerId || item.jobOwnerId === peerId)));
@@ -1365,7 +1417,7 @@ function SyncedPeerChat({
                   mine={message.from === "me"}
                   time={message.time}
                   onAccept={() => void patchCard(peerId, message.id, { status: "confirmed" })}
-                  onPropose={() => { setChangePlace(""); setChangeAbout(""); setChangeOpen(true); }}
+                  onPropose={() => { setChangePlace(""); setChangeAbout(""); openChange(); }}
                 />
               </div>
             );
@@ -1442,7 +1494,7 @@ function SyncedPeerChat({
       </div>
       {menuOpen ? (
         <JobMenu
-          onChange={() => { setChangePlace(""); setChangeAbout(""); setMenuOpen(false); setChangeOpen(true); }}
+          onChange={() => { setChangePlace(""); setChangeAbout(""); setMenuOpen(false); openChange(); }}
           onCancel={() => { setCancelReason(""); setMenuOpen(false); setCancelOpen(true); }}
           onBlock={() => { setMenuOpen(false); setBlockOpen(true); }}
           onClose={() => setMenuOpen(false)}
@@ -1504,6 +1556,24 @@ function SyncedPeerChat({
         </div>
       ) : null}
       <JobExtras peerId={peerId} />
+      <RescheduleSuggestion
+        draft={draft}
+        messages={peerMessages}
+        enabled={!peerPaid}
+        onSend={(proposal) => {
+          void linkedJobId(peerId).then((jobId) => publishCard(peerId, {
+            kind: "booking_change",
+            date: proposal.dateLabel,
+            time: proposal.time,
+            place: changePlace.trim(),
+            service: "Uppdrag",
+            status: "pending",
+          }, jobId));
+          setDraft("");
+          showToast("Förslag skickat");
+        }}
+        onOpen={(proposal) => { setChangePlace(""); setChangeAbout(""); openChange(proposal); }}
+      />
       <ChatComposer draft={draft} setDraft={setDraft} onSend={onSend} />
     </div>
   );
@@ -1573,6 +1643,12 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
   const [changeOpen, setChangeOpen] = useState(false);
   const [changeDate, setChangeDate] = useState<Date | null>(null);
   const [changeTime, setChangeTime] = useState("");
+  const openChange = (prefill?: RescheduleProposal) => {
+    const base = defaultChangeWhen(secMessages, linkedJob?.when || booked.when);
+    setChangeDate(prefill?.date ?? base.date);
+    setChangeTime(prefill ? prefill.time ?? "" : base.time);
+    setChangeOpen(true);
+  };
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [etaOpen, setEtaOpen] = useState(false);
@@ -1999,6 +2075,26 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
       {cancelled ? (
         <p className="px-4 py-4 text-center text-[1rem]">Reservera jobbet igen för att chatta med {customerName}.</p>
       ) : (
+      <>
+      <RescheduleSuggestion
+        draft={draft}
+        messages={secMessages}
+        fallbackWhen={linkedJob?.when || booked.when}
+        enabled={step < 4}
+        onSend={(proposal) => {
+          void linkedJobId(threadKey).then((jobId) => publishCard(threadKey, {
+            kind: "booking_change",
+            date: proposal.dateLabel,
+            time: proposal.time,
+            place: "",
+            service: jobService,
+            status: "pending",
+          }, jobId));
+          setDraft("");
+          showToast("Förslag skickat");
+        }}
+        onOpen={(proposal) => openChange(proposal)}
+      />
       <ChatComposer
         draft={draft}
         setDraft={setDraft}
@@ -2008,10 +2104,11 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
           setDraft("");
         }}
       />
+      </>
       )}
       {moreOpen ? (
         <JobMenu
-          onChange={() => { setMoreOpen(false); setChangeOpen(true); }}
+          onChange={() => { setMoreOpen(false); openChange(); }}
           onCancel={() => { setCancelReason(""); setMoreOpen(false); setCancelOpen(true); }}
           onBlock={() => { setMoreOpen(false); setBlockOpen(true); }}
           onClose={() => setMoreOpen(false)}
@@ -2204,7 +2301,10 @@ function BookingChangeForm({
           <textarea id="peer-change-about" value={about ?? ""} onChange={(event) => onAbout?.(event.target.value.slice(0, 2000))} rows={2} placeholder="Valfritt" className="w-full rounded-2xl border border-line bg-white px-3 py-2 text-[1rem] outline-none" />
         </>
       ) : null}
-      <ChangeWhen date={date} time={time || "14:00"} onDate={onDate} onTime={onTime} hint="" submitLabel="Skicka förslag" onSend={onSend} />
+      <LightWhenPicker date={date} time={time} onDate={onDate} onTime={onTime} />
+      <button type="button" onClick={onSend} className="mt-4 h-14 w-full rounded-full bg-brown text-[1.0625rem] font-semibold text-white">
+        Skicka förslag
+      </button>
       <button type="button" onClick={onClose} className="mt-2 w-full rounded-full border border-line bg-white py-3 font-semibold">Avbryt</button>
     </div>
   );
