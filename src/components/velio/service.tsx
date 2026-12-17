@@ -320,7 +320,7 @@ export function ServiceScreen() {
             onArea={(next) => {
               setArea(next);
               const count = visible.filter((person) => person.area === next || person.place === "Hela Stockholm").length;
-              showToast(`${count} utförare i ${next}`);
+              showToast(`${count} hjälpare i ${next}`);
             }}
             onProvider={openProvider}
             onSelect={(id) => {
@@ -384,7 +384,7 @@ export function ServiceScreen() {
             <div className="rounded-2xl bg-paper px-4 py-6 text-[1rem] text-muted">
               {directory.length === 0 ? (
                 <>
-                  <p className="text-[1.0625rem] font-semibold text-ink">Inga utförare här ännu</p>
+                  <p className="text-[1.0625rem] font-semibold text-ink">Inga hjälpare här ännu</p>
                   <p className="mt-1 text-[1rem] leading-relaxed text-ink">
                     Lägg upp ditt uppdrag i stället.
                   </p>
@@ -405,8 +405,8 @@ export function ServiceScreen() {
                       </span>
                     ))}
                   </div>
-                  <p className="text-[1.0625rem] font-bold text-ink">Ingen utförare passar ditt val just nu</p>
-                  <p className="mt-1 text-[1rem] leading-relaxed text-ink">Lägg upp ditt uppdrag så får du pris från utförare nära dig.</p>
+                  <p className="text-[1.0625rem] font-bold text-ink">Ingen hjälpare passar ditt val just nu</p>
+                  <p className="mt-1 text-[1rem] leading-relaxed text-ink">Lägg upp ditt uppdrag så får du pris från hjälpare nära dig.</p>
                   <button
                     type="button"
                     onClick={() => setSheet("job")}

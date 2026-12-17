@@ -954,7 +954,7 @@ function StepPay(props: {
           <span className={cn("mt-0.5 grid size-5 shrink-0 place-items-center rounded-md", props.terms ? "bg-bronze text-white" : "border border-line")}>
             {props.terms ? <Check className="size-3.5" /> : null}
           </span>
-          Jag godkänner Velios villkor för utförare och intygar att informationen är korrekt.
+          Jag godkänner Velios villkor för hjälpare och intygar att informationen är korrekt.
         </button>
       </div>
     </div>

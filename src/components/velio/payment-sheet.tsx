@@ -304,7 +304,7 @@ export function PaymentSheet({
               <p className="mt-2 text-[0.8125rem] text-[#6E6560]">Testläge – inga riktiga kort debiteras ännu</p>
             ) : null}
             <p className="mt-3 text-[1rem] text-[#4A4038]">{detail}</p>
-            <p className="mt-1 text-[1rem] leading-snug text-[#1A1A1A]">{isTip ? "Hela dricksen går till " + (workerFirst || "utföraren") + "." : payNowSentence(totalSek, workerFirst)}</p>
+            <p className="mt-1 text-[1rem] leading-snug text-[#1A1A1A]">{isTip ? "Hela dricksen går till " + (workerFirst || "hjälparen") + "." : payNowSentence(totalSek, workerFirst)}</p>
             <div className="mt-3 space-y-1 text-[1rem] text-[#4A4038]">
               <p className="flex justify-between"><span>{isTip ? "Dricks" : order.extraChargeId ? "Tillägg" : "Jobbpris"}</span><span>{sek(parts.work)}</span></p>
               {isTip ? null : <p className="flex justify-between"><span>Serviceavgift</span><span>{sek(parts.fee)}</span></p>}
@@ -601,7 +601,7 @@ function Success({
 }) {
   const isTip = Boolean(order.tipRequestId);
   const { work, fee } = isTip ? { work: Math.round(order.priceSek), fee: 0 } : quoteBreakdown(order.priceSek);
-  const first = order.workerName ? formatPublicName(order.workerName) || "utföraren" : "utföraren";
+  const first = order.workerName ? formatPublicName(order.workerName) || "hjälparen" : "hjälparen";
   return (
     <div className="flex flex-col items-center px-6 pt-8 pb-6">
       <span className="velio-pop grid size-16 place-items-center rounded-full bg-[#1A1A1A] text-white">

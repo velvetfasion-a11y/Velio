@@ -6,7 +6,8 @@ import { kr, providerById, providerDescription, providerTradeNames, ratingLabel,
 import { ownBusiness, useVelio, bookingStatusLabel, type Booking, type ChatCard, type ChatMsg, type PostedJob } from "@/lib/velio/store";
 import { priceOrQuote, formatKr, normalizeJobPrice, jobPriceCard, formatListingFromPrice, formatPriceWithUnit, formatServiceOfferPrice } from "@/lib/velio/price";
 import { displayMessage } from "@/lib/velio/chat-codec";
-import { capturePosition } from "@/lib/velio/geo";
+import { capturePosition, locationErrorSv, resolveCurrentLocation, type AddressHit } from "@/lib/velio/geo";
+import { AddressSearch } from "@/components/velio/address-search";
 import { etaFromArea, geocodePlace, routeEta } from "@/lib/velio/route-eta";
 import { isCloudActive } from "@/lib/firebase/session";
 import { BookingChangeCard, CardActions, CardShell, ChatMeta, FinalPriceMessage, OnTheWayCard, TimeConfirmationCard } from "@/components/velio/chat-cards";
@@ -63,7 +64,7 @@ async function openOfferCheckout(input: {
           item.status !== "withdrawn",
       );
   if (!offer && paymentsConnected()) {
-    state.showToast("Inget pris än. Be utföraren skicka en offert.");
+    state.showToast("Inget pris än. Be hjälparen skicka en offert.");
     return;
   }
   useVelio.setState({
@@ -607,7 +608,7 @@ export function ProviderSheet() {
             ) : provider.orgNumber || provider.companyName || provider.companyForm || provider.fTax ? (
               <div className="mt-4 rounded-2xl border border-line bg-paper px-4 py-3 text-[1rem]">
                 <p className="font-semibold">Företagsuppgifter</p>
-                <p className="mt-1 text-muted">Angivet av utföraren. VELIO har inte kontrollerat uppgifterna.</p>
+                <p className="mt-1 text-muted">Angivet av hjälparen. VELIO har inte kontrollerat uppgifterna.</p>
                 {companyFormLabel(provider.companyForm) ? <p className="mt-2">{companyFormLabel(provider.companyForm)}</p> : null}
                 {provider.companyName ? <p className={companyFormLabel(provider.companyForm) ? "" : "mt-2"}>{provider.companyName}</p> : null}
                 {publicOrgNumber(provider.orgNumber) ? <p>Org.nr {publicOrgNumber(provider.orgNumber)}</p> : null}
@@ -734,8 +735,8 @@ export function ChatSheet() {
   const jobAbout = booking?.note || postedJob?.text || "";
   const hasJob = Boolean(booking || postedJob || parsedBooking.when);
   const issues = [
-    { icon: Ban, label: "Utföraren kom inte", id: "noshow" },
-    { icon: Clock, label: "Utföraren blev sen", id: "late" },
+    { icon: Ban, label: "Hjälparen kom inte", id: "noshow" },
+    { icon: Clock, label: "Hjälparen blev sen", id: "late" },
     { icon: Briefcase, label: "Arbetet utfördes inte som avtalat", id: "quality" },
     { icon: CreditCard, label: "Problem med pris eller betalning", id: "pay" },
     { icon: MessageCircle, label: "Annat problem", id: "other" },
@@ -873,7 +874,7 @@ export function ChatSheet() {
                   {message.card.about ? <p className="line-clamp-2 text-[0.8125rem] leading-snug text-[#5B6168]">{message.card.about}</p> : null}
                   <p className="flex justify-between border-t border-[#ECEEF1] pt-1.5 text-[0.8125rem] text-[#5B6168]"><span>Pris</span><span className="font-semibold text-[#0B0B0C]">{priceOrQuote(message.card.price)}</span></p>
                 </div>
-                {message.card.status === "accepted" || message.card.status === "declined" ? null : <p className="mt-1.5 text-[0.8125rem] text-[#6B7280]">Väntar på att utföraren svarar</p>}
+                {message.card.status === "accepted" || message.card.status === "declined" ? null : <p className="mt-1.5 text-[0.8125rem] text-[#6B7280]">Väntar på att hjälparen svarar</p>}
               </CardShell>
             ) : message.card?.kind === "cancelled" ? (
               <CardShell icon={<Ban className="size-3.5" />} title="Jobbet avbokat" badge="Avbokad" tone="muted" time={message.time}>
@@ -1146,7 +1147,7 @@ export function ChatSheet() {
                 <p className="text-[1rem] leading-relaxed text-muted">Bokningen är betald eller klar och kan inte ändras.</p>
               ) : (
                 <>
-                  <p className="mb-3 text-[1rem] leading-relaxed text-muted">Föreslå en ny tid. Utföraren godkänner ändringen.</p>
+                  <p className="mb-3 text-[1rem] leading-relaxed text-muted">Föreslå en ny tid. Hjälparen godkänner ändringen.</p>
                   <label className="mb-1 block text-[0.8125rem] font-semibold" htmlFor="change-place">Adress</label>
                   <input id="change-place" value={changePlace} onChange={(event) => setChangePlace(event.target.value.slice(0, 200))} placeholder="Valfritt" className="mb-3 w-full rounded-2xl border border-line bg-white px-3 py-2 text-[1rem] outline-none" />
                   <label className="mb-1 block text-[0.8125rem] font-semibold" htmlFor="change-about">Beskrivning</label>
@@ -2192,7 +2193,7 @@ function BookingChangeForm({
     <div className="mt-2">
       <p className="text-[1rem] leading-relaxed text-muted">
         {role === "customer"
-          ? "Föreslå en ny tid. Utföraren godkänner ändringen."
+          ? "Föreslå en ny tid. Hjälparen godkänner ändringen."
           : "Föreslå en ny tid. Kunden godkänner ändringen."}
       </p>
       {role === "customer" ? (
@@ -2474,7 +2475,7 @@ export function PaySheet() {
   const setSheet = useVelio((state) => state.setSheet);
   const providerId = useVelio((state) => state.providerId);
   const provider = providerById(providerId);
-  const first = provider ? shownName(provider) || "utföraren" : "utföraren";
+  const first = provider ? shownName(provider) || "hjälparen" : "hjälparen";
   return (
     <div className="absolute inset-0 z-40 flex flex-col justify-end bg-black/30" onClick={() => setSheet("chat")}>
       <div role="dialog" aria-label="Betala" className="sheet-in rounded-t-[1.7rem] bg-paper px-5 pt-3 pb-8 shadow-soft" onClick={(event) => event.stopPropagation()}>
@@ -2587,26 +2588,64 @@ export function RateSheet() {
   );
 }
 
+type BookPlace = { key: string; label: string; line: string };
+
+/**
+ * Draft of the "Beskriv ditt jobb" sheet. Kept outside the component so that if the sheet is ever
+ * left for another screen (e.g. the address page) and reopened on return, everything typed is kept.
+ */
+let bookDraftMemory: { providerId: string | null; note: string; when: (typeof whenOptions)[number]; place: BookPlace | null } | null = null;
+
 export function BookSheet() {
   const providerId = useVelio((state) => state.providerId);
   const closeSheet = useVelio((state) => state.closeSheet);
   const confirmBook = useVelio((state) => state.confirmBook);
   const addresses = useVelio((state) => state.addresses);
-  const go = useVelio((state) => state.go);
   const provider = providerById(providerId);
   const bookOffer = useVelio((state) => state.bookOffer);
   const idVerified = useVelio((state) => state.idVerified);
   const idMethod = useVelio((state) => state.idMethod);
-  const [note, setNote] = useState("");
-  const [when, setWhen] = useState<(typeof whenOptions)[number]>(whenOptions[0]);
+  const draft = bookDraftMemory && bookDraftMemory.providerId === providerId ? bookDraftMemory : null;
+  const [note, setNote] = useState(draft?.note ?? "");
+  const [when, setWhen] = useState<(typeof whenOptions)[number]>(draft?.when ?? whenOptions[0]);
   const primary = addresses.find((item) => item.primary) ?? addresses[0];
-  const [placeId, setPlaceId] = useState(primary?.id ?? "");
+  const [place, setPlace] = useState<BookPlace | null>(
+    draft?.place ?? (primary ? { key: `saved:${primary.id}`, label: primary.label, line: primary.line } : null),
+  );
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [entering, setEntering] = useState(false);
+  const [otherPicked, setOtherPicked] = useState<AddressHit | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locateError, setLocateError] = useState("");
+  useEffect(() => {
+    bookDraftMemory = { providerId, note, when, place };
+  }, [providerId, note, when, place]);
   if (!provider) return null;
   const service = serviceById(provider.serviceId);
   const first = shownName(provider);
 
+  const choose = (next: BookPlace) => {
+    setPlace(next);
+    setPickerOpen(false);
+    setEntering(false);
+    setOtherPicked(null);
+    setLocateError("");
+  };
+  const useCurrentLocation = () => {
+    setLocating(true);
+    setLocateError("");
+    void resolveCurrentLocation()
+      .then((current) => choose({ key: "current", label: "Nuvarande plats", line: current.label }))
+      .catch((error: unknown) => setLocateError(locationErrorSv(error)))
+      .finally(() => setLocating(false));
+  };
+  const discardDraft = () => {
+    bookDraftMemory = null;
+    closeSheet();
+  };
+
   return (
-    <div className="absolute inset-0 z-40 flex flex-col justify-end bg-ink/45" onClick={closeSheet}>
+    <div className="absolute inset-0 z-40 flex flex-col justify-end bg-ink/45" onClick={discardDraft}>
       <div
         role="dialog"
         aria-label={service?.name ?? "Boka"}
@@ -2622,8 +2661,8 @@ export function BookSheet() {
           value={note}
           onChange={(event) => setNote(event.target.value)}
           maxLength={1000}
-          aria-label={bookOffer ? "Meddelande till utföraren (valfritt)" : "Beskriv vad du behöver hjälp med"}
-          placeholder={bookOffer ? "Något utföraren ska veta? (valfritt)" : "Beskriv vad du behöver hjälp med"}
+          aria-label={bookOffer ? "Meddelande till hjälparen (valfritt)" : "Beskriv vad du behöver hjälp med"}
+          placeholder={bookOffer ? "Något hjälparen ska veta? (valfritt)" : "Beskriv vad du behöver hjälp med"}
           className="mt-4 h-24 w-full rounded-2xl border border-line px-3 py-3 text-[1rem] outline-none"
         />
         <div className="mt-4 rounded-[1.15rem] bg-sand px-4 py-3.5">
@@ -2651,30 +2690,107 @@ export function BookSheet() {
           </select>
           <ChevronDown className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 text-muted" />
         </div>
-        <p className="mt-4 mb-1.5 text-[1rem] font-semibold">Adress</p>
-        {addresses.length ? (
-          <div className="space-y-2">
-            {addresses.map((item) => {
-              const active = (placeId || primary?.id) === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setPlaceId(item.id)}
-                  className={cn("block w-full rounded-[1.15rem] border px-4 py-3 text-left text-[1rem]", active ? "border-bronze bg-sand" : "border-line bg-white")}
-                >
-                  <span className="font-semibold">{item.label}</span>
-                  <span className="mt-0.5 block text-muted">{item.line}</span>
-                </button>
-              );
-            })}
+        <p className="mt-4 mb-1.5 text-[1rem] font-semibold" id="book-address-label">Adress</p>
+        <button
+          type="button"
+          aria-labelledby="book-address-label"
+          aria-expanded={pickerOpen}
+          aria-controls="book-address-picker"
+          data-testid="book-address"
+          onClick={() => {
+            setPickerOpen((open) => !open);
+            setEntering(false);
+            setOtherPicked(null);
+            setLocateError("");
+          }}
+          className={cn(
+            "flex w-full items-center gap-3 rounded-[1.15rem] border bg-white px-4 py-3 text-left text-[1rem]",
+            place ? "border-ink" : "border-line",
+          )}
+        >
+          <span className="min-w-0 flex-1">
+            {place ? (
+              <>
+                <span className="block font-semibold">{place.label}</span>
+                <span className="mt-0.5 block truncate text-muted">{place.line}</span>
+              </>
+            ) : (
+              <span className="block font-semibold">Välj adress</span>
+            )}
+          </span>
+          <span className="flex shrink-0 items-center gap-1 text-[0.9375rem] font-semibold text-ink">
+            {place ? "Ändra" : "Välj"}
+            <ChevronDown className={cn("size-4 transition-transform", pickerOpen && "rotate-180")} />
+          </span>
+        </button>
+        {pickerOpen ? (
+          <div id="book-address-picker" className="mt-2 overflow-hidden rounded-[1.15rem] border border-line bg-white">
+            {addresses.length ? (
+              <div className="border-b border-line">
+                {addresses.map((item) => {
+                  const active = place?.key === `saved:${item.id}`;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => choose({ key: `saved:${item.id}`, label: item.label, line: item.line })}
+                      className="flex w-full items-center gap-3 border-b border-line px-4 py-3 text-left text-[1rem] last:border-b-0"
+                    >
+                      <MapPin className="size-4 shrink-0 text-ink" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-semibold">{item.label}</span>
+                        <span className="block truncate text-muted">{item.line}</span>
+                      </span>
+                      {active ? <Check className="size-4 shrink-0 text-ink" /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+            <button
+              type="button"
+              disabled={locating}
+              onClick={useCurrentLocation}
+              className="flex w-full items-center gap-3 border-b border-line px-4 py-3.5 text-left text-[1rem] font-semibold disabled:opacity-60"
+            >
+              <Navigation className="size-4 shrink-0 text-ink" />
+              <span className="flex-1">{locating ? "Hämtar din plats…" : "Använd min nuvarande plats"}</span>
+              {place?.key === "current" ? <Check className="size-4 shrink-0 text-ink" /> : null}
+            </button>
+            {locateError ? <p className="border-b border-line px-4 py-2 text-[0.9375rem] text-red-800">{locateError}</p> : null}
+            <button
+              type="button"
+              aria-expanded={entering}
+              onClick={() => setEntering((open) => !open)}
+              className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-[1rem] font-semibold"
+            >
+              <Pencil className="size-4 shrink-0 text-ink" />
+              <span className="flex-1">Ange en annan adress</span>
+              <ChevronDown className={cn("size-4 text-muted transition-transform", entering && "rotate-180")} />
+            </button>
+            {entering ? (
+              <div className="border-t border-line px-4 pt-3 pb-4">
+                <AddressSearch
+                  hideLocate
+                  placeholder="Skriv gata och ort"
+                  picked={otherPicked}
+                  onPick={setOtherPicked}
+                  onClear={() => setOtherPicked(null)}
+                />
+                {otherPicked ? (
+                  <button
+                    type="button"
+                    onClick={() => choose({ key: "other", label: "Annan adress", line: otherPicked.label })}
+                    className="mt-3 h-11 w-full rounded-full bg-ink text-[1rem] font-semibold text-white"
+                  >
+                    Använd den här adressen
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
           </div>
-        ) : (
-          <button type="button" onClick={() => go("addresses")} className="h-11 w-full rounded-full border border-line text-[1rem] font-semibold">
-            Lägg till en adress
-          </button>
-        )}
+        ) : null}
         {idVerified ? (
           <p className="mt-4 flex items-center gap-2 rounded-[1.15rem] bg-sand px-4 py-3 text-[1rem] font-semibold">
             <ShieldCheck className="size-4" /> {liveIdentityLabel(idMethod)}
@@ -2683,16 +2799,20 @@ export function BookSheet() {
         <button
           type="button"
           onClick={() => {
-            const line = addresses.find((item) => item.id === (placeId || primary?.id))?.line;
+            const line = place?.line;
             if (!bookOffer && note.trim().length < 5) {
               useVelio.getState().showToast("Beskriv vad du behöver hjälp med");
               return;
             }
             if (!line) {
               useVelio.getState().showToast("Välj en adress");
+              setPickerOpen(true);
               return;
             }
-            runWithBankId(() => confirmBook(when, line, note));
+            runWithBankId(() => {
+              bookDraftMemory = null;
+              confirmBook(when, line, note);
+            });
           }}
           className="mt-3.5 h-12 w-full rounded-full bg-brown text-[1rem] font-semibold text-white"
         >
@@ -2700,7 +2820,7 @@ export function BookSheet() {
         </button>
         <button
           type="button"
-          onClick={closeSheet}
+          onClick={discardDraft}
           className="mt-2.5 h-12 w-full rounded-full border border-line bg-white text-[1rem] font-semibold"
         >
           Avbryt
@@ -2836,7 +2956,7 @@ export function ReceiptSheet() {
             <p className="mt-1">{service?.name || "Uppdrag"}</p>
             <p className="text-muted">{booking.whenLabel}</p>
             <p className="text-muted">{booking.location}</p>
-            <p className="mt-2"><span className="text-muted">Utförare </span>{provider?.name || "Utförare"}</p>
+            <p className="mt-2"><span className="text-muted">Hjälpare </span>{provider?.name || "Hjälpare"}</p>
           </div>
           <div className="mt-4 space-y-1.5 border-t border-line pt-3 text-[1rem]">
             <p className="flex justify-between"><span>Jobbpris</span><span>{kr(work)}</span></p>
@@ -2972,54 +3092,98 @@ export function LocationSheet() {
   const activeAddressId = useVelio((state) => state.activeAddressId);
   const selectAddress = useVelio((state) => state.selectAddress);
   const go = useVelio((state) => state.go);
+  const [typing, setTyping] = useState(false);
+  const [typedHit, setTypedHit] = useState<AddressHit | null>(null);
+  const useTypedAddress = () => {
+    const hit = typedHit;
+    if (!hit) return;
+    const apply = (lat: number, lng: number) =>
+      useVelio.setState({
+        locationOn: true,
+        locationError: null,
+        activeAddressId: null,
+        addressOpen: false,
+        userLocation: { lat, lng, label: hit.label, accuracy: null },
+      });
+    if (hit.lat != null && hit.lng != null) {
+      apply(hit.lat, hit.lng);
+      return;
+    }
+    void geocodePlace(hit.label).then((point) => {
+      if (point) apply(point.lat, point.lng);
+      else useVelio.getState().showToast("Hittade inte adressen. Prova gata och ort.");
+    });
+  };
   return (
-    <BottomSheet title="Adress" onClose={closeSheet}>
-      <p className="mb-3 text-[1rem] leading-relaxed text-muted">Välj vilken adress uppdraget gäller.</p>
+    <BottomSheet title="Välj plats" onClose={closeSheet}>
       {locationError ? <p className="mb-3 text-[1rem] leading-relaxed text-red-800">{locationError}</p> : null}
-      <div className="space-y-2">
-        {addresses.map((item) => {
-          const active = item.id === activeAddressId;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => selectAddress(item.id)}
-              className={cn("flex w-full items-start gap-3 rounded-2xl border px-3 py-3 text-left", active ? "border-brown bg-sand" : "border-line bg-paper")}
-            >
-              <MapPin className="mt-0.5 size-4 shrink-0 text-brown" />
-              <span className="min-w-0 flex-1">
-                <span className="block font-semibold">
-                  {item.label}
-                  {item.primary ? <span className="ml-2 text-[0.8125rem] font-medium text-muted">Standard</span> : null}
-                </span>
-                <span className="block text-[1rem] text-muted">{item.line}</span>
-              </span>
-              {active ? <Check className="size-4 text-brown" /> : null}
-            </button>
-          );
-        })}
+      <div className="overflow-hidden rounded-2xl border border-line bg-paper">
+        <button
+          type="button"
+          disabled={locationBusy}
+          onClick={() => {
+            void allowLocation().then(() => {
+              if (useVelio.getState().locationOn) useVelio.setState({ activeAddressId: null });
+            });
+          }}
+          className="flex w-full items-center gap-3 border-b border-line px-4 py-3.5 text-left text-[1rem] font-semibold disabled:opacity-60"
+        >
+          <Navigation className="size-4 shrink-0 text-ink" />
+          <span className="flex-1">{locationBusy ? "Hämtar din plats…" : "Använd min nuvarande plats"}</span>
+        </button>
+        <button
+          type="button"
+          aria-expanded={typing}
+          onClick={() => setTyping((open) => !open)}
+          className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-[1rem] font-semibold"
+        >
+          <Pencil className="size-4 shrink-0 text-ink" />
+          <span className="flex-1">Ange en annan adress</span>
+          <ChevronDown className={cn("size-4 text-muted transition-transform", typing && "rotate-180")} />
+        </button>
+        {typing ? (
+          <div className="border-t border-line px-4 pt-3 pb-4">
+            <AddressSearch hideLocate placeholder="Skriv gata och ort" picked={typedHit} onPick={setTypedHit} onClear={() => setTypedHit(null)} />
+            {typedHit ? (
+              <button type="button" onClick={useTypedAddress} className="mt-3 h-11 w-full rounded-full bg-ink text-[1rem] font-semibold text-white">
+                Använd den här adressen
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
-      <Btn
-        className="mt-3"
-        disabled={locationBusy}
-        onClick={() => {
-          void allowLocation().then(() => {
-            if (useVelio.getState().locationOn) useVelio.setState({ activeAddressId: null });
-          });
-        }}
-      >
-        {locationBusy ? "Hämtar din plats…" : "Använd min plats"}
-      </Btn>
-      <Btn
-        variant="secondary"
-        className="mt-2"
+      {addresses.length ? (
+        <div className="mt-3 space-y-2">
+          {addresses.map((item) => {
+            const active = item.id === activeAddressId;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => selectAddress(item.id)}
+                className={cn("flex w-full items-start gap-3 rounded-2xl border px-3 py-3 text-left", active ? "border-ink bg-sand" : "border-line bg-paper")}
+              >
+                <MapPin className="mt-0.5 size-4 shrink-0 text-ink" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{item.label}</span>
+                  <span className="block text-[1rem] text-muted">{item.line}</span>
+                </span>
+                {active ? <Check className="size-4 text-ink" /> : null}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+      <button
+        type="button"
+        className="mt-3 h-11 w-full text-[1rem] font-semibold text-muted underline-offset-4 hover:underline"
         onClick={() => {
           closeSheet();
           go("addresses");
         }}
       >
-        Hantera adresser
-      </Btn>
+        Hantera sparade adresser
+      </button>
     </BottomSheet>
   );
 }

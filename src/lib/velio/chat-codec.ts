@@ -186,7 +186,7 @@ export function resolveTakeRequestStatuses(messages: ChatMsg[]): ChatMsg[] {
       if (text.includes("Jag godkänner")) {
         return { ...message, card: { ...message.card, status: "accepted" } };
       }
-      if (text.includes("annan utförare")) {
+      if ((text.includes("annan utförare") || text.includes("annan hjälpare"))) {
         return { ...message, card: { ...message.card, status: "declined" } };
       }
       if (next.card?.kind === "request" && next.card.intent === "take" && next.card.status === "accepted") {

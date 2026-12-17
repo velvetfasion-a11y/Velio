@@ -41,7 +41,7 @@ function RatingSheet({ task }: { task: RatingTask }) {
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const name = identity?.shortName || (task.role === "customer" ? "utföraren" : "kunden");
+  const name = identity?.shortName || (task.role === "customer" ? "hjälparen" : "kunden");
   // Dricks: only the customer tips the helper, only when tips are switched on. Nothing is charged here;
   // the payment sheet takes the money and only its success says the tip was sent.
   const canTip = TIPS_ENABLED && task.role === "customer";

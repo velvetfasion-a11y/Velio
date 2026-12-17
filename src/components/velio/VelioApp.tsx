@@ -126,7 +126,10 @@ const profileScreens: Screen[] = ["profile", "edit", "payments", "bookings", "po
 
 export function VelioApp() {
   const screen = useVelio((state) => state.screen);
-  const sheet = useVelio((state) => state.sheet);
+  const openSheet = useVelio((state) => state.sheet);
+  const sheetParked = useVelio((state) => state.sheetParked);
+  // Parked sheets stay mounted but hidden while the addresses screen is shown, so their draft survives.
+  const sheet = sheetParked ? null : openSheet;
   const addressOpen = useVelio((state) => state.addressOpen);
   const go = useVelio((state) => state.go);
   // Worker mode exists only with a published worker profile; otherwise everyone sees the customer app.
@@ -333,6 +336,11 @@ export function VelioApp() {
             )}
 
             <Toast />
+            {sheetParked && openSheet ? (
+              <div hidden aria-hidden="true">
+                {openSheet === "book" ? <BookSheet /> : null}
+              </div>
+            ) : null}
             {sheet === "provider" ? <ProviderSheet /> : null}
             {sheet === "chat" ? <ChatSheet /> : null}
             {sheet === "book" ? <BookSheet /> : null}

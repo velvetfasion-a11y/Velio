@@ -497,6 +497,8 @@ type VelioState = {
   screen: Screen;
   navStack: Screen[];
   sheet: Sheet;
+  /** A sheet is open but hidden behind the addresses screen it navigated to; Tillbaka shows it again. Not persisted. */
+  sheetParked: boolean;
   loggedIn: boolean;
   loginIntro: boolean;
   /** Guests browse freely. Set to a start step to show the sign-in screen on top. Never persisted. */
@@ -777,6 +779,7 @@ export const useVelio = create<VelioState>()(
       screen: "home",
       navStack: [],
       sheet: null,
+      sheetParked: false,
       bookOffer: null,
       setBookOffer: (bookOffer) => set({ bookOffer, sheet: "book" }),
       loggedIn: false,
@@ -860,21 +863,30 @@ export const useVelio = create<VelioState>()(
           replace || screen === current
             ? []
             : [...get().navStack.filter((item) => item !== screen), current].slice(-16);
+        // If the address page is opened while a sheet (for example "Beskriv ditt jobb") is open,
+        // keep that sheet in state but hidden, so Tillbaka brings it back with the draft intact.
+        const parkUnderAddresses =
+          screen === "addresses" && Boolean(get().sheet) && !replace && screen !== current;
+        const stillParked = get().sheetParked && screen === "addresses";
+        const parked = parkUnderAddresses || stillParked;
         set({
           screen,
           navStack,
           // Always leave chat/provider sheets when switching tabs so Meddelanden shows the list.
-          sheet: null,
+          sheet: parked ? get().sheet : null,
+          sheetParked: parked,
           mapMode: screen === "service" ? get().mapMode : false,
         });
       },
       goBack: () => {
         const stack = [...get().navStack];
         const prev = stack.pop() ?? "home";
+        const restoreSheet = get().sheetParked && get().screen === "addresses" ? get().sheet : null;
         set({
           screen: prev,
           navStack: stack,
-          sheet: null,
+          sheet: restoreSheet,
+          sheetParked: false,
           mapMode: false,
         });
       },
@@ -970,7 +982,7 @@ export const useVelio = create<VelioState>()(
           });
         })();
       },
-      closeSheet: () => set({ sheet: null }),
+      closeSheet: () => set({ sheet: null, sheetParked: false }),
       setSheet: (sheet) => set({ sheet }),
       setSearch: (search) => set({ search }),
       setMapMode: (mapMode) => set({ mapMode }),
@@ -1685,7 +1697,7 @@ export const useVelio = create<VelioState>()(
           get().pushNotification({
             kind: "booking_requested",
             title: "Förfrågan skickad",
-            body: `Väntar på svar från ${provider?.name ?? "utföraren"}.`,
+            body: `Väntar på svar från ${provider?.name ?? "hjälparen"}.`,
             bookingId: item.id,
           });
         }
@@ -1705,12 +1717,12 @@ export const useVelio = create<VelioState>()(
             get().pushNotification({
               kind: "booking_accepted",
               title: "Bokning accepterad",
-              body: `${provider?.name ?? "Utföraren"} har accepterat din bokning.`,
+              body: `${provider?.name ?? "Hjälparen"} har accepterat din bokning.`,
               bookingId: item.id,
             });
           }
           set({ chats: nextChats });
-          get().showToast("Utförarna har accepterat. Se Meddelanden.");
+          get().showToast("Hjälparna har accepterat. Se Meddelanden.");
         }, 2400);
       },
       openChat: () => {
@@ -1819,7 +1831,7 @@ export const useVelio = create<VelioState>()(
           const note =
             status === "accepted"
               ? "Jag godkänner — du får ta uppdraget."
-              : "Tack, men jag tar en annan utförare den här gången.";
+              : "Tack, men jag tar en annan hjälpare den här gången.";
           const { sendMessageRemote } = await import("@/lib/velio/auth-api");
           const saved = await sendMessageRemote(conversationId, note);
           if (saved) {
@@ -1834,7 +1846,7 @@ export const useVelio = create<VelioState>()(
               },
             });
           }
-          get().showToast(status === "accepted" ? "Utföraren får ta uppdraget" : "Förfrågan avböjd");
+          get().showToast(status === "accepted" ? "Hjälparen får ta uppdraget" : "Förfrågan avböjd");
         })();
       },
       takePostedJob: async (job, amountOverride) => {
@@ -1981,7 +1993,7 @@ export const useVelio = create<VelioState>()(
               void import("@/lib/firebase/cloud").then(({ cloudErrorSv }) =>
                 get().showToast(
                   errorCodeOf(error) === "permission-denied"
-                    ? "Utföraren tar inte emot förfrågningar just nu."
+                    ? "Hjälparen tar inte emot förfrågningar just nu."
                     : cloudErrorSv(error),
                 ),
               );
@@ -2128,7 +2140,7 @@ export const useVelio = create<VelioState>()(
         if (accountMode === "business" && !ownsListing) {
           // Worker mode only exists once a worker profile is published. Until then: the page that explains and starts it.
           get().go("business");
-          get().showToast("Arbetsläget öppnas när din utförarprofil är publicerad.");
+          get().showToast("Arbetsläget öppnas när din hjälparprofil är publicerad.");
           return;
         }
         setPreferCustomer(accountMode === "customer");
@@ -2296,7 +2308,7 @@ export const useVelio = create<VelioState>()(
             offerId: offer.id,
             jobId: offer.jobId,
             jobTitle: serviceById(job?.serviceId)?.name || "Uppdrag",
-            workerName: worker?.name || get().peers[offer.ownerId]?.name || "utföraren",
+            workerName: worker?.name || get().peers[offer.ownerId]?.name || "hjälparen",
             workerId: offer.ownerId,
             whenLabel: job?.when,
             priceSek: offer.amount,

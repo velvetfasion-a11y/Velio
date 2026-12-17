@@ -65,14 +65,14 @@ function DemoRoom() {
     setBridge(nextBridge);
     const signal = nextBridge ? bridgeSignaling(nextBridge) : firestoreSignaling();
     const selfId = nextRole === "kund" ? "demo-customer" : "demo-worker";
-    const selfName = nextRole === "kund" ? "Kund" : "Utförare";
+    const selfName = nextRole === "kund" ? "Kund" : "Hjälpare";
     const stop = callEngine.watchDemo({ room: nextRoom, selfId, selfName, signal });
     setReady(true);
     return stop;
   }, []);
 
-  const peerName = role === "kund" ? "Utförare" : "Kund";
-  const selfName = role === "kund" ? "Kund" : "Utförare";
+  const peerName = role === "kund" ? "Hjälpare" : "Kund";
+  const selfName = role === "kund" ? "Kund" : "Hjälpare";
   const otherRole = role === "kund" ? "utforare" : "kund";
   const otherHref = room ? `?roll=${otherRole}&rum=${room}${bridge ? `&bridge=${encodeURIComponent(bridge)}` : ""}` : "";
 

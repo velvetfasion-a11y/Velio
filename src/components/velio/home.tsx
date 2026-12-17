@@ -245,7 +245,7 @@ export function Home() {
           ) : null}
           <div className="mt-4 grid grid-cols-3 gap-2.5 pb-1 text-[0.8125rem] text-ink lg:max-w-2xl">
             <Trust icon={Zap} label="Snabbt & enkelt" />
-            <Trust icon={ShieldCheck} label="Trygga tjänsteutövare" />
+            <Trust icon={ShieldCheck} label="Trygga hjälpare" />
             <Trust icon={Star} label="Betyg & omdömen" />
           </div>
         </div>
@@ -314,13 +314,13 @@ export function Home() {
       <section className="px-4 pt-7 pb-8 sm:px-6">
         <div className="mb-4 flex items-end justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="ios-section text-[1.25rem]">Tjänsteutövare nära dig</h2>
+            <h2 className="ios-section text-[1.25rem]">Hjälpare nära dig</h2>
             <p className="mt-0.5 truncate text-[0.8125rem] text-[#6B7280]">
               {activeAddress ? `${activeAddress.label} · ${activeAddress.line.split(",")[0]}` : people.length ? `${people.length} ${people.length === 1 ? "publicerad profil" : "publicerade profiler"} i Stockholm` : "Publicerade profiler i Stockholm"}
             </p>
           </div>
           <button type="button" onClick={() => go("profile")} className="velio-tap shrink-0 text-[0.8125rem] font-semibold text-[#2563EB]">
-            Bli utförare →
+            Bli hjälpare →
           </button>
         </div>
         {people.length === 0 ? (
@@ -397,7 +397,7 @@ function NearbyEmpty({ filtered, onAll, onJob, onProfile }: { filtered: boolean;
         {filtered ? (
           <button type="button" onClick={onAll} className="velio-tap h-12 rounded-full border border-[#E5E7EB] bg-white text-[1rem] font-bold text-[#111111]">Visa alla områden</button>
         ) : (
-          <button type="button" onClick={onProfile} className="velio-tap h-12 rounded-full border border-[#E5E7EB] bg-white text-[1rem] font-bold text-[#111111]">Bli utförare</button>
+          <button type="button" onClick={onProfile} className="velio-tap h-12 rounded-full border border-[#E5E7EB] bg-white text-[1rem] font-bold text-[#111111]">Bli hjälpare</button>
         )}
         <button type="button" onClick={onJob} className="velio-tap h-12 rounded-full bg-[#111111] text-[1rem] font-bold text-white">Skapa uppdrag</button>
       </div>
@@ -1204,7 +1204,7 @@ function JobSheet() {
                   ? "Ett pris för hela uppdraget."
                   : priceMode === "hourly"
                     ? "Pris per timme. Uppskattade timmar är valfritt."
-                    : "Utföraren föreslår priset."}
+                    : "Hjälparen föreslår priset."}
             </p>
             {priceMode === "fixed" || priceMode === "hourly" || priceMode === "budget" ? (
               <label className="mt-3 flex items-center gap-2 rounded-2xl border border-line px-4">

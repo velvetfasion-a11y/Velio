@@ -14,6 +14,7 @@ import {
   LogOut,
   Mail,
   MapPin,
+  Navigation,
   Phone,
   Shield,
   ShieldCheck,
@@ -38,7 +39,7 @@ import { liveIdentityLabel } from "@/lib/velio/identity-label";
 import { Btn, ProfilePhoto, RatingOrNew, ScreenHeader, SecurePayNote } from "@/components/velio/ui";
 import { RateJobButton } from "@/components/velio/rating-prompt";
 import { asset } from "@/lib/velio/asset";
-import type { AddressHit } from "@/lib/velio/geo";
+import { locationErrorSv, resolveCurrentLocation, type AddressHit } from "@/lib/velio/geo";
 import { AddressSearch } from "@/components/velio/address-search";
 import { JobEditSheet } from "@/components/velio/job-edit-sheet";
 import { ProfileVisibilityChoice } from "@/components/velio/profile-visibility";
@@ -62,7 +63,7 @@ const faqs: { q: string; a: string; settings?: boolean }[] = [
     },
     {
       q: "Var finns favoriter och adresser?",
-      a: "Profil → Favoriter eller Adresser. Tryck på hjärtat för att spara en utförare.",
+      a: "Profil → Favoriter eller Adresser. Tryck på hjärtat för att spara en hjälpare.",
     },
     {
       q: "Hur sätter jag på notifikationer?",
@@ -75,7 +76,7 @@ const faqs: { q: string; a: string; settings?: boolean }[] = [
   },
   {
     q: "Hur hittar jag uppdrag?",
-    a: "Publicera din utförarprofil, öppna arbetsläget och tryck Gå online.",
+    a: "Publicera din hjälparprofil, öppna arbetsläget och tryck Gå online.",
   },
   {
     q: "Kan jag avboka?",
@@ -91,7 +92,7 @@ const faqs: { q: string; a: string; settings?: boolean }[] = [
   },
   {
     q: "Hur fungerar RUT-avdrag?",
-    a: "Ofta, för hushållsnära tjänster. Fråga utföraren.",
+    a: "Ofta, för hushållsnära tjänster. Fråga hjälparen.",
   },
 ];
 
@@ -181,8 +182,18 @@ function AddressScreen({
   const [label, setLabel] = useState("Hem");
   const [picked, setPicked] = useState<AddressHit | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locateError, setLocateError] = useState("");
   const showToast = useVelio((state) => state.showToast);
   const names = ["Hem", "Jobb", "Annan"];
+  const useCurrentLocation = () => {
+    setLocating(true);
+    setLocateError("");
+    void resolveCurrentLocation()
+      .then((place) => setPicked({ id: "gps", label: place.label, detail: "Din plats just nu", lat: place.lat, lng: place.lng }))
+      .catch((error: unknown) => setLocateError(locationErrorSv(error)))
+      .finally(() => setLocating(false));
+  };
   const save = () => {
     if (!picked) {
       showToast("Välj en adress i listan, eller använd din plats");
@@ -199,28 +210,39 @@ function AddressScreen({
     <div className="px-4 pt-4 pb-6">
       <ScreenHeader title="Adresser" />
       <div className="rounded-[1.3rem] border border-line bg-paper/80 p-4 backdrop-blur-xl">
-        <p className="text-[1rem] text-muted">Spara hem, jobb eller en annan plats.</p>
-        <p className="mt-3 text-[1rem] font-medium">Namn</p>
-        <div className="mt-2 flex gap-2">
-          {names.map((name) => (
-            <button
-              key={name}
-              type="button"
-              aria-pressed={label === name}
-              onClick={() => setLabel(name)}
-              className={cn("h-9 rounded-full px-3 text-[1rem] font-semibold", label === name ? "bg-brown text-paper" : "border border-line")}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-        <p className="mt-3 text-[1rem] font-medium">Adress</p>
-        <div className="mt-2">
-          <AddressSearch picked={picked} onPick={setPicked} onClear={() => setPicked(null)} />
-        </div>
-        <button type="button" onClick={save} className="mt-3 h-11 rounded-full bg-brown px-5 text-[1rem] font-semibold text-white">
-          {editing ? "Spara ändring" : "Spara"}
+        <button
+          type="button"
+          disabled={locating}
+          onClick={useCurrentLocation}
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-line bg-paper text-[1rem] font-semibold disabled:opacity-60"
+        >
+          <Navigation className="size-4" />
+          {locating ? "Hämtar din plats…" : "Använd min nuvarande plats"}
         </button>
+        {locateError ? <p className="mt-2 text-[1rem] text-red-800">{locateError}</p> : null}
+        <div className="mt-3">
+          <AddressSearch hideLocate placeholder="Ange en annan adress" picked={picked} onPick={setPicked} onClear={() => setPicked(null)} />
+        </div>
+        {picked || editing ? (
+          <>
+            <div className="mt-3 flex gap-2" role="group" aria-label="Namn på adressen">
+              {names.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  aria-pressed={label === name}
+                  onClick={() => setLabel(name)}
+                  className={cn("h-9 rounded-full px-3 text-[1rem] font-semibold", label === name ? "bg-brown text-paper" : "border border-line")}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={save} className="mt-3 h-11 w-full rounded-full bg-brown px-5 text-[1rem] font-semibold text-white">
+              {editing ? "Spara ändring" : "Spara adress"}
+            </button>
+          </>
+        ) : null}
       </div>
       {addresses.length ? (
         <div className="mt-4 space-y-3">
@@ -408,9 +430,9 @@ export function ProfileScreens() {
         ) : (
           <div className="rounded-[1.3rem] border border-line bg-paper/80 backdrop-blur-xl px-4 py-8 text-center">
             <p className="font-semibold">Inga favoriter ännu</p>
-            <p className="mt-1 text-[1rem] text-muted">Tryck på hjärtat hos en utförare.</p>
+            <p className="mt-1 text-[1rem] text-muted">Tryck på hjärtat hos en hjälpare.</p>
             <button type="button" onClick={() => go("home")} className="mt-4 h-11 rounded-full bg-brown px-5 text-[1rem] font-semibold text-white">
-              Hitta utförare
+              Hitta hjälpare
             </button>
           </div>
         )}
@@ -583,7 +605,7 @@ export function ProfileScreens() {
               </span>
             ))}
           </span>
-          <p className="mt-10 text-[0.8125rem] font-bold tracking-[0.18em] text-white/55">FÖR UTFÖRARE</p>
+          <p className="mt-10 text-[0.8125rem] font-bold tracking-[0.18em] text-white/55">FÖR HJÄLPARE</p>
           <h3 className="mt-1.5 text-[1.85rem] leading-[1.05] font-extrabold tracking-[-0.03em]">Jobba när du vill. Få betalt säkert.</h3>
           <p className="mt-2 max-w-[18rem] text-[1rem] leading-snug text-white/70">Ta uppdrag nära dig.</p>
           <button
@@ -1041,7 +1063,7 @@ export function ProfileScreens() {
   const managesBusiness = accountMode === "business" || Boolean(own || listing);
   const email = profile.email;
   const verifyLabel = idVerified ? "Verifierad" : idStatus === "pending" ? "Granskas" : idStatus === "canceled" || idStatus === "requires_input" ? "Försök igen" : "Inte verifierad";
-  const roleLabel = accountMode === "business" ? "Utförare" : "Kund";
+  const roleLabel = accountMode === "business" ? "Hjälpare" : "Kund";
   const quick = [
     { icon: Calendar, label: "Bokningar", badge: bookings.length, onClick: () => go("bookings") },
     { icon: ClipboardList, label: "Mina uppdrag", badge: posted.filter((job) => !accountId || job.ownerId === accountId).length, onClick: () => go("posted") },
@@ -1051,7 +1073,7 @@ export function ProfileScreens() {
   // One row per place: no duplicates of the tiles above, and money rows only for the role that has them.
   const rows = [
     { icon: User, label: "Namn, telefon och e-post", note: "Ändra dina uppgifter, notiser och konto.", onClick: () => go("settings") },
-    ...(own || listing ? [{ icon: Wallet, label: "Utbetalningar", note: "Pengar du har tjänat som utförare.", onClick: () => go("wallet") }] : []),
+    ...(own || listing ? [{ icon: Wallet, label: "Utbetalningar", note: "Pengar du har tjänat som hjälpare.", onClick: () => go("wallet") }] : []),
     { icon: CreditCard, label: "Så betalar du", onClick: () => go("payments") },
     { icon: HelpCircle, label: "Hjälp och support", note: `Vanliga frågor, eller mejla ${SUPPORT_EMAIL}`, onClick: () => go("help") },
     { icon: LogOut, label: "Logga ut", onClick: logout },
@@ -1060,7 +1082,7 @@ export function ProfileScreens() {
   return (
     <div className="bg-cream px-4 pt-5 pb-8 sm:px-6">
       {own ? (
-        <div className="relative mb-4 grid grid-cols-2 rounded-full bg-[#F3F4F6] p-1" role="group" aria-label="Byt mellan kund och utförare">
+        <div className="relative mb-4 grid grid-cols-2 rounded-full bg-[#F3F4F6] p-1" role="group" aria-label="Byt mellan kund och hjälpare">
           <span
             aria-hidden
             className={cn(
@@ -1088,7 +1110,7 @@ export function ProfileScreens() {
             }}
             className={cn("velio-tap relative z-10 h-11 rounded-full text-[1rem] font-semibold transition-colors duration-300", accountMode === "business" ? "font-bold text-white" : "text-[#0B0B0C]")}
           >
-            Utförare
+            Hjälpare
           </button>
         </div>
       ) : null}

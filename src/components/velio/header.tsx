@@ -19,7 +19,10 @@ export function PlaceLink({ tone = "cream" }: { tone?: "cream" | "glass" }) {
         ? userLocation?.label || "Plats delad"
         : "Välj adress";
 
-  const sheet = useVelio((state) => state.sheet);
+  const openSheet = useVelio((state) => state.sheet);
+  const sheetParked = useVelio((state) => state.sheetParked);
+  // A parked sheet is hidden behind the addresses screen, so the header behaves as if no sheet is open.
+  const sheet = sheetParked ? null : openSheet;
   const openAddressSheet = useVelio((state) => state.openAddressSheet);
   if (sheet === "onboard" || sheet === "job") return null;
 
@@ -47,7 +50,10 @@ export function AppHeader({ tone = "cream", onBack }: { tone?: "cream" | "glass"
   const go = useVelio((state) => state.go);
   const goBack = useVelio((state) => state.goBack);
   const closeSheet = useVelio((state) => state.closeSheet);
-  const sheet = useVelio((state) => state.sheet);
+  const openSheet = useVelio((state) => state.sheet);
+  const sheetParked = useVelio((state) => state.sheetParked);
+  // A parked sheet is hidden behind the addresses screen, so the header behaves as if no sheet is open.
+  const sheet = sheetParked ? null : openSheet;
   const unread = useVelio((state) => state.appNotifications.some((item) => !item.read));
   const screen = useVelio((state) => state.screen);
   const accountMode = useVelio((state) => state.accountMode);

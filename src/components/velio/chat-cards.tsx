@@ -250,7 +250,7 @@ export function OnTheWayCard({
     <CardShell
       icon={arrived ? <Check className="size-3.5" strokeWidth={3} /> : <Car className="size-3.5" />}
       title={arrived ? "Framme" : "På väg"}
-      subtitle={arrived ? "Utföraren är framme" : phrase}
+      subtitle={arrived ? "Hjälparen är framme" : phrase}
       badge={card.approximate && !arrived ? "Ungefär" : undefined}
       tone={arrived ? "ok" : "pending"}
       time={time}

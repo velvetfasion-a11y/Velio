@@ -57,7 +57,7 @@ export function quoteBreakdown(priceSek: number) {
 
 /** The one sentence about money, used everywhere the customer is about to pay. True to velio-api: the total is charged now and kept by VELIO until the customer approves the job. */
 export function payNowSentence(totalSek: number, workerName?: string) {
-  const who = (workerName || "").trim() || "utföraren";
+  const who = (workerName || "").trim() || "hjälparen";
   void totalSek;
   return `Pengarna går till ${who} när du godkänt jobbet.`;
 }
@@ -67,7 +67,7 @@ export const AUTO_RELEASE_NOTE = "VELIO håller pengarna tills du godkänt jobbe
 
 /** Shown before anything is paid: a booking request costs nothing. */
 export function nothingPaidYetSentence(workerName?: string) {
-  const who = (workerName || "").trim() || "utföraren";
+  const who = (workerName || "").trim() || "hjälparen";
   void who;
   return "Du betalar inget nu. Först när ni är överens om priset.";
 }

@@ -7,10 +7,15 @@ export function AddressSearch({
   picked,
   onPick,
   onClear,
+  hideLocate = false,
+  placeholder = "Sök gata, ort eller plats",
 }: {
   picked: AddressHit | null;
   onPick: (hit: AddressHit) => void;
   onClear: () => void;
+  /** Hide the built-in "Använd min plats" button when the parent already offers current location. */
+  hideLocate?: boolean;
+  placeholder?: string;
 }) {
   const [query, setQuery] = useState(picked?.label ?? "");
   const [hits, setHits] = useState<AddressHit[]>([]);
@@ -91,7 +96,7 @@ export function AddressSearch({
                 setQuery(event.target.value);
                 setError("");
               }}
-              placeholder="Sök gata, ort eller plats"
+              placeholder={placeholder}
               aria-label="Adress"
               className="min-w-0 flex-1 bg-transparent py-3 text-[1.0625rem] outline-none"
               autoComplete="off"
@@ -122,15 +127,17 @@ export function AddressSearch({
           ) : null}
         </>
       )}
-      <button
-        type="button"
-        onClick={useMine}
-        disabled={locating}
-        className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full border border-line bg-paper text-[1rem] font-semibold disabled:opacity-60"
-      >
-        <Navigation className="size-4" />
-        {locating ? "Hämtar plats…" : "Använd min plats"}
-      </button>
+      {hideLocate ? null : (
+        <button
+          type="button"
+          onClick={useMine}
+          disabled={locating}
+          className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full border border-line bg-paper text-[1rem] font-semibold disabled:opacity-60"
+        >
+          <Navigation className="size-4" />
+          {locating ? "Hämtar plats…" : "Använd min plats"}
+        </button>
+      )}
       {error ? <p className="mt-2 text-[1rem] text-red-800">{error}</p> : null}
       <p className="mt-2 text-[0.8125rem] text-muted">Adresser från OpenStreetMap.</p>
     </div>
