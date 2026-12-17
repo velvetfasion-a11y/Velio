@@ -1,4 +1,5 @@
 import { routeToast } from "@/lib/velio/error-dialog";
+import { restoreSavedViewOnBoot } from "@/lib/velio/startup-nav";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import {
@@ -2659,9 +2660,6 @@ export const useVelio = create<VelioState>()(
         idMethod: state.idMethod,
         kycPending: state.kycPending,
         wallet: state.wallet,
-        screen: state.screen,
-        navStack: state.navStack,
-        sheet: state.sheet,
         serviceId: state.serviceId,
         providerId: state.providerId,
         receiptId: state.receiptId,
@@ -2672,14 +2670,19 @@ export const useVelio = create<VelioState>()(
         const saved = (persisted ?? {}) as Partial<VelioState>;
         const serviceId = saved.serviceId ?? null;
         const providerId = saved.providerId ?? null;
-        let screen = isScreen(saved.screen) ? saved.screen : current.screen;
+        // A fresh load, reload or app relaunch starts on the home tab. The last open tab, screen, back stack
+        // and sheet (for example a chat) are no longer saved; older saved copies are ignored here. Only a
+        // Stripe redirect return keeps the saved view (see startup-nav.ts). Deep links and push taps open
+        // their target after boot.
+        const restoreView = restoreSavedViewOnBoot(typeof window === "undefined" ? "" : window.location.search);
+        let screen: Screen = restoreView && isScreen(saved.screen) ? saved.screen : "home";
         if (screen === "service" && !serviceId) screen = "home";
         if (screen === "checkout") screen = "posted";
-        let sheet = isSheet(saved.sheet) ? saved.sheet : null;
+        let sheet = restoreView && isSheet(saved.sheet) ? saved.sheet : null;
         if ((sheet === "provider" || sheet === "chat" || sheet === "book" || sheet === "pay" || sheet === "rate") && !providerId) {
           sheet = null;
         }
-        const navStack = Array.isArray(saved.navStack) ? saved.navStack.filter(isScreen) : [];
+        const navStack = restoreView && Array.isArray(saved.navStack) ? saved.navStack.filter(isScreen) : [];
         const notificationsAllowed = typeof Notification !== "undefined" && Notification.permission === "granted";
         const appNotifications = saved.appNotifications ?? [];
         const bookings = saved.bookings ?? [];
@@ -2695,7 +2698,7 @@ export const useVelio = create<VelioState>()(
           sheet,
           serviceId,
           providerId,
-          mapMode: screen === "service" ? Boolean(saved.mapMode) : false,
+          mapMode: restoreView && screen === "service" ? Boolean(saved.mapMode) : false,
           profile,
           appNotifications,
           bookings,
