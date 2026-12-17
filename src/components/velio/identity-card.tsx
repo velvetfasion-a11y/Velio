@@ -43,16 +43,13 @@ export function CustomerCard({ uid }: { uid: string | null | undefined }) {
   const identity = usePublicIdentity(uid);
   if (!identity) return null;
   return (
-    <div className="mx-4 mt-2 rounded-2xl border border-line bg-paper px-4 py-3 text-[1rem]" aria-label="Om kunden">
-      <div className="flex items-center justify-between gap-2">
-        <p className="min-w-0 truncate font-semibold">{identity.shortName}</p>
-        <VerifiedBadge verified={identity.verified} />
-      </div>
-      <p className="mt-1 text-muted">{memberSinceLabel(identity.memberSince) || "Ny medlem"}</p>
-      <p className="text-muted">{completedJobsLabel(identity.completedJobs)}</p>
+    <div className="mx-4 mt-2 flex min-h-10 items-center gap-2 rounded-2xl border border-line bg-paper px-3 py-1.5" aria-label="Om kunden">
+      <p className="min-w-0 truncate text-[0.9375rem] font-semibold">{identity.shortName}</p>
+      <VerifiedBadge verified={identity.verified} />
+      <p className="ml-auto shrink-0 text-[0.8125rem] text-muted">{completedJobsLabel(identity.completedJobs)}</p>
       {ratingSummary(identity.customerRatingAvg, identity.customerRatingCount) ? (
-        <p className="mt-1 inline-flex items-center gap-1.5 text-[1rem] font-semibold" aria-label="Betyg som kund">
-          <Star className="size-4 fill-gold text-gold" aria-hidden="true" />
+        <p className="inline-flex shrink-0 items-center gap-1 text-[0.8125rem] font-semibold" aria-label="Betyg som kund">
+          <Star className="size-3.5 fill-gold text-gold" aria-hidden="true" />
           {ratingSummary(identity.customerRatingAvg, identity.customerRatingCount)}
         </p>
       ) : null}
