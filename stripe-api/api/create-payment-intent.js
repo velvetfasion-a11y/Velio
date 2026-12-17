@@ -1,5 +1,5 @@
 import { applyCors } from "../lib/cors.js";
-import { preparePaymentIntent } from "../lib/checkout.js";
+import { offerPayoutReadiness, preparePaymentIntent } from "../lib/checkout.js";
 import { prepareExtraChargePayment } from "../lib/extra-charges.js";
 import { prepareTipPayment } from "../lib/tips.js";
 import { adminDb, userFromRequest } from "../lib/firebase.js";
@@ -15,6 +15,11 @@ export default async function handler(req, res) {
     const account = await db.collection("users").doc(user.uid).get();
     if (account.exists && (account.data().status === "suspended" || account.data().status === "blocked")) {
       return res.status(403).json({ error: "Kontot är pausat" });
+    }
+    // action "payout_ready": read-only check for the customer UI, { offers: { [offerId]: boolean } }. Creates nothing.
+    if (req.body?.action === "payout_ready") {
+      const ready = await offerPayoutReadiness({ db, stripe: stripeClient(), uid: user.uid, offerIds: req.body?.offerIds });
+      return res.status(200).json(ready);
     }
     // action "extra_pay": the customer approves a Tilläggsbelopp and pays it (same endpoint, 12-function limit).
     if (req.body?.action === "extra_pay") {

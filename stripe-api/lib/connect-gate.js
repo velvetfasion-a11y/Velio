@@ -2,7 +2,8 @@
 
 export const WORKER_NOT_PAYABLE = {
   code: "worker_payouts_not_ready",
-  error: "Utföraren har inte slutfört sin Stripe-registrering än. Du kan betala så fort utföraren kan ta emot utbetalningar.",
+  // Customer wording: "hjälpare", never the payment partner's name.
+  error: "Hjälparen håller på att slutföra sin utbetalningsinfo. Du kan betala så fort det är klart.",
 };
 
 /** Returns "" when the worker can receive transfers, otherwise a machine-readable reason. */

@@ -35,7 +35,8 @@ for (const [name, worker] of [
     await assert.rejects(preparePaymentIntent({ db, stripe, uid: "cust", offerId: "o1" }), (error) => {
       assert.equal(error.status, 409);
       assert.equal(error.code, "worker_payouts_not_ready");
-      assert.match(error.message, /Stripe/);
+      assert.match(error.message, /Hjälparen håller på att slutföra sin utbetalningsinfo/);
+      assert.doesNotMatch(error.message, /Stripe/);
       return true;
     });
     assert.equal(stripe.calls.create.length, 0, "no PaymentIntent may be created");

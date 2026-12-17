@@ -80,6 +80,16 @@ export default async function handler(req, res) {
       const result = await submitHiddenOnboarding({ db, stripe, stripeV2, user, req, body: req.body || {} });
       return res.status(200).json({ ...result, hiddenOnboarding: true, onboardingMode: "hidden", livemode });
     }
+    if (action === "hosted_link") {
+      // Fallback when the in-app form cannot satisfy Stripe's requirements: a Stripe-hosted onboarding link
+      // for THIS helper's existing connected account only. Never creates an account.
+      await assertPayoutOnboardingAllowed(db, user.uid);
+      const snap = await db.collection("users").doc(user.uid).get();
+      const accountId = String(snap.exists ? snap.data()?.stripeAccountId || "" : "").trim();
+      if (!accountId) return res.status(409).json({ error: "Börja med utbetalningsregistreringen först." });
+      const url = await onboardingLink({ stripe, accountId });
+      return res.status(200).json({ url, livemode });
+    }
     if (action === "balance") {
       return res.status(200).json({ ...(await walletBalance({ db, stripe, uid: user.uid })), livemode });
     }

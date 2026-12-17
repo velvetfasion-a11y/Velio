@@ -1,11 +1,14 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { WORKER_NOT_PAYABLE, workerNotPayableReason } from "./connect-gate.js";
 import { refreshConnectStatus } from "./connect-account.js";
+import { syncPayoutReady } from "./payout-ready.js";
 import { breakdownFromSek } from "./money.js";
 import { requireVerifiedIdentity } from "./public-identity.js";
 import { assertHelperMayTakeJob } from "./youth.js";
 
 const CANCELABLE = new Set(["requires_payment_method", "requires_confirmation", "requires_action", "requires_capture"]);
+
+export const SELF_OFFER_MESSAGE = "Du kan inte betala en offert på ditt eget uppdrag.";
 
 export const JOB_TAKEN_MESSAGE = "Uppdraget har redan tagits av någon annan.";
 
@@ -55,6 +58,8 @@ export async function preparePaymentIntent({ db, stripe, uid, offerId }) {
   const offer = offerSnap.data();
   if (offer.jobOwnerId !== uid) fail(403, "Bara kunden kan betala offerten");
   if (offer.status !== "pending" && offer.status !== "accepted") fail(409, "Offerten kan inte betalas");
+  // A helper can never be paid for their own job (self-offer / self-booking).
+  if (offer.ownerId && offer.ownerId === offer.jobOwnerId) fail(409, SELF_OFFER_MESSAGE, { code: "self_offer" });
 
   // One job, one worker: refuse an offer on a job that somebody else already got, or that is over.
   const jobSnap = await db.collection("jobs").doc(offer.jobId).get();
@@ -139,4 +144,43 @@ export async function preparePaymentIntent({ db, stripe, uid, offerId }) {
     { merge: true },
   );
   return reply(intent, feeOre, workOre);
+}
+
+/**
+ * Read-only readiness check for the customer (action "payout_ready" on create-payment-intent).
+ * For each offer the customer owns: can that helper receive payouts? Pulls the helper's status from Stripe
+ * (which also refreshes publicIdentity.payoutReady). Returns booleans only, never helper or Stripe data.
+ */
+export async function offerPayoutReadiness({ db, stripe, uid, offerIds }) {
+  const ids = [...new Set((Array.isArray(offerIds) ? offerIds : []).map((id) => String(id || "").trim()).filter(Boolean))].slice(0, 20);
+  const offers = {};
+  const byWorker = new Map();
+  for (const offerId of ids) {
+    const snap = await db.collection("offers").doc(offerId).get();
+    const offer = snap.exists ? snap.data() : null;
+    if (!offer || offer.jobOwnerId !== uid) continue;
+    const workerId = String(offer.ownerId || "");
+    if (!workerId || workerId === uid) {
+      offers[offerId] = false;
+      continue;
+    }
+    if (!byWorker.has(workerId)) {
+      const workerSnap = await db.collection("users").doc(workerId).get();
+      let worker = workerSnap.exists ? workerSnap.data() : null;
+      if (worker && String(worker.stripeAccountId || "").trim()) {
+        try {
+          const fresh = await refreshConnectStatus({ db, stripe, uid: workerId });
+          worker = fresh.missing ? { ...worker, stripeAccountId: "" } : { ...worker, ...fresh, stripeAccountId: fresh.accountId };
+        } catch {
+          // Stripe unreachable: use the stored status.
+        }
+      }
+      const ready = workerNotPayableReason(worker) === "";
+      byWorker.set(workerId, ready);
+      // Keep the customer-readable flag in step even when the status was not refreshed above.
+      await syncPayoutReady(db, workerId, ready ? { stripeAccountId: "present", stripeOnboardingStatus: "complete" } : { stripeAccountId: "" });
+    }
+    offers[offerId] = byWorker.get(workerId) === true;
+  }
+  return { offers };
 }

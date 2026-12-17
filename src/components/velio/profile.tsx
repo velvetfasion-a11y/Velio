@@ -45,6 +45,7 @@ import { RecentAddressList } from "@/components/velio/recent-addresses";
 import { JobEditSheet } from "@/components/velio/job-edit-sheet";
 import { ProfileVisibilityChoice } from "@/components/velio/profile-visibility";
 import { SUPPORT_EMAIL } from "@/lib/velio/legal-entity";
+import { HELPER_PAYOUT_PENDING_TEXT, useOfferPayoutReadiness } from "@/lib/velio/payout-ready";
 import {
   SWEDISH_MOBILE_ERROR,
   firstMissing,
@@ -385,6 +386,9 @@ export function ProfileScreens() {
   const [editJobId, setEditJobId] = useState<string | null>(null);
   const [visibilityBusy, setVisibilityBusy] = useState(false);
   const accountId = useVelio((state) => state.accountId);
+  // Customer side: offers whose helper cannot receive payouts yet get a calm note and a disabled pay button.
+  const payableOfferIds = jobOffers.filter((offer) => offer.status === "pending" && offer.jobOwnerId === accountId).map((offer) => offer.id);
+  const payoutReadiness = useOfferPayoutReadiness(payableOfferIds);
   const directory = useVelio((state) => state.directory);
   const favorites = useVelio((state) => state.favorites);
   const addresses = useVelio((state) => state.addresses);
@@ -633,15 +637,18 @@ export function ProfileScreens() {
                             </p>
                             {offer.message ? <p className="mt-1 text-[1rem] text-muted">{offer.message}</p> : null}
                             {overBudget(offer.amount, job) ? <p className="mt-1 text-[0.8125rem] text-brown">Över kundens budget</p> : null}
-                            {offer.status === "pending" && offer.jobOwnerId === accountId ? (
+                            {offer.status === "pending" && offer.jobOwnerId === accountId && offer.ownerId !== accountId ? (
                               <div className="mt-2 flex gap-2">
-                                <button type="button" onClick={() => openCheckout(offer.id)} className="h-11 rounded-full bg-brown px-4 text-[1rem] font-semibold text-paper">
+                                <button type="button" disabled={payoutReadiness[offer.id] === false} onClick={() => openCheckout(offer.id)} className="h-11 rounded-full bg-brown px-4 text-[1rem] font-semibold text-paper disabled:opacity-50">
                                   Godkänn och betala
                                 </button>
                                 <button type="button" onClick={() => declineOffer(offer.id)} className="h-9 rounded-full border border-line px-3 text-[1rem] font-semibold">
                                   Avböj
                                 </button>
                               </div>
+                            ) : null}
+                            {offer.status === "pending" && offer.jobOwnerId === accountId && payoutReadiness[offer.id] === false ? (
+                              <p className="mt-1.5 text-[0.9375rem] leading-snug text-muted" role="status">{HELPER_PAYOUT_PENDING_TEXT}</p>
                             ) : null}
                           </div>
                         ))}

@@ -16,7 +16,13 @@ async function post<T>(path: string, body: Record<string, string | number>) {
     body: JSON.stringify(body),
   });
   const data = (await response.json().catch(() => ({}))) as T & { error?: string };
-  if (!response.ok) throw new Error(safeError(data.error, "Något gick fel. Försök igen om en stund.", path.startsWith("/api/connect") ? "payout" : "general"));
+  if (!response.ok) {
+    const failure = new Error(safeError(data.error, "Något gick fel. Försök igen om en stund.", path.startsWith("/api/connect") ? "payout" : "general")) as Error & { code?: string };
+    // Keep the backend's machine-readable code (e.g. worker_payouts_not_ready) for the error reporter.
+    const code = (data as { code?: unknown }).code;
+    if (typeof code === "string") failure.code = code;
+    throw failure;
+  }
   return data;
 }
 
@@ -122,6 +128,14 @@ export function connectStatus() {
 /** Hosted Stripe onboarding URL; Stripe returns the worker to velio.nu/?connect=klar. */
 export function connectOnboardingLink() {
   return post<ConnectStatus>("/api/connect/account", { action: "link" });
+}
+
+/**
+ * Fallback: hosted onboarding URL for the helper's existing payout account, used when the in-app form
+ * cannot satisfy what is still required. Returns to velio.nu/?connect=klar.
+ */
+export function hostedPayoutLink() {
+  return post<{ url: string }>("/api/connect/account", { action: "hosted_link" });
 }
 
 export function createAccountSession() {

@@ -8,6 +8,7 @@
  */
 import { FieldValue } from "firebase-admin/firestore";
 import { entityTypeFor } from "./connect-gate.js";
+import { publishPayoutReady, syncPayoutReady } from "./payout-ready.js";
 
 export const SITE_URL = String(process.env.VELIO_SITE_URL || "https://velio.nu").replace(/\/$/, "");
 
@@ -113,11 +114,16 @@ export async function refreshConnectStatus({ db, stripe, uid, account: known }) 
   if (!account) {
     const snap = await ref.get();
     const accountId = String(snap.exists ? snap.data()?.stripeAccountId || "" : "").trim();
-    if (!accountId) return { accountId: "", stripeOnboardingStatus: "none", stripeAccountState: "", stripeRequirements: [], missing: true };
+    if (!accountId) {
+      await syncPayoutReady(db, uid, null);
+      return { accountId: "", stripeOnboardingStatus: "none", stripeAccountState: "", stripeRequirements: [], missing: true };
+    }
     try {
       account = await stripe.accounts.retrieve(accountId);
     } catch (error) {
       if (isMissingAccountError(error)) {
+        // The stored account no longer exists in this Stripe mode: the helper cannot be paid until a new one is set up.
+        await syncPayoutReady(db, uid, { stripeAccountId: "" });
         return { accountId, stripeOnboardingStatus: "pending", stripeAccountState: "missing", stripeRequirements: [], missing: true };
       }
       throw error;
@@ -125,6 +131,8 @@ export async function refreshConnectStatus({ db, stripe, uid, account: known }) 
   }
   const status = connectStatusFromAccount(account);
   await ref.set({ stripeAccountId: account.id, ...status, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  // Customers see only this boolean (publicIdentity/{uid}.payoutReady) to know if the helper can be paid yet.
+  await publishPayoutReady(db, uid);
   // The v1-shaped Account is also returned for the helper-facing verification status (VE-36); never sent as is.
   return { accountId: account.id, ...status, missing: false, account };
 }

@@ -42,6 +42,8 @@ import { ID_CHECK_EXPLAINER } from "@/lib/velio/id-check";
 import { jobStage } from "@/lib/velio/job-stage";
 import { workerActionOrder, workerActionStage, workerTimeLabel } from "@/lib/velio/worker-actions";
 import { SUPPORT_EMAIL } from "@/lib/velio/legal-entity";
+import { HELPER_PAYOUT_PENDING_TEXT, useOfferPayoutReady } from "@/lib/velio/payout-ready";
+import { chatRoleForPeer } from "@/lib/velio/chat-roles";
 
 /**
  * One way into payment: the real Stripe PaymentSheet for the worker's offer.
@@ -873,6 +875,7 @@ export function ChatSheet() {
                 card={message.card}
                 mine={message.from === "me"}
                 time={message.time}
+                peerId={provider.id}
                 onPay={() => {
                   if (message.card?.kind !== "final_price" || message.card.status === "paid") return;
                   const priceCard = message.card;
@@ -1329,8 +1332,12 @@ function PendingOfferBar({ peerId, peerName }: { peerId: string; peerName: strin
   const declineOffer = useVelio((state) => state.declineOffer);
   const worker = useVelio((state) => state.directory.find((person) => person.id === peerId));
   const [confirmDecline, setConfirmDecline] = useState(false);
-  const offer = jobOffers.find((item) => item.status === "pending" && item.ownerId === peerId && item.jobOwnerId === accountId && item.amount > 0);
+  const found = jobOffers.find((item) => item.status === "pending" && item.ownerId === peerId && item.jobOwnerId === accountId && item.amount > 0);
+  // Never offer to pay yourself (a self-offer can only exist from old test data).
+  const offer = found && found.ownerId !== accountId ? found : undefined;
+  const payoutReady = useOfferPayoutReady(offer?.id);
   if (!offer) return null;
+  const helperPending = payoutReady === false;
   const { work, total } = quoteBreakdown(offer.amount);
   return (
     <div className="border-b border-[#FDE68A] bg-[#FFFBEB] px-4 py-3">
@@ -1339,6 +1346,9 @@ function PendingOfferBar({ peerId, peerName }: { peerId: string; peerName: strin
       <p className="mt-1 text-[1rem] leading-snug text-[#4B5563]">
         Totalt {sek(total)}
       </p>
+      {helperPending ? (
+        <p className="mt-2 rounded-xl bg-white/70 px-3 py-2 text-[0.9375rem] leading-snug text-[#4B5563]" role="status">{HELPER_PAYOUT_PENDING_TEXT}</p>
+      ) : null}
       {confirmDecline ? (
         <div className="mt-3">
           <p className="text-[1rem] font-semibold text-[#111111]">Vill du säga nej till offerten?</p>
@@ -1349,7 +1359,7 @@ function PendingOfferBar({ peerId, peerName }: { peerId: string; peerName: strin
         </div>
       ) : (
         <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
-          <button type="button" onClick={() => openCheckout(offer.id)} className="h-12 rounded-full bg-[#111111] text-[1rem] font-semibold text-white">Godkänn och betala</button>
+          <button type="button" disabled={helperPending} onClick={() => openCheckout(offer.id)} className="h-12 rounded-full bg-[#111111] text-[1rem] font-semibold text-white disabled:opacity-50">Godkänn och betala</button>
           <button type="button" onClick={() => setConfirmDecline(true)} className="h-12 rounded-full border border-[#D1D5DB] bg-white px-5 text-[1rem] font-semibold text-[#111111]">Avböj</button>
         </div>
       )}
@@ -1457,6 +1467,7 @@ function SyncedPeerChat({
                   card={message.card}
                   mine={message.from === "me"}
                   time={message.time}
+                  peerId={peerId}
                   onPay={() => {
                     if (message.card?.kind !== "final_price") return;
                     const priceCard = message.card;
@@ -2078,6 +2089,10 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
               const rate = Number(billRate);
               const amount = hourlyJob ? Math.round(hours * rate) : Number(price);
               if (!amount) return showToast(hourlyJob ? "Fyll i timmar och timpris" : "Ange ett slutpris");
+              // Only the helper sends a price. In a chat where I am the customer, a price card would show me my own "Betala".
+              if (chatRoleForPeer(threadKey, accountId || "", { offers: jobOffers }) === "customer") {
+                return showToast("Bara hjälparen kan skicka ett pris i den här chatten.");
+              }
               // The customer pays the amount of the worker's offer. Keep the offer and the price card the same.
               if (linkedOffer && linkedOffer.status === "accepted" && linkedOffer.amount !== amount) {
                 return showToast("Priset är redan godkänt. Använd Tillägg för mer.");

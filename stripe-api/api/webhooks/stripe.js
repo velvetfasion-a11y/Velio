@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { upsertAlert } from "../../lib/alerts.js";
 import { adminDb } from "../../lib/firebase.js";
 import { connectStatusFromAccount } from "../../lib/connect-account.js";
+import { syncPayoutReady } from "../../lib/payout-ready.js";
 import { handleChargeRefunded, handleDisputeEvent, shouldApplyPaymentUpdate, trustedSplit } from "../../lib/stripe-events.js";
 import { applyStripeIdentityEvent } from "../../lib/stripe-identity.js";
 import { applyExtraChargeIntent, findExtraByIntent, handleExtraChargeRefunded, handleExtraDispute, isExtraIntent } from "../../lib/extra-charges.js";
@@ -145,6 +146,7 @@ export default async function handler(req, res) {
           { stripeAccountId: account.id, ...status, updatedAt: FieldValue.serverTimestamp() },
           { merge: true },
         );
+        await syncPayoutReady(db, uid, { ...(existing.data() || {}), stripeAccountId: account.id, ...status });
         if (state === "restricted" || state === "rejected") {
           await upsertAlert(db, {
             key: `connect_requirements:${uid}`,

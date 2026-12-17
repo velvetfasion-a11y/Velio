@@ -3,7 +3,7 @@
 import { friendlyFailure } from "@/lib/velio/error-dialog";
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Wallet } from "lucide-react";
-import { connectOnboardingLink, connectStatus, createAccountSession, createConnectAccount, type ConnectStatus } from "@/lib/stripe/api";
+import { connectOnboardingLink, connectStatus, hostedPayoutLink, createAccountSession, createConnectAccount, type ConnectStatus } from "@/lib/stripe/api";
 import { paymentsMode, showTestBadge, stripePublishableKey } from "@/lib/stripe/config";
 import { safeError } from "@/lib/velio/safe-error";
 import { HiddenPayoutForm, PayoutStatusBadge, payoutStatusLines, payoutStatusOf } from "@/components/velio/payout-onboarding-form";
@@ -35,6 +35,30 @@ export function GetPaidCard() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // The in-app form covers identity, ID photo, personnummer, bank and terms. Anything else Stripe still asks for
+  // (needs "support") goes to the hosted onboarding page for this helper's own account.
+  const needsHosted = Boolean(
+    status?.hiddenOnboarding &&
+      status.onboardingMode === "hidden" &&
+      status.accountId &&
+      hiddenState !== "ready" &&
+      hiddenState !== "rejected" &&
+      (status.needs || []).includes("support"),
+  );
+  const openHosted = async () => {
+    setError("");
+    setBusy(true);
+    try {
+      const link = await hostedPayoutLink();
+      if (!link.url) throw new Error("Sidan kunde inte öppnas");
+      window.location.assign(link.url);
+    } catch (reason) {
+      setError(friendlyFailure(reason, safeError(reason, "Utbetalningar kunde inte öppnas", "payout"), { source: "get-paid" }));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const start = async () => {
     setError("");
@@ -124,6 +148,11 @@ export function GetPaidCard() {
         {hiddenState !== "none" ? <PayoutStatusBadge status={hiddenState} /> : null}
         {showTestBadge() ? <span className="rounded-full bg-[#F3EEE8] px-2.5 py-1 text-[0.8125rem] font-semibold text-[#6B4226]">Testläge</span> : null}
       </div>
+      {!complete && mode !== "demo" && hiddenState !== "verifying" && status?.accountState !== "rejected" ? (
+        <p className="mt-3 rounded-2xl bg-[#FFFBEB] px-3 py-2.5 text-[1rem] leading-snug font-semibold text-[#92400E]" role="status">
+          Påminnelse: slutför din utbetalningsinfo. Kunder kan inte betala dig förrän den är klar.
+        </p>
+      ) : null}
       {complete ? (
         <p className="mt-3 flex items-center gap-2 rounded-2xl bg-[#EEF7F0] px-3 py-3 text-[1rem] font-semibold text-[#166534]">
           <CheckCircle2 className="size-4" />
@@ -165,7 +194,17 @@ export function GetPaidCard() {
               <li>3. Ta emot utbetalningar</li>
             </ol>
           ) : null}
-          {hiddenState === "verifying" ? (
+          {needsHosted ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void openHosted()}
+              className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#6B4226] text-[1rem] font-semibold text-white disabled:opacity-60"
+            >
+              <Wallet className="size-4" />
+              {busy ? "Öppnar…" : "Komplettera på den säkra sidan"}
+            </button>
+          ) : hiddenState === "verifying" ? (
             <button type="button" onClick={() => void refresh()} className="mt-3 h-11 w-full rounded-full border border-line text-[1rem] font-semibold">
               Uppdatera status
             </button>

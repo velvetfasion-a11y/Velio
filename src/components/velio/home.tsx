@@ -1,3 +1,4 @@
+import { chatRoleForPeer, chatVisibleInMode } from "@/lib/velio/chat-roles";
 import { useEffect, useState } from "react";
 import { applyHiddenForMe } from "@/lib/velio/chat-actions";
 import { chatListPreview } from "@/lib/velio/chat-preview";
@@ -602,6 +603,8 @@ export function InboxScreen() {
   const peers = useVelio((state) => state.peers);
   const bookings = useVelio((state) => state.bookings);
   const blockedIds = useVelio((state) => state.blockedIds);
+  const accountId = useVelio((state) => state.accountId);
+  const jobOffers = useVelio((state) => state.jobOffers);
   const openThread = useVelio((state) => state.openThread);
   const closeSheet = useVelio((state) => state.closeSheet);
   const go = useVelio((state) => state.go);
@@ -626,7 +629,12 @@ export function InboxScreen() {
     new Set([...Object.keys(chats), ...Object.keys(peers), ...bookingPeerIds].filter((id) => Boolean(id) && !blockedIds.includes(id))),
   ).filter((id) => (chats[id]?.length ?? 0) > 0 || bookingPeerIds.includes(id));
 
-  const threads = threadIds
+  // Role-aware lists: the customer view shows chats where I am the customer, the helper view chats where I am the helper.
+  const visibleThreadIds = threadIds.filter((peerId) =>
+    chatVisibleInMode(chatRoleForPeer(peerId, accountId || "", { offers: jobOffers }), accountMode === "business" ? "business" : "customer"),
+  );
+
+  const threads = visibleThreadIds
     .map((providerId) => {
       const messages = applyHiddenForMe(providerId, chats[providerId] ?? []).filter((message) => !message.deleted);
       const last = messages[messages.length - 1];

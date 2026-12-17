@@ -1,5 +1,7 @@
 "use client";
 
+import { useOfferPayoutReady } from "@/lib/velio/payout-ready";
+
 import type { ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
@@ -123,17 +125,29 @@ export function FinalPriceMessage({
   mine,
   time,
   onPay,
+  payPending,
+  peerId,
 }: {
   card: Extract<ChatCard, { kind: "final_price" }>;
   mine: boolean;
   time?: string;
   onPay?: () => void;
+  /** Customer side: the helper cannot receive payouts yet, so paying waits. */
+  payPending?: boolean;
+  /** The other person in the chat: used to check whether that helper can receive payouts yet. */
+  peerId?: string;
 }) {
   const parts = quoteBreakdown(card.amount);
   const paid = card.status === "paid";
   const posted = useVelio((state) => state.posted);
   const accountId = useVelio((state) => state.accountId);
   const budgetJob = posted.find((job) => (!accountId || job.ownerId === accountId) && overBudget(card.amount, job));
+  const jobOffers = useVelio((state) => state.jobOffers);
+  const payableOffer = !mine && peerId && accountId
+    ? jobOffers.find((item) => item.ownerId === peerId && item.jobOwnerId === accountId && item.status !== "declined" && item.status !== "withdrawn")
+    : undefined;
+  const readiness = useOfferPayoutReady(payPending === undefined ? payableOffer?.id : undefined);
+  const pending = payPending ?? readiness === false;
   return (
     <CardShell
       icon={paid ? <Check className="size-3.5" strokeWidth={3} /> : <CreditCard className="size-3.5" />}
@@ -159,8 +173,13 @@ export function FinalPriceMessage({
           <ChatMeta icon={<Calendar className="size-3.5" />}>{[card.when, card.place].filter(Boolean).join(" · ")}</ChatMeta>
         </div>
       ) : null}
+      {!paid && !mine && onPay && pending ? (
+        <p className="mt-2.5 rounded-xl bg-[#F3F4F6] px-3 py-2.5 text-center text-[0.9375rem] leading-snug text-[#4B5563]" role="status">
+          Hjälparen håller på att slutföra sin utbetalningsinfo
+        </p>
+      ) : null}
       {!paid && !mine && onPay ? (
-        <button type="button" onClick={onPay} className="mt-2.5 w-full rounded-xl bg-[#111111] py-2.5 text-[1rem] font-semibold text-white active:opacity-90">
+        <button type="button" disabled={pending} onClick={onPay} className="mt-2.5 w-full rounded-xl bg-[#111111] py-2.5 text-[1rem] font-semibold text-white active:opacity-90 disabled:opacity-50">
           Betala
         </button>
       ) : null}

@@ -161,6 +161,8 @@ export function friendlyFailure(
 ) {
   const raw = reason instanceof Error ? reason.message : typeof reason === "string" ? reason : "";
   const candidate = raw && !isTechnicalText(raw) ? raw : fallback;
+  // Expected guard (e.g. helper not ready for payouts): calm inline text, no popup, no report.
+  if (isExpectedGuard(reason)) return candidate;
   // A clear message the user can act on (wrong password, missing field, card problem) stays inline,
   // even though the underlying provider error text is technical English.
   if (candidate !== fallback && isActionableMessage(candidate)) return candidate;
@@ -228,6 +230,24 @@ function safeJson(value: unknown) {
   }
 }
 
+/**
+ * Expected refusals by a backend guard, shown calmly in the UI. They must not reach the error-alert routine.
+ * - worker_payouts_not_ready: the helper has not finished payout setup yet (payment-start guard).
+ * - self_offer: an offer on one's own job.
+ */
+const EXPECTED_GUARD_CODES = new Set(["worker_payouts_not_ready", "self_offer"]);
+const EXPECTED_GUARD_MESSAGES = [
+  /utföraren har inte slutfört sin stripe-registrering/i,
+  /hjälparen håller på att slutföra sin utbetalningsinfo/i,
+  /offert på ditt eget uppdrag/i,
+];
+
+export function isExpectedGuard(error: unknown) {
+  const info = describe(error);
+  if (info.code && EXPECTED_GUARD_CODES.has(info.code)) return true;
+  return EXPECTED_GUARD_MESSAGES.some((pattern) => pattern.test(info.message || ""));
+}
+
 async function currentUidToken() {
   try {
     // Only reads Firebase Auth if it is already running; never blocks reporting.
@@ -243,6 +263,8 @@ async function currentUidToken() {
 export function reportError(error: unknown, source = "unknown") {
   if (typeof window === "undefined") return;
   try {
+    // Known, expected guards are not app failures: never report them (no error alert).
+    if (isExpectedGuard(error)) return;
     const info = describe(error);
     const key = `${source}|${info.message}`.slice(0, 300);
     const now = Date.now();
