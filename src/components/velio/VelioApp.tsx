@@ -7,6 +7,8 @@ import { Home as HomeScreen, HomeSheets, InboxScreen, SearchScreen } from "@/com
 import dynamic from "next/dynamic";
 import { AppHeader } from "@/components/velio/header";
 import { unreadCount } from "@/components/velio/chat-chrome";
+import { chatRoleForPeer, chatVisibleInMode } from "@/lib/velio/chat-roles";
+import { applyHiddenForMe } from "@/lib/velio/chat-actions";
 import { Toast } from "@/components/velio/ui";
 import { paymentsConnected } from "@/lib/stripe/config";
 import { FirstNameSheet } from "@/components/velio/first-name";
@@ -140,6 +142,10 @@ export function VelioApp() {
   const fullMap = screen === "service" && mapMode;
   const mainRef = useRef<HTMLElement>(null);
   const [ready, setReady] = useState(false);
+  const [navUnreadReady, setNavUnreadReady] = useState(false);
+  useEffect(() => {
+    setNavUnreadReady(true);
+  }, []);
   const bootstrapAuth = useVelio((state) => state.bootstrapAuth);
   const refreshSync = useVelio((state) => state.refreshSync);
   const loggedIn = useVelio((state) => state.loggedIn);
@@ -255,7 +261,18 @@ export function VelioApp() {
     screen !== "history" &&
     screen !== "inbox" &&
     screen !== "notifications";
-  const unread = useVelio((state) => Object.keys(state.chats).some((key) => unreadCount(key, state.chats[key] ?? []) > 0));
+  // Only chats the active role can see in Meddelanden count, and only messages still shown there
+  // (deleted or hidden-for-me messages never light the dot). Counted after mount: read markers are device-local.
+  const unread = useVelio((state) => {
+    if (!navUnreadReady || !state.loggedIn) return false;
+    const mode = state.accountMode === "business" ? "business" : "customer";
+    return Object.keys(state.chats).some((key) => {
+      if (!key || state.blockedIds.includes(key)) return false;
+      if (!chatVisibleInMode(chatRoleForPeer(key, state.accountId || "", { offers: state.jobOffers }), mode)) return false;
+      const messages = applyHiddenForMe(key, state.chats[key] ?? []).filter((message) => !message.deleted);
+      return unreadCount(key, messages) > 0;
+    });
+  });
 
   if (!ready) {
     return (
@@ -325,7 +342,7 @@ export function VelioApp() {
                       <Icon className="size-6" strokeWidth={active ? 2.2 : 1.8} />
                       {item.id === "inbox" && unread ? (
                         <span className="absolute -top-0.5 -right-1 grid size-2.5 place-items-center rounded-full bg-white">
-                          <span className="velio-live size-2 text-[#2563EB]" />
+                          <span className="size-2 rounded-full bg-[#2563EB]" />
                         </span>
                       ) : null}
                     </span>

@@ -3100,9 +3100,9 @@ export function ReceiptSheet() {
 
   return (
     <FullScreen title="Kvitto" onBack={closeSheet}>
-      <div className="space-y-3 bg-soft px-5 py-5">
+      <div className="space-y-3 bg-soft px-5 pt-5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
         <div className="rounded-[1.4rem] border border-line bg-paper px-5 py-5">
-          <p className="font-serif text-[1.8rem] tracking-[0.22em] text-brown">VELIO</p>
+          <p className="font-serif text-[1.6rem] tracking-[0.22em] text-brown">VELIO</p>
           <p className="mt-4 text-[0.8125rem] font-semibold tracking-wide text-muted">KVITTO</p>
           <div className="mt-3 space-y-2 text-[1rem]">
             <p className="flex justify-between"><span className="text-muted">Nummer</span><span>{booking.id.slice(0, 8).toUpperCase()}</span></p>
@@ -3252,7 +3252,7 @@ export function LocationSheet() {
   const go = useVelio((state) => state.go);
   const locationOn = useVelio((state) => state.locationOn);
   const userLocation = useVelio((state) => state.userLocation);
-  const [typing, setTyping] = useState(false);
+  const [typing, setTyping] = useState(true);
   const [typedHit, setTypedHit] = useState<AddressHit | null>(null);
   const useTypedAddress = () => {
     const hit = typedHit;
@@ -3299,7 +3299,7 @@ export function LocationSheet() {
           className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-[1rem] font-semibold"
         >
           <Pencil className="size-4 shrink-0 text-ink" />
-          <span className="flex-1">Ange en annan adress</span>
+          <span className="flex-1">Välj en annan plats</span>
           <ChevronDown className={cn("size-4 text-muted transition-transform", typing && "rotate-180")} />
         </button>
         {typing ? (

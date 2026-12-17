@@ -1,8 +1,8 @@
-import { ArrowLeft, Bell } from "lucide-react";
+import { ArrowLeft, Bell, MapPin } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useVelio } from "@/lib/velio/store";
 
-export function PlaceLink({ tone = "cream" }: { tone?: "cream" | "glass" }) {
+export function PlaceLink({ tone = "cream", compact = false }: { tone?: "cream" | "glass"; compact?: boolean }) {
   const locationOn = useVelio((state) => state.locationOn);
   const locationBusy = useVelio((state) => state.locationBusy);
   const userLocation = useVelio((state) => state.userLocation);
@@ -14,10 +14,10 @@ export function PlaceLink({ tone = "cream" }: { tone?: "cream" | "glass" }) {
   const placeLabel = locationBusy
     ? "Hämtar…"
     : active
-      ? `${active.label} · ${street || active.line}`
+      ? active.label || street || active.line
       : locationOn
         ? userLocation?.label || "Plats delad"
-        : "Välj adress";
+        : "Lägg till plats";
 
   const openSheet = useVelio((state) => state.sheet);
   const sheetParked = useVelio((state) => state.sheetParked);
@@ -36,12 +36,15 @@ export function PlaceLink({ tone = "cream" }: { tone?: "cream" | "glass" }) {
       aria-label={placeLabel}
       onClick={onPlaceClick}
       className={cn(
-        "inline-flex min-h-11 max-w-[18rem] items-center truncate rounded-full border border-[#B8AEA4] px-3.5 text-left text-[1rem] leading-none font-medium",
-        glass ? "glass-dark text-paper" : "bg-white text-ink",
-        locationOn && (glass ? "text-[#d7f5df]" : "text-ok"),
+        compact
+          ? "velio-tap inline-flex h-10 max-w-[calc(100%-0.375rem)] items-center gap-1 rounded-full px-1.5 text-left text-[0.6875rem] leading-none font-medium"
+          : "inline-flex min-h-11 max-w-[18rem] items-center truncate rounded-full border border-[#B8AEA4] px-3.5 text-left text-[1rem] leading-none font-medium",
+        compact ? (glass ? "glass-dark text-paper" : "bg-white text-ink shadow-[0_1px_2px_rgba(17,17,17,0.06)]") : glass ? "glass-dark text-paper" : "bg-white text-ink",
+        !compact && locationOn && (glass ? "text-[#d7f5df]" : "text-ok"),
       )}
     >
-      {placeLabel}
+      {compact ? <MapPin className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" /> : null}
+      <span className="truncate">{placeLabel}</span>
     </button>
   );
 }
@@ -54,7 +57,7 @@ export function AppHeader({ tone = "cream", onBack }: { tone?: "cream" | "glass"
   const sheetParked = useVelio((state) => state.sheetParked);
   // A parked sheet is hidden behind the addresses screen, so the header behaves as if no sheet is open.
   const sheet = sheetParked ? null : openSheet;
-  const unread = useVelio((state) => state.appNotifications.some((item) => !item.read));
+  const unread = useVelio((state) => state.appNotifications.reduce((count, item) => count + (item.read ? 0 : 1), 0));
   const screen = useVelio((state) => state.screen);
   const accountMode = useVelio((state) => state.accountMode);
   // Main tabs (Hem, Meddelanden, Profil) never show a back arrow: there is nowhere to go back to.
@@ -78,8 +81,13 @@ export function AppHeader({ tone = "cream", onBack }: { tone?: "cream" | "glass"
 
   return (
     <div className="px-4 pt-3 pb-1">
-      {hidePlace ? null : <PlaceLink tone={tone} />}
-      <div className="mt-1 grid grid-cols-[2.75rem_1fr_2.75rem] items-center">
+      {hidePlace || atRoot ? null : <PlaceLink tone={tone} />}
+      <div className={cn("relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center", hidePlace || atRoot ? "" : "mt-1")}>
+        {atRoot && !hidePlace ? (
+          <div className="w-full min-w-0 justify-self-start">
+            <PlaceLink tone={tone} compact />
+          </div>
+        ) : (
         <button
           type="button"
           aria-label="Tillbaka"
@@ -94,6 +102,7 @@ export function AppHeader({ tone = "cream", onBack }: { tone?: "cream" | "glass"
         >
           <ArrowLeft className="size-5" strokeWidth={1.8} />
         </button>
+        )}
 
         <button
           type="button"
@@ -119,7 +128,14 @@ export function AppHeader({ tone = "cream", onBack }: { tone?: "cream" | "glass"
           )}
         >
           <Bell className="size-[1.15rem]" strokeWidth={1.8} />
-          {unread ? <span className="absolute top-1 right-1 size-1.5 rounded-full bg-gold" /> : null}
+          {unread > 0 ? (
+            <span
+              aria-label={`${unread} olästa notiser`}
+              className="absolute -top-0.5 -right-0.5 grid h-[1.15rem] min-w-[1.15rem] place-items-center rounded-full bg-[#2563EB] px-1 text-[0.6875rem] leading-none font-bold text-white ring-2 ring-white/80"
+            >
+              {unread > 99 ? "99+" : unread}
+            </span>
+          ) : null}
         </button>
       </div>
     </div>

@@ -1541,8 +1541,8 @@ export const useVelio = create<VelioState>()(
         }
         const unread = get().appNotifications.find((item) => item.bookingId === bookingId && !item.read);
         if (unread) get().markNotificationRead(unread.id);
+        // Stay on the screen the receipt was opened from (Notiser), so Tillbaka returns there.
         set({
-          screen: "history",
           sheet: "receipt",
           receiptId: bookingId,
           activeBookingId: bookingId,

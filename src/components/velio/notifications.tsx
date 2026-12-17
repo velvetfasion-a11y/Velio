@@ -46,7 +46,9 @@ export function NotificationsScreen() {
         <button type="button" aria-label="Tillbaka" onClick={goBack} className="grid size-10 place-items-center">
           <ArrowLeft className="size-5" />
         </button>
-        <h1 className="flex-1 text-center font-serif text-[1.7rem] leading-none font-medium tracking-[0.08em]">Notiser</h1>
+        <h1 className="flex-1 text-center font-serif text-[1.7rem] leading-none font-medium tracking-[0.08em]">
+          Notiser{notes.some((note) => !note.read) ? <span className="ml-2 align-middle font-sans text-[0.9rem] tracking-normal text-muted">{notes.filter((note) => !note.read).length} olästa</span> : null}
+        </h1>
         <span className="grid size-10 place-items-center" aria-hidden="true">
           <Bell className="size-5 text-muted" />
         </span>
