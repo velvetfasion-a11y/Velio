@@ -1513,11 +1513,11 @@ function SyncedPeerChat({
           }
           return message.text || message.unsent ? (
             <div key={message.id}>
-              message.unsent || isPlainTextMessage(message) ? (
+              {message.unsent || isPlainTextMessage(message) ? (
                 <TextBubble peerId={peerId} peerName={peerName} message={message} meta={message.unsent ? undefined : message.time} />
               ) : (
-              <Bubble mine={message.from === "me"} text={message.text} meta={message.time} />
-              )
+                <Bubble mine={message.from === "me"} text={message.text} meta={message.time} />
+              )}
             </div>
           ) : null;
         })()}</Fragment>)}
