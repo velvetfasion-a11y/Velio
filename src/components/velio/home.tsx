@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { applyHiddenForMe } from "@/lib/velio/chat-actions";
 import {
   ArrowLeft,
   BadgeCheck,
@@ -626,7 +627,7 @@ export function InboxScreen() {
 
   const threads = threadIds
     .map((providerId) => {
-      const messages = chats[providerId] ?? [];
+      const messages = applyHiddenForMe(providerId, chats[providerId] ?? []).filter((message) => !message.deleted);
       const last = messages[messages.length - 1];
       const booking = bookings.find((item) => item.providerId === providerId);
       return { providerId, messages, last, booking };
@@ -679,7 +680,7 @@ export function InboxScreen() {
                     ? "Aktiv nu"
                     : null;
             const preview =
-              last?.text ||
+              (last?.unsent ? "Meddelandet har ångrats" : last?.text) ||
               (last?.card?.kind === "request"
                 ? "Bokningsförfrågan"
                 : last?.card

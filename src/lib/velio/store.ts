@@ -181,6 +181,17 @@ export type ChatMsg = {
   card?: ChatCard;
   /** Which job (or direct booking, "bk-…") this message belongs to. Missing on older messages. */
   job?: string;
+  /** Server send time in ms (createdAt). Used for the edit/unsend time limits. */
+  sentAt?: number;
+  /** Set after the sender edited the text. */
+  edited?: boolean;
+  editCount?: number;
+  /** Earlier versions, oldest first (shown when tapping "Redigerat"). */
+  history?: string[];
+  /** The sender unsent the message; the text is gone from Firestore. */
+  unsent?: boolean;
+  /** Deleted for me only (stored on this device). */
+  deleted?: boolean;
 };
 
 export type CartItem = { id: string; serviceId: ServiceId; providerId: string };

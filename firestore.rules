@@ -844,6 +844,58 @@ service cloud.firestore {
         !request.resource.data.keys().hasAny(['lat', 'lng', 'jobLat', 'jobLng']);
     }
 
+    // ---- Edit / unsend own plain text messages (like iMessage) ----
+    // Edit: within 15 minutes of the server send time, at most 5 edits. Unsend: within 2 minutes.
+    // Enforced here on the server clock (request.time vs the stored createdAt), so old app versions or
+    // a modified client cannot edit or unsend outside the limits. Cards (type field, VELIO_CARD: text,
+    // legacy card texts, missed calls) are never editable or unsendable.
+    function ownPlainText() {
+      return resource.data.senderId == request.auth.uid &&
+        !('type' in resource.data) &&
+        resource.data.get('unsent', false) == false &&
+        resource.data.createdAt is timestamp &&
+        resource.data.text is string &&
+        !resource.data.text.matches('VELIO_CARD:(.|\n)*') &&
+        resource.data.text != 'Missat samtal' &&
+        !resource.data.text.matches('Uppdraget är avbokat(.|\n)*') &&
+        !resource.data.text.matches('Slutpris:(.|\n)*') &&
+        !resource.data.text.matches('Tack, jag har skickat min tidsbekräftelse(.|\n)*');
+    }
+
+    function withinSinceSent(minutes) {
+      return request.time <= resource.data.createdAt + duration.value(minutes, 'm');
+    }
+
+    function canEditOwnText() {
+      let before = resource.data;
+      let after = request.resource.data;
+      let count = before.get('editCount', 0);
+      let history = before.get('history', []);
+      return ownPlainText() &&
+        withinSinceSent(15) &&
+        count is int && count >= 0 && count < 5 &&
+        after.diff(before).affectedKeys().hasOnly(['text', 'editCount', 'editedAt', 'history']) &&
+        after.diff(before).affectedKeys().hasAll(['text', 'editCount', 'editedAt', 'history']) &&
+        after.text is string && after.text.size() >= 1 && after.text.size() <= 4000 &&
+        after.text != before.text &&
+        !after.text.matches('VELIO_CARD:(.|\n)*') &&
+        after.editCount == count + 1 &&
+        after.editedAt == request.time &&
+        history is list &&
+        after.history == history.concat([before.text]);
+    }
+
+    function canUnsendOwnText() {
+      let after = request.resource.data;
+      return ownPlainText() &&
+        withinSinceSent(2) &&
+        after.diff(resource.data).affectedKeys().hasOnly(['text', 'history', 'unsent', 'unsentAt']) &&
+        !('text' in after) &&
+        !('history' in after) &&
+        after.unsent == true &&
+        after.unsentAt == request.time;
+    }
+
     function isValidAddress(data) {
       return hasRequiredFields(['ownerId', 'label', 'formattedAddress', 'isDefault', 'createdAt', 'updatedAt']) &&
         hasOnlyAllowedFields(['ownerId', 'label', 'formattedAddress', 'lat', 'lng', 'placeId', 'isDefault', 'createdAt', 'updatedAt']) &&
@@ -1191,7 +1243,7 @@ service cloud.firestore {
         allow read: if isAuthenticated() &&
           request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
         allow create: if isChatMember(chatId) && !blockedBetween(request.auth.uid, chatPeerOf(chatId)) && isValidMessage(request.resource.data);
-        allow update: if isChatMember(chatId) && (canConfirmTime() || canMarkPaid(chatId) || canUpdateEnroute() || canAnswerBookingChange());
+        allow update: if isChatMember(chatId) && (canConfirmTime() || canMarkPaid(chatId) || canUpdateEnroute() || canAnswerBookingChange() || canEditOwnText() || canUnsendOwnText());
         allow delete: if isAuthenticated() &&
           resource.data.senderId == request.auth.uid &&
           request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;

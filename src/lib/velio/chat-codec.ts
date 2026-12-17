@@ -200,8 +200,29 @@ export function resolveTakeRequestStatuses(messages: ChatMsg[]): ChatMsg[] {
   });
 }
 
+function millisOf(value: unknown): number | undefined {
+  if (value && typeof value === "object" && "toMillis" in value && typeof value.toMillis === "function") {
+    const ms = (value.toMillis as () => number)();
+    return Number.isFinite(ms) ? ms : undefined;
+  }
+  return undefined;
+}
+
 export function messageFromFirestore(id: string, data: Record<string, unknown>, mine: boolean, time: string): ChatMsg {
   const message = baseMessageFromFirestore(id, data, mine, time);
   const job = str(data.jobId);
-  return job ? { ...message, job } : message;
+  const next: ChatMsg = job ? { ...message, job } : { ...message };
+  const sentAt = millisOf(data.createdAt);
+  if (sentAt !== undefined) next.sentAt = sentAt;
+  if (data.unsent === true) {
+    // Unsent: the text was deleted in Firestore. Never show a card or leftover text for it.
+    return { ...next, text: undefined, card: undefined, unsent: true };
+  }
+  const count = num(data.editCount) ?? 0;
+  if (count > 0 && !next.card) {
+    next.edited = true;
+    next.editCount = count;
+    next.history = Array.isArray(data.history) ? data.history.filter((item): item is string => typeof item === "string") : [];
+  }
+  return next;
 }

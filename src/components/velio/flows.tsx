@@ -13,6 +13,8 @@ import { etaFromArea, geocodePlace, routeEta } from "@/lib/velio/route-eta";
 import { isCloudActive } from "@/lib/firebase/session";
 import { BookingChangeCard, CardActions, CardShell, ChatMeta, FinalPriceMessage, OnTheWayCard, TimeConfirmationCard } from "@/components/velio/chat-cards";
 import { CustomerCard, WorkerIdentityBlock } from "@/components/velio/identity-card";
+import { TextBubble, useVisibleMessages } from "@/components/velio/chat-message-actions";
+import { isPlainTextMessage } from "@/lib/velio/chat-actions";
 import { Bubble, ChatComposer, ChatHeader, DayDivider, PinnedJobStrip, StripAction, markThreadRead } from "@/components/velio/chat-chrome";
 import { cn } from "@/lib/cn";
 import { AppHeader } from "@/components/velio/header";
@@ -687,7 +689,8 @@ export function ChatSheet() {
   const provider = providerById(providerId);
   const peer = providerId ? peers[providerId] : null;
   const service = provider ? serviceById(provider.serviceId) : null;
-  const messages = providerId ? (chats[providerId] ?? []) : [];
+  const allMessages = providerId ? (chats[providerId] ?? []) : [];
+  const messages = useVisibleMessages(providerId || "", allMessages);
   const chatJob = useVelio((state) => (providerId ? state.chatJobs[providerId] : undefined));
   const chatParties = useVelio((state) => (chatJob ? state.bookingParties[chatJob] : undefined));
   // VE-27: a paid booking used to add the helper's full legal name here. Show "Förnamn E." instead; a company keeps its name.
@@ -953,11 +956,20 @@ export function ChatSheet() {
                 }
               />
             ) : (
+              message.unsent || isPlainTextMessage(message) ? (
+              <TextBubble
+                peerId={provider.id}
+                peerName={shownName(provider)}
+                message={message}
+                meta={message.unsent ? undefined : `${message.time ? message.time : ""}${message.from === "me" ? ` · ${messages.slice(messages.indexOf(raw) + 1).some((later) => later.from === "them") ? "Läst" : "Skickat"}` : ""}`}
+              />
+              ) : (
               <Bubble
                 mine={message.from === "me"}
                 text={message.text}
                 meta={`${message.time ? message.time : ""}${message.from === "me" ? ` · ${messages.slice(messages.indexOf(raw) + 1).some((later) => later.from === "them") ? "Läst" : "Skickat"}` : ""}`}
               />
+              )
             )}
           </div>
           );
@@ -1346,7 +1358,7 @@ function PendingOfferBar({ peerId, peerName }: { peerId: string; peerName: strin
 function SyncedPeerChat({
   peerId,
   peerName,
-  messages,
+  messages: allMessages,
   draft,
   setDraft,
   onSend,
@@ -1360,6 +1372,7 @@ function SyncedPeerChat({
   onSend: () => void;
   onClose: () => void;
 }) {
+  const messages = useVisibleMessages(peerId, allMessages);
   const scroller = useRef<HTMLDivElement>(null);
   const showToast = useVelio((state) => state.showToast);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -1485,9 +1498,13 @@ function SyncedPeerChat({
             </div>
             );
           }
-          return message.text ? (
+          return message.text || message.unsent ? (
             <div key={message.id}>
+              message.unsent || isPlainTextMessage(message) ? (
+                <TextBubble peerId={peerId} peerName={peerName} message={message} meta={message.unsent ? undefined : message.time} />
+              ) : (
               <Bubble mine={message.from === "me"} text={message.text} meta={message.time} />
+              )
             </div>
           ) : null;
         })()}</Fragment>)}
@@ -1596,7 +1613,8 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
   // VE-27: always "Förnamn E." (shared formatPublicName), also after payment; a company keeps its name.
   const customerFull = parties?.customerName || customerIdentity?.publicName || peer?.name || marketplace?.name || "";
   const customerName = (customerIdentity?.kind === "company" ? customerFull : formatPublicName(customerFull)) || "kunden";
-  const messages = useVelio((state) => (threadKey ? state.chats[threadKey] ?? EMPTY_CHAT : EMPTY_CHAT));
+  const allMessages = useVelio((state) => (threadKey ? state.chats[threadKey] ?? EMPTY_CHAT : EMPTY_CHAT));
+  const messages = useVisibleMessages(threadKey, allMessages);
   useEffect(() => {
     if (chatJobId) void import("@/lib/firebase/identity-cloud").then((m) => m.loadBookingParties(chatJobId));
   }, [chatJobId, messages.length]);
@@ -1961,7 +1979,11 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
                 </div>
               </CardShell>
             ) : (
+              message.unsent || isPlainTextMessage(message) ? (
+                <TextBubble peerId={threadKey} peerName={customerName} message={message} meta={message.unsent ? undefined : `${message.time ?? ""}${message.from === "me" ? " ✓✓" : ""}`} />
+              ) : (
               <Bubble mine={message.from === "me"} text={message.text} meta={`${message.time ?? ""}${message.from === "me" ? " ✓✓" : ""}`} />
+              )
             )}
           </div>
           );

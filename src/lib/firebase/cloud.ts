@@ -1815,6 +1815,52 @@ export async function sendPeerMessage(peerUid: string, text: string, jobId?: str
   }
 }
 
+/**
+ * Edits my own plain text message (like iMessage: within 15 minutes, at most 5 edits).
+ * The earlier text is kept in `history` so both people can tap "Redigerat" and see it.
+ * Firestore rules enforce sender, window, edit count and fields on the server.
+ */
+export async function editPeerMessage(peerUid: string, messageId: string, text: string) {
+  const uid = uidOrThrow();
+  const meta = chatByPeer.get(peerUid);
+  const body = text.trim().slice(0, 4000);
+  if (!meta || !messageId) throw new Error("Meddelandet finns inte längre.");
+  if (!body) throw new Error("Meddelandet kan inte vara tomt.");
+  const ref = doc(db(), "chats", meta.id, "messages", messageId);
+  await runTransaction(db(), async (tx) => {
+    const snap = await tx.get(ref);
+    const data = snap.data();
+    if (!data || asString(data.senderId) !== uid) throw new Error("Du kan bara redigera dina egna meddelanden.");
+    if (data.unsent === true) throw new Error("Meddelandet har ångrats.");
+    const previous = asString(data.text);
+    if (previous === body) return;
+    const history = Array.isArray(data.history) ? data.history.filter((item: unknown) => typeof item === "string") : [];
+    const count = typeof data.editCount === "number" ? data.editCount : 0;
+    tx.update(ref, {
+      text: body,
+      editCount: count + 1,
+      editedAt: serverTimestamp(),
+      history: [...history, previous].slice(-5),
+    });
+  });
+}
+
+/**
+ * Unsends my own plain text message (like iMessage: within 2 minutes). The text and any edit history
+ * are deleted from Firestore; only a marker stays so both chats show that a message was unsent.
+ */
+export async function unsendPeerMessage(peerUid: string, messageId: string) {
+  uidOrThrow();
+  const meta = chatByPeer.get(peerUid);
+  if (!meta || !messageId) throw new Error("Meddelandet finns inte längre.");
+  await updateDoc(doc(db(), "chats", meta.id, "messages", messageId), {
+    text: deleteField(),
+    history: deleteField(),
+    unsent: true,
+    unsentAt: serverTimestamp(),
+  });
+}
+
 function addressPayload(input: { label: string; line: string; lat?: number; lng?: number; isDefault: boolean }) {
   const payload: Record<string, unknown> = {
     label: input.label.trim().slice(0, 40) || "Hem",
