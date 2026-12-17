@@ -42,6 +42,15 @@ import { hasLiveIdentity, liveIdentityPublishToast } from "@/lib/velio/identity-
 import { useRatings } from "@/lib/velio/ratings";
 import { firstNameOf, type BookingParties, type PublicIdentity } from "@/lib/velio/identity";
 import { formatPublicName, shownName } from "@/lib/velio/person-name";
+import {
+  dismissRecentAddress,
+  mergeRecentAddresses,
+  normalizeAddressLine,
+  parseDismissed,
+  parseRecentAddresses,
+  rememberRecentAddress,
+  type RecentAddress,
+} from "@/lib/velio/recent-addresses";
 import type { ServiceOffer, ServicePriceType } from "@/lib/velio/price";
 
 function mapSyncedMessages(
@@ -575,6 +584,12 @@ type VelioState = {
   profile: Profile;
   favorites: string[];
   addresses: SavedAddress[];
+  /** "Senaste": addresses used before that are not saved as Hem/Jobb/Annan. Newest first, max 10. */
+  recentAddresses: RecentAddress[];
+  /** Normalized lines the user removed from Senaste, so backfill does not bring them back. */
+  dismissedRecentAddresses: string[];
+  /** Account the local Senaste list belongs to (null = used while signed out). */
+  recentAddressesOwner: string | null;
   cards: PayCard[];
   cart: CartItem[];
   chats: Record<string, ChatMsg[]>;
@@ -651,6 +666,14 @@ type VelioState = {
   selectAddress: (id: string) => void;
   removeAddress: (id: string) => void;
   makePrimaryAddress: (id: string) => void;
+  /** Remembers an address the user just used as a "Senaste" entry (skipped if it is a saved address). */
+  rememberAddress: (input: { line: string; lat?: number; lng?: number }) => void;
+  /** Uses a Senaste address as the current place (like a typed address). */
+  useRecentAddress: (id: string) => void;
+  /** Removes a Senaste address. */
+  removeRecentAddress: (id: string) => void;
+  /** Saves a Senaste address as Hem / Jobb / Annan. */
+  saveRecentAddressAs: (id: string, label: string) => boolean;
   addCard: (card: PayCard) => void;
   addToCart: () => void;
   removeFromCart: (id: string) => void;
@@ -849,6 +872,9 @@ export const useVelio = create<VelioState>()(
       },
       favorites: [],
       addresses: [],
+      recentAddresses: [],
+      dismissedRecentAddresses: [],
+      recentAddressesOwner: null,
       activeAddressId: null,
       addressOpen: false,
       setupDraft: null,
@@ -1040,6 +1066,9 @@ export const useVelio = create<VelioState>()(
                       peers: {},
                       conversationByProvider: {},
                       addresses: [],
+                      recentAddresses: [],
+                      dismissedRecentAddresses: [],
+                      recentAddressesOwner: null,
                       wallet: emptyWallet(),
                       listing: null,
                       accountMode: "customer",
@@ -1405,6 +1434,9 @@ export const useVelio = create<VelioState>()(
           profile: { name: "", phone: "", email: "" },
           favorites: [],
           addresses: [],
+          recentAddresses: [],
+          dismissedRecentAddresses: [],
+          recentAddressesOwner: null,
           activeAddressId: null,
         });
       },
@@ -1423,6 +1455,7 @@ export const useVelio = create<VelioState>()(
             activeAddressId: null,
           });
           get().showToast(`Plats: ${userLocation.label}`);
+          get().rememberAddress({ line: userLocation.label, lat: userLocation.lat, lng: userLocation.lng });
         } catch (error) {
           if (request !== locationRequest) return;
           set({ locationBusy: false, locationError: locationErrorSv(error), addressOpen: true });
@@ -1538,6 +1571,17 @@ export const useVelio = create<VelioState>()(
         const nextLabel = label.trim() || "Hem";
         if (nextLine.length < 3) return false;
         const addresses = get().addresses;
+        // Saving an address that is in Senaste moves it up to the saved addresses.
+        const savedKey = normalizeAddressLine(nextLine);
+        if (get().recentAddresses.some((item) => normalizeAddressLine(item.line) === savedKey)) {
+          set({
+            recentAddresses: get().recentAddresses.filter((item) => normalizeAddressLine(item.line) !== savedKey),
+            dismissedRecentAddresses: get().dismissedRecentAddresses.filter((item) => normalizeAddressLine(item) !== savedKey),
+          });
+          if (get().loggedIn && isCloudActive()) {
+            void import("@/lib/firebase/cloud").then(({ saveCloudRecentAddresses }) => saveCloudRecentAddresses().catch(() => undefined));
+          }
+        }
         if (addresses.some((item) => item.line.toLowerCase() === nextLine.toLowerCase())) {
           get().showToast("Adressen finns redan");
           return false;
@@ -1663,6 +1707,64 @@ export const useVelio = create<VelioState>()(
         }
         set({ addresses: get().addresses.map((item) => ({ ...item, primary: item.id === id })) });
         get().showToast("Standardadress sparad");
+      },
+      rememberAddress: (input) => {
+        const savedLines = get().addresses.map((item) => item.line);
+        const result = rememberRecentAddress(get().recentAddresses, input, {
+          savedLines,
+          dismissed: get().dismissedRecentAddresses,
+        });
+        if (!result.changed) return;
+        set({
+          recentAddresses: result.items,
+          dismissedRecentAddresses: result.dismissed,
+          recentAddressesOwner: get().accountId ?? get().recentAddressesOwner,
+        });
+        if (get().loggedIn && isCloudActive()) {
+          void import("@/lib/firebase/cloud").then(({ saveCloudRecentAddresses }) => saveCloudRecentAddresses().catch(() => undefined));
+        }
+      },
+      useRecentAddress: (id) => {
+        const item = get().recentAddresses.find((recent) => recent.id === id);
+        if (!item) return;
+        const apply = (lat: number, lng: number) => {
+          if (!get().recentAddresses.some((recent) => recent.id === id)) return;
+          set({ locationOn: true, locationError: null, activeAddressId: null, addressOpen: false, userLocation: { lat, lng, label: item.line, accuracy: null } });
+        };
+        get().showToast("Adressen är vald");
+        if (item.lat != null && item.lng != null) {
+          apply(item.lat, item.lng);
+        } else {
+          set({ activeAddressId: null, addressOpen: false });
+          void locateAddress(item.line).then((point) => {
+            if (point) apply(point.lat, point.lng);
+            else get().showToast("Hittade inte adressen på kartan");
+          });
+        }
+        get().rememberAddress({ line: item.line, lat: item.lat, lng: item.lng });
+      },
+      removeRecentAddress: (id) => {
+        const next = dismissRecentAddress(get().recentAddresses, id, get().dismissedRecentAddresses);
+        set({ recentAddresses: next.items, dismissedRecentAddresses: next.dismissed, recentAddressesOwner: get().accountId ?? get().recentAddressesOwner });
+        get().showToast("Adressen är borttagen");
+        if (get().loggedIn && isCloudActive()) {
+          void import("@/lib/firebase/cloud").then(({ saveCloudRecentAddresses }) => saveCloudRecentAddresses().catch(() => undefined));
+        }
+      },
+      saveRecentAddressAs: (id, label) => {
+        const item = get().recentAddresses.find((recent) => recent.id === id);
+        if (!item) return false;
+        const ok = get().addAddress({ label, line: item.line, lat: item.lat, lng: item.lng });
+        if (!ok) return false;
+        const key = normalizeAddressLine(item.line);
+        set({
+          recentAddresses: get().recentAddresses.filter((recent) => normalizeAddressLine(recent.line) !== key),
+          dismissedRecentAddresses: get().dismissedRecentAddresses.filter((line) => normalizeAddressLine(line) !== key),
+        });
+        if (get().loggedIn && isCloudActive()) {
+          void import("@/lib/firebase/cloud").then(({ saveCloudRecentAddresses }) => saveCloudRecentAddresses().catch(() => undefined));
+        }
+        return true;
       },
       openAddressSheet: () => set({ addressOpen: true }),
       closeAddressSheet: () => set({ addressOpen: false }),
@@ -1972,6 +2074,7 @@ export const useVelio = create<VelioState>()(
           status: "requested",
           ...(text ? { note: text } : {}),
         };
+        if (location?.trim()) get().rememberAddress({ line: location.trim() });
         const message = bookingMessage({
           note: text,
           offerName: chosen?.name,
@@ -2392,6 +2495,10 @@ export const useVelio = create<VelioState>()(
               }
             }
           }
+          get().rememberAddress({
+            line: job.address,
+            ...(typeof job.lat === "number" && typeof job.lng === "number" ? { lat: job.lat, lng: job.lng } : {}),
+          });
           await createCloudJob({
             ...job,
             ...(typeof lat === "number" && typeof lng === "number" ? { lat, lng } : {}),
@@ -2488,6 +2595,7 @@ export const useVelio = create<VelioState>()(
         try {
           const { updateCloudJob } = await import("@/lib/firebase/cloud");
           await updateCloudJob(jobId, { ...edit, title });
+          if (edit.addressChanged && edit.address.trim()) get().rememberAddress({ line: edit.address.trim() });
           get().showToast("Uppdraget är uppdaterat");
           return true;
         } catch (error) {
@@ -2539,6 +2647,9 @@ export const useVelio = create<VelioState>()(
         profile: state.profile,
         favorites: state.favorites,
         addresses: state.addresses,
+        recentAddresses: state.recentAddresses,
+        dismissedRecentAddresses: state.dismissedRecentAddresses,
+        recentAddressesOwner: state.recentAddressesOwner,
         activeAddressId: state.activeAddressId,
         setupDraft: state.setupDraft,
         jobDraft: state.jobDraft,
@@ -2590,6 +2701,9 @@ export const useVelio = create<VelioState>()(
           bookings,
           favorites: Array.isArray(saved.favorites) ? saved.favorites.filter((id) => typeof id === "string") : [],
           addresses: Array.isArray(saved.addresses) ? saved.addresses.filter(isSavedAddress) : [],
+          recentAddresses: mergeRecentAddresses([parseRecentAddresses(saved.recentAddresses)]),
+          dismissedRecentAddresses: parseDismissed(saved.dismissedRecentAddresses),
+          recentAddressesOwner: typeof saved.recentAddressesOwner === "string" ? saved.recentAddressesOwner : null,
           activeAddressId: typeof saved.activeAddressId === "string" ? saved.activeAddressId : null,
           setupDraft: saved.setupDraft && typeof saved.setupDraft === "object" ? saved.setupDraft : null,
           jobDraft: saved.jobDraft && typeof saved.jobDraft === "object" ? saved.jobDraft : null,

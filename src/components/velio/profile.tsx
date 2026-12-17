@@ -41,6 +41,7 @@ import { RateJobButton } from "@/components/velio/rating-prompt";
 import { asset } from "@/lib/velio/asset";
 import { locationErrorSv, resolveCurrentLocation, type AddressHit } from "@/lib/velio/geo";
 import { AddressSearch } from "@/components/velio/address-search";
+import { RecentAddressList } from "@/components/velio/recent-addresses";
 import { JobEditSheet } from "@/components/velio/job-edit-sheet";
 import { ProfileVisibilityChoice } from "@/components/velio/profile-visibility";
 import { SUPPORT_EMAIL } from "@/lib/velio/legal-entity";
@@ -252,6 +253,8 @@ function AddressScreen({
   const [locating, setLocating] = useState(false);
   const [locateError, setLocateError] = useState("");
   const showToast = useVelio((state) => state.showToast);
+  const locationOn = useVelio((state) => state.locationOn);
+  const userLocation = useVelio((state) => state.userLocation);
   const names = ["Hem", "Jobb", "Annan"];
   const useCurrentLocation = () => {
     setLocating(true);
@@ -357,6 +360,7 @@ function AddressScreen({
       ) : (
         <p className="mt-4 text-[1rem] text-muted">Ingen adress sparad ännu.</p>
       )}
+      <RecentAddressList activeLine={activeId ? null : locationOn ? userLocation?.label : null} />
     </div>
   );
 }

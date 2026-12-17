@@ -9,6 +9,7 @@ import { displayMessage } from "@/lib/velio/chat-codec";
 import { currentBookingWhen } from "@/lib/velio/reschedule-detect";
 import { capturePosition, locationErrorSv, resolveCurrentLocation, type AddressHit } from "@/lib/velio/geo";
 import { AddressSearch } from "@/components/velio/address-search";
+import { RecentAddressList } from "@/components/velio/recent-addresses";
 import { etaFromArea, geocodePlace, routeEta } from "@/lib/velio/route-eta";
 import { isCloudActive } from "@/lib/firebase/session";
 import { BookingChangeCard, CardActions, CardShell, ChatMeta, FinalPriceMessage, OnTheWayCard, TimeConfirmationCard } from "@/components/velio/chat-cards";
@@ -2747,6 +2748,7 @@ export function BookSheet() {
   const first = shownName(provider);
 
   const choose = (next: BookPlace) => {
+    if (next.key === "current" || next.key === "other") useVelio.getState().rememberAddress({ line: next.line });
     setPlace(next);
     setPickerOpen(false);
     setEntering(false);
@@ -2911,6 +2913,11 @@ export function BookSheet() {
                 ) : null}
               </div>
             ) : null}
+            <RecentAddressList
+              variant="rows"
+              activeLine={place?.line}
+              onUse={(item) => choose({ key: `recent:${item.id}`, label: "Senaste", line: item.line })}
+            />
           </div>
         ) : null}
         {idVerified ? (
@@ -3214,6 +3221,8 @@ export function LocationSheet() {
   const activeAddressId = useVelio((state) => state.activeAddressId);
   const selectAddress = useVelio((state) => state.selectAddress);
   const go = useVelio((state) => state.go);
+  const locationOn = useVelio((state) => state.locationOn);
+  const userLocation = useVelio((state) => state.userLocation);
   const [typing, setTyping] = useState(false);
   const [typedHit, setTypedHit] = useState<AddressHit | null>(null);
   const useTypedAddress = () => {
@@ -3227,6 +3236,7 @@ export function LocationSheet() {
         addressOpen: false,
         userLocation: { lat, lng, label: hit.label, accuracy: null },
       });
+    useVelio.getState().rememberAddress({ line: hit.label, lat: hit.lat, lng: hit.lng });
     if (hit.lat != null && hit.lng != null) {
       apply(hit.lat, hit.lng);
       return;
@@ -3296,6 +3306,14 @@ export function LocationSheet() {
           })}
         </div>
       ) : null}
+      <RecentAddressList
+        variant="rows"
+        activeLine={activeAddressId ? null : locationOn ? userLocation?.label : null}
+        onUse={(item) => {
+          useVelio.getState().useRecentAddress(item.id);
+          closeSheet();
+        }}
+      />
       <button
         type="button"
         className="mt-3 h-11 w-full text-[1rem] font-semibold text-muted underline-offset-4 hover:underline"

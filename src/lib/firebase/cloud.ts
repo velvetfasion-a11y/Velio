@@ -49,6 +49,15 @@ import { messageFromFirestore } from "@/lib/velio/chat-codec";
 import { TERMS_VERSION } from "@/lib/velio/legal-entity";
 import { jobPriceIsLocked, normalizeJobPrice, servicePriceType, type ServiceOffer, type ServicePriceType } from "@/lib/velio/price";
 import { useVelio, type ChatMsg, type PostedJob, type SavedAddress, type VelioInvoice } from "@/lib/velio/store";
+import {
+  mergeRecentAddresses,
+  parseDismissed,
+  parseRecentAddresses,
+  recentAddressesForCloud,
+  type RecentAddress,
+  type RecentAddressInput,
+} from "@/lib/velio/recent-addresses";
+import { parseBookingMessage } from "@/lib/velio/booking-message";
 import { safeError } from "@/lib/velio/safe-error";
 import { acceptDecision, isJobOpenToWorkers, JOB_TAKEN_MESSAGE } from "@/lib/velio/job-availability";
 
@@ -682,6 +691,8 @@ export function stopCloudSession() {
   useVelio.setState({ identities: {}, myIdentity: null, bookingParties: {}, firstName: null, blockedIds: [] });
   ownOrgNumber = "";
   ownCompanyForm = "";
+  recentCloudUid = null;
+  recentCloudReady = false;
   setCloudActive(false);
   setPreferCustomer(false);
 }
@@ -893,6 +904,8 @@ export function startCloudSession(uid: string) {
     ),
   );
 
+  startRecentAddresses(uid);
+
   unsubs.push(
     onSnapshot(query(collection(database, "addresses"), where("ownerId", "==", uid)), (snap) => {
       const addresses: SavedAddress[] = snap.docs.map((item) => {
@@ -914,6 +927,9 @@ export function startCloudSession(uid: string) {
         ? state.activeAddressId
         : addresses.find((item) => item.primary)?.id ?? addresses[0]?.id ?? null;
       useVelio.setState({ addresses, activeAddressId: nextActive });
+      const recents = useVelio.getState().recentAddresses;
+      const pruned = mergeRecentAddresses([recents], { savedLines: addresses.map((item) => item.line) });
+      if (pruned.length !== recents.length) useVelio.setState({ recentAddresses: pruned });
     }),
   );
 
@@ -1919,6 +1935,7 @@ export async function makeCloudDefaultAddress(id: string) {
 
 export async function deleteMyCloudData() {
   const uid = uidOrThrow();
+  await deleteDoc(recentAddressesRef(uid)).catch(() => undefined);
   const database = db();
   const blocks = await getDocs(query(collection(database, "blocks"), where("blockerId", "==", uid)));
   for (const item of blocks.docs) await deleteDoc(item.ref).catch(() => undefined);
@@ -2069,4 +2086,141 @@ export async function createExtraCharge(input: { jobId: string; customerId: stri
 /** Customer says no. Approving goes through the payments API so the charge starts right away. */
 export async function declineExtraCharge(jobId: string, extraId: string) {
   await updateDoc(doc(db(), "jobs", jobId, "extraCharges", extraId), { status: "declined", decidedAt: serverTimestamp() });
+}
+
+/* ---------- Senaste addresses (users/{uid}/private/recentAddresses) ---------- */
+
+function recentAddressesRef(uid: string) {
+  return doc(db(), "users", uid, "private", "recentAddresses");
+}
+
+let recentCloudUid: string | null = null;
+let recentCloudReady = false;
+let recentWriteTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Writes the local Senaste list to the signed-in user's private document (debounced). */
+export async function saveCloudRecentAddresses() {
+  const uid = firebaseAuth().currentUser?.uid;
+  if (!uid || recentCloudUid !== uid || !recentCloudReady) return;
+  if (recentWriteTimer) clearTimeout(recentWriteTimer);
+  recentWriteTimer = setTimeout(() => {
+    recentWriteTimer = null;
+    const state = useVelio.getState();
+    if (firebaseAuth().currentUser?.uid !== uid) return;
+    void setDoc(recentAddressesRef(uid), {
+      ownerId: uid,
+      items: recentAddressesForCloud(state.recentAddresses),
+      dismissed: state.dismissedRecentAddresses.slice(0, 60),
+      updatedAt: serverTimestamp(),
+    }).catch((error) => console.warn("VELIO: recent addresses not saved", error));
+  }, 400);
+}
+
+function sameRecentState(a: RecentAddress[], b: RecentAddress[], da: string[], db_: string[]) {
+  return JSON.stringify(recentAddressesForCloud(a)) === JSON.stringify(recentAddressesForCloud(b)) && JSON.stringify(da) === JSON.stringify(db_);
+}
+
+/**
+ * Loads the user's Senaste list from Firestore, merges it with the local cache and with addresses
+ * from the user's own posted jobs and own booking requests, then keeps both sides in sync.
+ */
+function startRecentAddresses(uid: string) {
+  recentCloudUid = uid;
+  recentCloudReady = false;
+  const state = useVelio.getState();
+  // A local list that belongs to another account on this device is never merged into this one.
+  if (state.recentAddressesOwner && state.recentAddressesOwner !== uid) {
+    useVelio.setState({ recentAddresses: [], dismissedRecentAddresses: [] });
+  }
+  useVelio.setState({ recentAddressesOwner: uid });
+
+  void (async () => {
+    let cloudItems: RecentAddress[] = [];
+    let cloudDismissed: string[] = [];
+    try {
+      const snap = await getDoc(recentAddressesRef(uid));
+      if (snap.exists()) {
+        cloudItems = parseRecentAddresses(snap.data().items);
+        cloudDismissed = parseDismissed(snap.data().dismissed);
+      }
+    } catch (error) {
+      console.warn("VELIO: recent addresses not loaded", error);
+    }
+    if (firebaseAuth().currentUser?.uid !== uid || recentCloudUid !== uid) return;
+    const backfill = await collectPastAddresses(uid).catch(() => [] as RecentAddressInput[]);
+    if (firebaseAuth().currentUser?.uid !== uid || recentCloudUid !== uid) return;
+    const now = useVelio.getState();
+    const dismissed = [...new Set([...cloudDismissed, ...now.dismissedRecentAddresses])].slice(0, 60);
+    const merged = mergeRecentAddresses([now.recentAddresses, cloudItems, backfill], {
+      savedLines: now.addresses.map((item) => item.line),
+      dismissed,
+    });
+    useVelio.setState({ recentAddresses: merged, dismissedRecentAddresses: dismissed });
+    recentCloudReady = true;
+    if (!sameRecentState(merged, cloudItems, dismissed, cloudDismissed)) void saveCloudRecentAddresses();
+
+    unsubs.push(
+      onSnapshot(
+        recentAddressesRef(uid),
+        (next) => {
+          if (!next.exists() || next.metadata.hasPendingWrites) return;
+          const items = parseRecentAddresses(next.data().items);
+          const gone = parseDismissed(next.data().dismissed);
+          const current = useVelio.getState();
+          // Removals are remembered in `dismissed`, so a union never brings a removed address back.
+          const dismissed = [...new Set([...gone, ...current.dismissedRecentAddresses])].slice(0, 60);
+          const mergedNext = mergeRecentAddresses([items, current.recentAddresses], {
+            savedLines: current.addresses.map((item) => item.line),
+            dismissed,
+          });
+          if (!sameRecentState(mergedNext, current.recentAddresses, dismissed, current.dismissedRecentAddresses)) {
+            useVelio.setState({ recentAddresses: mergedNext, dismissedRecentAddresses: dismissed });
+          }
+        },
+        () => undefined,
+      ),
+    );
+  })();
+}
+
+/** Addresses from the user's own posted jobs (private exact address) and own booking requests in chat. */
+async function collectPastAddresses(uid: string): Promise<RecentAddressInput[]> {
+  const database = db();
+  const out: RecentAddressInput[] = [];
+  const stamp = (value: unknown) =>
+    value && typeof value === "object" && "toMillis" in value && typeof value.toMillis === "function" ? (value.toMillis() as number) : 0;
+  try {
+    const jobs = await getDocs(query(collection(database, "jobs"), where("ownerId", "==", uid)));
+    await Promise.all(
+      jobs.docs.map(async (job) => {
+        const usedAt = stamp(job.data().createdAt) || 1;
+        const exact = await readJobAddress(job.id);
+        const line = exact?.formattedAddress || asString(job.data().locationLabel);
+        if (line) out.push({ line, usedAt, ...(exact?.lat != null && exact.lng != null ? { lat: exact.lat, lng: exact.lng } : {}) });
+      }),
+    );
+  } catch (error) {
+    console.warn("VELIO: past job addresses not read", error);
+  }
+  try {
+    const chats = await getDocs(query(collection(database, "chats"), where("participantIds", "array-contains", uid)));
+    await Promise.all(
+      chats.docs.map(async (chat) => {
+        const messages = await getDocs(query(collection(database, "chats", chat.id, "messages"), where("senderId", "==", uid)));
+        for (const message of messages.docs) {
+          const text = asString(message.data().text);
+          if (!text.includes("Var: ")) continue;
+          const place = parseBookingMessage(text).place;
+          if (place) out.push({ line: place, usedAt: stamp(message.data().createdAt) || 1 });
+        }
+      }),
+    );
+  } catch (error) {
+    console.warn("VELIO: past booking addresses not read", error);
+  }
+  // Local bookings on this device (older app versions kept them only locally).
+  for (const booking of useVelio.getState().bookings) {
+    if (booking.location) out.push({ line: booking.location, usedAt: 1 });
+  }
+  return out;
 }

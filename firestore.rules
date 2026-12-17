@@ -937,6 +937,21 @@ service cloud.firestore {
         areImmutableFieldsUnchanged(serverIdentityFields());
     }
 
+    // Senaste addresses: users/{userId}/private/recentAddresses. Only the owner reads or writes.
+    // Fields: ownerId (== userId), items (list <= 10 of {line, usedAt, lat?, lng?}), dismissed (list <= 60), updatedAt.
+    match /users/{userId}/private/{docId} {
+      allow read, delete: if docId == 'recentAddresses' && isOwner(userId);
+      allow create, update: if docId == 'recentAddresses' &&
+        isOwner(userId) &&
+        request.resource.data.keys().hasOnly(['ownerId', 'items', 'dismissed', 'updatedAt']) &&
+        request.resource.data.ownerId == userId &&
+        request.resource.data.items is list &&
+        request.resource.data.items.size() <= 10 &&
+        request.resource.data.dismissed is list &&
+        request.resource.data.dismissed.size() <= 60 &&
+        request.resource.data.updatedAt == request.time;
+    }
+
     // BankID results: encrypted personnummer, lookup hash, birth date, sessions.
     // Firebase Admin SDK only. No client may read or write.
     match /identityPrivate/{userId} {

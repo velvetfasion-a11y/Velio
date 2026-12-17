@@ -66,6 +66,7 @@ export function AddressSearch({
           locationBusy: false,
           activeAddressId: null,
         });
+        useVelio.getState().rememberAddress({ line: place.label, lat: place.lat, lng: place.lng });
         onPick({ id: "gps", label: place.label, detail: "Din plats just nu", lat: place.lat, lng: place.lng });
         setHits([]);
       })
