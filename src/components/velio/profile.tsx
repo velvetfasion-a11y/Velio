@@ -1111,11 +1111,6 @@ export function ProfileScreens() {
           <ChevronRight className="size-5" />
         </a>
         <p className="mt-2 px-1 text-[1rem] leading-snug text-ink">Vi svarar oftast samma vardag.</p>
-        <h2 className="mt-5 mb-2 px-1 text-[1rem] font-semibold tracking-wide text-muted">BILDKÄLLOR</h2>
-        <a href={asset("/krediter/")} className="mb-5 flex items-center justify-between rounded-[1.4rem] border border-line bg-white px-4 py-3.5 text-[1rem]">
-          Fotografer och licenser
-          <ChevronRight className="size-4 text-muted" />
-        </a>
         <h2 className="mt-5 mb-2 px-1 text-[0.8125rem] font-semibold tracking-wide text-muted">KONTAKTA OSS</h2>
         <div className="rounded-[1.4rem] border border-line bg-white px-4 py-4">
           <label className="block">

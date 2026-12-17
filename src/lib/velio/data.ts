@@ -36,15 +36,6 @@ export type PriceEstimate = {
   note: string;
   afterDeduction?: { kind: string; rate: number; min: number; max: number };
 };
-export type PhotoCredit = {
-  file: string;
-  thumb: string;
-  photographer: string;
-  sourceUrl: string;
-  license: string;
-  licenseUrl: string;
-  alt: string;
-};
 export type Subcategory = {
   id: string;
   name: string;
@@ -53,7 +44,6 @@ export type Subcategory = {
   priceEstimate?: PriceEstimate;
   image?: string;
   imageThumb?: string;
-  credit?: PhotoCredit;
 };
 export type Service = {
   id: ServiceId;
@@ -64,23 +54,10 @@ export type Service = {
   popular: boolean;
   image: string;
   imageThumb: string;
-  credit: PhotoCredit;
   taxRelief: TaxRelief;
   priceEstimate?: PriceEstimate;
   subcategories: Subcategory[];
 };
-
-function creditOf(image: { file: string; thumb: string; photographer: string; sourceUrl: string; license: string; licenseUrl: string; alt: string }): PhotoCredit {
-  return {
-    file: image.file,
-    thumb: image.thumb,
-    photographer: image.photographer,
-    sourceUrl: image.sourceUrl,
-    license: image.license,
-    licenseUrl: image.licenseUrl,
-    alt: image.alt,
-  };
-}
 
 const otherTax: TaxRelief = {
   status: "none",
@@ -106,7 +83,6 @@ function mapSub(raw: (typeof catalog.categories)[number]["subcategories"][number
     priceEstimate: "priceEstimate" in raw ? (raw.priceEstimate as PriceEstimate) : undefined,
     image: image ? asset(`/velio/categories/${image.file}`) : undefined,
     imageThumb: image ? asset(`/velio/categories/${image.thumb}`) : undefined,
-    credit: image ? creditOf(image) : undefined,
   };
 }
 
@@ -119,7 +95,6 @@ export const services: Service[] = catalog.categories.map((raw) => ({
   popular: raw.popular,
   image: asset(`/velio/categories/${raw.image.file}`),
   imageThumb: asset(`/velio/categories/${raw.image.thumb}`),
-  credit: creditOf(raw.image),
   taxRelief: raw.taxRelief as TaxRelief,
   priceEstimate: raw.priceEstimate as PriceEstimate | undefined,
   subcategories: [...raw.subcategories.map(mapSub).filter((item) => item.id !== "annat"), otherSubcategory],
@@ -127,11 +102,6 @@ export const services: Service[] = catalog.categories.map((raw) => ({
 
 export const taxReliefDisclaimer = catalog.taxReliefDisclaimer;
 export const priceDisclaimer = catalog.priceDisclaimer;
-
-export const photoCredits: PhotoCredit[] = [
-  ...services.map((service) => service.credit),
-  ...services.flatMap((service) => service.subcategories.flatMap((item) => (item.credit ? [item.credit] : []))),
-].filter((credit) => credit.sourceUrl.startsWith("http"));
 
 export const deprecatedServiceMap: Record<string, { id: ServiceId; subcategoryId: string }> = {
   ank: { id: "til", subcategoryId: "ankomst" },

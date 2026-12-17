@@ -119,11 +119,6 @@ export function PublicFooter({ wide = false }: { wide?: boolean }) {
               Användarvillkor
             </a>
           </li>
-          <li>
-            <a href={href("/krediter")} className={a}>
-              Bildkällor
-            </a>
-          </li>
         </FooterColumn>
       </div>
       <div className="border-t border-line">

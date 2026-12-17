@@ -17,10 +17,6 @@
         "thumb": "handla-thumb.webp",
         "width": 1200,
         "height": 800,
-        "photographer": "VELIO",
-        "sourceUrl": "",
-        "license": "VELIO (egen bild)",
-        "licenseUrl": "",
         "alt": "Hjälpare lämnar matkassar och ett paket vid dörren"
       },
       "priceEstimate": {
@@ -118,10 +114,6 @@
             "thumb": "handla-aldre-thumb.webp",
             "width": 1200,
             "height": 800,
-            "photographer": "VELIO",
-            "sourceUrl": "",
-            "license": "VELIO (egen bild)",
-            "licenseUrl": "",
             "alt": "Hjälpare visar en äldre kvinna hur mobilen fungerar vid köksbordet"
           }
         }
@@ -139,11 +131,6 @@
         "thumb": "stad-thumb.webp",
         "width": 1200,
         "height": 800,
-        "photographer": "kaboompics",
-        "sourceUrl": "https://www.pexels.com/photo/4239031/",
-        "license": "Pexels License (free commercial use)",
-        "licenseUrl": "https://www.pexels.com/license/",
-        "pexelsId": 4239031,
         "alt": "Person dammar en spegel i ett varmt badrum"
       },
       "priceEstimate": {
@@ -196,11 +183,6 @@
             "thumb": "stad-hemstad-thumb.webp",
             "width": 1200,
             "height": 800,
-            "photographer": "cottonbro studio",
-            "sourceUrl": "https://www.pexels.com/photo/4107284/",
-            "license": "Pexels License (free commercial use)",
-            "licenseUrl": "https://www.pexels.com/license/",
-            "pexelsId": 4107284,
             "alt": "Dammsugare på en matta i ett solbelyst rum"
           }
         },
@@ -258,11 +240,6 @@
             "thumb": "stad-flyttstad-thumb.webp",
             "width": 1200,
             "height": 800,
-            "photographer": "Curtis Adams",
-            "sourceUrl": "https://www.pexels.com/photo/7027999/",
-            "license": "Pexels License (free commercial use)",
-            "licenseUrl": "https://www.pexels.com/license/",
-            "pexelsId": 7027999,
             "alt": "Tom ljus lägenhet redo för flyttstäd"
           }
         },
@@ -295,11 +272,6 @@
             "thumb": "stad-fonsterputs-thumb.webp",
             "width": 1200,
             "height": 800,
-            "photographer": "kaboompics",
-            "sourceUrl": "https://www.pexels.com/photo/4239091/",
-            "license": "Pexels License (free commercial use)",
-            "licenseUrl": "https://www.pexels.com/license/",
-            "pexelsId": 4239091,
             "alt": "Hand som drar en skrapa över glas"
           }
         },
@@ -332,11 +304,6 @@
             "thumb": "stad-tvatt-thumb.webp",
             "width": 1200,
             "height": 800,
-            "photographer": "Tima Miroshnichenko",
-            "sourceUrl": "https://www.pexels.com/photo/4794900/",
-            "license": "Pexels License (free commercial use)",
-            "licenseUrl": "https://www.pexels.com/license/",
-            "pexelsId": 4794900,
             "alt": "Vikta handdukar på en bricka"
           }
         },
@@ -398,11 +365,6 @@
         "thumb": "trad-thumb.webp",
         "width": 1200,
         "height": 800,
-        "photographer": "cottonbro studio",
-        "sourceUrl": "https://www.pexels.com/photo/4503269/",
-        "license": "Pexels License (free commercial use)",
-        "licenseUrl": "https://www.pexels.com/license/",
-        "pexelsId": 4503269,
         "alt": "Trädgårdsredskap och krukor"
       },
       "priceEstimate": {
@@ -455,11 +417,6 @@
             "thumb": "trad-grasklippning-thumb.webp",
             "width": 1200,
             "height": 800,
-            "photographer": "Alan Miller",
-            "sourceUrl": "https://www.pexels.com/photo/8174996/",
-            "license": "Pexels License (free commercial use)",
-            "licenseUrl": "https://www.pexels.com/license/",
-            "pexelsId": 8174996,
             "alt": "Person som klipper en gräsmatta"
           }
         },
@@ -514,11 +471,6 @@
             "thumb": "trad-snoskottning-thumb.webp",
             "width": 1200,
             "height": 800,
-            "photographer": "kaboompics",
-            "sourceUrl": "https://www.pexels.com/photo/6952455/",
-            "license": "Pexels License (free commercial use)",
-            "licenseUrl": "https://www.pexels.com/license/",
-            "pexelsId": 6952455,
             "alt": "Snöskyffel som skottar en gång"
           }
         },
@@ -580,11 +532,6 @@
         "thumb": "flytt-thumb.webp",
         "width": 1200,
         "height": 800,
-        "photographer": "Dorota Semla",
-        "sourceUrl": "https://www.pexels.com/photo/15086618/",
-        "license": "Pexels License (free commercial use)",
-        "licenseUrl": "https://www.pexels.com/license/",
-        "pexelsId": 15086618,
         "alt": "Staplade flyttkartonger i varmt ljus"
       },
       "priceEstimate": {
@@ -637,11 +584,6 @@
             "thumb": "flytt-flytthjalp-thumb.webp",
             "width": 1200,
             "height": 800,
-            "photographer": "Ketut Subiyanto",
-            "sourceUrl": "https://www.pexels.com/photo/4246109/",
-            "license": "Pexels License (free commercial use)",
-            "licenseUrl": "https://www.pexels.com/license/",
-            "pexelsId": 4246109,
             "alt": "Händer som tejpar en flyttkartong"
           }
         },
@@ -725,11 +667,6 @@
         "thumb": "mon-thumb.webp",
         "width": 1200,
         "height": 800,
-        "photographer": "Yan Krukau",
-        "sourceUrl": "https://www.pexels.com/photo/5217124/",
-        "license": "Pexels License (free commercial use)",
-        "licenseUrl": "https://www.pexels.com/license/",
-        "pexelsId": 5217124,
         "alt": "Händer som sätter ihop en trämöbel"
       },
       "priceEstimate": {
@@ -782,11 +719,6 @@
             "thumb": "mon-mobelmontering-thumb.webp",
             "width": 1200,
             "height": 800,
-            "photographer": "Athena Sandrini",
-            "sourceUrl": "https://www.pexels.com/photo/5805491/",
-            "license": "Pexels License (free commercial use)",
-            "licenseUrl": "https://www.pexels.com/license/",
-            "pexelsId": 5805491,
             "alt": "Monteringsanvisning och verktyg"
           }
         },
@@ -859,11 +791,6 @@
         "thumb": "rep-thumb.webp",
         "width": 1200,
         "height": 800,
-        "photographer": "Pixabay",
-        "sourceUrl": "https://www.pexels.com/photo/209235/",
-        "license": "Pexels License (free commercial use)",
-        "licenseUrl": "https://www.pexels.com/license/",
-        "pexelsId": 209235,
         "alt": "Hammare och spik på en träskiva"
       },
       "priceEstimate": {
@@ -964,11 +891,6 @@
         "thumb": "el-thumb.webp",
         "width": 1200,
         "height": 800,
-        "photographer": "Brett Sayles",
-        "sourceUrl": "https://www.pexels.com/photo/1073054/",
-        "license": "Pexels License (free commercial use)",
-        "licenseUrl": "https://www.pexels.com/license/",
-        "pexelsId": 1073054,
         "alt": "Glödlampa med varm glödtråd"
       },
       "priceEstimate": {
@@ -1072,11 +994,6 @@
         "thumb": "vvs-thumb.webp",
         "width": 1200,
         "height": 800,
-        "photographer": "Anıl Karakaya",
-        "sourceUrl": "https://www.pexels.com/photo/6419128/",
-        "license": "Pexels License (free commercial use)",
-        "licenseUrl": "https://www.pexels.com/license/",
-        "pexelsId": 6419128,
         "alt": "Händer som drar rör under en diskbänk"
       },
       "priceEstimate": {
@@ -1194,11 +1111,6 @@
         "thumb": "ren-thumb.webp",
         "width": 1200,
         "height": 800,
-        "photographer": "Polina Tankilevitch",
-        "sourceUrl": "https://www.pexels.com/photo/5583052/",
-        "license": "Pexels License (free commercial use)",
-        "licenseUrl": "https://www.pexels.com/license/",
-        "pexelsId": 5583052,
         "alt": "Två färgrullar på en träyta"
       },
       "priceEstimate": {
@@ -1251,11 +1163,6 @@
             "thumb": "ren-malning-thumb.webp",
             "width": 1200,
             "height": 800,
-            "photographer": "Malte Luk",
-            "sourceUrl": "https://www.pexels.com/photo/1669754/",
-            "license": "Pexels License (free commercial use)",
-            "licenseUrl": "https://www.pexels.com/license/",
-            "pexelsId": 1669754,
             "alt": "Hand som målar en vägg"
           }
         },
@@ -1353,11 +1260,6 @@
         "thumb": "sak-thumb.webp",
         "width": 1200,
         "height": 800,
-        "photographer": "AS Photography",
-        "sourceUrl": "https://www.pexels.com/photo/101808/",
-        "license": "Pexels License (free commercial use)",
-        "licenseUrl": "https://www.pexels.com/license/",
-        "pexelsId": 101808,
         "alt": "Nyckel i ett dörrlås"
       },
       "priceEstimate": {
@@ -1398,11 +1300,6 @@
             "thumb": "sak-las-thumb.webp",
             "width": 1200,
             "height": 800,
-            "photographer": "Pixabay",
-            "sourceUrl": "https://www.pexels.com/photo/279810/",
-            "license": "Pexels License (free commercial use)",
-            "licenseUrl": "https://www.pexels.com/license/",
-            "pexelsId": 279810,
             "alt": "Dörrhandtag och lås med nyckel"
           }
         },
@@ -1464,11 +1361,6 @@
         "thumb": "oms-thumb.webp",
         "width": 1200,
         "height": 800,
-        "photographer": "Tima Miroshnichenko",
-        "sourceUrl": "https://www.pexels.com/photo/6321616/",
-        "license": "Pexels License (free commercial use)",
-        "licenseUrl": "https://www.pexels.com/license/",
-        "pexelsId": 6321616,
         "alt": "Vuxen som läser för ett barn"
       },
       "priceEstimate": {
@@ -1515,11 +1407,6 @@
             "thumb": "oms-barnvakt-thumb.webp",
             "width": 1200,
             "height": 800,
-            "photographer": "cottonbro studio",
-            "sourceUrl": "https://www.pexels.com/photo/3662667/",
-            "license": "Pexels License (free commercial use)",
-            "licenseUrl": "https://www.pexels.com/license/",
-            "pexelsId": 3662667,
             "alt": "Barn som leker med träklossar"
           }
         },
@@ -1574,11 +1461,6 @@
             "thumb": "oms-aldreomsorg-thumb.webp",
             "width": 1200,
             "height": 800,
-            "photographer": "Kampus Production",
-            "sourceUrl": "https://www.pexels.com/photo/7551668/",
-            "license": "Pexels License (free commercial use)",
-            "licenseUrl": "https://www.pexels.com/license/",
-            "pexelsId": 7551668,
             "alt": "Omsorgssamtal vid ett bord i hemmet"
           }
         },
@@ -1616,11 +1498,6 @@
             "thumb": "oms-hundrastning-thumb.webp",
             "width": 1200,
             "height": 800,
-            "photographer": "Johann",
-            "sourceUrl": "https://www.pexels.com/photo/1254140/",
-            "license": "Pexels License (free commercial use)",
-            "licenseUrl": "https://www.pexels.com/license/",
-            "pexelsId": 1254140,
             "alt": "Hund i koppel på en stig"
           }
         },
@@ -1649,11 +1526,6 @@
         "thumb": "til-thumb.webp",
         "width": 1200,
         "height": 800,
-        "photographer": "Designecologist",
-        "sourceUrl": "https://www.pexels.com/photo/1005058/",
-        "license": "Pexels License (free commercial use)",
-        "licenseUrl": "https://www.pexels.com/license/",
-        "pexelsId": 1005058,
         "alt": "Krukväxter i ett vardagsrum"
       },
       "priceEstimate": {
@@ -1746,11 +1618,6 @@
         "thumb": "it-thumb.webp",
         "width": 1200,
         "height": 800,
-        "photographer": "Julia M Cameron",
-        "sourceUrl": "https://www.pexels.com/photo/4144923/",
-        "license": "Pexels License (free commercial use)",
-        "licenseUrl": "https://www.pexels.com/license/",
-        "pexelsId": 4144923,
         "alt": "Skrivbord med dator i dagsljus"
       },
       "priceEstimate": {
@@ -1843,11 +1710,6 @@
         "thumb": "per-thumb.webp",
         "width": 1200,
         "height": 800,
-        "photographer": "Pixabay",
-        "sourceUrl": "https://www.pexels.com/photo/262978/",
-        "license": "Pexels License (free commercial use)",
-        "licenseUrl": "https://www.pexels.com/license/",
-        "pexelsId": 262978,
         "alt": "Person som bär fram tallrikar"
       },
       "priceEstimate": {
@@ -1923,11 +1785,6 @@
         "thumb": "eko-thumb.webp",
         "width": 1200,
         "height": 800,
-        "photographer": "RDNE Stock project",
-        "sourceUrl": "https://www.pexels.com/photo/7821711/",
-        "license": "Pexels License (free commercial use)",
-        "licenseUrl": "https://www.pexels.com/license/",
-        "pexelsId": 7821711,
         "alt": "Samtal vid ett bord med papper och dator"
       },
       "priceEstimate": {
@@ -1992,11 +1849,6 @@
         "thumb": "annat-thumb.webp",
         "width": 1200,
         "height": 800,
-        "photographer": "VELIO",
-        "sourceUrl": "",
-        "license": "Egen bild",
-        "licenseUrl": "",
-        "pexelsId": 0,
         "alt": "Brun och gräddfärgad tonplatta för övriga uppdrag"
       },
       "taxRelief": {
