@@ -97,6 +97,7 @@ export function ProfilePhoto({ large = false, prompt = false }: { large?: boolea
       </span>
       <input
         ref={inputRef}
+        data-profile-photo-input=""
         type="file"
         accept="image/*"
         className="hidden"

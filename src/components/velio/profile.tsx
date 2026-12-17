@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeftRight,
   Briefcase,
@@ -44,6 +44,16 @@ import { AddressSearch } from "@/components/velio/address-search";
 import { JobEditSheet } from "@/components/velio/job-edit-sheet";
 import { ProfileVisibilityChoice } from "@/components/velio/profile-visibility";
 import { SUPPORT_EMAIL } from "@/lib/velio/legal-entity";
+import {
+  SWEDISH_MOBILE_ERROR,
+  firstMissing,
+  isSwedishMobile,
+  peekProfileIntent,
+  setProfileIntent,
+  takeProfileIntent,
+  type ProfileCheck,
+  type ProfileItemKey,
+} from "@/lib/velio/profile-complete";
 
 const faqs: { q: string; a: string; settings?: boolean }[] = [
   {
@@ -104,6 +114,7 @@ function ProfileCompleteness({
   verified,
   pending,
   onVerify,
+  onPick,
 }: {
   name: string;
   avatar: boolean;
@@ -112,20 +123,45 @@ function ProfileCompleteness({
   verified: boolean;
   pending: boolean;
   onVerify: () => void;
+  onPick: (key: ProfileItemKey) => void;
 }) {
-  const checks = [
-    { label: "Namn", ok: Boolean(name) },
-    { label: "Profilbild", ok: avatar },
-    { label: "Telefon", ok: phone },
-    { label: "E-post", ok: email },
-    { label: "Identitet", ok: verified, note: pending && !verified ? "Granskas" : undefined },
+  const checks: ProfileCheck[] = [
+    { key: "name", label: "Namn", ok: Boolean(name) },
+    { key: "avatar", label: "Profilbild", ok: avatar },
+    { key: "phone", label: "Telefon", ok: phone },
+    { key: "email", label: "E-post", ok: email },
+    { key: "identity", label: "Identitet", ok: verified, note: pending && !verified ? "Granskas" : undefined },
   ];
   const done = checks.filter((item) => item.ok).length;
   const pct = Math.round((done / checks.length) * 100);
+  const complete = done === checks.length;
+  const next = firstMissing(checks);
+  const openNext = () => {
+    if (next) onPick(next);
+  };
   return (
-    <section style={{ ["--stagger" as string]: 2 }} className="velio-card-in mt-3 rounded-2xl border border-[#ECEEF1] bg-white px-4 py-3">
+    <section
+      style={{ ["--stagger" as string]: 2 }}
+      onClick={complete ? undefined : openNext}
+      className={cn("velio-card-in mt-3 rounded-2xl border border-[#ECEEF1] bg-white px-4 py-3", complete ? "" : "cursor-pointer")}
+    >
       <div className="flex items-center justify-between gap-3">
-        <p className="font-semibold">Profilen är {pct}% klar</p>
+        {complete ? (
+          <p className="font-semibold">Profilen är klar</p>
+        ) : (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              openNext();
+            }}
+            className="flex min-w-0 items-center gap-1 text-left font-semibold"
+            aria-label={`Profilen är ${pct}% klar. Fyll i det som saknas.`}
+          >
+            Profilen är {pct}% klar
+            <ChevronRight className="size-4 shrink-0 text-[#111111]" aria-hidden="true" />
+          </button>
+        )}
         <span className={verified ? "rounded-full bg-[#E8F8EE] px-2 py-0.5 text-[0.8125rem] font-semibold text-[#15803D]" : "rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[0.8125rem] font-semibold text-[#92400E]"}>
           {verified ? "Verifierad" : pending ? "Granskas" : "Inte verifierad"}
         </span>
@@ -133,16 +169,47 @@ function ProfileCompleteness({
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line" aria-hidden="true">
         <div className="velio-progress h-full rounded-full bg-[#111111]" style={{ width: `${pct}%` }} />
       </div>
-      <ul className="mt-2.5 space-y-0.5 text-[0.8125rem]">
-        {checks.map((item) => (
-          <li key={item.label} className="flex items-center justify-between">
-            <span>{item.label}</span>
-            <span className={item.ok ? "text-ok" : "text-muted"}>{item.ok ? "Klar" : "note" in item && item.note ? item.note : "Saknas"}</span>
-          </li>
-        ))}
-      </ul>
+      {complete ? (
+        <p className="mt-2 text-[0.8125rem] text-ok">Alla uppgifter är ifyllda.</p>
+      ) : (
+        <ul className="mt-1.5 text-[0.8125rem]">
+          {checks.map((item) =>
+            item.ok ? (
+              <li key={item.key} className="flex min-h-8 items-center justify-between">
+                <span>{item.label}</span>
+                <span className="text-ok">Klar</span>
+              </li>
+            ) : (
+              <li key={item.key}>
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onPick(item.key);
+                  }}
+                  aria-label={`${item.label}: ${item.note ?? "saknas"}. ${item.key === "identity" ? "Öppna ID-kontrollen" : "Lägg till"}`}
+                  className="velio-tap -mx-2 flex min-h-9 w-[calc(100%+1rem)] items-center justify-between rounded-lg px-2 text-left active:bg-[#F3F4F6]"
+                >
+                  <span>{item.label}</span>
+                  <span className="flex items-center gap-0.5 font-semibold text-[#111111]">
+                    {item.note ?? "Lägg till"}
+                    <ChevronRight className="size-4" aria-hidden="true" />
+                  </span>
+                </button>
+              </li>
+            ),
+          )}
+        </ul>
+      )}
       {verified ? null : (
-        <button type="button" onClick={onVerify} className="mt-3 h-11 w-full rounded-full bg-[#111111] text-[1rem] font-bold text-white">
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            onVerify();
+          }}
+          className="mt-3 h-11 w-full rounded-full bg-[#111111] text-[1rem] font-bold text-white"
+        >
           {pending ? "Visa ID-kontrollen" : "Gör ID-kontrollen"}
         </button>
       )}
@@ -354,6 +421,20 @@ export function ProfileScreens() {
   const [noticeAsk, setNoticeAsk] = useState(false);
   const [noticeFailed, setNoticeFailed] = useState(false);
   const [noticeBusy, setNoticeBusy] = useState(false);
+  // Field to focus when Inställningar was opened from the profile completeness card.
+  const [settingsFocus, setSettingsFocus] = useState<"name" | "phone" | "email" | null>(null);
+  const settingsReturn = useRef(false);
+  useEffect(() => {
+    if (screen === "settings") {
+      const fromCard = peekProfileIntent();
+      setSettingsFocus(fromCard.field);
+      settingsReturn.current = fromCard.returnToProfile;
+    } else {
+      setSettingsFocus(null);
+      settingsReturn.current = false;
+      takeProfileIntent();
+    }
+  }, [screen]);
   useEffect(() => {
     if (screen !== "settings") {
       setConfirm(null);
@@ -687,6 +768,7 @@ export function ProfileScreens() {
   }
 
   if (screen === "settings") {
+
     const own = ownBusiness({ accountId, directory, loggedIn });
     const knownName =
       publicDisplayName(profile.name) || publicDisplayName(own?.name) || publicDisplayName(listing?.title) || publicDisplayName(own?.title);
@@ -696,6 +778,12 @@ export function ProfileScreens() {
       const ok = await saveProfile(next);
       if (!ok) return;
       showToast(toast);
+      // Opened from the profile completeness card: go back to the profile, where the percentage updates.
+      if (settingsReturn.current) {
+        settingsReturn.current = false;
+        setSettingsFocus(null);
+        go("profile");
+      }
     };
     return (
       <div className="px-5 pt-2 pb-8">
@@ -716,6 +804,8 @@ export function ProfileScreens() {
               <div className="divide-y divide-[#f0ebe6] overflow-hidden rounded-[1.4rem] border border-line bg-white">
                 <ContactRow
                   label="Namn"
+                  autoFocus={settingsFocus === "name"}
+                  autoComplete="name"
                   value={knownName}
                   placeholder="För- och efternamn"
                   onSave={(name) => {
@@ -729,13 +819,25 @@ export function ProfileScreens() {
                 <GivenNameChoice />
                 <ContactRow
                   label="Telefon"
+                  autoFocus={settingsFocus === "phone"}
+                  autoComplete="tel"
+                  inputMode="tel"
                   value={profile.phone}
                   type="tel"
                   placeholder="07X XXX XX XX"
-                  onSave={(phone) => saveContact({ phone }, "Telefon sparad")}
+                  onSave={(phone) => {
+                    if (phone && !isSwedishMobile(phone)) {
+                      showToast(SWEDISH_MOBILE_ERROR);
+                      return;
+                    }
+                    return saveContact({ phone }, "Telefon sparad");
+                  }}
                 />
                 <ContactRow
                   label="E-post"
+                  autoFocus={settingsFocus === "email"}
+                  autoComplete="email"
+                  inputMode="email"
                   value={knownEmail}
                   type="email"
                   placeholder="namn@.com"
@@ -1172,6 +1274,23 @@ export function ProfileScreens() {
         verified={idVerified}
         pending={Boolean(kycPending) && !idVerified}
         onVerify={() => go("verify-id")}
+        onPick={(key) => {
+          if (key === "identity") {
+            go("verify-id");
+            return;
+          }
+          if (key === "avatar") {
+            // The profile photo button on this screen owns the hidden file input.
+            const input = document.querySelector<HTMLInputElement>('input[data-profile-photo-input]');
+            if (input) {
+              input.click();
+              return;
+            }
+            return;
+          }
+          setProfileIntent({ field: key, returnToProfile: true });
+          go("settings");
+        }}
       />
 
       <h3 className="ios-section mt-7 text-[1.3rem]">Snabbval</h3>
@@ -1337,23 +1456,43 @@ function ContactRow({
   type = "text",
   placeholder,
   onSave,
+  autoFocus = false,
+  inputMode,
+  autoComplete,
 }: {
   label: string;
   value: string;
   type?: string;
   placeholder?: string;
   onSave: (value: string) => Promise<void> | void;
+  autoFocus?: boolean;
+  inputMode?: "tel" | "email" | "text";
+  autoComplete?: string;
 }) {
   const [draft, setDraft] = useState(value);
   const [busy, setBusy] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => setDraft(value), [value]);
+  useEffect(() => {
+    if (!autoFocus) return;
+    const input = inputRef.current;
+    if (!input) return;
+    const timer = window.setTimeout(() => {
+      input.scrollIntoView({ block: "center", behavior: "smooth" });
+      input.focus({ preventScroll: true });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [autoFocus]);
   const dirty = draft.trim() !== value.trim();
   return (
     <div className="flex items-center gap-2 px-4 py-3">
       <label className="min-w-0 flex-1">
         <span className="block text-[0.8125rem] font-medium text-muted">{label}</span>
         <input
+          ref={inputRef}
           type={type}
+          inputMode={inputMode}
+          autoComplete={autoComplete}
           value={draft}
           placeholder={placeholder}
           onChange={(event) => setDraft(event.target.value)}
