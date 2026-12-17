@@ -2,7 +2,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // ===============================================================
-    // Assumed Data Model (prototype rules — review before launch)
+    // Data Model (VE-5 privacy hardening: public jobs are fuzzed; addresses + live GPS are private)
     // ===============================================================
     //
     // Collection: users
@@ -15,8 +15,16 @@ service cloud.firestore {
     //   - phone: string (optional)
     //   - displayName: string (optional, 1-80)
     //   - accountType: string (optional, 'private' | 'business')
-    //   - orgNumber: string (optional)
-    //   - nationalId: string (optional, personnummer — owner only)
+    //   - orgNumber: string (optional). Enskild firma stores the owner's personnummer here.
+    //   - companyForm: string (optional, aktiebolag | enskild_firma | handelsbolag |
+    //     kommanditbolag | ekonomisk_forening)
+    //   - nationalId: LEGACY plaintext personnummer. Clients may only delete it.
+    //     BankID stores the number encrypted in identityPrivate/{uid} (server only).
+    //   - idVerified, idMethod, idStatus, verifiedName, idVerifiedAt, ageBand, dob,
+    //     guardian, youthApproval, dac7Status, fSkattStatus, personnummerHash:
+    //     server only (Firebase Admin SDK). Clients can never create or change them.
+    //     youthApproval: { status: 'pending'|'approved'|'declined'|'revoked', method: 'link' (later 'bankid'), ... }
+    //     guardianConsents/{sha256(token)}: server only (default deny). Guardian contact + the guardian's answer.
     //   - stripeAccountId: string (optional, server only, immutable for the client)
     //   - stripeOnboardingStatus: string (optional, 'none'|'pending'|'complete', server only)
     //   - createdAt: timestamp (required on create)
@@ -43,11 +51,13 @@ service cloud.firestore {
     // Fields:
     //   - uid: string (required, immutable, must equal document ID)
     //   - companyName: string (required, 1-120)
+    //   - companyForm: string (optional, same values as users.companyForm)
     //   - description: string (optional, <= 4000)
     //   - services: list (optional, <= 30 strings)
     //   - serviceArea: string (optional, <= 120)
     //   - photoURL: string (optional, http(s) URL)
     //   - published: bool (required)
+    //   - profileVisibility: string (optional, 'public' | 'private'). Missing means public.
     //   - createdAt: timestamp (required on create)
     //   - updatedAt: timestamp (required)
     //
@@ -58,7 +68,17 @@ service cloud.firestore {
     //   - title: string (required, 1-120)
     //   - category: string (required, 1-80)
     //   - description: string (optional, <= 8000)
-    //   - locationLabel: string (optional, <= 200)
+    //   - areaLabel: string (optional, <= 80) district/city only, never a street
+    //   - fuzzLat, fuzzLng: number (optional) position snapped to a ~500 m grid
+    //   - fuzzRadiusM: number (optional, 500) radius of the public circle
+    //   - locationLabel, workerLat, workerLng, workerEtaMin: LEGACY public fields.
+    //     Clients may keep or remove them, never add or change them.
+    // Subcollection: jobs/{jobId}/private/address
+    //   - ownerId, formattedAddress (<= 300), lat, lng, updatedAt
+    //   - Read: job owner always; assigned worker once the booking is confirmed.
+    // Subcollection: jobs/{jobId}/private/liveLocation
+    //   - workerId, lat, lng, etaMin, jobLat, jobLng, updatedAt
+    //   - Read: job owner + assigned worker while assigned. Write: assigned worker only.
     //   - schedule: map (optional)
     //   - budget: number (optional, >= 0)
     //   - status: string (required, 'open'|'assigned'|'completed'|'cancelled')
@@ -136,7 +156,8 @@ service cloud.firestore {
     //
     // Collection: invoiceDrafts
     // Document ID: offer id. The buyer may store an optional company name and
-    // organisation number before paying. Personnummer is not a valid org nr.
+    // organisation number before paying. Enskild firma uses a personnummer-shaped
+    // org number (YYMMDD-XXXX). Issued receipts still omit that number.
     //
     // Collection: counters
     // Server only. Holds the invoice sequence.
@@ -206,12 +227,12 @@ service cloud.firestore {
 
     function omitsServerPaymentFields() {
       return !request.resource.data.keys().hasAny([
-        'paymentStatus', 'paymentIntentId', 'paidAt', 'payoutStatus', 'transferId', 'offerId', 'workerId', 'amountOre', 'feeOre', 'workOre', 'currency', 'refundedOre', 'disputeId', 'disputeStatus', 'cancelledBy', 'cancelReason', 'cancelledAt'
+        'paymentStatus', 'paymentIntentId', 'paidAt', 'payoutStatus', 'transferId', 'offerId', 'workerId', 'amountOre', 'feeOre', 'workOre', 'currency', 'refundedOre', 'disputeId', 'disputeStatus', 'cancelledBy', 'cancelReason', 'cancelledAt', 'workerLat', 'workerLng', 'workerEtaMin'
       ]);
     }
 
     function omitsStripeAccountFields() {
-      return !request.resource.data.keys().hasAny(['stripeAccountId', 'stripeOnboardingStatus']);
+      return !request.resource.data.keys().hasAny(['stripeAccountId', 'stripeOnboardingStatus', 'stripeEntityType']);
     }
 
     function omitsAdminUserFields() {
@@ -221,8 +242,25 @@ service cloud.firestore {
       ]);
     }
 
+    // Identity fields written only by the BankID API with the Admin SDK.
+    function serverIdentityFields() {
+      return ['idVerified', 'idMethod', 'idStatus', 'stripeVerificationSessionId', 'verifiedName', 'verifiedNameSource', 'idVerifiedAt', 'personnummerHash',
+        'ageBand', 'dob', 'guardian', 'youthApproval', 'guardianApproval', 'dac7Status', 'fSkattStatus'];
+    }
+
+    function omitsServerIdentityFields() {
+      return !request.resource.data.keys().hasAny(serverIdentityFields());
+    }
+
+    // Plaintext personnummer is no longer accepted from the browser. A legacy value may stay
+    // untouched or be removed, never added or changed.
+    function nationalIdOnlyRemoved() {
+      return !('nationalId' in request.resource.data) ||
+        (('nationalId' in resource.data) && request.resource.data.nationalId == resource.data.nationalId);
+    }
+
     function isPaymentStatus(value) {
-      return value in ['requires_payment', 'processing', 'succeeded', 'failed', 'canceled', 'refunded', 'partially_refunded', 'disputed'];
+      return value in ['requires_payment', 'processing', 'succeeded', 'failed', 'canceled', 'refunded', 'partially_refunded', 'disputed', 'dispute_lost'];
     }
 
     function isAdmin() {
@@ -238,7 +276,8 @@ service cloud.firestore {
     }
 
     function isPayoutStatus(value) {
-      return value in ['none', 'scheduled', 'paid', 'failed'];
+      // on_hold / awaiting_customer are written by the VE-4 payout + completion API (server only).
+      return value in ['none', 'scheduled', 'paid', 'failed', 'on_hold', 'awaiting_customer'];
     }
 
     function isCallStatus(status) {
@@ -270,7 +309,8 @@ service cloud.firestore {
     }
 
     function isDemoCallRead() {
-      return resource.data.demo == true &&
+      return isAuthenticated() &&
+        resource.data.demo == true &&
         resource.data.callerId is string &&
         resource.data.calleeId is string &&
         ((resource.data.callerId == 'demo-customer' && resource.data.calleeId == 'demo-worker') ||
@@ -341,16 +381,16 @@ service cloud.firestore {
     }
 
     function canTouchCall() {
-      return isAuthenticated() &&
+      return isAuthenticated() && (
         (parentCall().callerId == request.auth.uid || parentCall().calleeId == request.auth.uid) ||
         (parentCall().demo == true &&
           ((parentCall().callerId == 'demo-customer' && parentCall().calleeId == 'demo-worker') ||
-           (parentCall().callerId == 'demo-worker' && parentCall().calleeId == 'demo-customer')));
+           (parentCall().callerId == 'demo-worker' && parentCall().calleeId == 'demo-customer'))));
     }
 
     function isValidUser(data) {
       return hasRequiredFields(['uid', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'nationalId', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'emailLower', 'phoneE164', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'companyForm', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'stripeVerificationSessionId', 'verifiedName', 'verifiedNameSource', 'firstName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'guardian', 'youthApproval', 'guardianApproval', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'termsVersion', 'termsAcceptedAt', 'createdAt', 'updatedAt']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         isValidTimestamp(data.createdAt) &&
@@ -359,9 +399,14 @@ service cloud.firestore {
         (!('email' in data) || data.email == '' || isValidEmail(data.email)) &&
         isValidOptionalString(data, 'phone', 0, 32) &&
         isValidOptionalString(data, 'displayName', 1, 80) &&
+        isValidOptionalString(data, 'firstName', 1, 40) &&
+        isValidOptionalString(data, 'termsVersion', 1, 20) &&
+        (!('termsAcceptedAt' in data) || isValidTimestamp(data.termsAcceptedAt)) &&
         (!('accountType' in data) || data.accountType in ['private', 'business']) &&
         isValidOptionalString(data, 'orgNumber', 0, 32) &&
+        (!('companyForm' in data) || data.companyForm in ['aktiebolag', 'enskild_firma', 'handelsbolag', 'kommanditbolag', 'ekonomisk_forening']) &&
         isValidOptionalString(data, 'nationalId', 0, 32) &&
+        (!('fSkatt' in data) || data.fSkatt is bool) &&
         isValidOptionalString(data, 'stripeAccountId', 1, 64) &&
         (!('stripeOnboardingStatus' in data) || data.stripeOnboardingStatus in ['none', 'pending', 'complete']) &&
         (!('status' in data) || data.status in ['active', 'suspended', 'blocked']) &&
@@ -369,12 +414,129 @@ service cloud.firestore {
         isValidOptionalString(data, 'stripeAccountState', 0, 40) &&
         isValidOptionalString(data, 'idMethod', 0, 20) &&
         (!('idVerified' in data) || data.idVerified is bool) &&
+        // Server-only (serverIdentityFields): Stripe Identity also writes processing/failed/error codes.
+        (!('idStatus' in data) || (data.idStatus is string && data.idStatus.size() <= 40)) &&
+        isValidOptionalString(data, 'stripeVerificationSessionId', 1, 255) &&
+        isValidOptionalString(data, 'verifiedName', 1, 80) &&
+        isValidOptionalString(data, 'personnummerHash', 64, 64) &&
+        (!('ageBand' in data) || data.ageBand in ['adult', 'youth_16_17', 'minor_13_15', 'under_13']) &&
         (!('disabledAt' in data) || isValidTimestamp(data.disabledAt)) &&
         (!('stripeRequirements' in data) || data.stripeRequirements is list);
     }
 
+    // ---- Public names. publicIdentity/{uid} is written by velio-api only (Admin SDK). ----
+    function publicIdentityDoc(uid) {
+      return get(/databases/$(database)/documents/publicIdentity/$(uid)).data;
+    }
+
+    function hasPublicIdentity() {
+      return exists(/databases/$(database)/documents/publicIdentity/$(request.auth.uid));
+    }
+
+    // A client can only carry the server-set public name: "Anna S." (or the company name for a legal entity).
+    function carriesPublicName(name) {
+      return hasPublicIdentity() && name == publicIdentityDoc(request.auth.uid).publicName;
+    }
+
+    // Finished ID check (Stripe Identity, or BankID when switched on), set server-side on users/{uid}.
+    function isIdVerified() {
+      let user = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return user.get('idVerified', false) == true && user.get('idMethod', '') in ['stripe_identity', 'bankid'];
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Youth helpers (decided 2026-12-17): helpers are at least 16. 16-17 ("Ung hjälpare") need a
+    // guardian's approval (users/{uid}.youthApproval.status == 'approved', written only by velio-api)
+    // and may only take light daytime tasks: no work 22:00-06:00, at most 8 h per job.
+    // Keep in sync with stripe-api/lib/youth.js and src/lib/velio/youth.ts (tests/youth-policy.test.mjs).
+    // users/{uid}.dob (server-set, "YYYY-MM-DD") wins over the stored ageBand, so birthdays count.
+    // ---------------------------------------------------------------------------------------------
+    function userData(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function hasDob(u) {
+      return u.get('dob', '') is string && u.get('dob', '').matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    // True from the day the person turns `years` (UTC date; 29 Feb birthdays count from 1 March).
+    function reachedAge(dob, years) {
+      let parts = dob.split('-');
+      let m = int(parts[1]);
+      let d = int(parts[2]);
+      return request.time >= ((m == 2 && d == 29)
+        ? timestamp.date(int(parts[0]) + years, 3, 1)
+        : timestamp.date(int(parts[0]) + years, m, d));
+    }
+
+    // 'adult' | 'youth' | 'too_young' | 'unknown' (unknown = no birth date on file; treated as before).
+    function helperAgeOf(u) {
+      return hasDob(u)
+        ? (reachedAge(u.dob, 18) ? 'adult' : (reachedAge(u.dob, 16) ? 'youth' : 'too_young'))
+        : (u.get('ageBand', '') == 'youth_16_17' ? 'youth'
+          : (u.get('ageBand', '') in ['minor_13_15', 'under_13'] ? 'too_young' : 'unknown'));
+    }
+
+    // Under 16 never; 16-17 only with the guardian's approval.
+    function helperMayWork(uid) {
+      return mayWorkAs(userData(uid));
+    }
+
+    function mayWorkAs(u) {
+      return mayWorkAtAge(u, helperAgeOf(u));
+    }
+
+    function mayWorkAtAge(u, age) {
+      return age != 'too_young' &&
+        (age != 'youth' || u.get('youthApproval', {}).get('status', '') == 'approved');
+    }
+
+    // Light daytime tasks for 16-17: category allowlist minus risky subcategories, no clock time
+    // between 22:00 and 05:59 in the time label, at most 8 estimated hours.
+    function youthJobAllowed(job) {
+      return youthServiceAllowed(job.get('schedule', {}).get('serviceId', ''), job.get('schedule', {}).get('subcategoryId', '')) &&
+        !youthNightTime(job.get('schedule', {}).get('when', '')) &&
+        job.get('estHours', 0) <= 8;
+    }
+
+    function youthServiceAllowed(svc, sub) {
+      return (svc + ':' + sub) in ['rep:cykel'] ||
+        (svc in ['handla', 'stad', 'trad', 'mon', 'oms', 'til', 'it'] &&
+         !((svc + ':' + sub) in ['stad:fonsterputs', 'stad:ugn-kok', 'trad:beskarning', 'trad:anlaggning', 'trad:hack', 'mon:hanga-tv', 'oms:hamtning', 'til:sasong-stangning']));
+    }
+
+    function youthNightTime(when) {
+      return when is string && when.matches('(.*[^0-9])?(2[2-3]|0?[0-5])[:.][0-5][0-9]([^0-9].*)?');
+    }
+
+    function helperMayTakeJob(uid, job) {
+      return mayTakeJobAs(userData(uid), job);
+    }
+
+    function mayTakeJobAs(u, job) {
+      return mayTakeJobAtAge(u, helperAgeOf(u), job);
+    }
+
+    function mayTakeJobAtAge(u, age, job) {
+      return mayWorkAtAge(u, age) && (age != 'youth' || youthJobAllowed(job));
+    }
+
+    // Cheap check for the job update path, which is close to the 1000-expression limit: a helper
+    // whose age band says under 18 needs the guardian's approval. The job type limits are enforced
+    // when the offer is created (above) and again by velio-api before payment.
+    function helperMayBeAssigned(uid) {
+      return !(userData(uid).get('ageBand', '') in ['minor_13_15', 'under_13']) &&
+        (userData(uid).get('ageBand', '') != 'youth_16_17' || userData(uid).get('youthApproval', {}).get('status', '') == 'approved');
+    }
+
+    // Publishing as a worker needs the ID check (and the youth rules above). Unpublished drafts do not.
+    function mayPublish(data) {
+      return data.published != true || (isIdVerified() && helperMayWork(request.auth.uid));
+    }
+
     function isValidProfile(data) {
       return hasRequiredFields(['uid', 'displayName', 'published', 'createdAt', 'updatedAt']) &&
+        carriesPublicName(data.displayName) && mayPublish(data) &&
         hasOnlyAllowedFields(['uid', 'displayName', 'photoURL', 'bio', 'categories', 'city', 'published', 'createdAt', 'updatedAt', 'rating', 'reviewCount']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
@@ -394,6 +556,7 @@ service cloud.firestore {
 
     function isValidProfileUpdate(data) {
       return hasRequiredFields(['uid', 'displayName', 'published', 'createdAt', 'updatedAt']) &&
+        carriesPublicName(data.displayName) && mayPublish(data) &&
         hasOnlyAllowedFields(['uid', 'displayName', 'photoURL', 'bio', 'categories', 'city', 'published', 'createdAt', 'updatedAt', 'rating', 'reviewCount']) &&
         data.uid is string &&
         data.displayName is string &&
@@ -411,29 +574,79 @@ service cloud.firestore {
 
     function isValidBusiness(data) {
       return hasRequiredFields(['uid', 'companyName', 'published', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['uid', 'companyName', 'description', 'services', 'serviceArea', 'photoURL', 'published', 'createdAt', 'updatedAt']) &&
+        carriesPublicName(data.companyName) && mayPublish(data) &&
+        hasOnlyAllowedFields(['uid', 'companyName', 'companyForm', 'description', 'services', 'serviceArea', 'photoURL', 'published', 'profileVisibility', 'createdAt', 'updatedAt', 'lat', 'lng', 'radiusKm', 'idVerified']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         data.companyName is string &&
         data.companyName.size() >= 1 &&
         data.companyName.size() <= 120 &&
+        (!('companyForm' in data) || data.companyForm in ['aktiebolag', 'enskild_firma', 'handelsbolag', 'kommanditbolag', 'ekonomisk_forening']) &&
         data.published is bool &&
+        (!('profileVisibility' in data) || data.profileVisibility in ['public', 'private']) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt) &&
         isValidOptionalString(data, 'description', 0, 4000) &&
         isValidOptionalString(data, 'serviceArea', 0, 120) &&
         isValidOptionalUrl(data, 'photoURL') &&
-        (!('services' in data) || isStringList(data.services, 30, 80));
+        (!('services' in data) || isStringList(data.services, 30, 80)) &&
+        (!('idVerified' in data) || data.idVerified is bool) &&
+        isValidPublicGeo(data);
+    }
+
+    // Approximate public position (the client snaps it to a ~500 m grid) and travel radius.
+    function isValidPublicGeo(data) {
+      return (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90)) &&
+        (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180)) &&
+        (!('radiusKm' in data) || (data.radiusKm is number && data.radiusKm > 0 && data.radiusKm <= 500));
+    }
+
+    // Public job circle: ~500 m grid position and a fixed 500 m radius.
+    function isValidFuzzGeo(data) {
+      return (!('fuzzLat' in data) || (data.fuzzLat is number && data.fuzzLat >= -90 && data.fuzzLat <= 90)) &&
+        (!('fuzzLng' in data) || (data.fuzzLng is number && data.fuzzLng >= -180 && data.fuzzLng <= 180)) &&
+        (!('fuzzRadiusM' in data) || (data.fuzzRadiusM is number && data.fuzzRadiusM >= 500 && data.fuzzRadiusM <= 5000));
+    }
+
+    // Exact address and live GPS never go on the public job. Legacy values may stay or be removed.
+    function legacyPrivateFields() {
+      return ['locationLabel', 'workerLat', 'workerLng', 'workerEtaMin'];
+    }
+
+    function addsNoPrivateJobFields() {
+      return (!('locationLabel' in request.resource.data) || (('locationLabel' in resource.data) && request.resource.data.locationLabel == resource.data.locationLabel)) &&
+        (!('workerLat' in request.resource.data) || (('workerLat' in resource.data) && request.resource.data.workerLat == resource.data.workerLat)) &&
+        (!('workerLng' in request.resource.data) || (('workerLng' in resource.data) && request.resource.data.workerLng == resource.data.workerLng)) &&
+        (!('workerEtaMin' in request.resource.data) || (('workerEtaMin' in resource.data) && request.resource.data.workerEtaMin == resource.data.workerEtaMin));
+    }
+
+    // Compressed JPEG data URL kept inside Firestore while Cloud Storage is off (Spark plan).
+    function isPhotoData(value) {
+      return value is string && value.size() <= 150000 && value.matches('^data:image/(jpeg|png|webp);base64,.*');
+    }
+
+    function isValidPhotos(data) {
+      return hasRequiredFields(['uid', 'updatedAt']) &&
+        hasOnlyAllowedFields(['uid', 'avatar', 'work', 'updatedAt']) &&
+        data.uid == request.auth.uid &&
+        isValidTimestamp(data.updatedAt) &&
+        (!('avatar' in data) || data.avatar == null || isPhotoData(data.avatar)) &&
+        (!('work' in data) || (data.work is list && data.work.size() <= 4 &&
+          (data.work.size() < 1 || isPhotoData(data.work[0])) &&
+          (data.work.size() < 2 || isPhotoData(data.work[1])) &&
+          (data.work.size() < 3 || isPhotoData(data.work[2])) &&
+          (data.work.size() < 4 || isPhotoData(data.work[3]))));
     }
 
     function isValidBusinessUpdate(data) {
       return isValidBusiness(data) &&
-        areImmutableFieldsUnchanged(['uid', 'createdAt']);
+        // idVerified is the public BankID badge, written only by the BankID API (Admin SDK).
+        areImmutableFieldsUnchanged(['uid', 'createdAt', 'idVerified']);
     }
 
     function isValidJob(data) {
       return hasRequiredFields(['ownerId', 'title', 'category', 'status', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['ownerId', 'title', 'category', 'description', 'locationLabel', 'schedule', 'budget', 'status', 'completedAt', 'paymentStatus', 'paymentIntentId', 'paidAt', 'payoutStatus', 'transferId', 'offerId', 'workerId', 'amountOre', 'feeOre', 'workOre', 'currency', 'refundedOre', 'disputeId', 'disputeStatus', 'cancelledBy', 'cancelReason', 'cancelledAt', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(['ownerId', 'title', 'category', 'description', 'locationLabel', 'areaLabel', 'fuzzLat', 'fuzzLng', 'fuzzRadiusM', 'lat', 'lng', 'schedule', 'budget', 'price', 'priceType', 'estHours', 'status', 'completedAt', 'paymentStatus', 'paymentIntentId', 'paidAt', 'payoutStatus', 'transferId', 'offerId', 'workerId', 'amountOre', 'feeOre', 'workOre', 'currency', 'refundedOre', 'disputeId', 'disputeStatus', 'cancelledBy', 'cancelReason', 'cancelledAt', 'workerLat', 'workerLng', 'workerEtaMin', 'createdAt', 'updatedAt']) &&
         data.ownerId is string &&
         data.title is string &&
         data.title.size() >= 1 &&
@@ -441,13 +654,19 @@ service cloud.firestore {
         data.category is string &&
         data.category.size() >= 1 &&
         data.category.size() <= 80 &&
-        data.status in ['open', 'assigned', 'completed', 'cancelled'] &&
+        data.status in ['open', 'assigned', 'worker_completed', 'completed', 'cancelled'] &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt) &&
         isValidOptionalString(data, 'description', 0, 8000) &&
         isValidOptionalString(data, 'locationLabel', 0, 200) &&
+        isValidOptionalString(data, 'areaLabel', 0, 80) &&
+        isValidPublicGeo(data) &&
+        isValidFuzzGeo(data) &&
         (!('schedule' in data) || data.schedule is map) &&
         (!('budget' in data) || (data.budget is number && data.budget >= 0)) &&
+        (!('priceType' in data) || data.priceType in ['quote', 'budget', 'fixed', 'hourly']) &&
+        (!('price' in data) || (data.price is number && data.price >= 0 && data.price <= 1000000)) &&
+        (!('estHours' in data) || (data.estHours is number && data.estHours > 0 && data.estHours <= 1000)) &&
         (!('completedAt' in data) || isValidTimestamp(data.completedAt)) &&
         (!('paymentStatus' in data) || isPaymentStatus(data.paymentStatus)) &&
         isValidOptionalString(data, 'paymentIntentId', 1, 128) &&
@@ -463,9 +682,33 @@ service cloud.firestore {
         isValidOptionalString(data, 'currency', 3, 3) &&
         isValidOptionalString(data, 'disputeId', 1, 128) &&
         isValidOptionalString(data, 'disputeStatus', 0, 40) &&
-        isValidOptionalString(data, 'cancelledBy', 0, 20) &&
+        isValidOptionalString(data, 'cancelledBy', 0, 128) &&
         isValidOptionalString(data, 'cancelReason', 0, 500) &&
-        (!('cancelledAt' in data) || isValidTimestamp(data.cancelledAt));
+        (!('cancelledAt' in data) || isValidTimestamp(data.cancelledAt)) &&
+        (!('workerLat' in data) || data.workerLat is number) &&
+        (!('workerLng' in data) || data.workerLng is number) &&
+        (!('workerEtaMin' in data) || (data.workerEtaMin is number && data.workerEtaMin >= 0 && data.workerEtaMin <= 240));
+    }
+
+    function offerJobFreeFor(jobId, workerId) {
+      let job = get(/databases/$(database)/documents/jobs/$(jobId)).data;
+      return job.status == 'open' || job.get('workerId', '') == workerId;
+    }
+
+    function offerStatusChangeOk() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status']) ||
+        (
+          request.auth.uid == resource.data.ownerId &&
+          resource.data.status == 'pending' &&
+          request.resource.data.status == 'withdrawn'
+        ) ||
+        (
+          request.auth.uid == resource.data.jobOwnerId &&
+          resource.data.status == 'pending' &&
+          request.resource.data.status in ['accepted', 'declined'] &&
+          // Accepting needs a job that is still open, or one this worker already holds (payment came first).
+          (request.resource.data.status == 'declined' || offerJobFreeFor(resource.data.jobId, resource.data.ownerId))
+        );
     }
 
     function isValidOffer(data) {
@@ -487,6 +730,22 @@ service cloud.firestore {
         (!('paidAt' in data) || isValidTimestamp(data.paidAt));
     }
 
+    // Blocking: blocks/{blockerId}_{blockedId}. A block stops the blocked person from starting a chat with, messaging,
+    // or sending offers to the blocker (and the blocker's own app hides them). The rule looks the block up by id, so
+    // nobody can read who blocked them.
+    function blockExists(blockerId, blockedId) {
+      return exists(/databases/$(database)/documents/blocks/$(blockerId + '_' + blockedId));
+    }
+
+    function blockedBetween(a, b) {
+      return blockExists(a, b) || blockExists(b, a);
+    }
+
+    function chatPeerOf(chatId) {
+      let ids = get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
+      return ids[0] == request.auth.uid ? ids[1] : ids[0];
+    }
+
     function isValidChat(data) {
       return hasRequiredFields(['participantIds', 'createdAt']) &&
         hasOnlyAllowedFields(['participantIds', 'jobId', 'createdAt', 'updatedAt']) &&
@@ -499,21 +758,229 @@ service cloud.firestore {
         (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
     }
 
+    // New chats: exactly the caller and one other real account. A jobId must point at a job
+    // one of the two owns or works on. Direct chats from a helper profile need no job.
+    function isKnownAccount(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid)) ||
+        exists(/databases/$(database)/documents/businesses/$(uid)) ||
+        exists(/databases/$(database)/documents/profiles/$(uid));
+    }
+
+    function chatJobOk(data, peer) {
+      return !('jobId' in data) || (
+        exists(/databases/$(database)/documents/jobs/$(data.jobId)) &&
+        (get(/databases/$(database)/documents/jobs/$(data.jobId)).data.ownerId in [request.auth.uid, peer])
+      );
+    }
+
+    // A worker whose profile is private cannot be contacted through a new direct chat.
+    // (Chats about a job, and chats that already exist, are not affected.)
+    function isPrivateWorker(uid) {
+      return exists(/databases/$(database)/documents/businesses/$(uid)) &&
+        get(/databases/$(database)/documents/businesses/$(uid)).data.get('profileVisibility', 'public') == 'private';
+    }
+
+    function isValidNewChat(data) {
+      return isValidChat(data) &&
+        data.participantIds.size() == 2 &&
+        !blockedBetween(request.auth.uid, data.participantIds[0] == request.auth.uid ? data.participantIds[1] : data.participantIds[0]) &&
+        data.participantIds[0] is string &&
+        data.participantIds[1] is string &&
+        data.participantIds[0] != data.participantIds[1] &&
+        isKnownAccount(data.participantIds[0] == request.auth.uid ? data.participantIds[1] : data.participantIds[0]) &&
+        (('jobId' in data) || !isPrivateWorker(data.participantIds[0] == request.auth.uid ? data.participantIds[1] : data.participantIds[0])) &&
+        chatJobOk(data, data.participantIds[0] == request.auth.uid ? data.participantIds[1] : data.participantIds[0]);
+    }
+
     function isChatParticipant() {
       return isAuthenticated() &&
         resource.data.keys().hasAny(['participantIds']) &&
         request.auth.uid in resource.data.participantIds;
     }
 
-    function isValidMessage(data) {
+    function isTextMessage(data) {
       return hasRequiredFields(['senderId', 'text', 'createdAt']) &&
-        hasOnlyAllowedFields(['senderId', 'text', 'createdAt']) &&
-        data.senderId is string &&
+        hasOnlyAllowedFields(['senderId', 'text', 'createdAt', 'jobId']) &&
         data.senderId == request.auth.uid &&
         data.text is string &&
         data.text.size() >= 1 &&
         data.text.size() <= 4000 &&
+        isValidOptionalString(data, 'jobId', 1, 128) &&
         isValidTimestamp(data.createdAt);
+    }
+
+    function isShort(data, field, max) {
+      return data[field] is string && data[field].size() >= 1 && data[field].size() <= max;
+    }
+
+    function isTimeConfirmation(data) {
+      return hasRequiredFields(['senderId', 'type', 'date', 'time', 'place', 'service', 'status', 'createdAt']) &&
+        hasOnlyAllowedFields(['senderId', 'type', 'date', 'time', 'place', 'service', 'status', 'createdAt', 'jobId']) &&
+        data.senderId == request.auth.uid &&
+        data.type == 'time_confirmation' &&
+        data.status == 'waiting' &&
+        isShort(data, 'date', 40) &&
+        data.time is string && data.time.matches('^[0-2][0-9]:[0-5][0-9]$') &&
+        isShort(data, 'place', 200) &&
+        isShort(data, 'service', 80) &&
+        isValidOptionalString(data, 'jobId', 1, 128) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isFinalPrice(data) {
+      return hasRequiredFields(['senderId', 'type', 'service', 'amount', 'when', 'place', 'status', 'createdAt']) &&
+        hasOnlyAllowedFields(['senderId', 'type', 'service', 'amount', 'when', 'place', 'hours', 'rate', 'status', 'createdAt', 'jobId']) &&
+        data.senderId == request.auth.uid &&
+        data.type == 'final_price' &&
+        data.status == 'waiting' &&
+        isShort(data, 'service', 80) &&
+        data.amount is number && data.amount >= 1 && data.amount <= 1000000 &&
+        data.when is string && data.when.size() <= 80 &&
+        data.place is string && data.place.size() <= 200 &&
+        (!('hours' in data) || (data.hours is number && data.hours > 0 && data.hours <= 1000)) &&
+        (!('rate' in data) || (data.rate is number && data.rate >= 1 && data.rate <= 1000000)) &&
+        isValidOptionalString(data, 'jobId', 1, 128) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isOnTheWay(data) {
+      return hasRequiredFields(['senderId', 'type', 'place', 'etaMin', 'approximate', 'status', 'createdAt']) &&
+        hasOnlyAllowedFields(['senderId', 'type', 'place', 'etaMin', 'etaMax', 'distanceM', 'approximate', 'status', 'createdAt', 'jobId']) &&
+        data.senderId == request.auth.uid &&
+        data.type == 'on_the_way' &&
+        data.status == 'enroute' &&
+        data.approximate is bool &&
+        data.place is string && data.place.size() <= 200 &&
+        data.etaMin is number && data.etaMin >= 0 && data.etaMin <= 240 &&
+        (!('etaMax' in data) || (data.etaMax is number && data.etaMax >= 0 && data.etaMax <= 240)) &&
+        (!('distanceM' in data) || (data.distanceM is number && data.distanceM >= 0)) &&
+        isValidOptionalString(data, 'jobId', 1, 128) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isBookingChange(data) {
+      return hasRequiredFields(['senderId', 'type', 'date', 'time', 'place', 'service', 'status', 'createdAt']) &&
+        hasOnlyAllowedFields(['senderId', 'type', 'date', 'time', 'place', 'description', 'service', 'status', 'createdAt', 'jobId']) &&
+        data.senderId == request.auth.uid &&
+        data.type == 'booking_change' &&
+        data.status == 'pending' &&
+        isShort(data, 'date', 40) &&
+        data.time is string && data.time.matches('^[0-2][0-9]:[0-5][0-9]$') &&
+        data.place is string && data.place.size() <= 200 &&
+        isShort(data, 'service', 80) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
+        isValidOptionalString(data, 'jobId', 1, 128) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidMessage(data) {
+      return isTextMessage(data) || isTimeConfirmation(data) || isFinalPrice(data) || isOnTheWay(data) || isBookingChange(data);
+    }
+
+    function isChatMember(chatId) {
+      return isAuthenticated() &&
+        request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
+    }
+
+    function canConfirmTime() {
+      return resource.data.type == 'time_confirmation' &&
+        resource.data.status == 'waiting' &&
+        request.resource.data.status == 'confirmed' &&
+        request.auth.uid != resource.data.senderId &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+    }
+
+    // A price card is paid when the job it belongs to is paid: the job named on the message itself
+    // (a chat can hold several jobs), else the job the chat was created for. The job must belong to this chat.
+    function chatJobPaid(chatId) {
+      let chat = get(/databases/$(database)/documents/chats/$(chatId)).data;
+      let jobId = ('jobId' in resource.data) ? resource.data.jobId : (('jobId' in chat) ? chat.jobId : '');
+      return jobId != '' &&
+        exists(/databases/$(database)/documents/jobs/$(jobId)) &&
+        get(/databases/$(database)/documents/jobs/$(jobId)).data.ownerId in chat.participantIds &&
+        get(/databases/$(database)/documents/jobs/$(jobId)).data.get('paymentStatus', '') == 'succeeded';
+    }
+
+    function canMarkPaid(chatId) {
+      return chatJobPaid(chatId) &&
+        resource.data.type == 'final_price' &&
+        resource.data.status == 'waiting' &&
+        request.resource.data.status == 'paid' &&
+        request.auth.uid != resource.data.senderId &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+    }
+
+    function canAnswerBookingChange() {
+      return resource.data.type == 'booking_change' &&
+        resource.data.status == 'pending' &&
+        request.resource.data.status in ['accepted', 'declined'] &&
+        request.auth.uid != resource.data.senderId &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+    }
+
+    function canUpdateEnroute() {
+      return resource.data.type == 'on_the_way' &&
+        resource.data.senderId == request.auth.uid &&
+        resource.data.status == 'enroute' &&
+        request.resource.data.type == 'on_the_way' &&
+        request.resource.data.senderId == resource.data.senderId &&
+        request.resource.data.status in ['enroute', 'arrived'] &&
+        request.resource.data.etaMin is number &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['etaMin', 'etaMax', 'distanceM', 'lat', 'lng', 'jobLat', 'jobLng', 'status', 'approximate']) &&
+        // Old cards may still carry coordinates; they can only be removed, never added or moved.
+        !request.resource.data.keys().hasAny(['lat', 'lng', 'jobLat', 'jobLng']);
+    }
+
+    // ---- Edit / unsend own plain text messages (like iMessage) ----
+    // Edit: within 15 minutes of the server send time, at most 5 edits. Unsend: within 2 minutes.
+    // Enforced here on the server clock (request.time vs the stored createdAt), so old app versions or
+    // a modified client cannot edit or unsend outside the limits. Cards (type field, VELIO_CARD: text,
+    // legacy card texts, missed calls) are never editable or unsendable.
+    function ownPlainText() {
+      return resource.data.senderId == request.auth.uid &&
+        !('type' in resource.data) &&
+        resource.data.get('unsent', false) == false &&
+        resource.data.createdAt is timestamp &&
+        resource.data.text is string &&
+        !resource.data.text.matches('VELIO_CARD:(.|\n)*') &&
+        resource.data.text != 'Missat samtal' &&
+        !resource.data.text.matches('Uppdraget är avbokat(.|\n)*') &&
+        !resource.data.text.matches('Slutpris:(.|\n)*') &&
+        !resource.data.text.matches('Tack, jag har skickat min tidsbekräftelse(.|\n)*');
+    }
+
+    function withinSinceSent(minutes) {
+      return request.time <= resource.data.createdAt + duration.value(minutes, 'm');
+    }
+
+    function canEditOwnText() {
+      let before = resource.data;
+      let after = request.resource.data;
+      let count = before.get('editCount', 0);
+      let history = before.get('history', []);
+      return ownPlainText() &&
+        withinSinceSent(15) &&
+        count is int && count >= 0 && count < 5 &&
+        after.diff(before).affectedKeys().hasOnly(['text', 'editCount', 'editedAt', 'history']) &&
+        after.diff(before).affectedKeys().hasAll(['text', 'editCount', 'editedAt', 'history']) &&
+        after.text is string && after.text.size() >= 1 && after.text.size() <= 4000 &&
+        after.text != before.text &&
+        !after.text.matches('VELIO_CARD:(.|\n)*') &&
+        after.editCount == count + 1 &&
+        after.editedAt == request.time &&
+        history is list &&
+        after.history == history.concat([before.text]);
+    }
+
+    function canUnsendOwnText() {
+      let after = request.resource.data;
+      return ownPlainText() &&
+        withinSinceSent(2) &&
+        after.diff(resource.data).affectedKeys().hasOnly(['text', 'history', 'unsent', 'unsentAt']) &&
+        !('text' in after) &&
+        !('history' in after) &&
+        after.unsent == true &&
+        after.unsentAt == request.time;
     }
 
     function isValidAddress(data) {
@@ -547,10 +1014,55 @@ service cloud.firestore {
         request.resource.data.uid == userId &&
         isValidUser(request.resource.data) &&
         omitsStripeAccountFields() &&
-        omitsAdminUserFields();
+        omitsAdminUserFields() &&
+        omitsServerIdentityFields() &&
+        !('nationalId' in request.resource.data);
       allow update: if isOwner(userId) &&
         isValidUser(request.resource.data) &&
-        areImmutableFieldsUnchanged(['uid', 'createdAt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'emailLower', 'phoneE164']);
+        nationalIdOnlyRemoved() &&
+        areImmutableFieldsUnchanged(['uid', 'createdAt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'emailLower', 'phoneE164']) &&
+        areImmutableFieldsUnchanged(serverIdentityFields());
+    }
+
+    // Senaste addresses: users/{userId}/private/recentAddresses. Only the owner reads or writes.
+    // Fields: ownerId (== userId), items (list <= 10 of {line, usedAt, lat?, lng?}), dismissed (list <= 60), updatedAt.
+    match /users/{userId}/private/{docId} {
+      allow read, delete: if docId == 'recentAddresses' && isOwner(userId);
+      allow create, update: if docId == 'recentAddresses' &&
+        isOwner(userId) &&
+        request.resource.data.keys().hasOnly(['ownerId', 'items', 'dismissed', 'updatedAt']) &&
+        request.resource.data.ownerId == userId &&
+        request.resource.data.items is list &&
+        request.resource.data.items.size() <= 10 &&
+        request.resource.data.dismissed is list &&
+        request.resource.data.dismissed.size() <= 60 &&
+        request.resource.data.updatedAt == request.time;
+    }
+
+    // BankID results: encrypted personnummer, lookup hash, birth date, sessions.
+    // Firebase Admin SDK only. No client may read or write.
+    match /identityPrivate/{userId} {
+      allow read, write: if false;
+    }
+
+    match /identityLookup/{hash} {
+      allow read, write: if false;
+    }
+
+    match /identitySessions/{userId} {
+      allow read, write: if false;
+    }
+
+    // When the customer releases a payout. Written only by the payments API.
+    match /payoutHolds/{jobId} {
+      allow read, write: if false;
+    }
+
+    // What other people may see of an account: shortName, verified badge, member since, completed jobs, rating.
+    // Written only by velio-api. Signed-in users read it; a company card (name + org nr) is public like the Bolagsverket record.
+    match /publicIdentity/{userId} {
+      allow read: if isAuthenticated() || resource.data.kind == 'company';
+      allow write: if false;
     }
 
     match /profiles/{userId} {
@@ -567,25 +1079,231 @@ service cloud.firestore {
       allow read: if (resource.data.published == true) || isOwner(userId) || isAdmin();
       allow create: if isOwner(userId) &&
         request.resource.data.uid == userId &&
-        isValidBusiness(request.resource.data);
+        isValidBusiness(request.resource.data) &&
+        !('idVerified' in request.resource.data);
       allow update: if isOwner(userId) &&
         isValidBusinessUpdate(request.resource.data);
       allow delete: if isOwner(userId);
     }
 
+    function canCancelJob() {
+      return resource.data.status in ['open', 'assigned'] &&
+        request.resource.data.status == 'cancelled' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledBy', 'cancelReason', 'cancelledAt', 'updatedAt']) &&
+        request.resource.data.cancelledBy == request.auth.uid &&
+        request.resource.data.cancelReason is string &&
+        request.resource.data.cancelReason.size() <= 500 &&
+        isValidTimestamp(request.resource.data.cancelledAt) &&
+        isValidTimestamp(request.resource.data.updatedAt) &&
+        (!('payoutStatus' in resource.data) || resource.data.payoutStatus == 'none' || resource.data.payoutStatus == '') &&
+        (!('transferId' in resource.data) || resource.data.transferId == '') &&
+        (!('paymentStatus' in resource.data) || resource.data.paymentStatus in ['requires_payment', 'processing', 'failed', 'canceled']) &&
+        (request.auth.uid == resource.data.ownerId ||
+          (('workerId' in resource.data) && resource.data.workerId == request.auth.uid));
+    }
+
+    function jobIsOpenForChange() {
+      return resource.data.status in ['open', 'assigned'] &&
+        (!('payoutStatus' in resource.data) || resource.data.payoutStatus == 'none' || resource.data.payoutStatus == '') &&
+        (!('transferId' in resource.data) || resource.data.transferId == '') &&
+        (!('paymentStatus' in resource.data) || resource.data.paymentStatus in ['requires_payment', 'processing', 'failed', 'canceled']);
+    }
+
+    // Owner edits of a job's content (schedule, description, and the price fields price,
+    // priceType, budget, estHours) need the job open for change. Price lock: once it is paid
+    // (succeeded, partially_refunded, disputed), paid out, or past open/assigned, the agreed price
+    // stays; the job can only grow through an approved Tilläggsbelopp (jobs/{id}/extraCharges).
+    // Kept to one jobIsOpenForChange() evaluation: the update rule is near the 1000-expression cap.
+    function ownerContentChangeAllowed(changed) {
+      return !changed.hasAny(['schedule', 'description', 'price', 'priceType', 'budget', 'estHours']) || jobIsOpenForChange();
+    }
+
+    function canApplyBookingChange() {
+      return jobIsOpenForChange() &&
+        request.resource.data.status == resource.data.status &&
+        (request.auth.uid == resource.data.ownerId || (('workerId' in resource.data) && resource.data.workerId == request.auth.uid)) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['schedule', 'locationLabel', 'areaLabel', 'fuzzLat', 'fuzzLng', 'fuzzRadiusM', 'description', 'updatedAt']) &&
+        addsNoPrivateJobFields() &&
+        request.resource.data.schedule is map &&
+        isValidTimestamp(request.resource.data.updatedAt) &&
+        (!request.resource.data.keys().hasAny(['description']) || (request.resource.data.description is string && request.resource.data.description.size() <= 8000));
+    }
+
+    // Live GPS lives in jobs/{id}/private/liveLocation. The assigned worker may only clear
+    // the legacy public copy.
+    function canClearLegacyWorkerLocation() {
+      return isAuthenticated() &&
+        resource.data.keys().hasAny(['workerId']) &&
+        resource.data.workerId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['workerLat', 'workerLng', 'workerEtaMin', 'updatedAt']) &&
+        isValidTimestamp(request.resource.data.updatedAt) &&
+        !request.resource.data.keys().hasAny(['workerLat', 'workerLng', 'workerEtaMin']);
+    }
+
+    function jobDoc(jobId) {
+      return get(/databases/$(database)/documents/jobs/$(jobId)).data;
+    }
+
+    function isJobOwner(jobId) {
+      return isAuthenticated() && jobDoc(jobId).ownerId == request.auth.uid;
+    }
+
+    function isAssignedWorker(jobId) {
+      return isAuthenticated() && jobDoc(jobId).get('workerId', '') == request.auth.uid;
+    }
+
+    // Booking confirmed: the owner accepted this worker (status assigned), the job is done,
+    // or the server captured the payment.
+    function jobIsBooked(jobId) {
+      return jobDoc(jobId).status in ['assigned', 'worker_completed', 'completed'] ||
+        jobDoc(jobId).get('paymentStatus', '') in ['succeeded', 'partially_refunded', 'disputed'];
+    }
+
+    function jobIsLive(jobId) {
+      return jobDoc(jobId).status == 'assigned';
+    }
+
+    function isValidJobAddress(data, jobId) {
+      return data.keys().hasAll(['ownerId', 'formattedAddress', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'formattedAddress', 'lat', 'lng', 'updatedAt']) &&
+        data.ownerId == jobDoc(jobId).ownerId &&
+        data.formattedAddress is string &&
+        data.formattedAddress.size() >= 1 &&
+        data.formattedAddress.size() <= 300 &&
+        (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90)) &&
+        (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180)) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLiveLocation(data) {
+      return data.keys().hasAll(['workerId', 'lat', 'lng', 'updatedAt']) &&
+        data.keys().hasOnly(['workerId', 'lat', 'lng', 'etaMin', 'jobLat', 'jobLng', 'updatedAt']) &&
+        data.workerId == request.auth.uid &&
+        data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+        data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+        (!('etaMin' in data) || (data.etaMin is number && data.etaMin >= 0 && data.etaMin <= 240)) &&
+        (!('jobLat' in data) || data.jobLat is number) &&
+        (!('jobLng' in data) || data.jobLng is number) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function jobDeletable() {
+      return (!('paymentStatus' in resource.data) || resource.data.paymentStatus in ['requires_payment', 'failed', 'canceled']) &&
+        (!('payoutStatus' in resource.data) || resource.data.payoutStatus in ['none', '']) &&
+        (!('transferId' in resource.data) || resource.data.transferId == '') &&
+        !('paidAt' in resource.data);
+    }
+
+    function workerIdOk() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['workerId']) ||
+        (
+          request.auth.uid == resource.data.ownerId &&
+          resource.data.status == 'open' &&
+          request.resource.data.status == 'assigned' &&
+          (!('workerId' in resource.data) || resource.data.workerId == '') &&
+          request.resource.data.workerId is string &&
+          request.resource.data.workerId.size() >= 1 &&
+          request.resource.data.workerId.size() <= 128 &&
+          request.resource.data.workerId != request.auth.uid &&
+          helperMayBeAssigned(request.resource.data.workerId)
+        );
+    }
+
+    // Tilläggsbelopp (jobs/{jobId}/extraCharges/{id}). The assigned worker asks for an extra
+    // amount on a paid, ongoing job; only the customer answers. Charge, payout and refund fields
+    // are written by the payments API only.
+    function isValidExtraCharge(data, jobId) {
+      let job = jobDoc(jobId);
+      return data.keys().hasAll(['jobId', 'workerId', 'customerId', 'amount', 'reason', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['jobId', 'workerId', 'customerId', 'amount', 'reason', 'status', 'createdAt']) &&
+        data.jobId == jobId &&
+        data.workerId == request.auth.uid &&
+        job.get('workerId', '') == request.auth.uid &&
+        data.customerId == job.ownerId &&
+        data.customerId != request.auth.uid &&
+        job.status == 'assigned' &&
+        job.get('paymentStatus', '') == 'succeeded' &&
+        job.get('transferId', '') == '' &&
+        data.amount is int && data.amount >= 1 && data.amount <= 100000 &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 200 &&
+        data.status == 'pending' &&
+        data.createdAt == request.time;
+    }
+
+    function canAnswerExtraCharge() {
+      return resource.data.customerId == request.auth.uid &&
+        resource.data.status == 'pending' &&
+        request.resource.data.status in ['approved', 'declined'] &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt']) &&
+        request.resource.data.decidedAt == request.time;
+    }
+
     match /jobs/{jobId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && accountIsOpen() &&
+      // A job is public to workers only while it is open. Once it is accepted (assigned) and through
+      // the work (worker_completed, completed, cancelled) only the customer, the assigned worker and
+      // admins can read it. Queries must carry the same filter: status == 'open', ownerId == uid or workerId == uid.
+      allow read: if isAuthenticated() && (
+        resource.data.status == 'open' ||
+        resource.data.ownerId == request.auth.uid ||
+        resource.data.get('workerId', '') == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isAuthenticated() && accountIsOpen() && isIdVerified() &&
         request.resource.data.ownerId == request.auth.uid &&
         isValidJob(request.resource.data) &&
-        omitsServerPaymentFields();
-      allow update: if isAuthenticated() &&
-        resource.data.ownerId == request.auth.uid &&
-        request.resource.data.ownerId == resource.data.ownerId &&
-        isValidJob(request.resource.data) &&
-        areImmutableFieldsUnchanged(['ownerId', 'createdAt', 'paymentStatus', 'paymentIntentId', 'paidAt', 'payoutStatus', 'transferId', 'offerId', 'workerId', 'amountOre', 'feeOre', 'workOre', 'currency', 'refundedOre', 'disputeId', 'disputeStatus']);
+        request.resource.data.status == 'open' &&
+        omitsServerPaymentFields() &&
+        !request.resource.data.keys().hasAny(legacyPrivateFields());
+      allow update: if isAuthenticated() && (
+        canCancelJob() ||
+        canClearLegacyWorkerLocation() ||
+        (canApplyBookingChange() && isValidJob(request.resource.data)) ||
+        (
+          resource.data.ownerId == request.auth.uid &&
+          request.resource.data.ownerId == resource.data.ownerId &&
+          isValidJob(request.resource.data) &&
+          addsNoPrivateJobFields() &&
+          // worker_completed starts the 48 h auto-release; only the payments API sets it.
+          !(resource.data.status != 'worker_completed' && request.resource.data.status == 'worker_completed') &&
+          !(resource.data.status != 'cancelled' && request.resource.data.status == 'cancelled') &&
+          ownerContentChangeAllowed(request.resource.data.diff(resource.data).affectedKeys()) &&
+          workerIdOk() &&
+          areImmutableFieldsUnchanged(['ownerId', 'createdAt', 'paymentStatus', 'paymentIntentId', 'paidAt', 'payoutStatus', 'transferId', 'offerId', 'amountOre', 'feeOre', 'workOre', 'currency', 'refundedOre', 'disputeId', 'disputeStatus'])
+        )
+      );
+      // A paid (or payout-started) job is kept for receipts, disputes and DAC7.
       allow delete: if isAuthenticated() &&
-        resource.data.ownerId == request.auth.uid;
+        resource.data.ownerId == request.auth.uid &&
+        jobDeletable();
+
+      // Exact street address + exact position. Owner always; worker after the booking is confirmed.
+      // Full legal names of both sides, written by velio-api when the booking is paid. Owner and booked worker only.
+      match /private/parties {
+        allow read: if isJobOwner(jobId) || (isAssignedWorker(jobId) && jobIsBooked(jobId));
+        allow write: if false;
+      }
+
+      match /private/address {
+        allow read: if isJobOwner(jobId) || (isAssignedWorker(jobId) && jobIsBooked(jobId));
+        allow create, update: if (isJobOwner(jobId) || (isAssignedWorker(jobId) && jobIsBooked(jobId))) &&
+          isValidJobAddress(request.resource.data, jobId);
+        allow delete: if isJobOwner(jobId);
+      }
+
+      match /extraCharges/{extraId} {
+        allow read: if isJobOwner(jobId) || isAssignedWorker(jobId);
+        allow create: if isAuthenticated() && accountIsOpen() && isValidExtraCharge(request.resource.data, jobId);
+        allow update: if isAuthenticated() && canAnswerExtraCharge();
+        allow delete: if false;
+      }
+
+      // Live worker GPS while the job is underway. Only the assigned worker writes it.
+      match /private/liveLocation {
+        allow read: if (isJobOwner(jobId) || isAssignedWorker(jobId)) && jobIsLive(jobId);
+        allow create, update: if isAssignedWorker(jobId) && jobIsLive(jobId) &&
+          isValidLiveLocation(request.resource.data);
+        allow delete: if isAssignedWorker(jobId) || isJobOwner(jobId);
+      }
     }
 
     match /offers/{offerId} {
@@ -596,22 +1314,26 @@ service cloud.firestore {
       allow create: if isAuthenticated() && accountIsOpen() &&
         request.resource.data.ownerId == request.auth.uid &&
         request.resource.data.jobOwnerId != request.auth.uid &&
+        !blockedBetween(request.auth.uid, request.resource.data.jobOwnerId) &&
         exists(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)) &&
         get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data.ownerId == request.resource.data.jobOwnerId &&
+        get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data.status == 'open' &&
+        helperMayTakeJob(request.auth.uid, get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data) &&
         isValidOffer(request.resource.data) &&
         omitsServerPaymentFields();
       allow update: if isAuthenticated() &&
         (request.auth.uid == resource.data.ownerId ||
          request.auth.uid == resource.data.jobOwnerId) &&
         isValidOffer(request.resource.data) &&
-        areImmutableFieldsUnchanged(['ownerId', 'jobId', 'jobOwnerId', 'createdAt', 'paymentStatus', 'paymentIntentId', 'paidAt']);
+        offerStatusChangeOk() &&
+        areImmutableFieldsUnchanged(['ownerId', 'jobId', 'jobOwnerId', 'amount', 'message', 'createdAt', 'paymentStatus', 'paymentIntentId', 'paidAt']);
       allow delete: if isAuthenticated() &&
         request.auth.uid == resource.data.ownerId;
     }
 
     match /chats/{chatId} {
       allow read: if isChatParticipant();
-      allow create: if isAuthenticated() && isValidChat(request.resource.data);
+      allow create: if isAuthenticated() && isValidNewChat(request.resource.data);
       allow update: if isChatParticipant() &&
         isValidChat(request.resource.data) &&
         areImmutableFieldsUnchanged(['participantIds', 'createdAt', 'jobId']);
@@ -624,10 +1346,8 @@ service cloud.firestore {
       match /messages/{messageId} {
         allow read: if isAuthenticated() &&
           request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
-        allow create: if isAuthenticated() &&
-          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds &&
-          isValidMessage(request.resource.data);
-        allow update: if false;
+        allow create: if isChatMember(chatId) && !blockedBetween(request.auth.uid, chatPeerOf(chatId)) && isValidMessage(request.resource.data);
+        allow update: if isChatMember(chatId) && (canConfirmTime() || canMarkPaid(chatId) || canUpdateEnroute() || canAnswerBookingChange() || canEditOwnText() || canUnsendOwnText());
         allow delete: if isAuthenticated() &&
           resource.data.senderId == request.auth.uid &&
           request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
@@ -653,7 +1373,7 @@ service cloud.firestore {
             request.resource.data.callerId == request.auth.uid &&
             !('demo' in request.resource.data) &&
             !callId.matches('demo-.*')) ||
-          (callId.matches('demo-[A-Za-z0-9]{4,24}') && isDemoPair(request.resource.data))
+          (isAuthenticated() && callId.matches('demo-[A-Za-z0-9]{4,24}') && isDemoPair(request.resource.data))
         );
       allow update: if (isCallParty() || isDemoCallRead()) &&
         isCallShape(request.resource.data) &&
@@ -689,8 +1409,10 @@ service cloud.firestore {
       );
     }
 
+    // 10-digit org number. Third digit 2-9 is a legal entity (often 55XXXX for aktiebolag).
+    // Third digit 0-1 is a personnummer, which is the organisationsnummer for enskild firma.
     function isSafeOrgNr(value) {
-      return value is string && value.matches('^[0-9]{2}[2-9][0-9]{3}-[0-9]{4}$');
+      return value is string && value.matches('^[0-9]{6}-[0-9]{4}$');
     }
 
     match /invoices/{invoiceId} {
@@ -787,6 +1509,22 @@ service cloud.firestore {
       }
     }
 
+    match /blocks/{blockId} {
+      allow read: if isAuthenticated() && (resource.data.blockerId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() &&
+        request.resource.data.keys().hasOnly(['blockerId', 'blockedId', 'createdAt']) &&
+        request.resource.data.keys().hasAll(['blockerId', 'blockedId', 'createdAt']) &&
+        request.resource.data.blockerId == request.auth.uid &&
+        request.resource.data.blockedId is string &&
+        request.resource.data.blockedId.size() >= 1 &&
+        request.resource.data.blockedId.size() <= 128 &&
+        request.resource.data.blockedId != request.auth.uid &&
+        blockId == request.auth.uid + '_' + request.resource.data.blockedId &&
+        isValidTimestamp(request.resource.data.createdAt);
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.blockerId == request.auth.uid;
+    }
+
     match /reports/{reportId} {
       allow read: if isAuthenticated() &&
         (request.auth.uid == resource.data.reporterId || isAdmin());
@@ -808,6 +1546,29 @@ service cloud.firestore {
       allow create: if isAuthenticated() && isValidAnalyticsEvent(request.resource.data);
       allow read: if isAdmin();
       allow update, delete: if false;
+    }
+
+    match /photos/{userId} {
+      allow read: if true;
+      allow create, update: if isOwner(userId) && isValidPhotos(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    // Public reviews of a worker: stars, a short text and the reviewer's short name. Written only by velio-api
+    // (stripe-api/lib/ratings.js) when a customer rates a completed job, so nobody can write, change or delete one from the app.
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create, update, delete: if false;
+    }
+
+    // Two-way ratings ledger, one document per side per job: ratings/{jobId}_customer and ratings/{jobId}_worker.
+    // Written only by velio-api, which checks that the writer is that side of a completed job and that the side has not rated yet.
+    // Readable by the person who gave the rating (the app uses it to know which jobs still wait for a rating).
+    // A worker's rating of a customer is never readable by the customer or anyone else: there is no customer profile.
+    // The averages live in publicIdentity/{uid}: ratingAvg/ratingCount (as a helper), customerRatingAvg/customerRatingCount (as a customer).
+    match /ratings/{ratingId} {
+      allow read: if isAuthenticated() && (resource.data.raterId == request.auth.uid || isAdmin());
+      allow create, update, delete: if false;
     }
 
     match /payouts/{payoutId} {

@@ -1,7 +1,11 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { applyCors } from "../lib/cors.js";
+import { markWorkerCompleted } from "../lib/completion.js";
 import { adminDb, userFromRequest } from "../lib/firebase.js";
 import { scheduleOrTransfer } from "../lib/payouts.js";
+import { clientError } from "../lib/api-errors.js";
+import { notifyJobStatus, safePush } from "../lib/push.js";
+import { safeRefresh } from "../lib/public-identity.js";
 
 export default async function handler(req, res) {
   if (applyCors(req, res)) return;
@@ -10,25 +14,43 @@ export default async function handler(req, res) {
     const user = await userFromRequest(req);
     const jobId = String(req.body?.jobId || "");
     if (!jobId) return res.status(400).json({ error: "jobId saknas" });
-    const ref = adminDb().collection("jobs").doc(jobId);
+    const db = adminDb();
+    const ref = db.collection("jobs").doc(jobId);
     const snap = await ref.get();
     if (!snap.exists) return res.status(404).json({ error: "Uppdraget finns inte" });
-    if (snap.data().ownerId !== user.uid) return res.status(403).json({ error: "Bara kunden kan avsluta uppdraget" });
-    if (!snap.data().completedAt) {
-      await ref.set(
-        {
-          status: "completed",
-          completedAt: FieldValue.serverTimestamp(),
-          payoutStatus: snap.data().payoutStatus || "scheduled",
-          updatedAt: FieldValue.serverTimestamp(),
-        },
-        { merge: true },
-      );
+    const job = snap.data();
+    if (job.ownerId !== user.uid) {
+      // The assigned worker can mark the job as done; only the customer releases the money.
+      if ((job.workerId || job.assignedWorkerId) === user.uid) {
+        const done = await markWorkerCompleted(db, user.uid, jobId);
+        await safePush(() => notifyJobStatus(db, jobId, user.uid));
+        return res.status(200).json(done);
+      }
+      return res.status(403).json({ error: "Bara kunden kan avsluta uppdraget" });
     }
+    // The 3 hour hold starts when the customer releases, not from a client-written completedAt.
+    const holdRef = db.collection("payoutHolds").doc(jobId);
+    const hold = await holdRef.get();
+    if (!hold.exists) {
+      await holdRef.set({ jobId, startedAt: Date.now(), createdAt: FieldValue.serverTimestamp() });
+    }
+    await ref.set(
+      {
+        status: "completed",
+        completedAt: FieldValue.serverTimestamp(),
+        payoutStatus: job.payoutStatus && job.payoutStatus !== "awaiting_customer" && job.payoutStatus !== "none" ? job.payoutStatus : "scheduled",
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true },
+    );
     const result = await scheduleOrTransfer(jobId);
+    await safePush(() => notifyJobStatus(db, jobId, user.uid));
+    // Completed jobs count on both profile cards.
+    await safeRefresh(db, job.ownerId);
+    await safeRefresh(db, job.workerId || job.assignedWorkerId);
     return res.status(200).json(result);
   } catch (error) {
-    const status = error.status || 500;
-    return res.status(status).json({ error: error.message || "Utbetalningen kunde inte planeras" });
+    const failure = clientError(error, "Utbetalningen kunde inte planeras. Försök igen.", { where: "release-payout", status: 500 });
+    return res.status(failure.status).json({ error: failure.message });
   }
 }

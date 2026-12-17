@@ -1,15 +1,21 @@
 import { useEffect, useState } from "react";
 import { MapPin, Navigation, Search } from "lucide-react";
-import { resolveCurrentLocation, searchAddresses, type AddressHit } from "@/lib/velio/geo";
+import { locationErrorSv, resolveCurrentLocation, searchAddresses, type AddressHit } from "@/lib/velio/geo";
+import { useVelio } from "@/lib/velio/store";
 
 export function AddressSearch({
   picked,
   onPick,
   onClear,
+  hideLocate = false,
+  placeholder = "Sök gata, ort eller plats",
 }: {
   picked: AddressHit | null;
   onPick: (hit: AddressHit) => void;
   onClear: () => void;
+  /** Hide the built-in "Använd min plats" button when the parent already offers current location. */
+  hideLocate?: boolean;
+  placeholder?: string;
 }) {
   const [query, setQuery] = useState(picked?.label ?? "");
   const [hits, setHits] = useState<AddressHit[]>([]);
@@ -53,10 +59,18 @@ export function AddressSearch({
     setError("");
     void resolveCurrentLocation()
       .then((place) => {
+        useVelio.setState({
+          locationOn: true,
+          userLocation: place,
+          locationError: null,
+          locationBusy: false,
+          activeAddressId: null,
+        });
+        useVelio.getState().rememberAddress({ line: place.label, lat: place.lat, lng: place.lng });
         onPick({ id: "gps", label: place.label, detail: "Din plats just nu", lat: place.lat, lng: place.lng });
         setHits([]);
       })
-      .catch(() => setError("Platsen gick inte att hämta. Skriv adressen och välj ett förslag."))
+      .catch((error: unknown) => setError(locationErrorSv(error)))
       .finally(() => setLocating(false));
   };
 
@@ -67,9 +81,9 @@ export function AddressSearch({
           <MapPin className="mt-0.5 size-5 shrink-0 text-brown" />
           <div className="min-w-0 flex-1">
             <p className="font-semibold">{picked.label}</p>
-            <p className="text-sm text-muted">{picked.detail}</p>
+            <p className="text-[1rem] text-muted">{picked.detail}</p>
           </div>
-          <button type="button" onClick={onClear} className="text-sm font-semibold text-brown">
+          <button type="button" onClick={onClear} className="text-[1rem] font-semibold text-brown">
             Ändra
           </button>
         </div>
@@ -83,9 +97,9 @@ export function AddressSearch({
                 setQuery(event.target.value);
                 setError("");
               }}
-              placeholder="Sök gata, ort eller plats"
+              placeholder={placeholder}
               aria-label="Adress"
-              className="min-w-0 flex-1 bg-transparent py-3 text-base outline-none"
+              className="min-w-0 flex-1 bg-transparent py-3 text-[1.0625rem] outline-none"
               autoComplete="off"
               autoCapitalize="off"
               autoCorrect="off"
@@ -93,7 +107,7 @@ export function AddressSearch({
               enterKeyHint="search"
             />
           </label>
-          {busy ? <p className="mt-2 text-sm text-muted">Söker adresser…</p> : null}
+          {busy ? <p className="mt-2 text-[1rem] text-muted">Söker adresser…</p> : null}
           {hits.length ? (
             <ul className="relative z-30 mt-2 overflow-hidden rounded-2xl border border-line bg-paper">
               {hits.map((hit) => (
@@ -102,7 +116,7 @@ export function AddressSearch({
                     <MapPin className="mt-0.5 size-4 shrink-0 text-brown" />
                     <span>
                       <span className="block font-semibold">{hit.label}</span>
-                      <span className="block text-sm text-muted">{hit.detail}</span>
+                      <span className="block text-[1rem] text-muted">{hit.detail}</span>
                     </span>
                   </button>
                 </li>
@@ -110,21 +124,23 @@ export function AddressSearch({
             </ul>
           ) : null}
           {!busy && query.trim().length >= 2 && hits.length === 0 ? (
-            <p className="mt-2 text-sm text-muted">Inga adresser i Sverige. Prova gata och ort.</p>
+            <p className="mt-2 text-[1rem] text-muted">Inga adresser i Sverige. Prova gata och ort.</p>
           ) : null}
         </>
       )}
-      <button
-        type="button"
-        onClick={useMine}
-        disabled={locating}
-        className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full border border-line bg-paper text-sm font-semibold disabled:opacity-60"
-      >
-        <Navigation className="size-4" />
-        {locating ? "Hämtar plats…" : "Använd min plats"}
-      </button>
-      {error ? <p className="mt-2 text-sm text-red-800">{error}</p> : null}
-      <p className="mt-2 text-[11px] text-muted">Adresser från OpenStreetMap.</p>
+      {hideLocate ? null : (
+        <button
+          type="button"
+          onClick={useMine}
+          disabled={locating}
+          className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full border border-line bg-paper text-[1rem] font-semibold disabled:opacity-60"
+        >
+          <Navigation className="size-4" />
+          {locating ? "Hämtar plats…" : "Använd min plats"}
+        </button>
+      )}
+      {error ? <p className="mt-2 text-[1rem] text-red-800">{error}</p> : null}
+      <p className="mt-2 text-[0.8125rem] text-muted">Adresser från OpenStreetMap.</p>
     </div>
   );
 }

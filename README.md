@@ -4,7 +4,7 @@ Boka elektriker, städning, trädgård och andra hemtjänster nära dig i Stockh
 
 ## Auth & database
 
-- **Inloggning:** Google OAuth, e-post med engångskod, eller SMS. Business kräver BankID eller pass.
+- **Inloggning:** Google OAuth, e-post med engångskod, eller BankID. BankID går via Idura Verify (headless) i `stripe-api` (`IDURA_DOMAIN`, `IDURA_CLIENT_ID`, `IDURA_CLIENT_SECRET`, `VELIO_PN_SECRET`). Business kräver BankID.
 - **Databas:** Postgres (`DATABASE_URL`) i produktion. Lokalt används PGlite i minnet.
 
 ## Development
@@ -25,18 +25,22 @@ npm start
 
 ## Betalningar
 
-Betalningen sker i appen. Ingen värdsida och ingen redirect till en betalkassa. API:t ligger i `stripe-api/` och deployas som ett eget Vercel-projekt med Root Directory `stripe-api`. Sätt inte igång en live-nyckel.
+Betalningen sker i appen. Ingen värdsida och ingen redirect till en betalkassa. API:t ligger i `stripe-api/` och deployas som ett eget Vercel-projekt med Root Directory `stripe-api`. Produktion använder live-nycklar (`pk_live_` / `sk_live_`). Byt inte tillbaka till testnycklar.
 
 Miljövariabler på Vercel:
 
-- `STRIPE_SECRET_KEY` — begränsad testnyckel (`rk_test_...`) eller `sk_test_...`
+- `STRIPE_SECRET_KEY` — `sk_test_`/`rk_test_` för testläge, `sk_live_`/`rk_live_` för riktiga betalningar
 - `STRIPE_WEBHOOK_SECRET` — `whsec_...` från webhooken mot `/api/webhooks/stripe`
 - `FIREBASE_SERVICE_ACCOUNT` — tjänstekontots JSON på en rad
 - `CRON_SECRET` — valfritt. Vercel anropar `/api/cron/release-payouts` varje timme med den som Bearer-token
+- `IDURA_DOMAIN` — Idura-domänen, till exempel `velio.idura.broker`. En `*.test.idura.broker` använder BankID-test. Saknas värdet är BankID av
+- `IDURA_CLIENT_ID` och `IDURA_CLIENT_SECRET` — från Idura-dashboarden. Hemligheten stannar på servern
+- `IDURA_ACR_VALUES` — valfritt. Standard är `urn:grn:authn:se:bankid` (QR och samma enhet). Sätt `urn:grn:authn:se:bankid:another-device:qr` eller `urn:grn:authn:se:bankid:same-device` för ett av flödena
+- `VELIO_PN_SECRET` — minst 32 tecken. Krypterar personnumret och nyckeln för uppslag. Rotera inte utan att kryptera om `identityPrivate`. Personnumret skickas aldrig till webbläsaren
 
 Miljövariabler i GitHub Pages-bygget:
 
-- `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` — `pk_test_...`. Saknas den visas testläget i appen
+- `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` — `pk_test_...` (testläge) eller `pk_live_...` (riktiga kort). Saknas den körs en lokal demo
 - `NEXT_PUBLIC_VELIO_API_BASE` — basadressen till Vercel-projektet, utan avslutande snedstreck
 - `NEXT_PUBLIC_TURN_URL` — valfri TURN-adress, flera separerade med komma. Behövs när en strikt brandvägg blockerar ljudet. Stun `stun:stun.l.google.com:19302` används alltid
 - `NEXT_PUBLIC_TURN_USERNAME` och `NEXT_PUBLIC_TURN_CREDENTIAL` — valfria. De syns i den publicerade sidan, så använd kortlivade uppgifter från Twilio, Metered eller Cloudflare

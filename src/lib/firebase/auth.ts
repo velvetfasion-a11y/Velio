@@ -7,6 +7,7 @@ import {
   onAuthStateChanged,
   sendPasswordResetEmail,
   setPersistence,
+  signInWithCustomToken,
   signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
@@ -15,6 +16,7 @@ import {
   type User,
 } from "firebase/auth";
 import { firebaseAuth } from "@/lib/firebase/client";
+import { safeError } from "@/lib/velio/safe-error";
 
 let persistenceReady: Promise<void> | null = null;
 let pendingSignupName = "";
@@ -29,7 +31,8 @@ export function authReady() {
 
 /** Remember the name typed on Skapa konto before Auth creates the user. */
 export function rememberSignupName(name: string) {
-  pendingSignupName = name.trim().slice(0, 80);
+  // Only the first name is kept. The public name comes from the verified ID, never from what is typed here.
+  pendingSignupName = name.trim().split(/\s+/)[0]?.slice(0, 40) ?? "";
 }
 
 export function takeSignupName() {
@@ -42,8 +45,15 @@ export async function signUpWithEmail(email: string, password: string, name: str
   rememberSignupName(name);
   await authReady();
   const cred = await createUserWithEmailAndPassword(firebaseAuth(), email.trim(), password);
-  const displayName = name.trim().slice(0, 80);
+  const displayName = name.trim().split(/\s+/)[0]?.slice(0, 40) ?? "";
   if (displayName) await updateProfile(cred.user, { displayName });
+  return cred.user;
+}
+
+/** Standalone BankID login: velio-api mints a Firebase custom token once BankID completes. */
+export async function signInWithBankIdToken(customToken: string) {
+  await authReady();
+  const cred = await signInWithCustomToken(firebaseAuth(), customToken);
   return cred.user;
 }
 
@@ -167,6 +177,5 @@ export function authErrorSv(error: unknown) {
     return "Google-inloggningen kom tillbaka utan att kunna slutföras i Safari. Tryck på Fortsätt med Google igen, så öppnas ett fönster ovanpå sidan.";
   }
   if (code === "auth/requires-recent-login") return "Logga in igen och prova att radera kontot direkt efteråt.";
-  if (error instanceof Error && error.message) return error.message;
-  return "Inloggningen misslyckades.";
+  return safeError(error, "Inloggningen misslyckades.");
 }

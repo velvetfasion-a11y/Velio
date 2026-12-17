@@ -44,3 +44,23 @@ export function formatPerson(digits: string, masked: boolean) {
   const tail = masked ? "••••".slice(0, rest.length) : rest;
   return `${date}-${tail}`;
 }
+
+/**
+ * VE-36 payout form: personnummer or samordningsnummer (day + 60) as ÅÅÅÅMMDD-XXXX, Luhn-checked.
+ * Returns the 12 digits, or a short Swedish message for the field.
+ */
+export function validatePayoutPersonnummer(raw: string): { ok: true; digits: string } | { ok: false; message: string } {
+  const digits = personDigits(raw);
+  if (digits.length !== 12) return { ok: false, message: "Skriv personnumret som ÅÅÅÅMMDD-XXXX." };
+  const day = Number(digits.slice(6, 8));
+  const dateDigits = day > 60 ? digits.slice(0, 6) + String(day - 60).padStart(2, "0") : digits.slice(0, 8);
+  if (!realDate(dateDigits) || Number(digits.slice(0, 4)) < 1900) return { ok: false, message: "Datumet i personnumret stämmer inte." };
+  if (!luhnOk(digits.slice(2))) return { ok: false, message: "Personnumret stämmer inte. Kontrollera de fyra sista siffrorna." };
+  return { ok: true, digits };
+}
+
+/** Formats typing as ÅÅÅÅMMDD-XXXX (the dash appears after eight digits). */
+export function formatPersonnummerInput(raw: string) {
+  const digits = personDigits(raw);
+  return digits.length > 8 ? digits.slice(0, 8) + "-" + digits.slice(8) : digits;
+}

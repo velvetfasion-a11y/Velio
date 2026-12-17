@@ -15,17 +15,46 @@ export function adminDb() {
   return getFirestore();
 }
 
-export async function userFromRequest(req) {
-  const header = req.headers.authorization || "";
-  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+// These mean the Admin SDK itself failed. A bad or expired client token is everything else under auth/.
+const SERVER_SIDE_AUTH_CODES = new Set([
+  "auth/internal-error",
+  "auth/network-request-failed",
+  "auth/insufficient-permission",
+  "auth/project-not-found",
+  "auth/service-account-not-found",
+  "auth/invalid-credential",
+]);
+
+export function isBadTokenError(error) {
+  const code = String(error?.code || "");
+  if (code.startsWith("auth/")) return !SERVER_SIDE_AUTH_CODES.has(code);
+  return /Decoding Firebase ID token failed|Firebase ID token has (expired|incorrect|no)|ID token (has|is)/i.test(String(error?.message || ""));
+}
+
+export function invalidSessionError() {
+  const error = new Error("Din inloggning har gått ut. Logga in igen.");
+  error.status = 401;
+  error.code = "invalid_token";
+  return error;
+}
+
+export async function userFromRequest(req, deps = {}) {
+  const header = String(req.headers.authorization || "").trim();
+  const token = /^bearer\s+/i.test(header) ? header.replace(/^bearer\s+/i, "").trim() : "";
   if (!token) {
     const error = new Error("Logga in igen");
     error.status = 401;
     throw error;
   }
-  app();
-  const decoded = await getAuth().verifyIdToken(token);
-  return decoded;
+  try {
+    const decoded = deps.verifyIdToken
+      ? await deps.verifyIdToken(token)
+      : (app(), await getAuth().verifyIdToken(token));
+    return decoded;
+  } catch (error) {
+    if (isBadTokenError(error)) throw invalidSessionError();
+    throw error;
+  }
 }
 
 export async function requireAdmin(req) {

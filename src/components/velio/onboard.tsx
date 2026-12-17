@@ -22,6 +22,9 @@ import {
   Zap,
 } from "lucide-react";
 import { areaLayout, kr, services, type ServiceId } from "@/lib/velio/data";
+import { formatServiceOfferPrice, servicePriceType, servicePriceUnit, type ServicePriceType } from "@/lib/velio/price";
+import { PriceModelToggle } from "@/components/velio/price-model-toggle";
+import { COMPANY_FORMS, isCompanyFormId, orgDigits as toOrgDigits, validOrg, type CompanyFormId } from "@/lib/velio/company";
 import { saveWeekTemplate } from "@/lib/velio/schedule";
 import { useVelio, type BusinessForm } from "@/lib/velio/store";
 import { AppHeader } from "@/components/velio/header";
@@ -34,13 +37,13 @@ const hours = Array.from({ length: 16 }, (_, index) => `${String(index + 6).padS
 const dayNames = ["Mån", "Tis", "Ons", "Tor", "Fre", "Lör", "Sön"];
 
 const blurbs = [
-  "Namn, yrke och bild visas för kunder. Vi frågar så att rätt person kan anlita dig.",
-  "Tjänster och kvalifikationer syns på profilen. Inget publiceras förrän du själv trycker publicera.",
-  "Plats och tider styr vilka uppdrag du ser. Platsen delas bara när du slår på den.",
-  "Pris, företagsuppgifter och identitet. F-skatt och organisationsnummer sparas som dina uppgifter — VELIO kontrollerar dem inte automatiskt.",
+  "Visas för kunder.",
+  "Inget publiceras förrän du trycker Publicera.",
+  "Styr vilka uppdrag du ser.",
+  "Pris, företag och ID-kontroll.",
 ];
 
-type Offer = { id: string; name: string; hours: string; price: number; on: boolean };
+type Offer = { id: string; name: string; hours: string; price: number; on: boolean; priceType?: ServicePriceType };
 
 export function OnboardSheet() {
   const closeSheet = useVelio((state) => state.closeSheet);
@@ -60,14 +63,19 @@ export function OnboardSheet() {
     return null;
   };
   const initialServices = tradesOf(saved) ?? tradesOf(listing) ?? [];
+  const savedOther = saved?.otherTrade || listing?.otherTrade || "";
   const startedAtPlace = useRef(useVelio.getState().onboardFocus === "place").current;
   const [step, setStep] = useState(startedAtPlace ? 3 : 1);
   useEffect(() => {
     if (useVelio.getState().onboardFocus) useVelio.setState({ onboardFocus: null });
   }, []);
-  const [serviceIds, setServiceIds] = useState<ServiceId[]>(initialServices);
-  const [otherOn, setOtherOn] = useState(Boolean(saved?.otherTrade || listing?.otherTrade));
-  const [otherTrade, setOtherTrade] = useState(saved?.otherTrade || listing?.otherTrade || "");
+  const [serviceIds, setServiceIds] = useState<ServiceId[]>(() => {
+    const ids = [...initialServices];
+    if (savedOther && !ids.includes("annat") && ids.length < 3) ids.push("annat");
+    return ids;
+  });
+  const [otherTrade, setOtherTrade] = useState(savedOther);
+  const otherOn = serviceIds.includes("annat");
   const [title, setTitle] = useState(savedTitle);
   const [desc, setDesc] = useState(savedDesc.startsWith("\n") ? savedDesc.trim() : savedDesc);
   const [level, setLevel] = useState(saved?.level || listing?.experience || "");
@@ -108,6 +116,7 @@ export function OnboardSheet() {
   const [payout, setPayout] = useState(saved?.payout ?? true);
   const [terms, setTerms] = useState(saved?.terms ?? true);
   const [companyName, setCompanyName] = useState(saved?.companyName ?? "");
+  const [companyForm, setCompanyForm] = useState<CompanyFormId | "">(saved?.companyForm ?? "");
   const [orgNumber, setOrgNumber] = useState(saved?.orgNumber ?? "");
   const [fTax, setFTax] = useState<"yes" | "no" | "unsure">(saved?.fTax ?? "unsure");
 
@@ -163,10 +172,11 @@ export function OnboardSheet() {
       terms,
       companyName,
       orgNumber,
+      companyForm: companyForm || undefined,
       fTax,
     };
     saveBusinessForm(form);
-  }, [serviceIds, otherOn, otherTrade, title, desc, level, certs, minSum, photos, offers, includes, extras, areaMode, areas, km, days, from, to, offs, notice, payout, terms, companyName, orgNumber, fTax, saveBusinessForm]);
+  }, [serviceIds, otherOn, otherTrade, title, desc, level, certs, minSum, photos, offers, includes, extras, areaMode, areas, km, days, from, to, offs, notice, payout, terms, companyName, orgNumber, companyForm, fTax, saveBusinessForm]);
 
   const next = () => {
     if (step === 1) {
@@ -187,8 +197,13 @@ export function OnboardSheet() {
     if (!serviceIds.length && !(otherOn && otherTrade.trim())) return showToast("Välj minst ett yrke");
     if (!terms) return showToast("Godkänn villkoren för att publicera");
     if (!/^\d+$/.test(minSum) || minimum < 1) return showToast("Skriv minsta summa i hela kronor");
-    const orgDigits = orgNumber.replace(/\D/g, "");
-    if (orgDigits && orgDigits.length !== 10) return showToast("Organisationsnummer skrivs som 10 siffror");
+    const rawOrg = orgNumber.replace(/\D/g, "");
+    const orgDigits = toOrgDigits(orgNumber);
+    if (rawOrg && (rawOrg.length < 10 || (rawOrg.length !== 10 && rawOrg.length < 12) || !validOrg(orgDigits))) {
+      return showToast(companyForm === "enskild_firma"
+        ? "Enskild firma använder personnummer som 10 siffror (ÅÅMMDD-XXXX)."
+        : "Kontrollera organisationsnumret (10 siffror).");
+    }
     const primary = serviceIds[0] ?? "rep";
     saveWeekTemplate(days, from, to);
     finishOnboard({
@@ -200,13 +215,19 @@ export function OnboardSheet() {
       price: minimum,
       experience: level,
       photos,
-      offers: active.slice(0, 10).map(({ name, hours, price }) => ({ name, hours, price })),
+      offers: active.slice(0, 10).map(({ name, hours, price, priceType }) => ({
+        name,
+        hours,
+        price,
+        priceType: servicePriceType(priceType),
+      })),
       includes,
       qualifications: certs,
       extras,
       areas: areas[0]?.trim() ? [`${areas[0].trim()} · ${km} km`] : [],
       companyName: companyName.trim() || undefined,
       orgNumber: orgDigits ? `${orgDigits.slice(0, 6)}-${orgDigits.slice(6)}` : undefined,
+      companyForm: companyForm || undefined,
       fTax,
     });
   };
@@ -221,13 +242,13 @@ export function OnboardSheet() {
           <div className="absolute inset-0 bg-gradient-to-b from-brown/75 to-brown/25" />
           <div className="absolute inset-x-0 top-0 px-4 pt-3.5 text-white">
             <h3 className="font-serif text-[1.45rem] leading-none">Uppdatera ditt jobb</h3>
-            <p className="mt-1.5 max-w-[16rem] text-sm leading-snug">{blurbs[step - 1]}</p>
+            <p className="mt-1.5 max-w-[16rem] text-[1rem] leading-snug">{blurbs[step - 1]}</p>
           </div>
         </div>
         <div className="-mt-10 flex flex-col items-center">
           <ProfilePhoto large prompt />
-          <p className="mt-2 text-sm font-semibold">Profilbild</p>
-          <p className="text-xs text-muted">{hasProfilePhoto ? "Tryck för att byta bild." : "Tryck för att lägga upp din bild."}</p>
+          <p className="mt-2 text-[1rem] font-semibold">Profilbild</p>
+          <p className="text-[0.8125rem] text-muted">{hasProfilePhoto ? "Tryck för att byta bild." : "Tryck för att lägga upp din bild."}</p>
         </div>
         <Stepper step={step} />
         <div className="mt-4 rounded-[1.3rem] border border-line bg-paper/80 backdrop-blur-xl p-4">
@@ -241,7 +262,6 @@ export function OnboardSheet() {
               level={level}
               photos={photos}
               onToggleService={toggleService}
-              onToggleOther={() => setOtherOn((value) => !value)}
               onOtherTrade={setOtherTrade}
               onTitle={setTitle}
               onDesc={setDesc}
@@ -265,6 +285,7 @@ export function OnboardSheet() {
               onToggle={(id) => setOffers(offers.map((offer) => (offer.id === id ? { ...offer, on: !offer.on } : offer)))}
               onEdit={setEditing}
               onPrice={(id, price) => setOffers(offers.map((offer) => (offer.id === id ? { ...offer, price } : offer)))}
+              onPriceType={(id, priceType) => setOffers(offers.map((offer) => (offer.id === id ? { ...offer, priceType } : offer)))}
               onRemove={(id) => setOffers(offers.filter((offer) => offer.id !== id))}
               onAdding={setAdding}
               onDraft={setDraftOffer}
@@ -272,7 +293,7 @@ export function OnboardSheet() {
                 if (offers.length >= 10) return showToast("Du kan lägga till högst tio tjänster");
                 const price = Number(draftOffer.price);
                 if (draftOffer.name.trim().length < 2 || !Number.isFinite(price) || price <= 0) return showToast("Fyll i namn och pris");
-                setOffers([...offers, { id: crypto.randomUUID(), name: draftOffer.name.trim(), hours: draftOffer.hours.trim() || "Efter överenskommelse", price, on: true }]);
+                setOffers([...offers, { id: crypto.randomUUID(), name: draftOffer.name.trim(), hours: draftOffer.hours.trim() || "Efter överenskommelse", price, on: true, priceType: "fixed" }]);
                 setDraftOffer({ name: "", hours: "", price: "" });
                 setAdding(false);
               }}
@@ -344,9 +365,11 @@ export function OnboardSheet() {
               payout={payout}
               terms={terms}
               companyName={companyName}
+              companyForm={companyForm}
               orgNumber={orgNumber}
               fTax={fTax}
               onCompanyName={setCompanyName}
+              onCompanyForm={setCompanyForm}
               onOrgNumber={setOrgNumber}
               onFTax={setFTax}
               onPayout={setPayout}
@@ -400,7 +423,7 @@ function Stepper({ step }: { step: number }) {
             <span className={cn("mx-auto grid size-9 place-items-center rounded-full border bg-sand", current ? "border-bronze bg-bronze text-white" : "border-line text-bronze")}>
               {done ? <Check className="size-4" /> : <Icon className="size-4" />}
             </span>
-            <span className={cn("mt-1 block text-[10px] leading-tight", current && "font-semibold")}>{item.label}</span>
+            <span className={cn("mt-1 block text-[0.8125rem] leading-tight", current && "font-semibold")}>{item.label}</span>
           </div>
         );
       })}
@@ -453,7 +476,6 @@ function StepInfo(props: {
   level: string;
   photos: string[];
   onToggleService: (id: ServiceId) => void;
-  onToggleOther: () => void;
   onOtherTrade: (value: string) => void;
   onTitle: (value: string) => void;
   onDesc: (value: string) => void;
@@ -467,7 +489,7 @@ function StepInfo(props: {
     <div className="space-y-4">
       <div>
         <Label icon={Briefcase}>Dina yrken *</Label>
-        <p className="mb-2 text-sm text-muted">Välj upp till tre. Tryck en gång till för att ta bort.</p>
+        <p className="mb-2 text-[1rem] text-muted">Välj upp till tre.</p>
         <div className="flex flex-wrap gap-1.5">
           {services.map((service) => {
             const active = props.serviceIds.includes(service.id);
@@ -477,27 +499,19 @@ function StepInfo(props: {
                 type="button"
                 aria-pressed={active}
                 onClick={() => props.onToggleService(service.id)}
-                className={cn("rounded-full px-3 py-1.5 text-sm", active ? "bg-bronze text-white" : "border border-line bg-white")}
+                className={cn("rounded-full px-3 py-1.5 text-[1rem]", active ? "bg-bronze text-white" : "border border-line bg-white")}
               >
                 {service.name}
               </button>
             );
           })}
-          <button
-            type="button"
-            aria-pressed={props.otherOn}
-            onClick={props.onToggleOther}
-            className={cn("rounded-full px-3 py-1.5 text-sm", props.otherOn ? "bg-bronze text-white" : "border border-line bg-white")}
-          >
-            Annat
-          </button>
         </div>
         {props.otherOn ? (
           <input
             value={props.otherTrade}
             onChange={(event) => props.onOtherTrade(event.target.value)}
-            placeholder="Beskriv vad annat betyder"
-            className="mt-2 w-full rounded-2xl border border-line bg-white px-4 py-3 text-sm outline-none"
+            placeholder="Beskriv vilka Annat-uppdrag du kan ta"
+            className="mt-2 w-full rounded-2xl border border-line bg-white px-4 py-3 text-[1rem] outline-none"
           />
         ) : null}
       </div>
@@ -509,15 +523,15 @@ function StepInfo(props: {
             value={props.title}
             onChange={(event) => props.onTitle(event.target.value)}
             onBlur={() => setTitleOpen(false)}
-            className="w-full rounded-2xl border border-line bg-white px-4 py-3 text-sm outline-none"
+            className="w-full rounded-2xl border border-line bg-white px-4 py-3 text-[1rem] outline-none"
           />
         ) : (
-          <button type="button" onClick={() => setTitleOpen(true)} className="flex w-full items-center justify-between rounded-2xl border border-line bg-white px-4 py-3 text-left text-sm">
+          <button type="button" onClick={() => setTitleOpen(true)} className="flex w-full items-center justify-between rounded-2xl border border-line bg-white px-4 py-3 text-left text-[1rem]">
             <span className="font-semibold">{props.title}</span>
             <Pencil className="size-4 text-muted" />
           </button>
         )}
-        <p className="mt-3 text-xs font-semibold tracking-wide text-bronze">ERFARENHET</p>
+        <p className="mt-3 text-[0.8125rem] font-semibold tracking-wide text-bronze">ERFARENHET</p>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {levels.map((item) => (
             <button
@@ -525,7 +539,7 @@ function StepInfo(props: {
               type="button"
               aria-pressed={props.level === item}
               onClick={() => props.onLevel(item)}
-              className={cn("rounded-full px-3 py-1 text-xs", props.level === item ? "bg-bronze text-white" : "border border-line")}
+              className={cn("rounded-full px-3 py-1 text-[0.8125rem]", props.level === item ? "bg-bronze text-white" : "border border-line")}
             >
               {item}
             </button>
@@ -534,14 +548,14 @@ function StepInfo(props: {
       </div>
       <div>
         <Label icon={MessageSquare}>Beskrivning *</Label>
-        <textarea value={props.desc} maxLength={500} onChange={(event) => props.onDesc(event.target.value)} placeholder="Berätta kort om dig, ditt företag och vad du erbjuder." className="h-24 w-full rounded-2xl border border-line bg-white px-4 py-3 text-sm outline-none" />
-        <p className="text-right text-xs text-muted">{props.desc.length}/500</p>
+        <textarea value={props.desc} maxLength={500} onChange={(event) => props.onDesc(event.target.value)} placeholder="Berätta kort om dig." className="h-24 w-full rounded-2xl border border-line bg-white px-4 py-3 text-[1rem] outline-none" />
+        <p className="text-right text-[0.8125rem] text-muted">{props.desc.length}/500</p>
       </div>
       <div>
         <Label icon={ImageIcon}>Bilder</Label>
-        <p className="mb-2 text-sm text-muted">Visa öppet arbete och jobb du utför.</p>
+        <p className="mb-2 text-[1rem] text-muted">Visa öppet arbete och jobb du utför.</p>
         <div className="flex gap-2 overflow-x-auto">
-          <button type="button" onClick={() => fileRef.current?.click()} className="grid size-20 shrink-0 place-items-center rounded-2xl border border-line bg-sand text-xs text-muted">
+          <button type="button" onClick={() => fileRef.current?.click()} className="grid size-20 shrink-0 place-items-center rounded-2xl border border-line bg-sand text-[0.8125rem] text-muted">
             <Plus className="size-5" />
             Lägg till bild
           </button>
@@ -574,6 +588,7 @@ function StepServices(props: {
   onToggle: (id: string) => void;
   onEdit: (id: string | null) => void;
   onPrice: (id: string, price: number) => void;
+  onPriceType: (id: string, priceType: ServicePriceType) => void;
   onRemove: (id: string) => void;
   onAdding: (open: boolean) => void;
   onDraft: (draft: { name: string; hours: string; price: string }) => void;
@@ -591,84 +606,93 @@ function StepServices(props: {
     <div className="space-y-4">
       <div>
         <Label icon={Layers}>Dina tjänster *</Label>
-        <p className="mb-2 text-sm text-muted">Skriv de tjänster du erbjuder. Högst tio.</p>
+        <p className="mb-2 text-[1rem] text-muted">Skriv de tjänster du erbjuder. Högst tio.</p>
         <div className="space-y-2">
           {props.offers.map((offer) => (
-            <div key={offer.id} className="flex items-center gap-2 rounded-2xl border border-line bg-soft px-3 py-2">
-              <button type="button" aria-label={offer.on ? "Avmarkera" : "Markera"} onClick={() => props.onToggle(offer.id)} className={cn("grid size-6 place-items-center rounded-md", offer.on ? "bg-bronze text-white" : "border border-line")}>
-                {offer.on ? <Check className="size-3.5" /> : null}
-              </button>
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold">{offer.name}</p>
-                <p className="text-xs text-muted">{offer.hours}</p>
+            <div key={offer.id} className="rounded-2xl border border-line bg-soft px-3 py-2">
+              <div className="flex items-center gap-2">
+                <button type="button" aria-label={offer.on ? "Avmarkera" : "Markera"} onClick={() => props.onToggle(offer.id)} className={cn("grid size-6 shrink-0 place-items-center rounded-md", offer.on ? "bg-bronze text-white" : "border border-line")}>
+                  {offer.on ? <Check className="size-3.5" /> : null}
+                </button>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold">{offer.name}</p>
+                  <p className="truncate text-[0.8125rem] text-muted">{offer.hours}</p>
+                </div>
+                {props.editing === offer.id ? (
+                  <label className="flex shrink-0 items-center gap-1">
+                    <input
+                      autoFocus
+                      inputMode="numeric"
+                      defaultValue={offer.price}
+                      aria-label={`Pris ${offer.name}`}
+                      onBlur={(event) => {
+                        const price = Number(event.target.value);
+                        if (price > 0) props.onPrice(offer.id, price);
+                        props.onEdit(null);
+                      }}
+                      className="w-16 rounded-full border px-2 py-1 text-right text-[1rem]"
+                    />
+                    <span className="text-[0.8125rem] font-semibold whitespace-nowrap">{servicePriceUnit(offer.priceType)}</span>
+                  </label>
+                ) : (
+                  <span className="flex shrink-0 items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1 text-[1rem] whitespace-nowrap">
+                    {formatServiceOfferPrice(offer.price, offer.priceType)}
+                    <button type="button" aria-label="Ändra pris" onClick={() => props.onEdit(offer.id)}><Pencil className="size-3.5" /></button>
+                  </span>
+                )}
+                <button type="button" aria-label="Ta bort tjänst" onClick={() => props.onRemove(offer.id)} className="shrink-0 text-muted">···</button>
               </div>
-              {props.editing === offer.id ? (
-                <input
-                  autoFocus
-                  inputMode="numeric"
-                  defaultValue={offer.price}
-                  onBlur={(event) => {
-                    const price = Number(event.target.value);
-                    if (price > 0) props.onPrice(offer.id, price);
-                    props.onEdit(null);
-                  }}
-                  className="w-20 rounded-full border px-2 py-1 text-sm"
-                />
-              ) : (
-                <span className="flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1 text-sm">
-                  fr. {kr(offer.price)}
-                  <button type="button" aria-label="Ändra pris" onClick={() => props.onEdit(offer.id)}><Pencil className="size-3.5" /></button>
-                </span>
-              )}
-              <button type="button" aria-label="Ta bort tjänst" onClick={() => props.onRemove(offer.id)} className="text-muted">···</button>
+              <div className="mt-2 pl-8">
+                <PriceModelToggle name={offer.name} value={offer.priceType} onChange={(priceType) => props.onPriceType(offer.id, priceType)} />
+              </div>
             </div>
           ))}
         </div>
         {props.adding ? (
           <div className="mt-2 space-y-2">
-            <input value={props.draft.name} onChange={(event) => props.onDraft({ ...props.draft, name: event.target.value })} placeholder="Tjänstens namn" className="w-full rounded-2xl border border-line px-3 py-2 text-sm outline-none" />
-            <input value={props.draft.hours} onChange={(event) => props.onDraft({ ...props.draft, hours: event.target.value })} placeholder="T.ex. 2 – 4 timmar" className="w-full rounded-2xl border border-line px-3 py-2 text-sm outline-none" />
-            <input value={props.draft.price} inputMode="numeric" onChange={(event) => props.onDraft({ ...props.draft, price: event.target.value })} placeholder="Pris i kr" className="w-full rounded-2xl border border-line px-3 py-2 text-sm outline-none" />
-            <button type="button" onClick={props.onCreate} className="rounded-full bg-brown px-4 py-2 text-sm text-white">Spara tjänst</button>
+            <input value={props.draft.name} onChange={(event) => props.onDraft({ ...props.draft, name: event.target.value })} placeholder="Tjänstens namn" className="w-full rounded-2xl border border-line px-3 py-2 text-[1rem] outline-none" />
+            <input value={props.draft.hours} onChange={(event) => props.onDraft({ ...props.draft, hours: event.target.value })} placeholder="T.ex. 2 – 4 timmar" className="w-full rounded-2xl border border-line px-3 py-2 text-[1rem] outline-none" />
+            <input value={props.draft.price} inputMode="numeric" onChange={(event) => props.onDraft({ ...props.draft, price: event.target.value })} placeholder="Pris i kr" className="w-full rounded-2xl border border-line px-3 py-2 text-[1rem] outline-none" />
+            <button type="button" onClick={props.onCreate} className="rounded-full bg-brown px-4 py-2 text-[1rem] text-white">Spara tjänst</button>
           </div>
         ) : props.offers.length >= 10 ? (
-          <p className="mt-3 text-sm text-muted">Du har lagt till tio tjänster.</p>
+          <p className="mt-3 text-[1rem] text-muted">Du har lagt till tio tjänster.</p>
         ) : (
-          <button type="button" onClick={() => props.onAdding(true)} className="mt-3 w-full rounded-full border border-line py-3 text-sm font-semibold">+ Lägg till tjänst</button>
+          <button type="button" onClick={() => props.onAdding(true)} className="mt-3 w-full rounded-full border border-line py-3 text-[1rem] font-semibold">+ Lägg till tjänst</button>
         )}
       </div>
       <div>
         <Label icon={Shield}>Dina kvalifikationer</Label>
-        <p className="mb-2 text-sm text-muted">Skriv en kvalifikation och tryck på spara.</p>
+        <p className="mb-2 text-[1rem] text-muted">Skriv en kvalifikation och tryck på spara.</p>
         <div className="flex flex-wrap gap-2">
           {props.certs.map((cert) => (
-            <button key={cert} type="button" onClick={() => props.onRemoveCert(cert)} className="rounded-full border border-line bg-white px-3 py-1.5 text-sm">
+            <button key={cert} type="button" onClick={() => props.onRemoveCert(cert)} className="rounded-full border border-line bg-white px-3 py-1.5 text-[1rem]">
               {cert} ×
             </button>
           ))}
         </div>
         <div className="mt-2 flex gap-2">
-          <input value={props.certDraft} onChange={(event) => props.onCertDraft(event.target.value)} placeholder="Kvalifikation" className="min-w-0 flex-1 rounded-full border border-line px-3 py-2 text-sm outline-none" />
-          <button type="button" onClick={props.onAddCert} className="rounded-full bg-brown px-3 text-sm text-white">Spara</button>
+          <input value={props.certDraft} onChange={(event) => props.onCertDraft(event.target.value)} placeholder="Kvalifikation" className="min-w-0 flex-1 rounded-full border border-line px-3 py-2 text-[1rem] outline-none" />
+          <button type="button" onClick={props.onAddCert} className="rounded-full bg-brown px-3 text-[1rem] text-white">Spara</button>
         </div>
       </div>
       <div>
         <Label icon={Star}>Extra tillval (valfritt)</Label>
-        <p className="mb-2 text-sm text-muted">Erbjud tilläggstjänster som kunden kan boka.</p>
+        <p className="mb-2 text-[1rem] text-muted">Erbjud tilläggstjänster som kunden kan boka.</p>
         <div className="flex flex-wrap gap-2">
           {props.extras.map((extra) => (
-            <button key={extra.name} type="button" onClick={() => props.onRemoveExtra(extra.name)} className="rounded-full border border-line bg-white px-3 py-1.5 text-sm">
+            <button key={extra.name} type="button" onClick={() => props.onRemoveExtra(extra.name)} className="rounded-full border border-line bg-white px-3 py-1.5 text-[1rem]">
               {extra.name} + {kr(extra.price)} ×
             </button>
           ))}
           {props.extraOpen ? (
             <div className="flex w-full gap-2">
-              <input value={props.extraName} onChange={(event) => props.onExtraName(event.target.value)} placeholder="Tillval" className="min-w-0 flex-1 rounded-full border px-3 py-2 text-sm outline-none" />
-              <input value={props.extraPrice} inputMode="numeric" onChange={(event) => props.onExtraPrice(event.target.value)} placeholder="kr" className="w-20 rounded-full border px-3 py-2 text-sm outline-none" />
-              <button type="button" onClick={props.onAddExtra} className="rounded-full bg-brown px-3 text-sm text-white">OK</button>
+              <input value={props.extraName} onChange={(event) => props.onExtraName(event.target.value)} placeholder="Tillval" className="min-w-0 flex-1 rounded-full border px-3 py-2 text-[1rem] outline-none" />
+              <input value={props.extraPrice} inputMode="numeric" onChange={(event) => props.onExtraPrice(event.target.value)} placeholder="kr" className="w-20 rounded-full border px-3 py-2 text-[1rem] outline-none" />
+              <button type="button" onClick={props.onAddExtra} className="rounded-full bg-brown px-3 text-[1rem] text-white">OK</button>
             </div>
           ) : (
-            <button type="button" onClick={() => props.onExtraOpen(true)} className="rounded-full border border-line px-3 py-1.5 text-sm">+ Lägg till tillval</button>
+            <button type="button" onClick={() => props.onExtraOpen(true)} className="rounded-full border border-line px-3 py-1.5 text-[1rem]">+ Lägg till tillval</button>
           )}
         </div>
       </div>
@@ -707,14 +731,14 @@ function StepArea(props: {
     <div className="space-y-5">
       <div>
         <Label icon={MapPin}>Önskad plats *</Label>
-        <p className="mb-2 text-sm text-muted">Utgår från var du är. Använd platstjänster för fler jobbalternativ, eller sätt en pin på önskad plats.</p>
-        {props.place ? <p className="mb-2 rounded-2xl bg-sand px-3 py-2 text-sm font-semibold">{props.place}</p> : null}
-        <button type="button" onClick={props.onUseGps} className="w-full rounded-full border border-line bg-white py-2.5 text-sm font-semibold">
+        <p className="mb-2 text-[1rem] text-muted">Utgår från var du är.</p>
+        {props.place ? <p className="mb-2 rounded-2xl bg-sand px-3 py-2 text-[1rem] font-semibold">{props.place}</p> : null}
+        <button type="button" onClick={props.onUseGps} className="w-full rounded-full border border-line bg-white py-2.5 text-[1rem] font-semibold">
           {props.gpsBusy ? "Hämtar plats…" : props.gpsOn && props.gpsLabel ? "Uppdatera min plats" : "Använd platstjänster för fler jobbalternativ"}
         </button>
         {pinOpen ? (
           <div className="mt-2 flex gap-2">
-            <input value={pinDraft} onChange={(event) => setPinDraft(event.target.value)} placeholder="Önskad plats" className="min-w-0 flex-1 rounded-full border border-line px-3 py-2 text-sm outline-none" />
+            <input value={pinDraft} onChange={(event) => setPinDraft(event.target.value)} placeholder="Önskad plats" className="min-w-0 flex-1 rounded-full border border-line px-3 py-2 text-[1rem] outline-none" />
             <button
               type="button"
               onClick={() => {
@@ -723,37 +747,37 @@ function StepArea(props: {
                 setPinDraft("");
                 setPinOpen(false);
               }}
-              className="rounded-full bg-brown px-3 text-sm text-white"
+              className="rounded-full bg-brown px-3 text-[1rem] text-white"
             >
               Spara
             </button>
           </div>
         ) : (
-          <button type="button" onClick={() => setPinOpen(true)} className="mt-2 rounded-full border border-line px-3 py-1.5 text-sm">
+          <button type="button" onClick={() => setPinOpen(true)} className="mt-2 rounded-full border border-line px-3 py-1.5 text-[1rem]">
             Sätt en pin på önskad plats
           </button>
         )}
         <div className="mt-4">
-          <div className="mb-1 flex items-center justify-between text-sm font-semibold">
+          <div className="mb-1 flex items-center justify-between text-[1rem] font-semibold">
             <span>Radie</span>
             <span className="rounded-full border border-line px-3 py-1 font-medium">{props.km} km</span>
           </div>
           <input type="range" min={1} max={50} value={props.km} onChange={(event) => props.onKm(Number(event.target.value))} className="w-full accent-[#8a6a3d]" />
-          <p className="mt-1 text-xs text-muted">Uppdrag inom {props.km} km från önskad plats.</p>
+          <p className="mt-1 text-[0.8125rem] text-muted">Uppdrag inom {props.km} km från önskad plats.</p>
         </div>
       </div>
       <div>
         <Label icon={Calendar}>Tillgänglighet *</Label>
-        <p className="mb-2 text-sm text-muted">När kan kunder boka dig?</p>
+        <p className="mb-2 text-[1rem] text-muted">När kan kunder boka dig?</p>
         <div className="mb-3 flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-sm">Välj arbetsdagar</span>
+          <span className="mr-1 text-[1rem]">Välj arbetsdagar</span>
           {dayNames.map((name, index) => (
-            <button key={name} type="button" onClick={() => props.onDay(index)} className={cn("rounded-full px-2.5 py-1 text-xs", props.days.includes(index) ? "bg-bronze text-white" : "border border-line bg-white")}>
+            <button key={name} type="button" onClick={() => props.onDay(index)} className={cn("rounded-full px-2.5 py-1 text-[0.8125rem]", props.days.includes(index) ? "bg-bronze text-white" : "border border-line bg-white")}>
               {name}
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-2 text-sm">
+        <div className="flex items-center gap-2 text-[1rem]">
           <Clock className="size-4" />
           <span className="mr-auto">Arbetstider</span>
           <Hour value={props.from} onChange={props.onFrom} />
@@ -763,24 +787,24 @@ function StepArea(props: {
       </div>
       <div>
         <Label icon={Calendar}>Undantag</Label>
-        <p className="mb-2 text-sm text-muted">Lägg till datum då du inte är tillgänglig (t.ex. semester).</p>
+        <p className="mb-2 text-[1rem] text-muted">Lägg till lediga dagar, t.ex. semester.</p>
         <div className="mb-2 flex flex-wrap gap-2">
           {props.offs.map((day) => (
-            <span key={day} className="rounded-full bg-sand px-3 py-1 text-sm">{day}</span>
+            <span key={day} className="rounded-full bg-sand px-3 py-1 text-[1rem]">{day}</span>
           ))}
         </div>
         {props.offOpen ? (
           <div className="flex gap-2">
-            <input type="date" value={props.offDate} onChange={(event) => props.onOffDate(event.target.value)} className="flex-1 rounded-full border px-3 py-2 text-sm" />
-            <button type="button" onClick={props.onAddOff} className="rounded-full bg-brown px-4 text-sm text-white">Lägg till</button>
+            <input type="date" value={props.offDate} onChange={(event) => props.onOffDate(event.target.value)} className="flex-1 rounded-full border px-3 py-2 text-[1rem]" />
+            <button type="button" onClick={props.onAddOff} className="rounded-full bg-brown px-4 text-[1rem] text-white">Lägg till</button>
           </div>
         ) : (
-          <button type="button" onClick={() => props.onOffOpen(true)} className="w-full rounded-full border border-line py-3 text-sm">+ Lägg till otillgängligt datum</button>
+          <button type="button" onClick={() => props.onOffOpen(true)} className="w-full rounded-full border border-line py-3 text-[1rem]">+ Lägg till otillgängligt datum</button>
         )}
       </div>
       <div>
         <Label icon={Zap}>Bokningsregler</Label>
-        <p className="mb-2 text-sm text-muted">Anpassa hur och när du kan bokas.</p>
+        <p className="mb-2 text-[1rem] text-muted">Anpassa hur och när du kan bokas.</p>
         <Rule label="Bokningsfrist" value={props.notice} options={["Snarast", "Minst 2 timmar i förväg", "Minst 12 timmar i förväg", "Minst 24 timmar i förväg", "Minst 48 timmar i förväg"]} onChange={props.onNotice} />
       </div>
     </div>
@@ -790,7 +814,7 @@ function StepArea(props: {
 function Hour({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
     <span className="relative">
-      <select value={value} onChange={(event) => onChange(event.target.value)} className="appearance-none rounded-full border border-line bg-white py-1.5 pr-7 pl-3 text-sm">
+      <select value={value} onChange={(event) => onChange(event.target.value)} className="appearance-none rounded-full border border-line bg-white py-1.5 pr-7 pl-3 text-[1rem]">
         {hours.map((hour) => (
           <option key={hour}>{hour}</option>
         ))}
@@ -802,7 +826,7 @@ function Hour({ value, onChange }: { value: string; onChange: (value: string) =>
 
 function Rule({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (value: string) => void }) {
   return (
-    <div className="mt-2 flex items-center justify-between gap-2 rounded-full border border-line bg-white px-3 py-2 text-sm">
+    <div className="mt-2 flex items-center justify-between gap-2 rounded-full border border-line bg-white px-3 py-2 text-[1rem]">
       <span>{label}</span>
       <span className="relative">
         <select value={value} onChange={(event) => onChange(event.target.value)} className="max-w-[11rem] appearance-none bg-transparent pr-5 text-right">
@@ -822,9 +846,11 @@ function StepPay(props: {
   payout: boolean;
   terms: boolean;
   companyName: string;
+  companyForm: CompanyFormId | "";
   orgNumber: string;
   fTax: "yes" | "no" | "unsure";
   onCompanyName: (value: string) => void;
+  onCompanyForm: (value: CompanyFormId | "") => void;
   onOrgNumber: (value: string) => void;
   onFTax: (value: "yes" | "no" | "unsure") => void;
   onPayout: (on: boolean) => void;
@@ -836,7 +862,7 @@ function StepPay(props: {
     <div className="space-y-4">
       <div className="rounded-2xl border border-line bg-white p-3">
         <Label icon={Wallet}>Minsta summa *</Label>
-        <p className="mb-2 text-sm text-muted">Skriv det lägsta beloppet du tar betalt för ett uppdrag, i hela kronor. Till exempel 500.</p>
+        <p className="mb-2 text-[1rem] text-muted">Lägsta pris för ett uppdrag, i kronor.</p>
         <label className="flex items-center gap-2 rounded-2xl border border-line px-4">
           <input
             inputMode="numeric"
@@ -846,19 +872,36 @@ function StepPay(props: {
             aria-label="Minsta summa i kronor"
             className="h-12 min-w-0 flex-1 bg-transparent text-lg font-semibold outline-none"
           />
-          <span className="text-sm font-semibold text-muted">kr</span>
+          <span className="text-[1rem] font-semibold text-muted">kr</span>
         </label>
       </div>
-      <p className="flex gap-2 rounded-2xl bg-sand px-3 py-3 text-sm">
+      <p className="flex gap-2 rounded-2xl bg-sand px-3 py-3 text-[1rem]">
         <Info className="mt-0.5 size-4 shrink-0" />
-        Det slutliga priset bestäms i samråd med kunden innan arbetet bekräftas. Kunden betalar när jobbet är klart.
+        Slutpriset bestämmer ni tillsammans.
       </p>
       <div className="rounded-2xl border border-line bg-paper p-3">
         <Label icon={Landmark}>Företag</Label>
-        <p className="mb-2 text-sm text-muted">Behövs för utbetalning och för att kunden ska se vem som fakturerar. Uppgifterna verifieras inte automatiskt.</p>
-        <input value={props.companyName} onChange={(event) => props.onCompanyName(event.target.value)} placeholder="Företagsnamn" className="h-11 w-full rounded-full border border-line px-4 text-sm outline-none" />
-        <input value={props.orgNumber} onChange={(event) => props.onOrgNumber(event.target.value)} placeholder="Organisationsnummer" inputMode="numeric" className="mt-2 h-11 w-full rounded-full border border-line px-4 text-sm outline-none" />
-        <p className="mt-3 text-sm font-medium">F-skatt</p>
+        <p className="mb-2 text-[1rem] text-muted">Aktiebolag, enskild firma eller annat.</p>
+        <label className="mb-2 block">
+          <span className="mb-1 block text-[1rem] font-medium">Bolagsform</span>
+          <select
+            value={props.companyForm}
+            aria-label="Bolagsform"
+            onChange={(event) => {
+              const value = event.target.value;
+              if (value === "" || isCompanyFormId(value)) props.onCompanyForm(value);
+            }}
+            className="h-11 w-full rounded-full border border-line bg-paper px-4 text-[1rem] outline-none"
+          >
+            <option value="">Välj bolagsform</option>
+            {COMPANY_FORMS.map((form) => (
+              <option key={form.id} value={form.id}>{form.label}</option>
+            ))}
+          </select>
+        </label>
+        <input value={props.companyName} onChange={(event) => props.onCompanyName(event.target.value)} placeholder={props.companyForm === "enskild_firma" ? "Ditt namn eller firmanamn" : "Företagsnamn"} className="h-11 w-full rounded-full border border-line px-4 text-[1rem] outline-none" />
+        <input value={props.orgNumber} onChange={(event) => props.onOrgNumber(event.target.value)} placeholder={props.companyForm === "enskild_firma" ? "Personnummer ÅÅMMDD-XXXX" : "Organisationsnummer"} inputMode="numeric" aria-label={props.companyForm === "enskild_firma" ? "Personnummer som organisationsnummer" : "Organisationsnummer"} className="mt-2 h-11 w-full rounded-full border border-line px-4 text-[1rem] outline-none" />
+        <p className="mt-3 text-[1rem] font-medium">F-skatt</p>
         <div className="mt-2 grid grid-cols-3 gap-2">
           {(
             [
@@ -871,26 +914,26 @@ function StepPay(props: {
               key={value}
               type="button"
               onClick={() => props.onFTax(value)}
-              className={cn("h-10 rounded-full text-sm font-semibold", props.fTax === value ? "bg-brown text-paper" : "border border-line bg-paper")}
+              className={cn("h-10 rounded-full text-[1rem] font-semibold", props.fTax === value ? "bg-brown text-paper" : "border border-line bg-paper")}
             >
               {label}
             </button>
           ))}
         </div>
-        <p className="mt-2 text-xs leading-snug text-muted">F-skatt behövs för att fakturera som företag i Sverige. VELIO sparar ditt svar men kontrollerar det inte mot Skatteverket.</p>
-        <button type="button" onClick={props.onVerify} className="mt-3 h-11 w-full rounded-full border border-line text-sm font-semibold">
-          Identitet med BankID
+        <p className="mt-2 text-[0.8125rem] leading-snug text-muted">Behövs för att fakturera som företag.</p>
+        <button type="button" onClick={props.onVerify} className="mt-3 h-11 w-full rounded-full border border-line text-[1rem] font-semibold">
+          Gör ID-kontrollen
         </button>
-        <p className="mt-2 text-xs leading-snug text-muted">Profilen publiceras som verifierad först när BankID har slutförts. Utan kopplad BankID-leverantör förblir statusen inte verifierad.</p>
+        <p className="mt-2 text-[0.8125rem] leading-snug text-muted">Profilen blir verifierad när ID-kontrollen är klar.</p>
       </div>
       <div>
         <Label icon={Landmark}>Utbetalning</Label>
-        <p className="mb-2 text-sm text-muted">Välj hur du vill få dina pengar från ditt Velio-konto.</p>
+        <p className="mb-2 text-[1rem] text-muted">Välj hur du vill få dina pengar.</p>
         <button type="button" onClick={() => props.onPayout(!props.payout)} className="flex w-full items-center gap-3 rounded-2xl border border-line bg-soft px-3 py-3 text-left">
           <Wallet className="size-5 shrink-0" />
           <span className="min-w-0 flex-1">
             <span className="block font-semibold">Automatisk utbetalning</span>
-            <span className="block text-xs text-muted">Pengarna betalas ut till ditt bankkonto 3 timmar efter avslutat arbete.</span>
+            <span className="block text-[0.8125rem] text-muted">Ta ut pengarna under Saldo när du vill.</span>
           </span>
           <span className={cn("relative h-6 w-11 shrink-0 rounded-full", props.payout ? "bg-bronze" : "bg-line")}>
             <span className={cn("absolute top-0.5 size-5 rounded-full bg-white", props.payout ? "right-0.5" : "left-0.5")} />
@@ -900,18 +943,18 @@ function StepPay(props: {
           <Landmark className="size-5" />
           <span className="flex-1">
             <span className="block font-semibold">Bankkonto för utbetalning</span>
-            <span className="text-sm text-muted">Inget konto kopplat</span>
+            <span className="text-[1rem] text-muted">Inget konto kopplat</span>
           </span>
           <ChevronRight className="size-4 text-muted" />
         </button>
       </div>
       <div>
         <Label icon={Shield}>Avtal & villkor</Label>
-        <button type="button" onClick={() => props.onTerms(!props.terms)} className="flex items-start gap-2 text-left text-sm">
+        <button type="button" onClick={() => props.onTerms(!props.terms)} className="flex items-start gap-2 text-left text-[1rem]">
           <span className={cn("mt-0.5 grid size-5 shrink-0 place-items-center rounded-md", props.terms ? "bg-bronze text-white" : "border border-line")}>
             {props.terms ? <Check className="size-3.5" /> : null}
           </span>
-          Jag godkänner Velios villkor för utförare och intygar att informationen är korrekt.
+          Jag godkänner Velios villkor för hjälpare och intygar att informationen är korrekt.
         </button>
       </div>
     </div>

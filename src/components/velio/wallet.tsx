@@ -1,165 +1,207 @@
-import { useState } from "react";
-import { Building2, ChevronRight, Clock, Wallet } from "lucide-react";
-import { payoutFee, type PayoutSpeed } from "@/lib/velio/wallet";
+import { useEffect, useRef, useState } from "react";
+import { Check } from "lucide-react";
+import { INSTANT_FEE_LABEL, normalizeWallet, payoutFee, type PayoutSpeed } from "@/lib/velio/wallet";
+import { refreshWalletBalance } from "@/lib/velio/wallet-sync";
 import { useVelio } from "@/lib/velio/store";
+import { PayoutAccountCard } from "@/components/velio/payout-account";
 import { ScreenHeader } from "@/components/velio/ui";
 import { cn } from "@/lib/cn";
+import { safeError } from "@/lib/velio/safe-error";
 
 function kr(value: number) {
   return `${value.toLocaleString("sv-SE")} kr`;
 }
 
+const SPEEDS: { id: PayoutSpeed; title: string; note: string }[] = [
+  { id: "standard", title: "Standard", note: "Ingen avgift · minst 3 bankdagar + bankens tid" },
+  { id: "instant", title: "Direkt", note: `Avgift ${INSTANT_FEE_LABEL}` },
+];
+
+type Done = { amount: number; fee: number; net: number; speed: PayoutSpeed };
+
 export function WalletScreen() {
   const go = useVelio((state) => state.go);
-  const wallet = useVelio((state) => state.wallet);
-  const connectPayoutBank = useVelio((state) => state.connectPayoutBank);
-  const requestPayout = useVelio((state) => state.requestPayout);
+  const stored = useVelio((state) => state.wallet);
   const showToast = useVelio((state) => state.showToast);
-  const [panel, setPanel] = useState<"home" | "bank" | "withdraw" | "receipt">("home");
-  const [clearing, setClearing] = useState(wallet.bank?.clearing ?? "");
-  const [account, setAccount] = useState(wallet.bank?.account ?? "");
-  const [amount, setAmount] = useState("500");
+  const wallet = normalizeWallet(stored);
   const [speed, setSpeed] = useState<PayoutSpeed>("standard");
-  const [receipt, setReceipt] = useState<{ id: string; amount: number; fee: number; net: number; speed: PayoutSpeed } | null>(null);
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<Done | null>(null);
+  const requestId = useRef("");
 
-  const fee = payoutFee(speed);
-  const numeric = Number(amount.replace(/\D/g, "")) || 0;
+  useEffect(() => {
+    void refreshWalletBalance();
+  }, []);
+
+  const connected = wallet.account.state === "connected";
+  const numeric = Number(amount) || 0;
+  const fee = payoutFee(speed, numeric);
+  const net = Math.max(0, numeric - fee);
+  const tooHigh = numeric > wallet.available;
+  const tooLow = speed === "instant" && numeric > 0 && numeric <= fee;
+  const canConfirm = connected && !busy && numeric > 0 && !tooHigh && !tooLow;
+  const total = wallet.available + wallet.pending;
+
+  const confirm = async () => {
+    if (!canConfirm) return;
+    setBusy(true);
+    // One id per attempt, so a retry after a network error cannot pay out twice.
+    if (!requestId.current) requestId.current = crypto.randomUUID();
+    try {
+      const { withdraw } = await import("@/lib/stripe/api");
+      const result = await withdraw(numeric, speed, requestId.current);
+      requestId.current = "";
+      setDone({ amount: result.amount, fee: result.fee, net: result.net, speed });
+      setAmount("");
+      await refreshWalletBalance();
+    } catch (reason) {
+      showToast(safeError(reason, "Uttaget gick inte att genomföra", "payout"));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
-    <div className="px-5 pt-4 pb-8">
-      <ScreenHeader title="Utbetalningar" onBack={() => (panel === "home" ? go("profile") : setPanel("home"))} />
-      <p className="text-xs font-semibold tracking-wide text-brown">INTE KOPPLAT</p>
+    <div className="px-5 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))]">
+      <ScreenHeader title="Utbetalningar" />
 
-      {panel === "home" ? (
-        <>
-          <p className="mt-3 text-sm text-muted">Tillgängligt att ta ut</p>
-          <p className="font-serif text-5xl leading-none">{kr(wallet.available)}</p>
-          <div className="mt-4 rounded-[1.3rem] border border-line bg-paper/80 p-4 backdrop-blur-xl">
+      <section className="rounded-[1.5rem] bg-[#111111] px-5 py-5 text-white shadow-[0_12px_30px_rgba(17,17,17,0.18)]">
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <p className="text-[0.8125rem] font-semibold text-white/65">Saldo</p>
+            <p className="mt-1 text-[2rem] leading-none font-extrabold tracking-[-0.03em] tabular-nums">{kr(total)}</p>
+          </div>
+          <div>
+            <p className="text-[0.8125rem] font-semibold text-white/65">Tillgängligt att ta ut</p>
+            <p className="mt-1 text-[2rem] leading-none font-extrabold tracking-[-0.03em] tabular-nums">{kr(wallet.available)}</p>
+          </div>
+        </div>
+        {wallet.pending > 0 ? <p className="mt-4 border-t border-white/15 pt-3 text-[0.8125rem] font-medium text-white/65 tabular-nums">{kr(wallet.pending)} väntar</p> : null}
+      </section>
+
+      <PayoutAccountCard account={wallet.account} />
+
+      <section className="mt-4 rounded-[1.3rem] border border-line bg-paper p-4">
+        {done ? (
+          <div>
             <p className="flex items-center gap-2 font-semibold">
-              <Clock className="size-4" /> {kr(wallet.pending)} väntar
+              <span className="grid size-6 place-items-center rounded-full bg-[#EEF7F0] text-[#166534]">
+                <Check className="size-4" />
+              </span>
+              Uttaget är på väg
             </p>
-            <p className="mt-2 text-sm leading-relaxed text-muted">
-              Ett avslutat jobb ligger som väntande i tre timmar. Sedan flyttas beloppet till tillgängligt saldo och du kan ta ut det. De tre timmarna ger tid att rätta jobbet innan pengarna lämnar VELIO.
-            </p>
-          </div>
-          <button type="button" onClick={() => setPanel("withdraw")} className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-full bg-brown text-base font-semibold text-paper">
-            <Wallet className="size-5" /> Ta ut pengar
-          </button>
-          <button type="button" onClick={() => setPanel("bank")} className="mt-3 flex w-full items-center gap-3 rounded-[1.2rem] border border-line bg-paper px-4 py-3 text-left">
-            <Building2 className="size-5 text-brown" />
-            <span className="min-w-0 flex-1">
-              <span className="block font-semibold">Bankkonto</span>
-              <span className="block text-sm text-muted">{wallet.bank ? `${wallet.bank.clearing} · ${wallet.bank.account}` : "Inget konto kopplat"}</span>
-            </span>
-            <ChevronRight className="size-4 text-muted" />
-          </button>
-          <h2 className="mt-6 text-sm font-semibold tracking-wide text-muted">HISTORIK</h2>
-          <ul className="mt-2 divide-y divide-line overflow-hidden rounded-[1.2rem] border border-line bg-paper">
-            {wallet.txs.length ? (
-              wallet.txs.map((tx) => (
-                <li key={tx.id} className="px-4 py-3">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <p className="font-semibold">{tx.title}</p>
-                    <p className={cn("font-semibold", tx.amount < 0 ? "text-ink" : "text-ok")}>
-                      {tx.amount > 0 ? "+" : ""}
-                      {kr(tx.amount)}
-                    </p>
-                  </div>
-                  <p className="text-xs text-muted">
-                    {tx.at} · {tx.bucket === "pending" ? "Väntar" : tx.bucket === "sent" ? "Uttag" : "Tillgängligt"}
-                  </p>
-                  <p className="mt-1 text-sm text-muted">{tx.note}</p>
-                </li>
-              ))
-            ) : (
-              <li className="px-4 py-4 text-sm text-muted">Ingen utbetalning ännu. Historiken läses från Firestore. Appen kan inte skapa uttag.</li>
-            )}
-          </ul>
-        </>
-      ) : null}
-
-      {panel === "bank" ? (
-        <div className="mt-4 space-y-3">
-          <p className="text-sm leading-relaxed text-muted">
-            Platshållare för BankID eller en Tink-koppling. Inget sparas och ingen bank tar emot uppgifterna.
-          </p>
-          <label className="block text-sm font-medium">
-            Clearingnummer
-            <input value={clearing} inputMode="numeric" placeholder="1234" onChange={(event) => setClearing(event.target.value.replace(/\D/g, "").slice(0, 4))} className="mt-1 h-14 w-full rounded-2xl border border-line px-4 text-lg font-normal outline-none" />
-          </label>
-          <label className="block text-sm font-medium">
-            Kontonummer
-            <input value={account} inputMode="numeric" placeholder="1234567" onChange={(event) => setAccount(event.target.value.replace(/\D/g, "").slice(0, 10))} className="mt-1 h-14 w-full rounded-2xl border border-line px-4 text-lg font-normal outline-none" />
-          </label>
-          <button
-            type="button"
-            onClick={() => {
-              if (clearing.length !== 4 || account.length < 5) return showToast("Skriv clearing med 4 siffror och ett kontonummer");
-              connectPayoutBank({ clearing, account });
-              showToast("Bankkoppling är inte aktiverad");
-              setPanel("home");
-            }}
-            className="h-14 w-full rounded-full bg-brown font-semibold text-paper"
-          >
-            Spara konto
-          </button>
-        </div>
-      ) : null}
-
-      {panel === "withdraw" ? (
-        <div className="mt-4 space-y-3">
-          <p className="text-sm text-muted">Tillgängligt {kr(wallet.available)}. Väntande pengar kan inte tas ut förrän de tre timmarna har gått.</p>
-          <label className="block text-sm font-medium">
-            Belopp
-            <input value={amount} inputMode="numeric" aria-label="Belopp att ta ut" onChange={(event) => setAmount(event.target.value.replace(/\D/g, "").slice(0, 6))} className="mt-1 h-14 w-full rounded-2xl border border-line px-4 text-lg font-normal outline-none" />
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setSpeed("standard")} className={cn("rounded-2xl border px-3 py-3 text-left", speed === "standard" ? "border-brown bg-brown text-paper" : "border-line bg-paper")}>
-              <span className="block font-semibold">1–2 bankdagar</span>
-              <span className="mt-1 block text-sm opacity-80">Ingen avgift</span>
-            </button>
-            <button type="button" onClick={() => setSpeed("instant")} className={cn("rounded-2xl border px-3 py-3 text-left", speed === "instant" ? "border-brown bg-brown text-paper" : "border-line bg-paper")}>
-              <span className="block font-semibold">Direkt</span>
-              <span className="mt-1 block text-sm opacity-80">Avgift 15 kr</span>
+            <dl className="mt-3 space-y-2 text-[1rem]">
+              <div className="flex justify-between"><dt className="text-muted">Belopp</dt><dd className="tabular-nums">{kr(done.amount)}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">Avgift</dt><dd className="tabular-nums">{kr(done.fee)}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">Du får</dt><dd className="font-semibold tabular-nums">{kr(done.net)}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">Tid</dt><dd>{done.speed === "instant" ? "Direkt" : "Standard"}</dd></div>
+            </dl>
+            <button type="button" onClick={() => setDone(null)} className="mt-4 h-12 w-full rounded-full border border-line bg-paper font-semibold">
+              Klart
             </button>
           </div>
-          <p className="text-sm text-muted">
-            Du tar ut {kr(numeric)}. Avgift {kr(fee)}. Till kontot: {kr(Math.max(0, numeric - fee))}.
-            {wallet.bank ? ` Konto ${wallet.bank.clearing} · ${wallet.bank.account}.` : " Koppla ett konto först."}
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              const result = requestPayout(numeric, speed);
-              if (typeof result === "string") return showToast(result);
-              setReceipt(result);
-              setPanel("receipt");
-            }}
-            className="h-14 w-full rounded-full bg-brown font-semibold text-paper"
-          >
-            Bekräfta uttag
-          </button>
-        </div>
-      ) : null}
+        ) : (
+          <>
+            <h3 className="text-[1rem] font-semibold tracking-wide text-muted">Ta ut</h3>
+            <div className="mt-3 space-y-2" role="radiogroup" aria-label="Utbetalningstid">
+              {SPEEDS.map((option) => {
+                const active = speed === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => {
+                      setSpeed(option.id);
+                      requestId.current = "";
+                    }}
+                    className={cn("flex w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left", active ? "border-brown bg-soft" : "border-line bg-paper")}
+                  >
+                    <span className={cn("grid size-5 shrink-0 place-items-center rounded-full border-2", active ? "border-brown" : "border-line")}>
+                      {active ? <span className="size-2.5 rounded-full bg-brown" /> : null}
+                    </span>
+                    <span className="font-semibold">{option.title}</span>
+                    <span className="text-muted">·</span>
+                    <span className="text-[1rem] text-muted">{option.note}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-      {panel === "receipt" && receipt ? (
-        <div className="mt-4 rounded-[1.3rem] border border-line bg-paper p-4">
-          <p className="text-xs font-semibold tracking-wide text-brown">KVITTO · DEMO</p>
-          <h2 className="mt-2 font-serif text-3xl leading-none">Uttaget är skickat</h2>
-          <p className="mt-2 text-sm text-muted">Ingen bank har tagit emot pengarna. Statusen visar hur ett riktigt uttag följs.</p>
-          <dl className="mt-4 space-y-2 text-sm">
-            <div className="flex justify-between"><dt>Referens</dt><dd className="font-semibold">{receipt.id}</dd></div>
-            <div className="flex justify-between"><dt>Belopp</dt><dd>{kr(receipt.amount)}</dd></div>
-            <div className="flex justify-between"><dt>Avgift</dt><dd>{kr(receipt.fee)}</dd></div>
-            <div className="flex justify-between"><dt>Till kontot</dt><dd className="font-semibold">{kr(receipt.net)}</dd></div>
-            <div className="flex justify-between"><dt>Tempo</dt><dd>{receipt.speed === "instant" ? "Direkt" : "1–2 bankdagar"}</dd></div>
-            <div className="flex justify-between"><dt>Status</dt><dd>På väg · demo</dd></div>
-          </dl>
-          <button type="button" onClick={() => setPanel("home")} className="mt-4 h-12 w-full rounded-full bg-brown font-semibold text-paper">
-            Tillbaka till saldo
-          </button>
-        </div>
-      ) : null}
+            <label className="mt-4 block text-[1rem] font-medium" htmlFor="payout-amount">
+              Belopp
+            </label>
+            <div className="mt-1 flex items-center gap-2">
+              <div className="flex h-14 min-w-0 flex-1 items-center rounded-2xl border border-line px-4">
+                <input
+                  id="payout-amount"
+                  value={amount}
+                  inputMode="numeric"
+                  placeholder="0"
+                  aria-label="Belopp att ta ut"
+                  onChange={(event) => {
+                    setAmount(event.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 7));
+                    requestId.current = "";
+                  }}
+                  className="min-w-0 flex-1 bg-transparent text-lg tabular-nums outline-none"
+                />
+                <span className="text-muted">kr</span>
+              </div>
+              <button
+                type="button"
+                disabled={wallet.available <= 0}
+                onClick={() => {
+                  setAmount(String(Math.floor(wallet.available)));
+                  requestId.current = "";
+                }}
+                className="h-14 shrink-0 rounded-2xl border border-line bg-paper px-4 text-[1rem] font-semibold disabled:opacity-40"
+              >
+                Ta ut allt
+              </button>
+            </div>
+            {tooHigh ? <p className="mt-2 text-[1rem] text-[#9B2C2C]">Högre än tillgängligt belopp.</p> : null}
+            {tooLow ? <p className="mt-2 text-[1rem] text-[#9B2C2C]">Beloppet måste vara högre än avgiften.</p> : null}
+
+            <dl className="mt-4 space-y-2 text-[1rem]">
+              <div className="flex justify-between"><dt className="text-muted">Belopp</dt><dd className="tabular-nums">{kr(numeric)}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">Avgift</dt><dd className="tabular-nums">{kr(fee)}</dd></div>
+              <div className="flex justify-between border-t border-line pt-2"><dt className="font-semibold">Du får</dt><dd className="font-semibold tabular-nums">{kr(net)}</dd></div>
+            </dl>
+
+            <button
+              type="button"
+              disabled={!canConfirm}
+              onClick={() => void confirm()}
+              className="mt-4 h-14 w-full rounded-full bg-brown text-[1.0625rem] font-semibold text-paper disabled:opacity-40"
+            >
+              {busy ? "Skickar…" : "Bekräfta uttag"}
+            </button>
+            {!connected ? <p className="mt-2 text-center text-[1rem] text-muted">Lägg till ett utbetalningskonto för att ta ut pengar.</p> : null}
+          </>
+        )}
+      </section>
+
+      <h2 className="mt-6 text-[1rem] font-semibold tracking-wide text-muted">HISTORIK</h2>
+      <ul className="mt-2 divide-y divide-line overflow-hidden rounded-[1.2rem] border border-line bg-paper">
+        {wallet.txs.length ? (
+          wallet.txs.map((tx) => (
+            <li key={tx.id} className="px-4 py-3">
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="font-semibold">{tx.title}</p>
+                <p className={cn("font-semibold tabular-nums", tx.amount < 0 ? "text-ink" : "text-ok")}>
+                  {tx.amount > 0 ? "+" : ""}
+                  {kr(tx.amount)}
+                </p>
+              </div>
+              <p className="text-[0.8125rem] text-muted">{tx.at}{tx.note ? ` · ${tx.note}` : ""}</p>
+            </li>
+          ))
+        ) : (
+          <li className="px-4 py-4 text-[1rem] text-muted">Inga utbetalningar ännu.</li>
+        )}
+      </ul>
     </div>
   );
 }

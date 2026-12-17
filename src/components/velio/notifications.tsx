@@ -46,7 +46,9 @@ export function NotificationsScreen() {
         <button type="button" aria-label="Tillbaka" onClick={goBack} className="grid size-10 place-items-center">
           <ArrowLeft className="size-5" />
         </button>
-        <h1 className="flex-1 text-center font-serif text-[1.7rem] leading-none font-medium tracking-[0.08em]">Notiser</h1>
+        <h1 className="flex-1 text-center font-serif text-[1.7rem] leading-none font-medium tracking-[0.08em]">
+          Notiser{notes.some((note) => !note.read) ? <span className="ml-2 align-middle font-sans text-[0.9rem] tracking-normal text-muted">{notes.filter((note) => !note.read).length} olästa</span> : null}
+        </h1>
         <span className="grid size-10 place-items-center" aria-hidden="true">
           <Bell className="size-5 text-muted" />
         </span>
@@ -54,7 +56,7 @@ export function NotificationsScreen() {
       </div>
 
       <div className="px-4 pt-2 pb-8">
-        {sorted.length === 0 ? <p className="text-sm text-muted">Inga notiser ännu.</p> : null}
+        {sorted.length === 0 ? <p className="text-[1rem] text-muted">Inga notiser ännu.</p> : null}
         <div className="space-y-3">
           {sorted.map((note) => {
             const Icon = iconFor(note.kind);
@@ -75,11 +77,11 @@ export function NotificationsScreen() {
                       <h2 className="font-semibold leading-snug">{note.title}</h2>
                       {!note.read ? <span className="mt-1 size-2 shrink-0 rounded-full bg-gold" aria-label="Oläst" /> : null}
                     </div>
-                    <p className="mt-1 text-sm leading-relaxed text-muted">{note.body}</p>
-                    <p className="mt-1.5 text-xs text-muted">{timeLabel(note.createdAt)}</p>
+                    <p className="mt-1 text-[1rem] leading-relaxed text-muted">{note.body}</p>
+                    <p className="mt-1.5 text-[0.8125rem] text-muted">{timeLabel(note.createdAt)}</p>
                     {note.bookingId ? (
                       <Btn
-                        className="mt-3 py-2.5 text-sm"
+                        className="mt-3 py-2.5 text-[1rem]"
                         onClick={() => {
                           markNotificationRead(note.id);
                           openBookingFromNotification(note.bookingId!);
@@ -90,7 +92,7 @@ export function NotificationsScreen() {
                     ) : (
                       <button
                         type="button"
-                        className="mt-3 text-sm font-semibold"
+                        className="mt-3 text-[1rem] font-semibold"
                         onClick={() => markNotificationRead(note.id)}
                       >
                         Markera som läst

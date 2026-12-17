@@ -1,19 +1,26 @@
 "use client";
 
+import { friendlyFailure, reportError } from "@/lib/velio/error-dialog";
 import { FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Elements, ExpressCheckoutElement, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
-import { loadStripe, type Appearance } from "@stripe/stripe-js";
-import { Check, ChevronRight } from "lucide-react";
-import { createPaymentIntent } from "@/lib/stripe/api";
-import { downloadInvoicePdf, saveInvoiceBuyer } from "@/lib/invoices";
+import { loadStripe } from "@stripe/stripe-js/pure";
+import type { Appearance } from "@stripe/stripe-js";
+import { Check, ChevronRight, X } from "lucide-react";
+import { createPaymentIntent, payExtraCharge, payTip } from "@/lib/stripe/api";
+import { downloadInvoicePdf } from "@/lib/invoices";
 import {
+  AUTO_RELEASE_NOTE,
+  payNowSentence,
   paymentReturnUrl,
   paymentsMode,
+  quoteBreakdown,
   sek,
   showTestBadge,
   stripePublishableKey,
   type CheckoutOrder,
 } from "@/lib/stripe/config";
+import { safeError } from "@/lib/velio/safe-error";
+import { formatPublicName } from "@/lib/velio/person-name";
 
 type Method = "apple" | "google" | "card" | "klarna";
 type Phase = "form" | "processing" | "failed" | "success";
@@ -63,16 +70,16 @@ export function PaymentSheet({
   const [phase, setPhase] = useState<Phase>(initialPhase);
   const [method, setMethod] = useState<Method>("apple");
   const [picker, setPicker] = useState(false);
+  const [howOpen, setHowOpen] = useState(false);
   const [error, setError] = useState("");
-  const [companyName, setCompanyName] = useState("");
-  const [orgNr, setOrgNr] = useState("");
   const [pdfNote, setPdfNote] = useState("");
   const [drag, setDrag] = useState(0);
   const [clientSecret, setClientSecret] = useState("");
   const [paymentIntentId, setPaymentIntentId] = useState("");
+  const [chargedOre, setChargedOre] = useState(0);
   const dragOrigin = useRef<number | null>(null);
   const mode = paymentsMode();
-  const live = mode === "test" && order.offerId !== "demo";
+  const live = (mode === "test" || mode === "live") && order.offerId !== "demo";
 
   useEffect(() => {
     if (!open) return;
@@ -85,20 +92,26 @@ export function PaymentSheet({
   useEffect(() => {
     if (!open || !live) return;
     let cancelled = false;
-    void createPaymentIntent(order.offerId)
+    const start = order.tipRequestId
+      ? payTip(order.jobId, Math.round(order.priceSek), order.tipRequestId)
+      : order.extraChargeId
+        ? payExtraCharge(order.jobId, order.extraChargeId)
+        : createPaymentIntent(order.offerId);
+    void start
       .then((result) => {
         if (!cancelled) {
           setClientSecret(result.clientSecret);
           setPaymentIntentId(result.paymentIntentId);
+          if (typeof result.amount === "number" && result.amount > 0) setChargedOre(result.amount);
         }
       })
       .catch((reason: unknown) => {
-        if (!cancelled) setError(reason instanceof Error ? reason.message : "Betalningen kunde inte startas");
+        if (!cancelled) setError(friendlyFailure(reason, safeError(reason, "Betalningen kunde inte startas"), { source: "payment-start" }));
       });
     return () => {
       cancelled = true;
     };
-  }, [open, live, order.offerId]);
+  }, [open, live, order.offerId, order.jobId, order.extraChargeId, order.tipRequestId, order.priceSek]);
 
   useEffect(() => {
     if (!open) return;
@@ -152,7 +165,16 @@ export function PaymentSheet({
     setPhase("success");
   };
 
+  /** Local demo success only when Stripe is not connected. With Stripe on, nothing is marked paid without a real PaymentIntent. */
   const payDemo = () => {
+    if (live) {
+      if (!clientSecret) {
+        setError(error || "Betalningen förbereds. Försök igen om ett ögonblick.");
+        return;
+      }
+      setPicker(true);
+      return;
+    }
     setError("");
     setPhase("processing");
     window.setTimeout(() => succeed(), 650);
@@ -161,6 +183,12 @@ export function PaymentSheet({
   if (!open) return null;
 
   const detail = [order.jobTitle, order.workerName, order.whenLabel].filter(Boolean).join(" · ");
+  // One exact total everywhere: job price + 10 % VELIO fee, and the server's own amount once it has answered.
+  // A tip has no service fee: the whole amount goes to the helper.
+  const isTip = Boolean(order.tipRequestId);
+  const parts = isTip ? { work: Math.round(order.priceSek), fee: 0, total: Math.round(order.priceSek) } : quoteBreakdown(order.priceSek);
+  const totalSek = chargedOre > 0 ? Math.round(chargedOre) / 100 : parts.total;
+  const workerFirst = formatPublicName(order.workerName || "");
 
   return (
     <div className={`${contained ? "absolute" : "fixed"} inset-0 z-[80] flex items-end justify-center md:items-center md:p-8`}>
@@ -202,30 +230,52 @@ export function PaymentSheet({
         >
           <span className="h-1 w-9 rounded-full bg-[#E4DDD6]" />
         </div>
+        {phase !== "success" ? (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Stäng betalningen"
+            className="absolute top-2 right-3 z-10 flex h-11 items-center gap-1 rounded-full px-3 text-[1rem] font-semibold text-[#1A1A1A] active:bg-[#F6F3EF]"
+          >
+            <X className="size-5" /> Stäng
+          </button>
+        ) : null}
 
         {phase === "success" ? (
           <Success
             order={order}
-            companyName={companyName}
-            orgNr={orgNr}
+            total={totalSek}
+            method={methodLabel[method]}
             note={pdfNote}
             onPdf={() => {
-              if (!paymentIntentId) {
-                setPdfNote("PDF:en skapas när en betalning är registrerad.");
+              if (order.extraChargeId) {
+                setPdfNote("Tillägget syns i din bokning.");
                 return;
               }
-              void downloadInvoicePdf(paymentIntentId, "faktura.pdf").catch((reason: unknown) => {
-                setPdfNote(reason instanceof Error ? reason.message : "Fakturan kunde inte hämtas");
+              if (order.tipRequestId) {
+                setPdfNote("Dricksen syns i din bokning.");
+                return;
+              }
+              if (!paymentIntentId) {
+                setPdfNote("PDF:en skapas när betalningen är registrerad.");
+                return;
+              }
+              void downloadInvoicePdf(paymentIntentId, "kvitto.pdf").catch((reason: unknown) => {
+                setPdfNote(safeError(reason, "Kvittot kunde inte hämtas"));
               });
             }}
             onClose={onClose}
           />
         ) : phase === "processing" ? (
-          <p className="px-6 py-16 text-center text-[15px] text-[#6E6560]">Betalningen behandlas</p>
+          <div className="px-6 py-16 text-center">
+            <p className="text-[1.125rem] font-semibold text-[#1A1A1A]">Betalningen behandlas</p>
+            <p className="mt-2 text-[1rem] leading-relaxed text-[#4A4038]">Du kan stänga rutan.</p>
+            <button type="button" onClick={onClose} className="mt-6 h-12 rounded-full bg-[#111111] px-6 text-[1rem] font-semibold text-white">Stäng</button>
+          </div>
         ) : picker ? (
           <MethodPicker
             method={method}
-            total={order.priceSek}
+            total={totalSek}
             live={live && Boolean(clientSecret)}
             clientSecret={clientSecret}
             onSelect={(next) => {
@@ -233,46 +283,44 @@ export function PaymentSheet({
               if (next === "apple" || next === "google") setPicker(false);
             }}
             onBack={() => setPicker(false)}
-            onPaid={succeed}
+            onPaid={live && !clientSecret ? () => setError("Betalningen förbereds. Försök igen om ett ögonblick.") : succeed}
+            onProcessing={() => setPhase("processing")}
             onFail={(message) => {
-              setError(message);
+              // Card problems (declined, wrong CVC) stay inline so the customer can fix them; anything else gets the popup.
+              reportError(new Error(message), "payment-confirm");
+              const inline = friendlyFailure(message, message, { source: "payment-confirm" });
+              setError(inline || "Betalningen gick inte igenom. Försök igen.");
               setPhase("failed");
               setPicker(false);
             }}
           />
         ) : (
           <div className="px-6 pt-3 pb-2">
-            <div className="flex items-start justify-between gap-3">
-              <p id={titleId} className="text-[44px] leading-none font-semibold tracking-[-0.03em] text-[#1A1A1A]">
-                {sek(order.priceSek)}
-              </p>
-              {showTestBadge() ? <span className="mt-2 text-[10px] tracking-wide text-[#A39890]">Testläge</span> : null}
+            <p className="text-[1rem] font-semibold text-[#4A4038]">Att betala</p>
+            <p id={titleId} className="mt-1 text-[2.5rem] leading-none font-semibold tracking-[-0.03em] text-[#1A1A1A]">
+              {sek(totalSek)}
+            </p>
+            {showTestBadge() ? (
+              <p className="mt-2 text-[0.8125rem] text-[#6E6560]">Testläge – inga riktiga kort debiteras ännu</p>
+            ) : null}
+            <p className="mt-3 text-[1rem] text-[#4A4038]">{detail}</p>
+            <p className="mt-1 text-[1rem] leading-snug text-[#1A1A1A]">{isTip ? "Dricks till " + (workerFirst || "hjälparen") : payNowSentence(totalSek, workerFirst)}</p>
+            <div className="mt-3 space-y-1 text-[1rem] text-[#4A4038]">
+              <p className="flex justify-between"><span>{isTip ? "Dricks" : order.extraChargeId ? "Tillägg" : "Jobbpris"}</span><span>{sek(parts.work)}</span></p>
+              {isTip ? null : <p className="flex justify-between"><span>Serviceavgift</span><span>{sek(parts.fee)}</span></p>}
+              <p className="flex justify-between border-t border-[#EFEBE6] pt-1 font-semibold text-[#1A1A1A]"><span>Totalt</span><span>{sek(totalSek)}</span></p>
             </div>
-            <p className="mt-3 text-[15px] text-[#5C534C]">{detail}</p>
-            <p className="mt-1 text-[12px] text-[#8A8178]">Inkl. moms och serviceavgift</p>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <input
-                value={companyName}
-                onChange={(event) => setCompanyName(event.target.value)}
-                onBlur={() => void saveInvoiceBuyer(order.offerId, { companyName, orgNr }).catch(() => undefined)}
-                placeholder="Företag, valfritt"
-                aria-label="Företagsnamn"
-                className="h-11 rounded-xl border border-[#E6E1DB] px-3 text-[14px] outline-none"
-              />
-              <input
-                value={orgNr}
-                onChange={(event) => setOrgNr(event.target.value)}
-                onBlur={() => void saveInvoiceBuyer(order.offerId, { companyName, orgNr }).catch(() => undefined)}
-                placeholder="Org.nr"
-                aria-label="Organisationsnummer"
-                className="h-11 rounded-xl border border-[#E6E1DB] px-3 text-[14px] outline-none"
-              />
-            </div>
+            {isTip ? null : (
+              <>
+                <button type="button" onClick={() => setHowOpen((open) => !open)} aria-expanded={howOpen} className="mt-2 min-h-11 text-[1rem] font-semibold text-[#1A1A1A] underline underline-offset-2">Så funkar betalningen</button>
+                {howOpen ? <p className="text-[1rem] leading-snug text-[#4A4038]">{AUTO_RELEASE_NOTE}</p> : null}
+              </>
+            )}
 
-            <div className="mt-6 grid grid-cols-2 gap-2.5">
+            <div className="mt-5 grid grid-cols-1 gap-2.5">
               {live && clientSecret ? (
                 <div className="col-span-2">
-                  <LiveWallets clientSecret={clientSecret} onPaid={succeed} onFail={setError} />
+                  <LiveWallets clientSecret={clientSecret} onPaid={succeed} onProcessing={() => setPhase("processing")} onFail={setError} />
                 </div>
               ) : (
                 <>
@@ -289,21 +337,21 @@ export function PaymentSheet({
             >
               <MethodMark method={method} />
               <span className="min-w-0 flex-1">
-                <span className="block text-[12px] text-[#8A8178]">Betalningssätt</span>
-                <span className="block text-[15px] text-[#1A1A1A]">{methodLabel[method]}</span>
+                <span className="block text-[1rem] text-[#5C534C]">Byt betalningssätt</span>
+                <span className="block text-[1rem] text-[#1A1A1A]">{methodLabel[method]}</span>
               </span>
-              <ChevronRight className="size-4 text-[#A39890]" />
+              <ChevronRight className="size-4 text-[#6E6560]" />
             </button>
             {method === "card" || method === "klarna" ? (
               <button
                 type="button"
                 onClick={payDemo}
-                className="h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[16px] font-semibold text-white active:scale-[0.98]"
+                className="h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold text-white active:scale-[0.98]"
               >
-                Betala {sek(order.priceSek)}
+                Betala {sek(totalSek)}
               </button>
             ) : null}
-            {phase === "failed" || error ? <p className="mt-3 text-[13px] text-[#9B2C2C]">{error || "Betalningen gick inte igenom. Försök igen."}</p> : null}
+            {phase === "failed" || error ? <p role="alert" className="mt-3 text-[1rem] font-medium text-[#9B2C2C]">{error || "Betalningen gick inte igenom. Försök igen."}</p> : null}
           </div>
         )}
       </div>
@@ -319,6 +367,7 @@ function MethodPicker({
   onSelect,
   onBack,
   onPaid,
+  onProcessing,
   onFail,
 }: {
   method: Method;
@@ -328,17 +377,18 @@ function MethodPicker({
   onSelect: (method: Method) => void;
   onBack: () => void;
   onPaid: () => void;
+  onProcessing: () => void;
   onFail: (message: string) => void;
 }) {
   const options: Method[] = ["apple", "google", "card", "klarna"];
   return (
     <div className="px-6 pt-2 pb-2">
       <div className="flex items-center justify-between">
-        <button type="button" onClick={onBack} className="text-[15px] text-[#6B4226]">
+        <button type="button" onClick={onBack} className="h-11 px-1 text-[1rem] font-semibold text-[#6B4226]">
           Tillbaka
         </button>
-        <p className="text-[15px] text-[#1A1A1A]">Betalningssätt</p>
-        <span className="w-14" />
+        <p className="text-[1rem] font-semibold text-[#1A1A1A]">Betalningssätt</p>
+        <span className="w-24" />
       </div>
       <div className="mt-4 overflow-hidden rounded-[16px] border border-[#EFEBE6]">
         {options.map((option) => (
@@ -346,17 +396,17 @@ function MethodPicker({
             key={option}
             type="button"
             onClick={() => onSelect(option)}
-            className="flex w-full items-center gap-3 border-t border-[#EFEBE6] px-3 py-3.5 text-left first:border-t-0"
+            className="flex min-h-[52px] w-full items-center gap-3 border-t border-[#EFEBE6] px-3 py-3.5 text-left first:border-t-0"
           >
             <MethodMark method={option} />
-            <span className="flex-1 text-[15px]">{methodLabel[option]}</span>
+            <span className="flex-1 text-[1rem]">{methodLabel[option]}</span>
             <span className={`size-4 rounded-full border ${method === option ? "border-[#6B4226] bg-[#6B4226]" : "border-[#D5CEC6]"}`} />
           </button>
         ))}
       </div>
       {method === "card" || method === "klarna" ? (
         live && clientSecret ? (
-          <LiveCard clientSecret={clientSecret} total={total} onPaid={onPaid} onFail={onFail} />
+          <LiveCard clientSecret={clientSecret} total={total} onPaid={onPaid} onProcessing={onProcessing} onFail={onFail} />
         ) : (
           <DemoCard method={method} total={total} onPay={onPaid} />
         )
@@ -374,43 +424,25 @@ function DemoCard({ method, total, onPay }: { method: Method; total: number; onP
         onPay();
       }}
     >
-      {method === "card" ? (
-        <div className="space-y-3">
-          <Field label="Kortnummer" placeholder="1234 1234 1234 1234" />
-          <div className="grid grid-cols-2 gap-2">
-            <Field label="Utgång" placeholder="MM / ÅÅ" />
-            <Field label="CVC" placeholder="123" />
-          </div>
-        </div>
-      ) : (
-        <p className="text-[13px] text-[#6E6560]">Klarna öppnar sin bekräftelse. I testläget stannar du här.</p>
-      )}
-      <button type="submit" className="mt-4 h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[16px] font-semibold text-white active:scale-[0.98]">
+      <p className="text-[1rem] text-[#4A4038]">{method === "card" ? "Kortet skrivs in säkert hos Stripe." : "Klarna öppnar sin bekräftelse."}</p>
+      <button type="submit" className="mt-4 h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold text-white active:scale-[0.98]">
         Betala {sek(total)}
       </button>
     </form>
   );
 }
 
-function Field({ label, placeholder }: { label: string; placeholder: string }) {
-  return (
-    <label className="block text-[13px] text-[#5C534C]">
-      {label}
-      <input readOnly placeholder={placeholder} className="mt-1 h-12 w-full rounded-xl border border-[#E6E1DB] px-3 text-[16px] text-[#1A1A1A] outline-none" />
-    </label>
-  );
-}
 
-function LiveWallets({ clientSecret, onPaid, onFail }: { clientSecret: string; onPaid: () => void; onFail: (message: string) => void }) {
+function LiveWallets({ clientSecret, onPaid, onProcessing, onFail }: { clientSecret: string; onPaid: () => void; onProcessing: () => void; onFail: (message: string) => void }) {
   const stripePromise = useMemo(() => loadStripe(stripePublishableKey()), []);
   return (
     <Elements stripe={stripePromise} options={{ clientSecret, appearance, locale: "sv" }}>
-      <WalletForm onPaid={onPaid} onFail={onFail} />
+      <WalletForm onPaid={onPaid} onProcessing={onProcessing} onFail={onFail} />
     </Elements>
   );
 }
 
-function WalletForm({ onPaid, onFail }: { onPaid: () => void; onFail: (message: string) => void }) {
+function WalletForm({ onPaid, onProcessing, onFail }: { onPaid: () => void; onProcessing: () => void; onFail: (message: string) => void }) {
   const stripe = useStripe();
   const elements = useElements();
   const confirm = async () => {
@@ -421,10 +453,11 @@ function WalletForm({ onPaid, onFail }: { onPaid: () => void; onFail: (message: 
       redirect: "if_required",
     });
     if (error) {
-      onFail(error.message || "Betalningen gick inte igenom");
+      onFail(safeError(error.message, "Betalningen gick inte igenom"));
       return;
     }
-    if (paymentIntent?.status === "succeeded" || paymentIntent?.status === "processing") onPaid();
+    if (paymentIntent?.status === "succeeded") onPaid();
+    else if (paymentIntent?.status === "processing") onProcessing();
   };
   return (
     <ExpressCheckoutElement
@@ -442,22 +475,24 @@ function LiveCard({
   clientSecret,
   total,
   onPaid,
+  onProcessing,
   onFail,
 }: {
   clientSecret: string;
   total: number;
   onPaid: () => void;
+  onProcessing: () => void;
   onFail: (message: string) => void;
 }) {
   const stripePromise = useMemo(() => loadStripe(stripePublishableKey()), []);
   return (
     <Elements stripe={stripePromise} options={{ clientSecret, appearance, locale: "sv" }}>
-      <CardForm total={total} onPaid={onPaid} onFail={onFail} />
+      <CardForm total={total} onPaid={onPaid} onProcessing={onProcessing} onFail={onFail} />
     </Elements>
   );
 }
 
-function CardForm({ total, onPaid, onFail }: { total: number; onPaid: () => void; onFail: (message: string) => void }) {
+function CardForm({ total, onPaid, onProcessing, onFail }: { total: number; onPaid: () => void; onProcessing: () => void; onFail: (message: string) => void }) {
   const stripe = useStripe();
   const elements = useElements();
   const submit = async (event: FormEvent) => {
@@ -469,10 +504,11 @@ function CardForm({ total, onPaid, onFail }: { total: number; onPaid: () => void
       redirect: "if_required",
     });
     if (error) {
-      onFail(error.message || "Betalningen gick inte igenom");
+      onFail(safeError(error.message, "Betalningen gick inte igenom"));
       return;
     }
-    if (paymentIntent?.status === "succeeded" || paymentIntent?.status === "processing") onPaid();
+    if (paymentIntent?.status === "succeeded") onPaid();
+    else if (paymentIntent?.status === "processing") onProcessing();
   };
   return (
     <form className="mt-4" onSubmit={(event) => void submit(event)}>
@@ -483,7 +519,7 @@ function CardForm({ total, onPaid, onFail }: { total: number; onPaid: () => void
           wallets: { applePay: "never", googlePay: "never", link: "never" },
         }}
       />
-      <button type="submit" disabled={!stripe} className="mt-4 h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[16px] font-semibold text-white active:scale-[0.98] disabled:opacity-60">
+      <button type="submit" disabled={!stripe} className="mt-4 h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold text-white active:scale-[0.98] disabled:opacity-60">
         Betala {sek(total)}
       </button>
     </form>
@@ -499,12 +535,11 @@ function WalletButton({ brand, onClick }: { brand: "apple" | "google"; onClick: 
       aria-label={apple ? "Apple Pay" : "Google Pay"}
       className={
         apple
-          ? "flex h-[52px] items-center justify-center gap-1.5 rounded-[14px] bg-black text-[16px] font-semibold text-white active:scale-[0.98]"
-          : "flex h-[52px] items-center justify-center gap-1.5 rounded-[14px] border border-[#E6E1DB] bg-white text-[16px] font-semibold text-[#1A1A1A] active:scale-[0.98]"
+          ? "flex h-[52px] items-center justify-center gap-1.5 rounded-[14px] bg-black text-[1rem] font-semibold text-white active:scale-[0.98]"
+          : "flex h-[52px] items-center justify-center gap-1.5 rounded-[14px] border border-[#E6E1DB] bg-white text-[1rem] font-semibold text-[#1A1A1A] active:scale-[0.98]"
       }
     >
-      {apple ? <AppleMark /> : <GoogleMark />}
-      Pay
+      Betala med {apple ? <AppleMark /> : <GoogleMark />} {apple ? "Apple Pay" : "Google Pay"}
     </button>
   );
 }
@@ -525,9 +560,9 @@ function MethodMark({ method }: { method: Method }) {
     );
   }
   if (method === "klarna") {
-    return <span className="grid h-7 w-10 place-items-center rounded-md bg-[#FFB3C7] text-[10px] font-semibold text-[#1A1A1A]">K</span>;
+    return <span className="grid h-7 w-10 place-items-center rounded-md bg-[#FFB3C7] text-[0.8125rem] font-semibold text-[#1A1A1A]">K</span>;
   }
-  return <span className="grid h-7 w-10 place-items-center rounded-md bg-[#F6F3EF] text-[10px] text-[#1A1A1A]">VISA</span>;
+  return <span className="grid h-7 w-10 place-items-center rounded-md bg-[#F6F3EF] text-[0.8125rem] font-semibold text-[#1A1A1A]">Kort</span>;
 }
 
 function AppleMark() {
@@ -551,103 +586,65 @@ function GoogleMark() {
 
 function Success({
   order,
-  companyName,
-  orgNr,
+  total,
+  method,
   note,
   onPdf,
   onClose,
 }: {
   order: CheckoutOrder;
-  companyName: string;
-  orgNr: string;
+  total: number;
+  method: string;
   note: string;
   onPdf: () => void;
   onClose: () => void;
 }) {
-  const fee = Math.round(order.priceSek * 0.1);
-  const work = order.priceSek - fee;
+  const isTip = Boolean(order.tipRequestId);
+  const { work, fee } = isTip ? { work: Math.round(order.priceSek), fee: 0 } : quoteBreakdown(order.priceSek);
+  const first = order.workerName ? formatPublicName(order.workerName) || "hjälparen" : "hjälparen";
   return (
     <div className="flex flex-col items-center px-6 pt-8 pb-6">
       <span className="velio-pop grid size-16 place-items-center rounded-full bg-[#1A1A1A] text-white">
         <Check className="size-8" strokeWidth={2.4} />
       </span>
-      <p className="mt-5 text-[28px] font-semibold tracking-[-0.03em]">Betalt!</p>
+      <p className="mt-5 text-center text-[1.75rem] font-semibold tracking-[-0.03em]">{isTip ? "Dricksen är skickad till " + first : "Betalt!"}</p>
       <div className="mt-6 w-full rounded-2xl border border-[#EFEBE6] px-4 py-3">
-        <p className="text-[12px] text-[#8A8178]">Kvitto</p>
-        <p className="mt-1 text-[15px]">{order.jobTitle}</p>
-        <div className="mt-3 flex justify-between text-[14px]">
-          <span>{order.workerName}</span>
-          <span>{sek(work)}</span>
-        </div>
-        <div className="mt-1 flex justify-between text-[14px] text-[#5C534C]">
-          <span>VELIO serviceavgift</span>
-          <span>{sek(fee)}</span>
-        </div>
-        <div className="mt-3 flex justify-between border-t border-[#EFEBE6] pt-3 text-[16px] font-semibold">
+        <p className="text-[1rem] text-[#5C534C]">Kvitto</p>
+        <p className="mt-1 text-[1rem]">{order.jobTitle}</p>
+        {isTip ? (
+          <div className="mt-3 flex justify-between text-[1rem]">
+            <span>Dricks till {first}</span>
+            <span>{sek(work)}</span>
+          </div>
+        ) : (
+          <>
+            <div className="mt-3 flex justify-between text-[1rem]">
+              <span>{order.workerName}</span>
+              <span>{sek(work)}</span>
+            </div>
+            <div className="mt-1 flex justify-between text-[1rem] text-[#5C534C]">
+              <span>Serviceavgift</span>
+              <span>{sek(fee)}</span>
+            </div>
+          </>
+        )}
+        <div className="mt-3 flex justify-between border-t border-[#EFEBE6] pt-3 text-[1rem] font-semibold">
           <span>Totalt</span>
-          <span>{sek(order.priceSek)}</span>
+          <span>{sek(total)}</span>
         </div>
-        {companyName || orgNr ? <p className="mt-2 text-[12px] text-[#8A8178]">{[companyName, orgNr].filter(Boolean).join(" · ")}</p> : null}
-        <p className="mt-2 text-[12px] text-[#8A8178]">Moms specificeras på fakturan. Saknas uppgifter är den ett utkast.</p>
+        <div className="mt-3 flex justify-between text-[1rem] text-[#5C534C]">
+          <span>Betalsätt</span>
+          <span>{method}</span>
+        </div>
+        <p className="mt-3 text-[1rem] leading-snug text-[#1A1A1A]">{isTip ? "Dricks till " + first + "." : "Pengarna går till " + first + " när du godkänt jobbet."}</p>
       </div>
-      <button type="button" onClick={onPdf} className="mt-4 h-[52px] w-full rounded-[14px] bg-[#1A1A1A] text-[16px] font-semibold text-white active:scale-[0.98]">
-        Ladda ner faktura (PDF)
+      <button type="button" onClick={onPdf} className="mt-4 h-[52px] w-full rounded-[14px] bg-[#1A1A1A] text-[1rem] font-semibold text-white active:scale-[0.98]">
+        Ladda ner kvitto
       </button>
-      {note ? <p className="mt-3 text-center text-[13px] text-[#6E6560]">{note}</p> : null}
-      <button type="button" onClick={onClose} className="mt-3 h-11 text-[15px] text-[#5C534C]">
+      {note ? <p className="mt-3 text-center text-[1rem] text-[#4A4038]">{note}</p> : null}
+      <button type="button" onClick={onClose} className="mt-3 h-12 w-full rounded-[14px] border border-[#1A1A1A] text-[1rem] font-semibold text-[#1A1A1A]">
         Stäng
       </button>
-    </div>
-  );
-}
-
-export function DemoJob({ initialOpen = false }: { initialOpen?: boolean }) {
-  const [open, setOpen] = useState(initialOpen);
-  const [paid, setPaid] = useState(false);
-  const [returned, setReturned] = useState<string | null>(null);
-  useEffect(() => {
-    const status = new URLSearchParams(window.location.search).get("redirect_status");
-    setReturned(status);
-    if (status === "succeeded") {
-      setPaid(true);
-      setOpen(true);
-    } else if (status === "failed") setOpen(true);
-  }, []);
-  const order: CheckoutOrder = {
-    offerId: "demo",
-    jobId: "demo",
-    jobTitle: "Hemstäd",
-    workerName: "Lind Städ AB",
-    whenLabel: "Idag",
-    priceSek: 500,
-  };
-  return (
-    <div className="relative flex min-h-dvh justify-center bg-[#E8E2DA] md:items-center md:p-8">
-      <div className="relative flex min-h-dvh w-full max-w-[420px] flex-col bg-[#FAF8F5] md:min-h-[760px] md:rounded-[2rem] md:shadow-2xl">
-        <p className="pt-8 text-center font-serif text-[1.4rem] tracking-[0.28em]">VELIO</p>
-        <div className="px-5 pt-8">
-          <p className="text-[13px] text-[#8A8178]">Uppdrag</p>
-          <h1 className="mt-1 text-[28px] font-semibold tracking-[-0.03em]">Hemstäd</h1>
-          <p className="mt-1 text-[15px] text-[#5C534C]">Lind Städ AB · Idag</p>
-          <p className="mt-6 text-[40px] leading-none font-semibold tracking-[-0.03em]">500 kr</p>
-          {paid ? (
-            <p className="mt-6 inline-flex items-center gap-2 text-[15px] text-[#1A1A1A]">
-              <Check className="size-4" /> Betald
-            </p>
-          ) : (
-            <button type="button" onClick={() => setOpen(true)} className="mt-8 h-[52px] w-full rounded-[14px] bg-[#1A1A1A] text-[16px] font-semibold text-white active:scale-[0.98]">
-              Betala
-            </button>
-          )}
-        </div>
-        <PaymentSheet
-          open={open}
-          order={order}
-          initialPhase={returned === "succeeded" ? "success" : returned === "failed" ? "failed" : "form"}
-          onClose={() => setOpen(false)}
-          onPaid={() => setPaid(true)}
-        />
-      </div>
     </div>
   );
 }

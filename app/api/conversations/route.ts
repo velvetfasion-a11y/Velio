@@ -1,5 +1,6 @@
 import { getAccountBySession } from "@/lib/velio/session";
 import {
+  firstWordOf,
   ensureConversationWithAccount,
   ensureConversationWithProvider,
   listConversations,
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
       conversations: conversations.map((item) => ({
         id: item.id,
         peerId: item.peer.id,
-        peerName: item.peer.name,
+        peerName: firstWordOf(item.peer.name),
         providerId: item.providerId,
         lastMessage: item.lastMessage,
         lastAt: item.lastAt,
@@ -64,7 +65,7 @@ export async function POST(request: Request) {
       threadKey,
       peer: {
         id: opened.peer.id,
-        name: opened.peer.name,
+        name: firstWordOf(opened.peer.name),
         providerId: opened.peer.providerId,
       },
     },

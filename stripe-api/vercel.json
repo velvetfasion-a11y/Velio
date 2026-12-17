@@ -5,5 +5,23 @@
       "path": "/api/cron/release-payouts",
       "schedule": "15 4 * * *"
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/identity/stripe/:action",
+      "destination": "/api/identity/bankid/stripe-:action"
+    },
+    {
+      "source": "/api/support/:a/:b/:c",
+      "destination": "/api/support/multi?p=:a/:b/:c"
+    },
+    {
+      "source": "/api/support/:a/:b",
+      "destination": "/api/support/multi?p=:a/:b"
+    },
+    {
+      "source": "/api/client-error",
+      "destination": "/api/support/client-error"
+    }
   ]
 }

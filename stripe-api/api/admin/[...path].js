@@ -2,9 +2,10 @@ import { FieldValue } from "firebase-admin/firestore";
 import { applyCors } from "../../lib/cors.js";
 import { adminAuth, adminDb, requireAdmin } from "../../lib/firebase.js";
 import { writeAudit } from "../../lib/audit.js";
-import { workerShareOre } from "../../lib/money.js";
+import { workerPartOfRefundOre } from "../../lib/money.js";
 import { scheduleOrTransfer } from "../../lib/payouts.js";
 import { stripeClient } from "../../lib/stripe.js";
+import { clientError } from "../../lib/api-errors.js";
 
 function parts(req) {
   const value = req.query.path;
@@ -292,7 +293,8 @@ export default async function handler(req, res) {
 
     return res.status(404).json({ error: "Okänd adminväg" });
   } catch (error) {
-    return res.status(error.status || 500).json({ error: error.message || "Något gick fel" });
+    const failure = clientError(error, "Något gick fel", { where: "admin" });
+    return res.status(failure.status).json({ error: failure.message });
   }
 }
 
@@ -305,6 +307,21 @@ async function refundPayment(db, actorUid, paymentIntentId, body) {
   }
   const stripe = stripeClient();
   const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
+  if (intent.metadata?.type === "tip") {
+    // A tip is refunded on its own; the charge.refunded webhook reverses the helper's tip transfer. The job is untouched.
+    const chargeId = typeof intent.latest_charge === "string" ? intent.latest_charge : intent.latest_charge?.id;
+    const charge = chargeId ? await stripe.charges.retrieve(chargeId) : null;
+    const left = (intent.amount_received || intent.amount || 0) - (charge?.amount_refunded || 0);
+    const tipAmount = Math.min(Number(body.amountOre) || left, left);
+    if (!tipAmount || tipAmount < 1) {
+      const error = new Error("Inget kvar att återbetala");
+      error.status = 409;
+      throw error;
+    }
+    const tipRefund = await stripe.refunds.create({ payment_intent: paymentIntentId, amount: tipAmount });
+    await writeAudit(db, actorUid, "payment.refund", "payment", paymentIntentId, { jobId: intent.metadata.jobId || "", tip: true, amountOre: tipAmount, refundId: tipRefund.id });
+    return { ok: true, refundId: tipRefund.id, refundedOre: tipAmount };
+  }
   const jobId = body.jobId || intent.metadata?.jobId;
   if (!jobId) {
     const error = new Error("Betalningen saknar uppdrag");
@@ -328,8 +345,13 @@ async function refundPayment(db, actorUid, paymentIntentId, body) {
     throw error;
   }
   if (job.transferId) {
-    const reverse = Math.min(workerShareOre(amount), workerShareOre(captured));
-    await stripe.transfers.createReversal(job.transferId, { amount: reverse });
+    // Reverse the worker's pro-rata part of this refund, capped at what is still on the transfer.
+    const transfer = await stripe.transfers.retrieve(job.transferId);
+    const left = Math.max(0, (transfer.amount || 0) - (transfer.amount_reversed || 0));
+    const reverse = Math.min(workerPartOfRefundOre(amount, { workOre: job.workOre, amountOre: captured }), left);
+    if (reverse > 0) {
+      await stripe.transfers.createReversal(job.transferId, { amount: reverse, metadata: { jobId, reason: "refund" } });
+    }
   }
   const refund = await stripe.refunds.create({ payment_intent: paymentIntentId, amount });
   const refundedOre = already + amount;

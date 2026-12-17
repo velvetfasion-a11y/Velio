@@ -12,8 +12,8 @@ export function useCall() {
 export function MissedCallCard({ time }: { time?: string }) {
   return (
     <div className="mx-auto max-w-[240px] rounded-2xl border border-line bg-white px-4 py-3 text-center shadow-soft">
-      <p className="text-[15px] font-semibold">Missat samtal</p>
-      {time ? <p className="mt-0.5 text-[12px] text-muted">{time}</p> : null}
+      <p className="text-[1rem] font-semibold">Missat samtal</p>
+      {time ? <p className="mt-0.5 text-[0.8125rem] text-muted">{time}</p> : null}
     </div>
   );
 }
@@ -40,29 +40,29 @@ export function CallActionSheet({
       <button type="button" aria-label="Stäng" className="absolute inset-0" onClick={onClose} />
       <div role="dialog" aria-label="Ring" className="velio-sheet relative w-full rounded-t-[24px] bg-white px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_-12px_40px_rgba(26,26,26,0.12)]">
         <div className="mx-auto mb-4 h-1 w-9 rounded-full bg-[#E4DDD6]" />
-        <p className="text-center text-[13px] text-[#8A8178]">Ring {name}</p>
+        <p className="text-center text-[0.8125rem] text-[#5C534C]">Ring {name}</p>
         {proxyNumber ? (
           <div className="mt-4 text-center">
-            <p className="text-[28px] font-semibold tracking-[-0.03em]">{proxyNumber}</p>
-            <p className="mt-1 text-[13px] text-[#8A8178]">Ditt nummer visas inte.</p>
-            <a href={`tel:${proxyNumber}`} className="mt-4 flex h-[52px] items-center justify-center rounded-[14px] bg-[#1A1A1A] text-[16px] font-semibold text-white active:scale-[0.98]">
+            <p className="text-[1.75rem] font-semibold tracking-[-0.03em]">{proxyNumber}</p>
+            <p className="mt-1 text-[0.8125rem] text-[#5C534C]">Ditt nummer visas inte.</p>
+            <a href={`tel:${proxyNumber}`} className="mt-4 flex h-[52px] items-center justify-center rounded-[14px] bg-[#1A1A1A] text-[1rem] font-semibold text-white active:scale-[0.98]">
               Öppna telefon
             </a>
           </div>
         ) : (
           <div className="mt-4 space-y-2">
-            <button type="button" onClick={onApp} className="flex h-[52px] w-full items-center justify-center rounded-[14px] bg-[#1A1A1A] text-[16px] font-semibold text-white active:scale-[0.98]">
+            <button type="button" onClick={onApp} className="flex h-[52px] w-full items-center justify-center rounded-[14px] bg-[#1A1A1A] text-[1rem] font-semibold text-white active:scale-[0.98]">
               Ring via appen
             </button>
             {masked ? (
-              <button type="button" onClick={onPhone} className="flex h-[52px] w-full items-center justify-center rounded-[14px] border border-[#E6E1DB] bg-white text-[16px] font-semibold active:scale-[0.98]">
+              <button type="button" onClick={onPhone} className="flex h-[52px] w-full items-center justify-center rounded-[14px] border border-[#E6E1DB] bg-white text-[1rem] font-semibold active:scale-[0.98]">
                 Ring via telefon
               </button>
             ) : null}
           </div>
         )}
-        {error ? <p className="mt-3 text-center text-[13px] text-[#9B2C2C]">{error}</p> : null}
-        <button type="button" onClick={onClose} className="mt-3 h-11 w-full text-[15px] text-[#5C534C]">
+        {error ? <p className="mt-3 text-center text-[0.8125rem] text-[#9B2C2C]">{error}</p> : null}
+        <button type="button" onClick={onClose} className="mt-3 h-11 w-full text-[1rem] text-[#5C534C]">
           Avbryt
         </button>
       </div>
@@ -93,7 +93,7 @@ function RoundButton({
       >
         {children}
       </span>
-      <span className="text-[12px] text-[#5C534C]">{label}</span>
+      <span className="text-[0.8125rem] text-[#5C534C]">{label}</span>
     </button>
   );
 }
@@ -113,7 +113,7 @@ export function CallOverlay({ contained = false }: { contained?: boolean }) {
   }, [view.phase]);
   if (view.phase === "idle") return null;
   return (
-    <div className={`${contained ? "absolute" : "fixed"} inset-0 z-[90] flex flex-col bg-[#FAF8F5] text-[#1A1A1A]`}>
+    <div className={`${contained ? "absolute" : "fixed"} velio-safe-top inset-0 z-[90] flex flex-col bg-[#FAF8F5] text-[#1A1A1A]`}>
       <CallStage view={view} />
     </div>
   );
@@ -140,7 +140,7 @@ function CallStage({ view }: { view: CallSnapshot }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col px-6 pt-16 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
       <div className="flex flex-1 flex-col items-center">
-        <span className={cn("grid size-24 place-items-center rounded-full bg-[#1A1A1A] text-[28px] font-semibold text-white", view.phase === "incoming" && "velio-ring")}>
+        <span className={cn("grid size-24 place-items-center rounded-full bg-[#1A1A1A] text-[1.75rem] font-semibold text-white", view.phase === "incoming" && "velio-ring")}>
           {view.initials || "V"}
         </span>
         {view.localStream && view.video ? (
@@ -154,11 +154,11 @@ function CallStage({ view }: { view: CallSnapshot }) {
             className="mt-6 h-40 w-28 rounded-2xl object-cover"
           />
         ) : null}
-        <h2 className="mt-6 text-center text-[28px] font-semibold tracking-[-0.03em]">{view.name || "Samtal"}</h2>
-        <p className="mt-2 text-[15px] text-[#8A8178]" aria-live="polite">
-          {view.phase === "active" ? <span className="text-[40px] font-semibold tracking-[-0.03em] text-[#1A1A1A] tabular-nums">{title}</span> : title}
+        <h2 className="mt-6 text-center text-[1.75rem] font-semibold tracking-[-0.03em]">{view.name || "Samtal"}</h2>
+        <p className="mt-2 text-[1rem] text-[#5C534C]" aria-live="polite">
+          {view.phase === "active" ? <span className="text-[2.5rem] font-semibold tracking-[-0.03em] text-[#1A1A1A] tabular-nums">{title}</span> : title}
         </p>
-        {view.error ? <p className="mt-4 max-w-[280px] text-center text-[13px] text-[#9B2C2C]">{view.error}</p> : null}
+        {view.error ? <p className="mt-4 max-w-[280px] text-center text-[0.8125rem] text-[#9B2C2C]">{view.error}</p> : null}
         {view.phase === "missed" ? <div className="mt-6"><MissedCallCard /></div> : null}
       </div>
       {view.phase === "incoming" ? (
@@ -171,7 +171,7 @@ function CallStage({ view }: { view: CallSnapshot }) {
           </RoundButton>
         </div>
       ) : ended ? (
-        <button type="button" onClick={() => callEngine.dismiss()} className="mx-auto h-[52px] w-full max-w-[280px] rounded-[14px] bg-[#1A1A1A] text-[16px] font-semibold text-white active:scale-[0.98]">
+        <button type="button" onClick={() => callEngine.dismiss()} className="mx-auto h-[52px] w-full max-w-[280px] rounded-[14px] bg-[#1A1A1A] text-[1rem] font-semibold text-white active:scale-[0.98]">
           Stäng
         </button>
       ) : (
