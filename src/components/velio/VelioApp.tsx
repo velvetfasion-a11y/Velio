@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Home, MessageCircle, User } from "lucide-react";
+import { YouthSheet } from "@/components/velio/youth-sheet";
 import { cn } from "@/lib/cn";
 import { ownBusiness, useVelio, type Screen } from "@/lib/velio/store";
 import { Home as HomeScreen, HomeSheets, InboxScreen, SearchScreen } from "@/components/velio/home";
@@ -351,6 +352,7 @@ export function VelioApp() {
             {sheet === "track" ? <TrackSheet /> : null}
             {sheet === "pay" && !paymentsConnected() ? <PaySheet /> : null}
             {sheet === "rate" ? <RateSheet /> : null}
+            {sheet === "youth" ? <YouthSheet /> : null}
             {addressOpen ? (
               <div className="absolute inset-0 z-50">
                 <LocationSheet />

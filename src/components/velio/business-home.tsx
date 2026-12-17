@@ -9,6 +9,7 @@ import { ownBusiness, useVelio, type PostedJob } from "@/lib/velio/store";
 import { AppHeader } from "@/components/velio/header";
 import { ProfilePhoto } from "@/components/velio/ui";
 import { cn } from "@/lib/cn";
+import { helperAge, youthJobBlockReason } from "@/lib/velio/youth";
 import { asset } from "@/lib/velio/asset";
 import { customerRatingLabel } from "@/lib/velio/identity";
 import { badgeFor, bizPrice } from "@/lib/velio/category-badge";
@@ -85,6 +86,10 @@ export function BusinessHome() {
   const posted = useVelio((state) => state.posted);
   const identities = useVelio((state) => state.identities);
   const wallet = useVelio((state) => state.wallet);
+  const helperDob = useVelio((state) => state.helperDob);
+  const ageBand = useVelio((state) => state.ageBand);
+  const youthApproval = useVelio((state) => state.youthApproval);
+  const isYouth = helperAge({ dob: helperDob, ageBand }) === "youth";
   // Offline until the worker chooses to look for jobs; the choice is remembered on this device.
   const [open, setOpenState] = useState(false);
   useEffect(() => {
@@ -170,6 +175,8 @@ export function BusinessHome() {
     // Only jobs nobody has taken. Jobs assigned to me (or anyone) are not up for grabs, they are in my own list.
     if (job.status && job.status !== "open") return false;
     if (skipped.includes(job.id) || job.ownerId === accountId || !tradeIds.includes(job.serviceId)) return false;
+    // 16-17: only light daytime tasks are listed (the rules and checkout refuse the rest anyway).
+    if (isYouth && youthJobBlockReason({ serviceId: job.serviceId, subcategoryId: job.subcategoryId, when: job.when, estHours: job.estHours })) return false;
     if (!workerPoint) return true;
     const point = jobPoint({ id: job.id, place: job.address, lat: job.lat, lng: job.lng });
     return distanceKm(workerPoint, point) <= radiusKm + 0.5;
@@ -341,6 +348,28 @@ export function BusinessHome() {
           <ArrowLeftRight className="size-5" /> Byt till kundläge
         </button>
         <p className="mt-2 text-[1rem] leading-snug text-[#4B5563]">Här hittar du uppdrag. I kundläget bokar du hjälp.</p>
+        {isYouth ? (
+          <button
+            type="button"
+            onClick={() => setSheet("youth")}
+            className={cn(
+              "velio-tap mt-4 flex w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left",
+              youthApproval === "approved" ? "border-[#BBE5CB] bg-[#F0FAF4]" : "border-[#F2D98A] bg-[#FFF8E1]",
+            )}
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-[1rem] font-bold text-[#111111]">Ung hjälpare</span>
+              <span className="block text-[0.9375rem] text-[#4B5563]">
+                {youthApproval === "approved"
+                  ? "Godkänd av vårdnadshavare · lätta uppdrag 06–22"
+                  : youthApproval === "pending"
+                    ? "Väntar på godkännande från vårdnadshavare"
+                    : "Din vårdnadshavare behöver godkänna innan du kan ta uppdrag"}
+              </span>
+            </span>
+            <ChevronRight className="size-5 shrink-0 text-[#6B7280]" />
+          </button>
+        ) : null}
         {tradeNames.length || areaChip ? (
           <div className="biz-scroll -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 sm:-mx-6 sm:px-6">
             {areaChip}

@@ -9,6 +9,17 @@ import { syncIdentityForUser } from "../../lib/public-identity.js";
 import { submitRating } from "../../lib/ratings.js";
 import { handleClientError } from "../../lib/client-error.js";
 import { userFromRequest as optionalUser } from "../../lib/firebase.js";
+import { answerGuardianConsent, declareDob, requestGuardianConsent, viewGuardianConsent, youthStatusForUser } from "../../lib/youth.js";
+
+/** The caller's uid when a valid Firebase token is sent, otherwise "" (the guardian page works signed out). */
+async function optionalUid(req) {
+  if (!String(req.headers.authorization || "").trim()) return "";
+  try {
+    return (await optionalUser(req)).uid || "";
+  } catch {
+    return "";
+  }
+}
 
 function parts(req) {
   const value = req.query.p || req.query.path;
@@ -23,9 +34,15 @@ export default async function handler(req, res) {
   const urlPath = String(req.url || "").split("?")[0];
   if (parts(req)[0] === "client-error" || /(^|\/)client-error\/?$/.test(urlPath)) return handleClientError(req, res, { adminDb, userFromRequest: optionalUser });
   try {
+    const [root, id, action] = parts(req);
+    // Guardian consent page (/vardnadshavare): public, the one-time link token is the key (lib/youth.js).
+    if (root === "guardian" && id === "view") return res.status(200).json(await viewGuardianConsent(adminDb(), req.body || {}));
+    if (root === "guardian" && id === "answer") {
+      const signedInUid = await optionalUid(req);
+      return res.status(200).json(await answerGuardianConsent(adminDb(), req.body || {}, { req, signedInUid }));
+    }
     const user = await userFromRequest(req);
     const db = adminDb();
-    const [root, id, action] = parts(req);
     if (req.method === "POST" && root === "jobs" && id && action === "cancel") {
       const result = await cancelJobForUser(db, user.uid, id, req.body?.reason);
       return res.status(200).json(result);
@@ -43,6 +60,10 @@ export default async function handler(req, res) {
     }
     // Public name card (publicIdentity/{uid}): the app calls this after sign-in, after the first name is saved and before a worker publishes.
     if (root === "identity" && id === "sync") return res.status(200).json(await syncIdentityForUser(db, user.uid, req.body || {}));
+    // Youth helpers 16-17 (lib/youth.js): age status, self-declared birth date when the ID check had none, guardian request.
+    if (root === "youth" && id === "status") return res.status(200).json(await youthStatusForUser(db, user.uid));
+    if (root === "youth" && id === "dob") return res.status(200).json(await declareDob(db, user.uid, req.body || {}));
+    if (root === "youth" && id === "request") return res.status(200).json(await requestGuardianConsent(db, user.uid, req.body || {}));
     // Two-way ratings after a finished job (lib/ratings.js).
     if (root === "ratings" && id === "submit") return res.status(200).json(await submitRating(db, user.uid, req.body || {}));
     if (root === "threads" && !id) {
@@ -102,6 +123,6 @@ export default async function handler(req, res) {
     return res.status(404).json({ error: "Okänd väg" });
   } catch (error) {
     const status = error.status || 500;
-    return res.status(status).json({ error: status < 500 && error.message ? error.message : "Något gick fel. Försök igen om en stund." });
+    return res.status(status).json({ error: status < 500 && error.message ? error.message : "Något gick fel. Försök igen om en stund.", ...(status < 500 && error.code ? { code: error.code } : {}) });
   }
 }

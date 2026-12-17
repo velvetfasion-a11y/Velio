@@ -3,6 +3,7 @@ import { WORKER_NOT_PAYABLE, workerNotPayableReason } from "./connect-gate.js";
 import { refreshConnectStatus } from "./connect-account.js";
 import { breakdownFromSek } from "./money.js";
 import { requireVerifiedIdentity } from "./public-identity.js";
+import { assertHelperMayTakeJob } from "./youth.js";
 
 const CANCELABLE = new Set(["requires_payment_method", "requires_confirmation", "requires_action", "requires_capture"]);
 
@@ -66,6 +67,8 @@ export async function preparePaymentIntent({ db, stripe, uid, offerId }) {
   }
 
   const workerSnap = offer.ownerId ? await db.collection("users").doc(offer.ownerId).get() : null;
+  // Youth helpers (lib/youth.js): under 16 never, 16-17 only with guardian approval, light daytime tasks and hour caps.
+  await assertHelperMayTakeJob({ db, workerUser: workerSnap?.exists ? workerSnap.data() : null, workerId: offer.ownerId, job, jobId: offer.jobId });
   let reason = workerNotPayableReason(workerSnap?.exists ? workerSnap.data() : null);
   if ((reason === "onboarding_incomplete" || reason === "account_restricted") && stripe.accounts?.retrieve) {
     // The stored status may be stale (missed account.updated webhook): ask Stripe before refusing.

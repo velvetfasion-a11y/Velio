@@ -13,7 +13,7 @@ function sections(kind: LegalKind): Section[] {
   if (kind === "terms") {
     return [
       { title: "VELIO", text: "VELIO förmedlar kontakt mellan kunder och utförare. Uppdraget avtalas direkt mellan dem. VELIO är inte arbetsgivare." },
-      { title: "Ålder", text: "Kunder är minst 16 år. Utförare under 18 behöver vårdnadshavares godkännande." },
+      { title: "Ålder", text: "Kunder och hjälpare är minst 16 år. Hjälpare under 18 behöver vårdnadshavares godkännande och tar bara lätta uppdrag mellan 06 och 22." },
       { title: "Bokning och betalning", text: "Ett uppdrag gäller den tid och det pris som båda har bekräftat. Betalning sker i appen via Stripe. Utförare godkänner också Stripes villkor för anslutna konton, stripe.com/se/legal/connect-account. En avgift för kortbetalningen dras från dricksen innan den betalas ut till hjälparen. Bestrider kunden en betalning efter utbetalningen står VELIO för förlusten, utom vid bedrägeri eller brott mot villkoren från utföraren." },
       { title: "Avbokning", text: "Avbokning görs från uppdraget. Redan betalt? Mejla " + SUPPORT_EMAIL + "." },
       { title: "Uppförande", text: "Falska uppgifter, trakasserier och betalning vid sidan av appen är inte tillåtet. Du kan blockera och rapportera användare i chatten." },

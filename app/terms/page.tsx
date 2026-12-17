@@ -64,8 +64,12 @@ export default function TermsPage() {
 
         <h2>7. Unga hjälpare</h2>
         <ul>
-          <li>Hjälpare under 18 år får bara använda Velio efter att en vårdnadshavare har godkänt kontot med BankID.</li>
-          <li>Unga hjälpare får bara ta lätta uppdrag som är lämpliga för åldern, till exempel enklare trädgårdsarbete, djurpassning eller bärhjälp, och aldrig arbete som kräver behörighet eller innebär risker.</li>
+          <li>Hjälpare ska vara minst 16 år. Personer under 16 år kan inte bli hjälpare.</li>
+          <li>Hjälpare som är 16 eller 17 år (unga hjälpare) kan skicka erbjudanden och ta uppdrag först när en vårdnadshavare har godkänt det. Vårdnadshavaren får en personlig länk via e-post eller sms, läser vilka uppdrag och regler som gäller och godkänner eller avböjer. Velio sparar svaret, tidpunkten och vem som svarade. Vårdnadshavaren kan när som helst återkalla godkännandet via samma länk eller genom att kontakta oss, och då döljs profilen. Godkännande med BankID kan senare ersätta länken.</li>
+          <li>Unga hjälpare får bara ta lätta uppdrag som är lämpliga för åldern, till exempel handla och ärenden, städning, lättare trädgårdsarbete, enkel montering, barnvakt, läxhjälp, djurpassning och hjälp med teknik. Arbete med el, VVS, bygg och renovering, arbete på höjd, farliga maskiner, kemikalier, flytt och tunga lyft samt körning är inte tillåtet. Velio stoppar sådana uppdrag i tjänsten.</li>
+          <li>Unga hjälpare får inte arbeta mellan klockan 22 och 06 och högst 8 timmar per dag och 40 timmar per vecka. Arbetet får inte hindra skolgången.</li>
+          <li>Unga hjälpare använder Velio som privatpersoner och kan inte vara hjälpare genom ett företag eller med F-skatt.</li>
+          <li>Utbetalningskonto för hjälpare under 18 år kan inte öppnas ännu, eftersom Stripe kräver att en vårdnadshavare står som ansvarig för kontot. Velio informerar när det går.</li>
         </ul>
 
         <h2>8. Uppförande</h2>

@@ -470,7 +470,7 @@ function summarize(v1, v2) {
  * Test mode only (the six-month review in README.md): the requirements of the caller's own hidden account,
  * and with probe: a bare dashboard-"none" individual account (no details) to see what Stripe asks for.
  */
-export async function hiddenRequirementsReport({ db, stripe, stripeV2, user, probe = false, livemode }) {
+export async function hiddenRequirementsReport({ db, stripe, stripeV2, user, probe = false, probeMinor = false, livemode }) {
   if (livemode) throw fail("Finns inte", 404);
   const out = {};
   const snap = await db.collection("users").doc(user.uid).get();
@@ -494,7 +494,115 @@ export async function hiddenRequirementsReport({ db, stripe, stripeV2, user, pro
     });
     out.probe = summarize(await stripe.accounts.retrieve(bare.id), bare);
   }
+  if (probeMinor) out.minor = await probeMinorAccounts({ stripe, stripeV2, user });
   return out;
+}
+
+/**
+ * Test mode only (youth helpers, lib/youth.js): what Stripe asks for when a Swedish individual is 16.
+ * Creates sandbox accounts only (hiddenRequirementsReport refuses in live mode).
+ */
+async function probeMinorAccounts({ stripe, stripeV2, user }) {
+  const year = new Date().getUTCFullYear() - 16;
+  const dob = { day: 15, month: 3, year };
+  const individual = {
+    given_name: "Testa",
+    surname: "Ungsson",
+    date_of_birth: dob,
+    nationalities: ["se"],
+    address: { line1: "Storgatan 1", postal_code: "11432", city: "Stockholm", country: "se" },
+    phone: "+46701234567",
+  };
+  const result = {};
+  const attempt = async (name, fn) => {
+    try {
+      result[name] = await fn();
+    } catch (error) {
+      result[name] = { error: String(error?.message || error).slice(0, 400), code: error?.code || error?.raw?.code || null, param: error?.param || error?.raw?.param || null };
+    }
+  };
+  const base = (dashboard) => ({
+    contact_email: user.email || "probe@velio.nu",
+    dashboard,
+    identity: { country: "se", entity_type: "individual", individual },
+    configuration: { recipient: { capabilities: { stripe_balance: { stripe_transfers: { requested: true } } } } },
+    defaults: { currency: "sek", locales: ["sv-SE"], responsibilities: { fees_collector: "application", losses_collector: "application" } },
+    metadata: { velioProbe: "youth-minor", velioUid: user.uid },
+    include: ["requirements", "configuration.recipient", "identity"],
+  });
+  const full = async (created) => {
+    const v1 = await stripe.accounts.retrieve(created.id);
+    return {
+      ...summarize(v1, created),
+      v1_errors: (v1.requirements?.errors || []).map((e) => ({ requirement: e.requirement, code: e.code, reason: String(e.reason || "").slice(0, 200) })),
+      v2_requirement_entries: (created.requirements?.entries || []).map((e) => ({ description: e.description, awaiting: e.awaiting_action_from || null, reference: e.reference || null, errors: e.errors || [] })),
+    };
+  };
+  await attempt("v2_none", async () => {
+    const created = await stripeV2("POST", "/v2/core/accounts", base("none"));
+    const first = await full(created);
+    // Finish everything an adult would give (terms, business URL, bank) and see what Stripe still wants for a 16-year-old.
+    const attestation = { date: new Date().toISOString(), ip: "81.224.0.1", user_agent: "velio-probe" };
+    await stripeV2("POST", "/v2/core/accounts/" + created.id, {
+      identity: { attestations: { terms_of_service: { account: attestation } } },
+      defaults: { profile: { business_url: "https://velio.nu" } },
+    });
+    await stripe.accounts.createExternalAccount(created.id, { external_account: { object: "bank_account", country: "SE", currency: "sek", account_number: "SE3550000000054910000003", account_holder_name: "Testa Ungsson", account_holder_type: "individual" } });
+    await new Promise((resolve) => setTimeout(resolve, 6000));
+    const again = await stripeV2("GET", "/v2/core/accounts/" + created.id + "?include=requirements&include=configuration.recipient&include=identity", undefined);
+    const v1 = await stripe.accounts.retrieve(created.id);
+    let persons = null;
+    try {
+      persons = (await stripe.accounts.listPersons(created.id, { limit: 5 })).data.map((p) => ({ id: p.id, relationship: p.relationship, requirements: p.requirements, dob: p.dob }));
+    } catch (error) {
+      persons = { error: String(error?.message || error).slice(0, 300) };
+    }
+    return { first, completed: { ...summarize(v1, again), v1_errors: (v1.requirements?.errors || []).map((e) => ({ requirement: e.requirement, code: e.code, reason: String(e.reason || "").slice(0, 200) })), v1_individual_requirements: v1.individual?.requirements || null, persons } };
+  });
+  await attempt("v2_express", async () => full(await stripeV2("POST", "/v2/core/accounts", base("express"))));
+  await attempt("v1_custom", async () => {
+    const account = await stripe.accounts.create({
+      type: "custom",
+      country: "SE",
+      business_type: "individual",
+      email: user.email || "probe@velio.nu",
+      capabilities: { transfers: { requested: true } },
+      tos_acceptance: { service_agreement: "full", date: Math.floor(Date.now() / 1000), ip: "81.224.0.1" },
+      business_profile: { url: "https://velio.nu", mcc: "7349" },
+      external_account: { object: "bank_account", country: "SE", currency: "sek", account_number: "SE3550000000054910000003" },
+      individual: { first_name: "Testa", last_name: "Ungsson", dob, address: { line1: "Storgatan 1", postal_code: "11432", city: "Stockholm", country: "SE" } },
+      metadata: { velioProbe: "youth-minor", velioUid: user.uid },
+    });
+    const out = {
+      accountId: account.id,
+      currently_due: account.requirements?.currently_due || [],
+      eventually_due: account.requirements?.eventually_due || [],
+      errors: (account.requirements?.errors || []).map((e) => ({ requirement: e.requirement, code: e.code, reason: String(e.reason || "").slice(0, 200) })),
+      disabled_reason: account.requirements?.disabled_reason || null,
+    };
+    try {
+      const guardian = await stripe.accounts.createPerson(account.id, {
+        first_name: "Vera",
+        last_name: "Ungsson",
+        dob: { day: 1, month: 1, year: 1980 },
+        address: { line1: "Storgatan 1", postal_code: "11432", city: "Stockholm", country: "SE" },
+        relationship: { legal_guardian: true },
+      });
+      out.guardianPerson = { id: guardian.id, relationship: guardian.relationship || null, requirements: guardian.requirements || null };
+    } catch (error) {
+      out.guardianPerson = { error: String(error?.message || error).slice(0, 400), code: error?.code || null, param: error?.param || null };
+    }
+    const after = await stripe.accounts.retrieve(account.id);
+    out.after = {
+      currently_due: after.requirements?.currently_due || [],
+      eventually_due: after.requirements?.eventually_due || [],
+      errors: (after.requirements?.errors || []).map((e) => ({ requirement: e.requirement, code: e.code, reason: String(e.reason || "").slice(0, 200) })),
+      disabled_reason: after.requirements?.disabled_reason || null,
+      transfers: after.capabilities?.transfers || null,
+    };
+    return out;
+  });
+  return result;
 }
 
 export { connectStatusFromAccount };

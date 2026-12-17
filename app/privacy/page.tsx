@@ -70,7 +70,7 @@ export default function PrivacyPage() {
         </p>
 
         <h2>Barn och unga</h2>
-        <p>Kunder ska vara minst 16 år. Användare under 18 år får bara använda Velio som hjälpare efter godkännande av vårdnadshavare. Se våra <a href={href("/terms")}>användarvillkor</a>.</p>
+        <p>Kunder ska vara minst 16 år. Hjälpare ska också vara minst 16 år. Vi använder födelsedatumet från ID-kontrollen (eller det födelsedatum du anger om ID-kontrollen inte gav något) för att avgöra vilka regler som gäller. Hjälpare som är 16 eller 17 år får ta uppdrag först efter godkännande av vårdnadshavare. Då behandlar vi vårdnadshavarens namn, e-postadress och mobilnummer, som den unga hjälparen anger, för att skicka en länk om godkännande. Vi sparar vårdnadshavarens svar, tidpunkten, namnet som vårdnadshavaren skriver och en förkortad kontrollsumma av IP-adressen och webbläsaren som underlag för att godkännandet har lämnats. Den rättsliga grunden är att fullgöra avtalet med den unga hjälparen och vår rättsliga förpliktelse att skydda minderåriga. Uppgifterna sparas så länge kontot finns. Se våra <a href={href("/terms")}>användarvillkor</a>.</p>
 
         <h2>Ändringar</h2>
         <p>Vi kan uppdatera den här policyn. Vid väsentliga ändringar informerar vi i appen. Datumet högst upp visar när policyn senast ändrades.</p>

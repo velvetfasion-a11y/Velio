@@ -766,6 +766,8 @@ export function startCloudSession(uid: string) {
         ageBand: ["adult", "youth_16_17", "minor_13_15", "under_13"].includes(asString(data.ageBand))
           ? (asString(data.ageBand) as "adult" | "youth_16_17" | "minor_13_15" | "under_13")
           : null,
+        helperDob: /^\d{4}-\d{2}-\d{2}$/.test(asString(data.dob)) ? asString(data.dob) : null,
+        youthApproval: youthApprovalOf(data.youthApproval),
       });
     }),
   );
@@ -1088,6 +1090,13 @@ export async function savePrivateIdentity(input: {
   }
 }
 
+/** users/{uid}.youthApproval.status (server only) -> the app's status. */
+function youthApprovalOf(value: unknown): "none" | "pending" | "approved" | "declined" | "revoked" | null {
+  if (!value || typeof value !== "object") return null;
+  const status = asString((value as Record<string, unknown>).status);
+  return status === "pending" || status === "approved" || status === "declined" || status === "revoked" ? status : "none";
+}
+
 export async function publishWorkerProfile(input: {
   displayName: string;
   companyName: string;
@@ -1103,8 +1112,11 @@ export async function publishWorkerProfile(input: {
   lng?: number;
   radiusKm?: number;
   profileVisibility?: "public" | "private";
+  /** false = saved but hidden (a 16-17-year-old waiting for guardian approval). Default true. */
+  published?: boolean;
 }) {
   const uid = uidOrThrow();
+  const published = input.published !== false;
   // The org number and company form go first so velio-api can decide what the public card shows.
   await savePrivateIdentity({
     accountType: input.sellerKind === "company" ? "business" : "private",
@@ -1130,7 +1142,7 @@ export async function publishWorkerProfile(input: {
   const businessSnap = await getDoc(businessRef);
   const businessPatch: Record<string, unknown> = {
     companyName,
-    published: true,
+    published,
     profileVisibility: input.profileVisibility === "private" ? "private" : "public",
     updatedAt: serverTimestamp(),
   };
@@ -1143,7 +1155,7 @@ export async function publishWorkerProfile(input: {
   await saveBusinessGeo(businessRef, input);
   const profilePatch: Record<string, unknown> = {
     displayName,
-    published: true,
+    published,
     updatedAt: serverTimestamp(),
   };
   if (description) profilePatch.bio = description.slice(0, 2000);

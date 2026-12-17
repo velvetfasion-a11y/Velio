@@ -23,6 +23,8 @@ service cloud.firestore {
     //   - idVerified, idMethod, idStatus, verifiedName, idVerifiedAt, ageBand, dob,
     //     guardian, youthApproval, dac7Status, fSkattStatus, personnummerHash:
     //     server only (Firebase Admin SDK). Clients can never create or change them.
+    //     youthApproval: { status: 'pending'|'approved'|'declined'|'revoked', method: 'link' (later 'bankid'), ... }
+    //     guardianConsents/{sha256(token)}: server only (default deny). Guardian contact + the guardian's answer.
     //   - stripeAccountId: string (optional, server only, immutable for the client)
     //   - stripeOnboardingStatus: string (optional, 'none'|'pending'|'complete', server only)
     //   - createdAt: timestamp (required on create)
@@ -442,9 +444,94 @@ service cloud.firestore {
       return user.get('idVerified', false) == true && user.get('idMethod', '') in ['stripe_identity', 'bankid'];
     }
 
-    // Publishing as a worker needs the ID check. Unpublished drafts do not.
+    // ---------------------------------------------------------------------------------------------
+    // Youth helpers (decided 2026-12-17): helpers are at least 16. 16-17 ("Ung hjälpare") need a
+    // guardian's approval (users/{uid}.youthApproval.status == 'approved', written only by velio-api)
+    // and may only take light daytime tasks: no work 22:00-06:00, at most 8 h per job.
+    // Keep in sync with stripe-api/lib/youth.js and src/lib/velio/youth.ts (tests/youth-policy.test.mjs).
+    // users/{uid}.dob (server-set, "YYYY-MM-DD") wins over the stored ageBand, so birthdays count.
+    // ---------------------------------------------------------------------------------------------
+    function userData(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function hasDob(u) {
+      return u.get('dob', '') is string && u.get('dob', '').matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    // True from the day the person turns `years` (UTC date; 29 Feb birthdays count from 1 March).
+    function reachedAge(dob, years) {
+      let parts = dob.split('-');
+      let m = int(parts[1]);
+      let d = int(parts[2]);
+      return request.time >= ((m == 2 && d == 29)
+        ? timestamp.date(int(parts[0]) + years, 3, 1)
+        : timestamp.date(int(parts[0]) + years, m, d));
+    }
+
+    // 'adult' | 'youth' | 'too_young' | 'unknown' (unknown = no birth date on file; treated as before).
+    function helperAgeOf(u) {
+      return hasDob(u)
+        ? (reachedAge(u.dob, 18) ? 'adult' : (reachedAge(u.dob, 16) ? 'youth' : 'too_young'))
+        : (u.get('ageBand', '') == 'youth_16_17' ? 'youth'
+          : (u.get('ageBand', '') in ['minor_13_15', 'under_13'] ? 'too_young' : 'unknown'));
+    }
+
+    // Under 16 never; 16-17 only with the guardian's approval.
+    function helperMayWork(uid) {
+      return mayWorkAs(userData(uid));
+    }
+
+    function mayWorkAs(u) {
+      return mayWorkAtAge(u, helperAgeOf(u));
+    }
+
+    function mayWorkAtAge(u, age) {
+      return age != 'too_young' &&
+        (age != 'youth' || u.get('youthApproval', {}).get('status', '') == 'approved');
+    }
+
+    // Light daytime tasks for 16-17: category allowlist minus risky subcategories, no clock time
+    // between 22:00 and 05:59 in the time label, at most 8 estimated hours.
+    function youthJobAllowed(job) {
+      return youthServiceAllowed(job.get('schedule', {}).get('serviceId', ''), job.get('schedule', {}).get('subcategoryId', '')) &&
+        !youthNightTime(job.get('schedule', {}).get('when', '')) &&
+        job.get('estHours', 0) <= 8;
+    }
+
+    function youthServiceAllowed(svc, sub) {
+      return (svc + ':' + sub) in ['rep:cykel'] ||
+        (svc in ['handla', 'stad', 'trad', 'mon', 'oms', 'til', 'it'] &&
+         !((svc + ':' + sub) in ['stad:fonsterputs', 'stad:ugn-kok', 'trad:beskarning', 'trad:anlaggning', 'trad:hack', 'mon:hanga-tv', 'oms:hamtning', 'til:sasong-stangning']));
+    }
+
+    function youthNightTime(when) {
+      return when is string && when.matches('(.*[^0-9])?(2[2-3]|0?[0-5])[:.][0-5][0-9]([^0-9].*)?');
+    }
+
+    function helperMayTakeJob(uid, job) {
+      return mayTakeJobAs(userData(uid), job);
+    }
+
+    function mayTakeJobAs(u, job) {
+      return mayTakeJobAtAge(u, helperAgeOf(u), job);
+    }
+
+    function mayTakeJobAtAge(u, age, job) {
+      return mayWorkAtAge(u, age) && (age != 'youth' || youthJobAllowed(job));
+    }
+
+    // Cheap check for the job update path, which is close to the 1000-expression limit: a helper
+    // whose age band says under 18 needs the guardian's approval. The job type limits are enforced
+    // when the offer is created (above) and again by velio-api before payment.
+    function helperMayBeAssigned(uid) {
+      return !(userData(uid).get('ageBand', '') in ['minor_13_15', 'under_13']) &&
+        (userData(uid).get('ageBand', '') != 'youth_16_17' || userData(uid).get('youthApproval', {}).get('status', '') == 'approved');
+    }
+
+    // Publishing as a worker needs the ID check (and the youth rules above). Unpublished drafts do not.
     function mayPublish(data) {
-      return data.published != true || isIdVerified();
+      return data.published != true || (isIdVerified() && helperMayWork(request.auth.uid));
     }
 
     function isValidProfile(data) {
@@ -1117,7 +1204,8 @@ service cloud.firestore {
           request.resource.data.workerId is string &&
           request.resource.data.workerId.size() >= 1 &&
           request.resource.data.workerId.size() <= 128 &&
-          request.resource.data.workerId != request.auth.uid
+          request.resource.data.workerId != request.auth.uid &&
+          helperMayBeAssigned(request.resource.data.workerId)
         );
     }
 
@@ -1230,6 +1318,7 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)) &&
         get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data.ownerId == request.resource.data.jobOwnerId &&
         get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data.status == 'open' &&
+        helperMayTakeJob(request.auth.uid, get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data) &&
         isValidOffer(request.resource.data) &&
         omitsServerPaymentFields();
       allow update: if isAuthenticated() &&

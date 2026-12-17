@@ -1,3 +1,4 @@
+import type { YouthApprovalStatus } from "@/lib/velio/youth";
 import { routeToast } from "@/lib/velio/error-dialog";
 import { restoreSavedViewOnBoot } from "@/lib/velio/startup-nav";
 import { create } from "zustand";
@@ -119,6 +120,7 @@ export type Sheet =
   | "request"
   | "pay"
   | "rate"
+  | "youth"
   | null;
 
 export type ChatCard =
@@ -569,6 +571,10 @@ type VelioState = {
   bookingParties: Record<string, BookingParties>;
   /** Server-derived from BankID (users/{uid}.ageBand). Never set by the client. */
   ageBand: "adult" | "youth_16_17" | "minor_13_15" | "under_13" | null;
+  /** Server-set birth date (users/{uid}.dob, ID check or self-declared). Never set by the client. */
+  helperDob: string | null;
+  /** Guardian approval for a 16-17-year-old helper (users/{uid}.youthApproval.status, server only). */
+  youthApproval: YouthApprovalStatus | null;
   /** Open BankID right after the person signs in. Never persisted. */
   bankIdAfterLogin: boolean;
   /** BankID sheet shown over a pending booking or post (see runWithBankId). Never persisted. */
@@ -861,6 +867,8 @@ export const useVelio = create<VelioState>()(
       identities: {},
       bookingParties: {},
       ageBand: null,
+      helperDob: null,
+      youthApproval: null,
       bankIdAfterLogin: false,
       bankIdGate: false,
       kycPending: null,
@@ -1365,6 +1373,8 @@ export const useVelio = create<VelioState>()(
           accountMode: "customer",
           idVerified: false,
           ageBand: null,
+          helperDob: null,
+          youthApproval: null,
           idMethod: null,
         });
       },
@@ -1431,6 +1441,8 @@ export const useVelio = create<VelioState>()(
           accountMode: "customer",
           idVerified: false,
           ageBand: null,
+          helperDob: null,
+          youthApproval: null,
           idMethod: null,
           profile: { name: "", phone: "", email: "" },
           favorites: [],
@@ -1980,6 +1992,17 @@ export const useVelio = create<VelioState>()(
                 get().showToast("Skriv ditt pris i kronor först");
                 return false;
               }
+              // Youth helpers (16-17): guardian approval, light daytime tasks, max 8 h. The rules and checkout enforce it too.
+              const { helperOfferBlock, CONSENT_NEEDED_MESSAGE } = await import("@/lib/velio/youth");
+              const youthBlock = helperOfferBlock(
+                { dob: get().helperDob, ageBand: get().ageBand, youthApproval: get().youthApproval },
+                { serviceId: job.serviceId, subcategoryId: job.subcategoryId, when: job.when, estHours: job.estHours },
+              );
+              if (youthBlock) {
+                get().showToast(youthBlock);
+                if (youthBlock === CONSENT_NEEDED_MESSAGE) set({ sheet: "youth" });
+                return false;
+              }
               // Someone else may have got the job while this one was on screen: stop before anything is sent.
               await assertJobAvailable(job.id);
               const message = `Hej! Jag kan göra jobbet för ${formatKr(amount)}. `;
@@ -2313,6 +2336,20 @@ export const useVelio = create<VelioState>()(
         // The public badge itself is written server-side (businesses/{uid}.idVerified) after BankID or Stripe Identity.
         const verified = hasLiveIdentity(get().idVerified, get().idMethod);
         return (async () => {
+          // Youth helpers: under 16 never; 16-17 save the profile hidden until a guardian approves (firestore.rules agree).
+          const { helperAge, TOO_YOUNG_MESSAGE } = await import("@/lib/velio/youth");
+          const age = helperAge({ dob: get().helperDob, ageBand: get().ageBand });
+          if (verified && age === "too_young") {
+            get().showToast(TOO_YOUNG_MESSAGE);
+            return false;
+          }
+          if (verified && age === "unknown") {
+            // The ID check gave no birth date (e.g. a foreign passport): ask for it once before publishing.
+            set({ sheet: "youth" });
+            get().showToast("Ange ditt födelsedatum först.");
+            return false;
+          }
+          const heldForGuardian = verified && age === "youth" && get().youthApproval !== "approved";
           try {
             const { describeWorker, publishWorkerProfile } = await import("@/lib/firebase/cloud");
             const serviceIds = listing.serviceIds ?? (listing.serviceId ? [listing.serviceId] : []);
@@ -2344,6 +2381,7 @@ export const useVelio = create<VelioState>()(
               lng: listing.lng,
               radiusKm: listing.radiusKm,
               profileVisibility: listing.profileVisibility === "private" ? "private" : "public",
+              published: !heldForGuardian,
             });
             if (verified) {
               const { syncBankIdBadge } = await import("@/lib/velio/bankid-gate");
@@ -2394,12 +2432,18 @@ export const useVelio = create<VelioState>()(
               accountMode: "business",
               idVerified: verified,
               idMethod: verified ? get().idMethod : "demo",
-              sheet: "provider",
+              sheet: heldForGuardian ? "youth" : "provider",
               screen: "business",
               providerId: id,
               wallet: emptyWallet(),
             });
-            get().showToast(verified ? liveIdentityPublishToast(get().idMethod) : "Profilen är publicerad.");
+            get().showToast(
+              heldForGuardian
+                ? "Profilen är sparad. Den syns när din vårdnadshavare har godkänt."
+                : verified
+                  ? liveIdentityPublishToast(get().idMethod)
+                  : "Profilen är publicerad.",
+            );
             return true;
           } catch (error) {
             const { cloudErrorSv } = await import("@/lib/firebase/cloud");
