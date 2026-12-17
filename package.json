@@ -6,7 +6,7 @@
   "description": "VELIO iOS app (Capacitor) bundling the static velio.nu export",
   "scripts": {
     "prepare:www": "node scripts/prepare-www.mjs",
-    "assets": "capacitor-assets generate --ios --iconBackgroundColor '#0a0a0a' --splashBackgroundColor '#FAF8F5' --splashBackgroundColorDark '#0a0a0a'",
+    "assets": "capacitor-assets generate --ios --iconBackgroundColor '#FFFFFF' --splashBackgroundColor '#FFFFFF' --splashBackgroundColorDark '#070706'",
     "sync": "npm run prepare:www && cap sync ios"
   },
   "dependencies": {
