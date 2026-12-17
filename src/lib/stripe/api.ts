@@ -58,9 +58,24 @@ export type ConnectStatus = {
   onboardingMode?: "hidden" | "express" | "none" | string;
   bankLast4?: string;
   messages?: string[];
+} & PayoutVerification;
+
+/**
+ * VE-36: helper-facing status of an in-app payout account.
+ * verification: "verifying" = Verifieras, "ready" = Klar för utbetalning, "needs_info" = Behöver komplettering.
+ * needs: what to send again (document | id_number | bank | details | terms | support).
+ */
+export type PayoutVerification = {
+  verification?: "none" | "verifying" | "ready" | "needs_info" | "rejected" | string;
+  needs?: string[];
+  verificationErrors?: string[];
+  payoutsEnabled?: boolean;
+  idDocumentType?: string;
 };
 
-export type HiddenOnboardingResult = {
+export type IdDocumentType = "passport" | "id_card" | "driving_license";
+
+export type HiddenOnboardingResult = PayoutVerification & {
   accountId: string;
   onboardingStatus: string;
   accountState?: string;
@@ -79,6 +94,14 @@ export function hiddenOnboardingPrefill() {
 /** Sends the in-app payout form. The bank account goes to the payment partner, not to Velio's database. */
 export function submitHiddenOnboarding(form: Record<string, string>) {
   return post<HiddenOnboardingResult>("/api/connect/account", { ...form, action: "hidden_submit" });
+}
+
+/**
+ * VE-36: photos of the helper's ID (front, and back for ID card / driving licence) as JPEG data URLs.
+ * velio-api sends them straight to the payment partner; Velio does not store them.
+ */
+export function submitHiddenDocument(input: { documentType: IdDocumentType; documentFront: string; documentBack?: string }) {
+  return post<HiddenOnboardingResult>("/api/connect/account", { ...input, action: "hidden_document" });
 }
 
 /** In-app bank change for accounts made with the in-app form. */

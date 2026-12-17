@@ -24,16 +24,51 @@ import { SITE_URL, connectStatusFromAccount, isMissingAccountError, refreshConne
 import { entityTypeFor } from "./connect-gate.js";
 import { normalizeBankAccount } from "./se-bank-account.js";
 import { accountHolderName, splitRegisteredName } from "./person-name.js";
+import { ageBandFor, parseSwedishPersonalNumber } from "./personal-number.js";
 
 export const HIDDEN_FLAG = "CONNECT_HIDDEN_ONBOARDING";
+/**
+ * VE-36 youth tier (16-17 years). Payout registration for under-18s stays closed until this flag is on
+ * AND the helper's guardian has approved (see youthPayoutAllowed). Under 16 is never allowed.
+ */
+export const YOUTH_PAYOUTS_FLAG = "YOUTH_PAYOUTS_ENABLED";
 export const HIDDEN_TERMS_VERSION = "velio-helper-terms-2026-12-16";
 export const REQUIREMENTS_REVIEW_DUE = "2027-06-16";
 /** business_profile.url for every helper: Velio's own site (helpers have no website of their own). */
 export const HELPER_BUSINESS_URL = SITE_URL;
 export const HELPER_PRODUCT_DESCRIPTION = "Hushållsnära tjänster som bokas och betalas via Velio (velio.nu).";
 
+const flagOn = (value) => ["on", "1", "true", "yes"].includes(String(value || "").trim().toLowerCase());
+
 export function hiddenOnboardingEnabled(env = process.env) {
-  return ["on", "1", "true", "yes"].includes(String(env[HIDDEN_FLAG] || "").trim().toLowerCase());
+  return flagOn(env[HIDDEN_FLAG]);
+}
+
+/**
+ * Whether a 16-17 year old may register for payouts. Kept deliberately strict so the youth tier
+ * (built separately) only has to set one of the guardian fields below when a guardian has approved:
+ *   users/{uid}.guardianApproval.status === "approved"  or  users/{uid}.guardianApprovedAt (timestamp).
+ */
+export function youthPayoutAllowed(profile = {}, env = process.env) {
+  if (!flagOn(env[YOUTH_PAYOUTS_FLAG])) return false;
+  const approval = profile?.guardianApproval;
+  return Boolean((approval && String(approval.status || "") === "approved") || profile?.guardianApprovedAt);
+}
+
+/** Throws a Swedish error when the helper is too young for payouts. Returns the age band. */
+export function assertPayoutAge(birth, profile = {}, now = new Date(), env = process.env) {
+  const band = ageBandFor(birth, now);
+  if (!band) throw fail("Kontrollera personnumret.", 400, "personalNumber");
+  if (band === "adult") return band;
+  if (band === "youth_16_17") {
+    if (youthPayoutAllowed(profile, env)) return band;
+    throw fail(
+      "Du är under 18 år. Din vårdnadshavare behöver godkänna innan du kan få utbetalningar. Vi hör av oss när det är öppet.",
+      403,
+      "personalNumber",
+    );
+  }
+  throw fail("Du behöver vara minst 16 år för att få utbetalningar via Velio.", 403, "personalNumber");
 }
 
 function fail(message, status = 400, field = "") {
@@ -79,7 +114,20 @@ export function validateHiddenForm(body = {}, now = new Date()) {
   const middleName = clean(body.middleName, 60);
   if (!givenName) throw fail("Fyll i ditt förnamn.", 400, "givenName");
   if (!surname) throw fail("Fyll i ditt efternamn.", 400, "surname");
-  const dob = parseDob(body.dob, now);
+  // VE-36: personnummer (or samordningsnummer) gives the date of birth. It goes to Stripe only and is never
+  // stored by Velio. An older app version without the field still sends dob and is accepted without it.
+  let idNumber = "";
+  let dob;
+  const rawPn = String(body.personalNumber ?? "").trim();
+  if (rawPn || !body.dob) {
+    if (!rawPn) throw fail("Fyll i ditt personnummer.", 400, "personalNumber");
+    const parsed = parseSwedishPersonalNumber(rawPn, now);
+    if (!parsed) throw fail("Personnumret stämmer inte. Skriv det som ÅÅÅÅMMDD-XXXX.", 400, "personalNumber");
+    idNumber = parsed.pn12;
+    dob = { year: parsed.birth.year, month: parsed.birth.month, day: parsed.birth.day };
+  } else {
+    dob = parseDob(body.dob, now);
+  }
   const nationality = clean(body.nationality, 2).toUpperCase();
   if (!/^[A-Z]{2}$/.test(nationality)) throw fail("Välj medborgarskap.", 400, "nationality");
   const line1 = clean(body.line1, 100);
@@ -91,7 +139,7 @@ export function validateHiddenForm(body = {}, now = new Date()) {
   const accepted = body.acceptTerms === true || body.acceptTerms === "1" || body.acceptTerms === "true";
   if (!accepted) throw fail("Du behöver godkänna villkoren för att få utbetalningar.", 400, "acceptTerms");
   const bank = normalizeBankAccount({ iban: body.iban, clearing: body.clearing, account: body.account });
-  return { person: { givenName, middleName, surname, dob, nationality, line1, postalCode, city, phone }, bank };
+  return { person: { givenName, middleName, surname, dob, idNumber, nationality, line1, postalCode, city, phone }, bank };
 }
 
 /** Request metadata for the Stripe terms attestation. */
@@ -112,6 +160,9 @@ function identityFor(person, email, attestation) {
       given_name: person.givenName,
       surname: person.surname,
       date_of_birth: person.dob,
+      // VE-36: personnummer as se_pin. Stripe accepts the 10-digit form YYMMDDXXXX (12 digits are refused with
+      // id_number_invalid, checked in the sandbox 2026-12-17). Never stored by Velio.
+      ...(person.idNumber ? { id_numbers: [{ type: "se_pin", value: person.idNumber.slice(2) }] } : {}),
       nationalities: [person.nationality.toLowerCase()],
       address: { line1: person.line1, postal_code: person.postalCode, city: person.city, country: "se" },
       phone: person.phone,
@@ -143,6 +194,8 @@ export function hiddenAccountBody({ uid, email, person, attestation }) {
 }
 
 const STRIPE_FIELD_ERRORS = [
+  [/id_number|se_pin/i, "Personnumret godkändes inte. Kontrollera det.", "personalNumber"],
+  [/document|file/i, "Bilden på legitimationen godkändes inte. Ta en ny, skarp bild i färg och försök igen.", "document"],
   [/postal|address_postal/i, "Postnumret godkändes inte. Kontrollera det.", "postalCode"],
   [/address|town|city/i, "Adressen godkändes inte. Kontrollera gata, postnummer och ort.", "line1"],
   [/phone/i, "Mobilnumret godkändes inte. Kontrollera det.", "phone"],
@@ -171,7 +224,9 @@ export function requirementMessages(requirements = []) {
   const out = new Set();
   for (const item of requirements) {
     const key = String(item);
-    if (/verification\.(additional_)?document|id_number|personal_id/i.test(key)) out.add("Vi behöver kontrollera din identitet. Kontakta supporten så hjälper vi dig.");
+    if (/additional_document/i.test(key)) out.add("Vi behöver ett dokument som visar din adress. Kontakta supporten så hjälper vi dig.");
+    else if (/verification\.document|proof_of_liveness/i.test(key)) out.add("Ladda upp en bild på din legitimation (pass, ID-kort eller körkort).");
+    else if (/id_number|personal_id/i.test(key)) out.add("Fyll i ditt personnummer.");
     else if (/external_account/.test(key)) out.add("Lägg till ditt bankkonto.");
     else if (/tos_acceptance/.test(key)) out.add("Godkänn villkoren.");
     else if (/dob/.test(key)) out.add("Fyll i födelsedatum.");
@@ -268,6 +323,8 @@ export async function submitHiddenOnboarding({ db, stripe, stripeV2, user, req, 
   const { profile, payout } = await ownerOf({ db, uid: user.uid });
   if (!hiddenAvailableFor(profile)) throw fail("Den här registreringen är inte öppen för ditt konto än.", 409);
   const { person, bank } = validateHiddenForm(body, now);
+  // VE-36: 18+ only, unless the youth tier is open and a guardian has approved (16-17).
+  const ageBand = assertPayoutAge(person.dob, profile, now);
   const attestation = termsAttestation(req, now);
   const email = clean(user.email || profile.email, 120);
   const storedId = String(profile.stripeAccountId || "").trim();
@@ -309,6 +366,9 @@ export async function submitHiddenOnboarding({ db, stripe, stripeV2, user, req, 
         requirementsReviewDue: REQUIREMENTS_REVIEW_DUE,
         // VE-27: the name parts the helper reviewed. Only names, no bank data.
         nameParts: { givenName: person.givenName, middleName: person.middleName, surname: person.surname },
+        // VE-36: only that a personnummer was sent to Stripe, never the number itself.
+        ...(person.idNumber ? { idNumberProvided: true } : {}),
+        ageBand,
         ...(replaced ? { replacedAccountId: replaced } : {}),
         updatedAt: FieldValue.serverTimestamp(),
         ...(payout.createdAt ? {} : { createdAt: FieldValue.serverTimestamp() }),
@@ -333,6 +393,7 @@ export async function submitHiddenOnboarding({ db, stripe, stripeV2, user, req, 
     messages: requirementMessages(status.stripeRequirements),
     bankLast4: bank.last4,
     replaced: Boolean(replaced),
+    ...verificationSummary(status.account),
   };
 }
 
@@ -371,6 +432,7 @@ export async function updateHiddenBank({ db, stripe, user, body }) {
     requirements: status.stripeRequirements,
     messages: requirementMessages(status.stripeRequirements),
     bankLast4: bank.last4,
+    ...verificationSummary(status.account),
   };
 }
 
@@ -385,6 +447,17 @@ function summarize(v1, v2) {
     disabled_reason: req.disabled_reason || null,
     capabilities: v1?.capabilities || {},
     payouts_enabled: v1?.payouts_enabled ?? null,
+    // VE-36: whether Stripe has the personnummer and the ID photos (booleans only, never the values).
+    id_number_provided: v1?.individual?.id_number_provided ?? null,
+    identity_verification: v1?.individual?.verification
+      ? {
+          status: v1.individual.verification.status || null,
+          document_front: Boolean(v1.individual.verification.document?.front),
+          document_back: Boolean(v1.individual.verification.document?.back),
+          details_code: v1.individual.verification.details_code || null,
+        }
+      : null,
+    errors: (req.errors || []).map((item) => ({ code: item.code, requirement: item.requirement })),
     external_accounts: (v1?.external_accounts?.data || []).map((item) => ({ last4: item.last4, country: item.country, currency: item.currency })),
     tos_acceptance: v1?.tos_acceptance ? { date: Boolean(v1.tos_acceptance.date), ip: Boolean(v1.tos_acceptance.ip), service_agreement: v1.tos_acceptance.service_agreement || null } : null,
     v2_dashboard: v2?.dashboard || null,
@@ -425,3 +498,158 @@ export async function hiddenRequirementsReport({ db, stripe, stripeV2, user, pro
 }
 
 export { connectStatusFromAccount };
+
+
+/* ------------------------------------------------------------------------------------------------
+ * VE-36: ID document upload and the helper-facing verification status.
+ * ---------------------------------------------------------------------------------------------- */
+
+/** Accepted ID documents (Stripe, Sweden): passport, national ID card, driving licence. */
+export const ID_DOCUMENT_TYPES = {
+  passport: { label: "Pass", back: false },
+  id_card: { label: "Nationellt ID-kort", back: true },
+  driving_license: { label: "Körkort", back: true },
+};
+
+const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
+const MIN_DOCUMENT_BYTES = 2 * 1024;
+
+/** "data:image/jpeg;base64,..." -> { buffer, mime }. Only JPG, PNG or PDF (Stripe's identity_document formats). */
+export function decodeDocumentImage(dataUrl, side = "front") {
+  const field = side === "back" ? "documentBack" : "documentFront";
+  const match = /^data:(image\/jpeg|image\/jpg|image\/png|application\/pdf);base64,([A-Za-z0-9+/=\s]+)$/.exec(String(dataUrl || ""));
+  if (!match) throw fail(side === "back" ? "Ta en bild på legitimationens baksida." : "Ta en bild på legitimationens framsida.", 400, field);
+  const buffer = Buffer.from(match[2].replace(/\s/g, ""), "base64");
+  if (buffer.length < MIN_DOCUMENT_BYTES) throw fail("Bilden är för liten. Ta en ny, skarp bild.", 400, field);
+  if (buffer.length > MAX_DOCUMENT_BYTES) throw fail("Bilden är för stor (max 8 MB). Ta en ny bild.", 400, field);
+  const head = buffer.subarray(0, 4).toString("hex");
+  const mime = match[1] === "image/jpg" ? "image/jpeg" : match[1];
+  const okMagic =
+    (mime === "image/jpeg" && head.startsWith("ffd8ff")) ||
+    (mime === "image/png" && head === "89504e47") ||
+    (mime === "application/pdf" && head === "25504446");
+  if (!okMagic) throw fail("Filen kunde inte läsas. Ta en ny bild med kameran.", 400, field);
+  return { buffer, mime };
+}
+
+const TEST_FILE_TOKEN = /^file_identity_document_[a-z_]+$/;
+
+async function uploadDocumentSide({ stripe, accountId, dataUrl, token, side, livemode }) {
+  // Stripe sandbox only: Stripe's magic test files (file_identity_document_success, ...). Refused in live mode.
+  if (token) {
+    if (livemode || !TEST_FILE_TOKEN.test(String(token))) throw fail("Ogiltig bild.", 400, side === "back" ? "documentBack" : "documentFront");
+    return String(token);
+  }
+  const { buffer, mime } = decodeDocumentImage(dataUrl, side);
+  const extension = mime === "image/png" ? "png" : mime === "application/pdf" ? "pdf" : "jpg";
+  // Uploaded straight to Stripe on the helper's own connected account. Velio never stores the image.
+  const file = await stripe.files.create(
+    { purpose: "identity_document", file: { data: buffer, name: "id-" + side + "." + extension, type: mime } },
+    { stripeAccount: accountId },
+  );
+  return file.id;
+}
+
+/**
+ * The helper uploaded their ID (front, and back for ID card / driving licence). Sends the images to Stripe
+ * (Files API, purpose identity_document) and attaches them to the account. Only the document type and the
+ * time are saved in Firestore. Returns the same shape as submitHiddenOnboarding.
+ */
+export async function submitHiddenDocument({ db, stripe, stripeV2, user, body = {}, livemode = true }) {
+  const { profile, payout } = await ownerOf({ db, uid: user.uid });
+  const accountId = String(profile.stripeAccountId || "").trim();
+  if (!hiddenAvailableFor(profile) || !accountId || payout.onboardingMode !== "hidden" || payout.stripeAccountId !== accountId) {
+    throw fail("Fyll i dina uppgifter för utbetalning först.", 409);
+  }
+  const type = String(body.documentType || "");
+  const spec = ID_DOCUMENT_TYPES[type];
+  if (!spec) throw fail("Välj vilken legitimation du har: pass, ID-kort eller körkort.", 400, "documentType");
+  const hasBack = Boolean(body.documentBack || body.backToken);
+  if (spec.back && !hasBack) throw fail("Ta en bild på legitimationens baksida också.", 400, "documentBack");
+  try {
+    const front = await uploadDocumentSide({ stripe, accountId, dataUrl: body.documentFront, token: body.frontToken, side: "front", livemode });
+    const back = spec.back
+      ? await uploadDocumentSide({ stripe, accountId, dataUrl: body.documentBack, token: body.backToken, side: "back", livemode })
+      : "";
+    await stripeV2("POST", "/v2/core/accounts/" + accountId, {
+      identity: {
+        individual: {
+          documents: { primary_verification: { type: "front_back", front_back: { front, ...(back ? { back } : {}) } } },
+        },
+      },
+      include: ["identity", "requirements"],
+    });
+  } catch (error) {
+    throw friendlyHiddenError(error);
+  }
+  await db.collection("payoutAccounts").doc(user.uid).set(
+    { idDocumentType: type, idDocumentSubmittedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() },
+    { merge: true },
+  );
+  const status = await refreshConnectStatus({ db, stripe, uid: user.uid });
+  return {
+    accountId,
+    onboardingStatus: status.stripeOnboardingStatus,
+    accountState: status.stripeAccountState,
+    requirements: status.stripeRequirements,
+    messages: requirementMessages(status.stripeRequirements),
+    bankLast4: String(payout.bankLast4 || ""),
+    ...verificationSummary(status.account),
+  };
+}
+
+/** Stripe requirements.errors codes -> what the helper should do, in Swedish. */
+const VERIFICATION_ERROR_TEXT = [
+  [/document_expired/, "Legitimationen har gått ut. Ladda upp en giltig legitimation."],
+  [/too_blurry|not_readable|incomplete|failed_greyscale|failed_copy|issue_or_expiry_date_missing/, "Bilden på legitimationen gick inte att läsa. Ta en ny, skarp bild i färg där hela kortet syns."],
+  [/document_type_not_supported|country_not_supported|not_uploaded|document_not_signed/, "Den legitimationen kan inte användas. Ladda upp pass, nationellt ID-kort eller körkort."],
+  [/name_mismatch|failed_name_match/, "Namnet på legitimationen stämmer inte med namnet du angav. Kontrollera namnet och ladda upp legitimationen igen."],
+  [/dob_mismatch|id_number_mismatch|failed_id_number_match|failed_keyed_identity/, "Personnumret eller födelsedatumet stämmer inte med legitimationen. Kontrollera personnumret."],
+  [/address|postal/, "Adressen kunde inte bekräftas. Kontrollera gatuadress, postnummer och ort."],
+  [/manipulated|fraudulent|photo_mismatch/, "Legitimationen kunde inte godkännas. Kontakta supporten så hjälper vi dig."],
+  [/bank|external_account/, "Bankkontot godkändes inte. Kontrollera kontonumret."],
+];
+
+function errorText(error) {
+  const code = String(error?.code || "") + " " + String(error?.requirement || "");
+  for (const [pattern, text] of VERIFICATION_ERROR_TEXT) if (pattern.test(code)) return text;
+  return "Några uppgifter kunde inte bekräftas. Kontrollera dem och skicka igen.";
+}
+
+/** What the helper needs to send again: document | id_number | bank | details | terms | support. */
+function needFor(requirement) {
+  const key = String(requirement || "");
+  if (/additional_document/.test(key)) return "support";
+  if (/verification\.document|proof_of_liveness/.test(key)) return "document";
+  if (/id_number/.test(key)) return "id_number";
+  if (/external_account/.test(key)) return "bank";
+  if (/tos_acceptance/.test(key)) return "terms";
+  if (/individual\.|business_profile/.test(key)) return "details";
+  return "support";
+}
+
+/**
+ * The helper-facing status of a hidden account (v1-shaped Account from Stripe):
+ *   verification: "none" | "verifying" ("Verifieras") | "ready" ("Klar för utbetalning")
+ *                 | "needs_info" ("Behöver komplettering") | "rejected"
+ *   needs: what to send again, verificationErrors: Swedish reasons from requirements.errors.
+ */
+export function verificationSummary(account) {
+  if (!account || !account.id) return { verification: "none", needs: [], verificationErrors: [], payoutsEnabled: false };
+  const req = account.requirements || {};
+  const due = [...new Set([...(req.currently_due || []), ...(req.past_due || [])])];
+  const errors = Array.isArray(req.errors) ? req.errors : [];
+  const disabled = String(req.disabled_reason || "");
+  const transfers =
+    account.capabilities?.transfers === "active" ||
+    account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status === "active";
+  const payoutsEnabled = account.payouts_enabled === true;
+  const needs = [...new Set([...due, ...errors.map((item) => item?.requirement)].filter(Boolean).map(needFor))];
+  const verificationErrors = [...new Set(errors.map(errorText))];
+  let verification;
+  if (disabled.startsWith("rejected")) verification = "rejected";
+  else if (due.length || errors.length) verification = "needs_info";
+  else if (transfers && payoutsEnabled) verification = "ready";
+  else verification = "verifying";
+  return { verification, needs, verificationErrors, payoutsEnabled };
+}

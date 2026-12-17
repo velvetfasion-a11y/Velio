@@ -6,7 +6,7 @@ import { CheckCircle2, Wallet } from "lucide-react";
 import { connectOnboardingLink, connectStatus, createAccountSession, createConnectAccount, type ConnectStatus } from "@/lib/stripe/api";
 import { paymentsMode, showTestBadge, stripePublishableKey } from "@/lib/stripe/config";
 import { safeError } from "@/lib/velio/safe-error";
-import { HiddenPayoutForm } from "@/components/velio/payout-onboarding-form";
+import { HiddenPayoutForm, PayoutStatusBadge, payoutStatusLines, payoutStatusOf } from "@/components/velio/payout-onboarding-form";
 
 export function GetPaidCard() {
   const [open, setOpen] = useState(false);
@@ -15,7 +15,11 @@ export function GetPaidCard() {
   const [status, setStatus] = useState<ConnectStatus | null>(null);
   const [panel, setPanel] = useState<React.ReactNode>(null);
   const mode = paymentsMode();
-  const complete = status?.onboardingStatus === "complete";
+  // VE-36: Verifieras / Klar för utbetalning / Behöver komplettering for accounts made with the in-app form.
+  // For those, "Klart" needs payouts to be enabled too (Stripe can review an account after transfers are active).
+  const hiddenState = status?.hiddenOnboarding && status.onboardingMode === "hidden" ? payoutStatusOf(status) : "none";
+  const complete = hiddenState !== "none" ? hiddenState === "ready" : status?.onboardingStatus === "complete";
+  const statusLines = hiddenState === "needs_info" || hiddenState === "rejected" ? payoutStatusLines(status) : [];
 
   // Always ask Stripe (through velio-api) instead of trusting a cached flag: a missed webhook or a
   // return from hosted onboarding must never leave the worker stuck on "not completed".
@@ -42,11 +46,16 @@ export function GetPaidCard() {
     try {
       const account = await createConnectAccount();
       setStatus(account);
-      if (account.onboardingStatus === "complete") return;
+      const hiddenNeeds = account.hiddenOnboarding && account.onboardingMode === "hidden" ? account.needs || [] : [];
+      if (account.onboardingStatus === "complete" && !hiddenNeeds.length) return;
       // Server flag CONNECT_HIDDEN_ONBOARDING: the in-app form replaces Stripe's onboarding.
       if (account.hiddenOnboarding) {
+        // Only the ID photos are missing: go straight to that step instead of the whole form.
+        const onlyDocument = hiddenNeeds.length > 0 && hiddenNeeds.every((need) => need === "document");
         setPanel(
           <HiddenPayoutForm
+            mode={onlyDocument ? "document" : "onboard"}
+            initialResult={onlyDocument ? account : null}
             onCancel={() => setOpen(false)}
             onDone={() => {
               setOpen(false);
@@ -112,6 +121,7 @@ export function GetPaidCard() {
           <p className="text-[0.8125rem] font-semibold tracking-wide text-[#6B4226]">FÅ BETALT</p>
           <h3 className="mt-1 text-lg font-semibold">Utbetalning till ditt konto</h3>
         </div>
+        {hiddenState !== "none" ? <PayoutStatusBadge status={hiddenState} /> : null}
         {showTestBadge() ? <span className="rounded-full bg-[#F3EEE8] px-2.5 py-1 text-[0.8125rem] font-semibold text-[#6B4226]">Testläge</span> : null}
       </div>
       {complete ? (
@@ -122,25 +132,44 @@ export function GetPaidCard() {
       ) : (
         <>
           <p className="mt-2 text-[1rem] leading-relaxed text-muted">
-            {status?.accountId ? "Registreringen är inte klar. Fortsätt där du slutade." : "Du får betalt när kunden godkänt jobbet."}
+            {hiddenState === "verifying"
+              ? "Vi kontrollerar dina uppgifter. Det brukar gå snabbt, och du kan redan nu ta uppdrag."
+              : hiddenState === "needs_info"
+                ? "Vi behöver lite mer innan vi kan betala ut till dig."
+                : status?.accountId
+                  ? "Registreringen är inte klar. Fortsätt där du slutade."
+                  : "Du får betalt när kunden godkänt jobbet."}
           </p>
           {status?.accountState === "rejected" ? (
             <p className="mt-2 text-[1rem] text-[#9B2C2C]">
               {status.hiddenOnboarding ? "Kontot är stoppat." : "Stripe har stoppat kontot."} Kontakta supporten så hjälper vi dig.
             </p>
           ) : null}
-          {status?.hiddenOnboarding && status.messages?.length ? (
+          {statusLines.length ? (
+            <ul className="mt-2 space-y-1 text-[1rem] text-[#8A5A00]">
+              {statusLines.map((message) => (
+                <li key={message}>{message}</li>
+              ))}
+            </ul>
+          ) : status?.hiddenOnboarding && hiddenState === "none" && status.messages?.length ? (
             <ul className="mt-2 space-y-1 text-[1rem] text-[#9B2C2C]">
               {status.messages.map((message) => (
                 <li key={message}>{message}</li>
               ))}
             </ul>
           ) : null}
-          <ol className="mt-3 space-y-1 text-[1rem] text-muted">
-            <li>1. Koppla kontot</li>
-            <li>2. Bekräfta uppgifterna</li>
-            <li>3. Ta emot utbetalningar</li>
-          </ol>
+          {hiddenState === "none" ? (
+            <ol className="mt-3 space-y-1 text-[1rem] text-muted">
+              <li>1. Koppla kontot</li>
+              <li>2. Bekräfta uppgifterna</li>
+              <li>3. Ta emot utbetalningar</li>
+            </ol>
+          ) : null}
+          {hiddenState === "verifying" ? (
+            <button type="button" onClick={() => void refresh()} className="mt-3 h-11 w-full rounded-full border border-line text-[1rem] font-semibold">
+              Uppdatera status
+            </button>
+          ) : (
           <button
             type="button"
             disabled={busy}
@@ -148,8 +177,17 @@ export function GetPaidCard() {
             className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#6B4226] text-[1rem] font-semibold text-white disabled:opacity-60"
           >
             <Wallet className="size-4" />
-            {busy ? (status?.hiddenOnboarding ? "Öppnar…" : "Öppnar Stripe…") : status?.accountId ? "Slutför registreringen" : "Få betalt"}
+            {busy
+              ? status?.hiddenOnboarding
+                ? "Öppnar…"
+                : "Öppnar Stripe…"
+              : hiddenState === "needs_info"
+                ? "Komplettera"
+                : status?.accountId
+                  ? "Slutför registreringen"
+                  : "Få betalt"}
           </button>
+          )}
         </>
       )}
       {error ? <p className="mt-2 text-[1rem] text-[#9B2C2C]">{error}</p> : null}

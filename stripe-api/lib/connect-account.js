@@ -125,7 +125,8 @@ export async function refreshConnectStatus({ db, stripe, uid, account: known }) 
   }
   const status = connectStatusFromAccount(account);
   await ref.set({ stripeAccountId: account.id, ...status, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-  return { accountId: account.id, ...status, missing: false };
+  // The v1-shaped Account is also returned for the helper-facing verification status (VE-36); never sent as is.
+  return { accountId: account.id, ...status, missing: false, account };
 }
 
 /** Hosted onboarding link. Stripe sends the worker back to velio.nu, which refreshes the status. */

@@ -114,3 +114,31 @@ export function ageBandFor(birth, now = new Date()) {
   if (age >= 13) return "minor_13_15";
   return "under_13";
 }
+
+/** Luhn check digit over the 10-digit form (YYMMDDNNN + check digit). */
+export function luhnValid(tenDigits) {
+  const digits = String(tenDigits || "");
+  if (!/^\d{10}$/.test(digits)) return false;
+  let sum = 0;
+  for (let index = 0; index < 10; index += 1) {
+    let value = Number(digits[index]) * (index % 2 === 0 ? 2 : 1);
+    if (value > 9) value -= 9;
+    sum += value;
+  }
+  return sum % 10 === 0;
+}
+
+/**
+ * VE-36: a personnummer or samordningsnummer typed by the helper ("19900531-1234", "199005311234",
+ * "900531-1234"). Returns { pn12, display: "ÅÅÅÅMMDD-XXXX", birth } or null when the date or the
+ * Luhn check digit is wrong. Never log the input.
+ */
+export function parseSwedishPersonalNumber(value, now = new Date()) {
+  const pn12 = normalizePersonalNumber(value, now);
+  if (!pn12) return null;
+  if (!luhnValid(pn12.slice(2))) return null;
+  const birth = birthDateFromPersonalNumber(pn12);
+  if (!birth) return null;
+  if (birth.year < 1900) return null;
+  return { pn12, display: pn12.slice(0, 8) + "-" + pn12.slice(8), birth };
+}

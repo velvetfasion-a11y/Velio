@@ -11,8 +11,10 @@ import {
   hiddenRequirementsReport,
   onboardingModeFor,
   requirementMessages,
+  submitHiddenDocument,
   submitHiddenOnboarding,
   updateHiddenBank,
+  verificationSummary,
 } from "../../lib/hidden-onboarding.js";
 
 /**
@@ -30,6 +32,9 @@ import {
  *   { action: "hidden_prefill" } -> name, date of birth and phone we already know (for the in-app form).
  *   { action: "hidden_submit", ...form } -> creates the dashboard "none" account, terms, bank account.
  *   { action: "hidden_bank", iban | clearing+account } -> in-app bank change for those accounts.
+ *   { action: "hidden_document", documentType: passport|id_card|driving_license, documentFront, documentBack? }
+ *                          -> VE-36: ID photos (data URLs) go straight to Stripe Files (identity_document) and are
+ *                          attached to the account. Nothing but the type and time is stored by Velio.
  *   { action: "hidden_requirements", probe?: "1" } -> test mode only: requirements report (6-month review).
  *   With the flag on, {} and "link" no longer create an Express account for helpers without a finished
  *   Express account; they return hiddenOnboarding: true and the app shows the in-app form instead.
@@ -57,13 +62,16 @@ export default async function handler(req, res) {
         ...(hiddenOn ? await hiddenFields({ db, uid: user.uid, status }) : {}),
       });
     }
-    if (action === "hidden_prefill" || action === "hidden_submit" || action === "hidden_bank" || action === "hidden_requirements") {
+    if (action === "hidden_prefill" || action === "hidden_submit" || action === "hidden_bank" || action === "hidden_document" || action === "hidden_requirements") {
       if (!hiddenOn) return res.status(404).json({ error: "Finns inte" });
       if (action === "hidden_requirements") {
         // Test mode only: used for the six-month requirements review (README.md).
         return res.status(200).json(await hiddenRequirementsReport({ db, stripe, stripeV2, user, probe: String(req.body?.probe || "") === "1", livemode }));
       }
       if (action === "hidden_prefill") return res.status(200).json(await hiddenPrefill({ db, user }));
+      if (action === "hidden_document") {
+        return res.status(200).json({ ...(await submitHiddenDocument({ db, stripe, stripeV2, user, body: req.body || {}, livemode })), livemode });
+      }
       if (action === "hidden_bank") return res.status(200).json({ ...(await updateHiddenBank({ db, stripe, user, body: req.body || {} })), livemode });
       const result = await submitHiddenOnboarding({ db, stripe, stripeV2, user, req, body: req.body || {} });
       return res.status(200).json({ ...result, hiddenOnboarding: true, onboardingMode: "hidden", livemode });
@@ -136,6 +144,9 @@ async function hiddenFields({ db, uid, status }) {
     onboardingMode: mode || "none",
     bankLast4: mode === "hidden" ? String(payout.bankLast4 || "") : "",
     messages: requirementMessages(status?.stripeRequirements || []),
+    // VE-36: "Verifieras" / "Klar för utbetalning" / "Behöver komplettering" in the app.
+    ...(mode === "hidden" ? verificationSummary(status?.account) : { verification: "none", needs: [], verificationErrors: [], payoutsEnabled: false }),
+    idDocumentType: mode === "hidden" ? String(payout.idDocumentType || "") : "",
   };
 }
 

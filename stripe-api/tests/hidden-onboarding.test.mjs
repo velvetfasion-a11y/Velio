@@ -137,7 +137,7 @@ test("submit creates the hidden account, sends the IBAN only to Stripe and store
     assert.equal(result.accountId, "acct_hidden_1");
     assert.equal(result.bankLast4, "0003");
     assert.equal(result.onboardingStatus, "pending");
-    assert.deepEqual(result.messages, ["Vi behöver kontrollera din identitet. Kontakta supporten så hjälper vi dig."]);
+    assert.deepEqual(result.messages, ["Ladda upp en bild på din legitimation (pass, ID-kort eller körkort)."]);
     assert.equal(v2calls.length, 1);
     assert.equal(v2calls[0].body.dashboard, "none");
     const ext = externals.get("acct_hidden_1");

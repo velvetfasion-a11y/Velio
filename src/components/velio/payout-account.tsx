@@ -22,13 +22,24 @@ export function PayoutAccountCard({ account }: { account: WalletState["account"]
 
   const onboard = async () => {
     const created = await createConnectAccount();
-    if (created.onboardingStatus === "complete") {
+    const hiddenNeeds = created.hiddenOnboarding && created.onboardingMode === "hidden" ? created.needs || [] : [];
+    if (created.onboardingStatus === "complete" && !hiddenNeeds.length) {
       await refreshWalletBalance();
       return;
     }
     // Server flag CONNECT_HIDDEN_ONBOARDING: the in-app form replaces Stripe's onboarding.
     if (created.hiddenOnboarding) {
-      setPanel(<HiddenPayoutForm onCancel={() => setPanel(null)} onDone={closeAndRefresh} />);
+      // VE-36: when only the ID photos are missing, open that step directly.
+      const needs = created.onboardingMode === "hidden" ? created.needs || [] : [];
+      const onlyDocument = needs.length > 0 && needs.every((need) => need === "document");
+      setPanel(
+        <HiddenPayoutForm
+          mode={onlyDocument ? "document" : "onboard"}
+          initialResult={onlyDocument ? created : null}
+          onCancel={() => setPanel(null)}
+          onDone={closeAndRefresh}
+        />,
+      );
       return;
     }
     // Embedded onboarding needs a publishable key from the same Stripe mode as velio-api, otherwise use the hosted page.
