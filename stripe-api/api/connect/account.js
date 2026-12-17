@@ -4,7 +4,7 @@ import { ensureConnectAccount, onboardingLink, refreshConnectStatus } from "../.
 import { stripeClient, stripeIsLive, stripeV2 } from "../../lib/stripe.js";
 import { createWithdrawal, manageLink, walletBalance } from "../../lib/wallet.js";
 import { clientError } from "../../lib/api-errors.js";
-import { assertPayoutOnboardingAllowed, ageFromDob } from "../../lib/youth.js";
+import { assertPayoutOnboardingAllowed } from "../../lib/youth.js";
 import {
   hiddenAvailableFor,
   hiddenOnboardingEnabled,
@@ -69,14 +69,9 @@ export default async function handler(req, res) {
         // Test mode only: used for the six-month requirements review (README.md).
         return res.status(200).json(await hiddenRequirementsReport({ db, stripe, stripeV2, user, probe: String(req.body?.probe || "") === "1", probeMinor: String(req.body?.probeMinor || "") === "1", livemode }));
       }
-      // Youth helpers (lib/youth.js): never the in-app form; under 16 never a payout account.
-      if (action === "hidden_prefill" || action === "hidden_submit") await assertPayoutOnboardingAllowed(db, user.uid, { hidden: true });
-      if (action === "hidden_submit") {
-        const years = ageFromDob(String(req.body?.dob || ""));
-        if (years !== null && years < 18) {
-          return res.status(409).json({ error: "Hjälpare under 18 år kan inte registrera utbetalningskontot här. Stripe kräver att en vårdnadshavare står som ansvarig.", code: "youth_not_in_app" });
-        }
-      }
+      // Youth helpers (lib/youth.js): under 16 never; 16-17 only with the guardian's approval and YOUTH_PAYOUTS_ENABLED.
+      // submitHiddenOnboarding also checks the age from the personnummer (assertPayoutAge).
+      if (action === "hidden_prefill" || action === "hidden_submit") await assertPayoutOnboardingAllowed(db, user.uid);
       if (action === "hidden_prefill") return res.status(200).json(await hiddenPrefill({ db, user }));
       if (action === "hidden_document") {
         return res.status(200).json({ ...(await submitHiddenDocument({ db, stripe, stripeV2, user, body: req.body || {}, livemode })), livemode });
@@ -103,7 +98,7 @@ export default async function handler(req, res) {
       });
       return res.status(200).json(result);
     }
-    // Youth helpers (lib/youth.js): under 16 never; 16-17 only after guardian approval (and see YOUTH_PAYOUT_MODE).
+    // Youth helpers (lib/youth.js): under 16 never; 16-17 only after guardian approval (and YOUTH_PAYOUTS_ENABLED).
     if (action === "" || action === "link") await assertPayoutOnboardingAllowed(db, user.uid);
     if (hiddenOn && (action === "" || action === "link")) {
       const profileSnap = await db.collection("users").doc(user.uid).get();

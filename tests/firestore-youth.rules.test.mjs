@@ -51,7 +51,7 @@ beforeEach(async () => {
       eighteenToday: { dob: turnsToday(18), ageBand: "youth_16_17" },
     };
     for (const [uid, extra] of Object.entries(users)) {
-      await setDoc(doc(db, "users", uid), { uid, ...verified, ...extra });
+      await setDoc(doc(db, "users", uid), { uid, createdAt: T, updatedAt: T, ...verified, ...extra });
       await setDoc(doc(db, "publicIdentity", uid), { uid, shortName: "Test T.", publicName: "Test T.", verified: true, kind: "private" });
     }
     await setDoc(doc(db, "jobs", "clean"), job({ serviceId: "stad", subcategoryId: "hemstad", when: "Idag 10:00" }));
@@ -140,13 +140,21 @@ test("publishing: under 16 never, 16-17 only after approval, drafts are fine", a
   await assertSucceeds(setDoc(doc(as("adult"), "businesses", "adult"), business("adult", true)));
 });
 
-test("nobody approves themselves: dob, ageBand, guardian and youthApproval are server-only", async () => {
+test("nobody approves themselves: dob, ageBand, guardian, youthApproval and guardianApproval are server-only", async () => {
   const teen = as("teen");
+  await assertSucceeds(updateDoc(doc(teen, "users", "teen"), { displayName: "Test T.", updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(teen, "users", "teen"), { guardianApproval: { status: "approved" }, updatedAt: serverTimestamp() }));
+  // A helper whose guardian approved (server wrote guardianApproval) can still edit their own profile.
+  await env.withSecurityRulesDisabled(async (ctx) => updateDoc(doc(ctx.firestore(), "users", "teenOk"), { guardianApproval: { status: "approved", method: "link" } }));
+  await assertSucceeds(updateDoc(doc(as("teenOk"), "users", "teenOk"), { displayName: "Test T.", updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(as("teenOk"), "users", "teenOk"), { guardianApproval: { status: "revoked" }, updatedAt: serverTimestamp() }));
   await assertFails(updateDoc(doc(teen, "users", "teen"), { youthApproval: { status: "approved" }, updatedAt: serverTimestamp() }));
   await assertFails(updateDoc(doc(teen, "users", "teen"), { dob: "1990-01-01", updatedAt: serverTimestamp() }));
   await assertFails(updateDoc(doc(teen, "users", "teen"), { ageBand: "adult", updatedAt: serverTimestamp() }));
   await assertFails(updateDoc(doc(teen, "users", "teen"), { guardian: { name: "X Y" }, updatedAt: serverTimestamp() }));
   await assertFails(setDoc(doc(as("fresh"), "users", "fresh"), { uid: "fresh", youthApproval: { status: "approved" }, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(as("fresh"), "users", "fresh"), { uid: "fresh", guardianApproval: { status: "approved" }, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(as("fresh"), "users", "fresh"), { uid: "fresh", createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
 });
 
 test("guardianConsents is server-only", async () => {

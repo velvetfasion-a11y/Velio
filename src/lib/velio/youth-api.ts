@@ -9,6 +9,7 @@ export type YouthStatus = {
   dobSource: "" | "id_check" | "self_declared";
   approval: { status: YouthApprovalStatus; method: string; guardianName: string; guardianEmail: string; requestedAt: string | null; answeredAt: string | null };
   emailConfigured: boolean;
+  payoutsEnabled?: boolean;
 };
 
 export type GuardianRequestResult = {

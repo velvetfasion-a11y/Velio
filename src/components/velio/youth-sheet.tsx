@@ -167,7 +167,11 @@ export function YouthSheet() {
               {YOUTH_LIMITS.map((item) => (
                 <li key={item}>{item}</li>
               ))}
-              <li>Utbetalningskonto för hjälpare under 18 år går inte att öppna än. Stripe kräver att en vårdnadshavare står som ansvarig för kontot.</li>
+              <li>
+                {status?.payoutsEnabled
+                  ? "Utbetalningskontot öppnar du när din vårdnadshavare har godkänt."
+                  : "Utbetalningskonto för hjälpare under 18 år går inte att öppna än. Stripe kräver att en vårdnadshavare står som ansvarig för kontot."}
+              </li>
             </ul>
           </div>
         </div>

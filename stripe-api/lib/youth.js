@@ -286,18 +286,20 @@ export async function helperAgeForUid(db, uid, now = new Date()) {
  * "stripe_hosted": youth go through Stripe's own onboarding (Stripe asks for the guardian there).
  * "blocked": no payout account for under 18 at all.
  */
-export const YOUTH_PAYOUT_MODE = "blocked";
+/** Same switch as lib/hidden-onboarding.js (YOUTH_PAYOUTS_FLAG): off = no payout account for 16-17 yet. */
+export const YOUTH_PAYOUTS_FLAG = "YOUTH_PAYOUTS_ENABLED";
+export const youthPayoutsEnabled = (env = process.env) => ["on", "1", "true", "yes"].includes(String(env[YOUTH_PAYOUTS_FLAG] || "").trim().toLowerCase());
 
 /** Throws when this person may not create or link a payout account now. */
-export async function assertPayoutOnboardingAllowed(db, uid, { hidden = false, now = new Date() } = {}) {
+export async function assertPayoutOnboardingAllowed(db, uid, { now = new Date(), env = process.env } = {}) {
   const { status, user } = await helperAgeForUid(db, uid, now);
   const block = helperBlock(user, now);
   if (block) throw fail(403, block.error, block.code);
   if (status !== "youth") return;
-  if (YOUTH_PAYOUT_MODE === "blocked") {
+  // helperBlock above already requires the guardian's approval for 16-17.
+  if (!youthPayoutsEnabled(env)) {
     throw fail(403, "Utbetalningskonto för hjälpare under 18 år går inte att öppna än. Stripe kräver att en vårdnadshavare står som ansvarig för kontot. Vi hör av oss när det fungerar.", "youth_payouts_unavailable");
   }
-  if (hidden) throw fail(409, "Hjälpare under 18 år registrerar utbetalningskontot hos Stripe, där vårdnadshavaren också godkänner.", "youth_stripe_hosted");
 }
 
 /** POST /api/support/youth/status: the helper's age status and guardian approval. */
@@ -311,6 +313,7 @@ export async function youthStatusForUser(db, uid, now = new Date()) {
     dobSource: age.dob && age.dob === age.priv.dobDeclared && !age.priv.dob ? "self_declared" : age.dob ? "id_check" : "",
     approval: clientApproval(age.user),
     emailConfigured: emailConfigured(),
+    payoutsEnabled: youthPayoutsEnabled(),
     policyVersion: YOUTH_POLICY_VERSION,
   };
 }
@@ -427,6 +430,8 @@ export async function requestGuardianConsent(db, uid, body = {}, now = new Date(
     {
       guardian: { name: guardian.name, email: guardian.email, phone: guardian.phone },
       youthApproval: { status: "pending", method: "link", requestedAt: FieldValue.serverTimestamp(), policyVersion: YOUTH_POLICY_VERSION },
+      // Read by the payout sign-up (lib/hidden-onboarding.js youthPayoutAllowed); mirrors youthApproval.status.
+      guardianApproval: { status: "pending", method: "link", updatedAt: FieldValue.serverTimestamp() },
       updatedAt: FieldValue.serverTimestamp(),
     },
     { merge: true },
@@ -561,6 +566,8 @@ export async function answerGuardianConsent(db, body = {}, { req, signedInUid = 
         policyVersion: consent.policyVersion || YOUTH_POLICY_VERSION,
         answeredAt: FieldValue.serverTimestamp(),
       },
+      // Read by the payout sign-up (lib/hidden-onboarding.js youthPayoutAllowed); mirrors youthApproval.status.
+      guardianApproval: { status, method: consent.method || "link", updatedAt: FieldValue.serverTimestamp() },
       updatedAt: FieldValue.serverTimestamp(),
     },
     { merge: true },

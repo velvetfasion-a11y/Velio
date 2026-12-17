@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fakeDb, fakeStripe } from "./fakes.mjs";
+import { youthPayoutAllowed } from "../lib/hidden-onboarding.js";
 import {
   YOUTH_ALLOWED_SERVICES,
   YOUTH_BLOCKED_SUBCATEGORIES,
@@ -134,6 +135,7 @@ test("guardian request: only 16-17, guardian contact validated, token stored onl
   assert.equal(stored.guardianPhone, "+46701234567");
   assert.equal(db.raw("guardianConsents", TOKEN), undefined);
   assert.equal(db.raw("users", "teen").youthApproval.status, "pending");
+  assert.equal(db.raw("users", "teen").guardianApproval.status, "pending");
   assert.equal(db.raw("users", "teen").ageBand, "youth_16_17");
   const status = await youthStatusForUser(db, "teen", NOON);
   assert.equal(status.age, "youth");
@@ -162,6 +164,9 @@ test("guardian answer: teen cannot approve, name + confirm required, approve pub
   const approved = await answerGuardianConsent(db, { token: TOKEN, decision: "approve", guardianName: "Anna Svensson", confirm: true }, { req, now: NOON });
   assert.equal(approved.status, "approved");
   assert.equal(db.raw("users", "teen").youthApproval.status, "approved");
+  // The payout sign-up (lib/hidden-onboarding.js) reads guardianApproval.
+  assert.equal(youthPayoutAllowed(db.raw("users", "teen"), { YOUTH_PAYOUTS_ENABLED: "on" }), true);
+  assert.equal(youthPayoutAllowed(db.raw("users", "teen"), {}), false);
   assert.equal(db.raw("businesses", "teen").published, true);
   assert.equal(db.raw("profiles", "teen").published, true);
   const consent = db.raw("guardianConsents", hashToken(TOKEN));
@@ -171,6 +176,7 @@ test("guardian answer: teen cannot approve, name + confirm required, approve pub
   const revoked = await answerGuardianConsent(db, { token: TOKEN, decision: "revoke" }, { now: NOON });
   assert.equal(revoked.status, "revoked");
   assert.equal(db.raw("users", "teen").youthApproval.status, "revoked");
+  assert.equal(youthPayoutAllowed(db.raw("users", "teen"), { YOUTH_PAYOUTS_ENABLED: "on" }), false);
   assert.equal(db.raw("businesses", "teen").published, false);
 });
 
@@ -196,7 +202,10 @@ test("payout onboarding: under 16 and unapproved youth refused; adults untouched
   const db = fakeDb({ users: { kid: { dob: "2012-01-01" }, teen: { dob: "2009-05-01" }, ok: { dob: "2009-05-01", youthApproval: { status: "approved" } }, adult: { dob: "1990-01-01" }, legacy: {} } });
   await assert.rejects(assertPayoutOnboardingAllowed(db, "kid", { now: NOON }), (e) => e.code === "helper_too_young");
   await assert.rejects(assertPayoutOnboardingAllowed(db, "teen", { now: NOON }), (e) => e.code === "guardian_consent_required");
-  await assert.rejects(assertPayoutOnboardingAllowed(db, "ok", { hidden: true, now: NOON }), (e) => /^youth_/.test(e.code));
-  await assert.doesNotReject(assertPayoutOnboardingAllowed(db, "adult", { hidden: true, now: NOON }));
+  await assert.rejects(assertPayoutOnboardingAllowed(db, "ok", { now: NOON, env: {} }), (e) => e.code === "youth_payouts_unavailable");
+  await assert.doesNotReject(assertPayoutOnboardingAllowed(db, "ok", { now: NOON, env: { YOUTH_PAYOUTS_ENABLED: "on" } }));
+  await assert.rejects(assertPayoutOnboardingAllowed(db, "teen", { now: NOON, env: { YOUTH_PAYOUTS_ENABLED: "on" } }), (e) => e.code === "guardian_consent_required");
+  await assert.rejects(assertPayoutOnboardingAllowed(db, "kid", { now: NOON, env: { YOUTH_PAYOUTS_ENABLED: "on" } }), (e) => e.code === "helper_too_young");
+  await assert.doesNotReject(assertPayoutOnboardingAllowed(db, "adult", { now: NOON, env: {} }));
   await assert.doesNotReject(assertPayoutOnboardingAllowed(db, "legacy", { now: NOON }));
 });
