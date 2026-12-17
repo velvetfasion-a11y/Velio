@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { applyHiddenForMe } from "@/lib/velio/chat-actions";
+import { chatListPreview } from "@/lib/velio/chat-preview";
 import {
   ArrowLeft,
   BadgeCheck,
@@ -679,17 +680,14 @@ export function InboxScreen() {
                   : active
                     ? "Aktiv nu"
                     : null;
+            const shown = chatListPreview(last, name);
             const preview =
-              (last?.unsent ? "Meddelandet har ångrats" : last?.text) ||
-              (last?.card?.kind === "request"
-                ? "Bokningsförfrågan"
-                : last?.card
-                  ? "Uppdatering i chatten"
-                  : booking
-                    ? booking.status === "accepted"
-                      ? "Bokning accepterad — öppna chatten"
-                      : "Bokningsförfrågan"
-                    : "Öppna konversationen");
+              shown?.text ||
+              (booking
+                ? booking.status === "accepted"
+                  ? "Bokning accepterad — öppna chatten"
+                  : "Bokningsförfrågan"
+                : "Öppna konversationen");
             const unread = readyToCount ? unreadCount(providerId, messages) : 0;
             const service = provider ? serviceById(provider.serviceId) : null;
             return (
@@ -724,7 +722,7 @@ export function InboxScreen() {
                     </span>
                     <span className="mt-0.5 flex items-center gap-2">
                       <span className={cn("min-w-0 flex-1 truncate text-[1rem]", unread ? "font-medium text-[#0B0B0C]" : "text-[#5B6168]")}>
-                        {last?.from === "me" ? "Du: " : ""}
+                        {shown?.mine ? "Du: " : ""}
                         {preview}
                       </span>
                       {unread ? (

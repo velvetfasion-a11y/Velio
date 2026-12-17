@@ -121,5 +121,7 @@ test("UI labels", () => {
   for (const label of ["Redigera", "Ångra skicka", "Kopiera", "Radera", "Redigerat", "Avbryt", "Spara"]) assert.ok(ui.includes(label), label);
   assert.match(ui, /onContextMenu/);
   const home = read("src/components/velio/home.tsx");
-  assert.match(home, /Meddelandet har ångrats/);
+  // The list preview now says who unsent it ("Du har ångrat ett meddelande" / "{Förnamn} har ångrat ett meddelande").
+  assert.match(home, /chatListPreview\(last, name\)/);
+  assert.match(read("src/lib/velio/chat-preview.ts"), /unsentNotice/);
 });

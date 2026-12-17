@@ -2,6 +2,88 @@ import type { ChatCard, ChatMsg } from "@/lib/velio/store";
 
 const CARD_PREFIX = "VELIO_CARD:";
 
+
+function kr(amount: number) {
+  return `${Math.round(amount).toLocaleString("sv-SE").replace(/[\u00a0\u202f]/g, " ")} kr`;
+}
+
+function withWhen(label: string, ...parts: (string | undefined)[]) {
+  const when = parts.map((part) => (part ?? "").trim()).filter(Boolean).join(", ");
+  return when ? `${label} · ${when}` : label;
+}
+
+function etaText(card: Extract<ChatCard, { kind: "on_the_way" }>) {
+  const min = Math.round(card.etaMin || 0);
+  if (card.approximate) {
+    if (card.etaMax) return `ungefär ${min}–${Math.round(card.etaMax)} min`;
+    return min > 0 ? `ungefär ${min}+ min` : "";
+  }
+  return min > 0 ? `ca ${min} min` : "";
+}
+
+/** Short Swedish preview for a structured card. Addresses are never included. */
+export function cardPreviewText(input: ChatCard): string {
+  const card = presentCard(input);
+  switch (card.kind) {
+    case "request": {
+      const label = "Bokningsförfrågan";
+      if (card.status === "accepted") return `${label} · godkänd`;
+      if (card.status === "declined") return `${label} · avböjd`;
+      return label;
+    }
+    case "rebook": {
+      const base = card.price > 0 ? `Ny förfrågan ${kr(card.price)}` : "Ny förfrågan";
+      if (card.status === "accepted") return `${base} · godkänd`;
+      if (card.status === "declined") return `${base} · avböjd`;
+      return base;
+    }
+    case "confirmed":
+      return withWhen("Tid bekräftad", card.date, card.time);
+    case "time_confirmation":
+      return withWhen(card.status === "confirmed" ? "Tid bekräftad" : "Föreslagen tid", card.date, card.time);
+    case "slot":
+      return withWhen("Föreslagen tid", card.when);
+    case "final_price":
+      if (card.status === "paid") return card.amount > 0 ? `Betalning klar · ${kr(card.amount)}` : "Betalning klar";
+      return card.amount > 0 ? `Slutpris ${kr(card.amount)}` : "Slutpris skickat";
+    case "quote":
+      return card.amount > 0 ? `Slutpris ${kr(card.amount)}` : "Slutpris skickat";
+    case "paid":
+      return card.amount > 0 ? `Betalning klar · ${kr(card.amount)}` : "Betalning klar";
+    case "on_the_way": {
+      if (card.status === "arrived") return "Jag är framme";
+      const eta = etaText(card);
+      return eta ? `Jag är på väg · ${eta}` : "Jag är på väg";
+    }
+    case "enroute":
+      return card.eta ? `Jag är på väg · ${card.eta}` : "Jag är på väg";
+    case "done":
+      return card.price > 0 ? `Jobbet är klart · ${kr(card.price)}` : "Jobbet är klart";
+    case "booking_change": {
+      const label = card.status === "accepted" ? "Ny tid godkänd" : card.status === "declined" ? "Ändrad bokning avböjd" : "Ändrad bokning";
+      return withWhen(label, card.date, card.time);
+    }
+    case "reschedule":
+      return withWhen("Ny tid föreslagen", card.when);
+    case "cancelled":
+      return "Uppdraget är avbokat";
+    default:
+      return "Nytt meddelande";
+  }
+}
+
+/** Removes the "Var: <address>" line of a booking request from a preview (privacy before a confirmed booking). */
+export function stripAddressLines(text: string) {
+  return text
+    .split("\n")
+    .filter((line) => !/^\s*Var:\s*/.test(line))
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+
+
 export function encodeCardMessage(card: ChatCard, fallback = "Bokningsförfrågan"): string {
   return `${CARD_PREFIX}${JSON.stringify({ text: fallback, card })}`;
 }
@@ -23,15 +105,13 @@ export function decodeStoredMessage(raw: string): { text?: string; card?: ChatCa
 export function previewMessageText(raw: string): string {
   const decoded = decodeStoredMessage(raw);
   const card = decoded.card ? presentCard(decoded.card) : legacyCard(raw);
-  if (card?.kind === "request") return "Bokningsförfrågan";
-  if (card?.kind === "rebook") return "Ny förfrågan";
-  if (card?.kind === "confirmed" || card?.kind === "time_confirmation") return "Tid bekräftad";
-  if (card?.kind === "quote" || card?.kind === "final_price") return "Slutpris skickat";
-  if (card?.kind === "on_the_way") return card.status === "arrived" ? "Framme" : "På väg";
-  if (card?.kind === "booking_change") return "Ny tid föreslagen";
-  if (card?.kind === "cancelled") return "Uppdraget är avbokat";
-  if (card?.kind === "paid") return "Betalning mottagen";
-  return decoded.text || raw;
+  if (card) return cardPreviewText(card);
+  const text = decoded.text || raw;
+  if (/^data:image\//.test(text.trim())) return "Bild";
+  const extra = text.match(/^Tillägg\s+([\d\s\u00a0]+\s*kr)\b/i);
+  if (extra) return `Tillägg ${extra[1].replace(/[\s\u00a0]+/g, " ").trim()}`;
+  // Booking requests carry "Var: <exact address>"; never show it in a list preview.
+  return stripAddressLines(text) || text;
 }
 
 function str(value: unknown) {
