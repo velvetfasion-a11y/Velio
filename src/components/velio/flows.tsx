@@ -673,6 +673,8 @@ export function ChatSheet() {
   const messages = providerId ? (chats[providerId] ?? []) : [];
   const chatJob = useVelio((state) => (providerId ? state.chatJobs[providerId] : undefined));
   const chatParties = useVelio((state) => (chatJob ? state.bookingParties[chatJob] : undefined));
+  // VE-27: a paid booking used to add the helper's full legal name here. Show "Förnamn E." instead; a company keeps its name.
+  const chatWorkerName = chatParties?.workerName ? (provider?.sellerKind === "company" ? chatParties.workerName : formatPublicName(chatParties.workerName)) : "";
   useEffect(() => {
     // Full legal names appear once the booking is paid. The rules refuse the read before that, so a miss is normal.
     if (chatJob) void import("@/lib/firebase/identity-cloud").then((m) => m.loadBookingParties(chatJob));
@@ -759,7 +761,7 @@ export function ChatSheet() {
     <div className="absolute inset-0 z-30 flex h-full flex-col overflow-hidden bg-white">
       <ChatHeader
         name={provider.name}
-        subtitle={[chatParties?.workerName && chatParties.workerName !== provider.name ? chatParties.workerName : "", service?.name].filter(Boolean).join(" · ")}
+        subtitle={[chatWorkerName && chatWorkerName !== provider.name ? chatWorkerName : "", service?.name].filter(Boolean).join(" · ")}
         status={hasJob || paid || cancelled ? (finished ? "Klar" : stage.label) : status.label}
         statusTone={cancelled ? "muted" : "ok"}
         photo={provider.photo}
