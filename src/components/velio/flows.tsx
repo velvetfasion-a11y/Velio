@@ -4,7 +4,7 @@ import { FileText, Star, Bell, Heart, BadgeCheck, Shield, Calendar, MessageCircl
 import { formatPublicName, shownName } from "@/lib/velio/person-name";
 import { kr, providerById, providerDescription, providerTradeNames, ratingLabel, serviceById, sortLabels, whenOptions, type SortKey } from "@/lib/velio/data";
 import { ownBusiness, useVelio, bookingStatusLabel, type Booking, type ChatCard, type ChatMsg, type PostedJob } from "@/lib/velio/store";
-import { priceOrQuote, formatKr, normalizeJobPrice, jobPriceCard, formatListingFromPrice, formatPriceWithUnit, formatServiceOfferPrice } from "@/lib/velio/price";
+import { priceOrQuote, normalizeJobPrice, jobPriceCard, formatListingFromPrice, formatPriceWithUnit, formatServiceOfferPrice } from "@/lib/velio/price";
 import { displayMessage } from "@/lib/velio/chat-codec";
 import { currentBookingWhen } from "@/lib/velio/reschedule-detect";
 import { capturePosition, locationErrorSv, resolveCurrentLocation, type AddressHit } from "@/lib/velio/geo";
@@ -40,6 +40,7 @@ import { LightWhenPicker } from "@/components/velio/light-when-picker";
 import { RescheduleSuggestion, type RescheduleProposal } from "@/components/velio/reschedule-suggestion";
 import { ID_CHECK_EXPLAINER } from "@/lib/velio/id-check";
 import { jobStage } from "@/lib/velio/job-stage";
+import { workerActionOrder, workerActionStage, workerTimeLabel } from "@/lib/velio/worker-actions";
 import { SUPPORT_EMAIL } from "@/lib/velio/legal-entity";
 
 /**
@@ -1690,6 +1691,8 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
   ];
   const workerPaid = shownMessages.some((message) => message.card?.kind === "paid" || (message.card?.kind === "final_price" && message.card.status === "paid"));
   const stage = jobStage({ cancelled, jobStatus: linkedJob?.status, paid: workerPaid, step });
+  // Chip order follows the job stage so the next action is first and visible without scrolling.
+  const actionStage = workerActionStage(shownMessages, { jobStatus: linkedJob?.status });
   const stageIndex = !workerPaid && linkedJob?.status !== "assigned" ? -1 : linkedJob?.status === "completed" || linkedJob?.status === "worker_completed" ? 4 : step >= 3 ? 3 : step >= 2 ? 2 : step >= 1 ? 1 : 0;
 
   const say = (text: string) => {
@@ -1705,6 +1708,19 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
     .join("")
     .slice(0, 2)
     .toUpperCase();
+
+  // Prefill the final price with the agreed amount: the helper's offer, otherwise the job's fixed price or budget.
+  // Only while the field is still empty, so a price the helper typed is never overwritten.
+  const prefillPrice =
+    linkedOffer && linkedOffer.amount > 0
+      ? linkedOffer.amount
+      : linkedPrice.priceType === "fixed" || linkedPrice.priceType === "budget"
+        ? linkedPrice.price
+        : 0;
+  useEffect(() => {
+    if (hourlyJob || prefillPrice <= 0) return;
+    setPrice((current) => (current ? current : String(prefillPrice)));
+  }, [hourlyJob, prefillPrice]);
 
   useEffect(() => {
     if (!hourlyJob) return;
@@ -1994,11 +2010,14 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
       {cancelled ? null : <JobExtras peerId={threadKey} />}
       {cancelled ? null : (
       <>
-      <div className="flex shrink-0 gap-1.5 overflow-x-auto border-t border-[#ECEEF1] bg-white px-3 py-2 [scrollbar-width:none]">
-        <WorkerAction icon={Calendar} label="Bekräfta tid" active={panel === "time"} onClick={() => setPanel(panel === "time" ? null : "time")} />
-        <WorkerAction icon={Car} label="Jag är på väg" active={Boolean(enrouteLive)} busy={busyRoute} onClick={() => { if (!busyRoute) void shareLive(); }} />
-        <WorkerAction icon={MapPin} label="Jag är framme" active={step >= 3} onClick={() => void markArrived()} />
-        <WorkerAction icon={Receipt} label="Skicka slutpris" active={panel === "price"} onClick={() => setPanel(panel === "price" ? null : "price")} />
+      <div data-testid="worker-actions" data-stage={actionStage} className="flex shrink-0 gap-1.5 overflow-x-auto border-t border-[#ECEEF1] bg-white px-3 py-2 [scrollbar-width:none]">
+        {workerActionOrder(actionStage).map((id, index) => {
+          const primary = index === 0;
+          if (id === "time") return <WorkerAction key={id} icon={Calendar} label={workerTimeLabel(actionStage)} primary={primary} active={panel === "time"} onClick={() => setPanel(panel === "time" ? null : "time")} />;
+          if (id === "route") return <WorkerAction key={id} icon={Car} label="Jag är på väg" primary={primary} active={Boolean(enrouteLive)} busy={busyRoute} onClick={() => { if (!busyRoute) void shareLive(); }} />;
+          if (id === "arrived") return <WorkerAction key={id} icon={MapPin} label="Jag är framme" primary={primary} active={step >= 3} onClick={() => void markArrived()} />;
+          return <WorkerAction key={id} icon={Receipt} label="Skicka pris" primary={primary} active={panel === "price"} onClick={() => setPanel(panel === "price" ? null : "price")} />;
+        })}
       </div>
 
       {panel === "time" ? (
@@ -2387,19 +2406,14 @@ function hoursBetween(when: string) {
 function FinalPriceCard({
   amount,
   service,
-  when,
-  place,
-  quiet,
-  editing,
-  price,
-  onPrice,
-  onEdit,
-  onSend,
   hourly,
   hoursValue,
   rateValue,
   onHours,
   onRate,
+  price,
+  onPrice,
+  onSend,
 }: {
   amount: number;
   service: string;
@@ -2419,47 +2433,47 @@ function FinalPriceCard({
   onHours?: (value: string) => void;
   onRate?: (value: string) => void;
 }) {
+  // Slim panel: the price is typed directly (prefilled with the offer), one line with what the customer pays, one button.
+  const customer = quoteBreakdown(amount);
   return (
-    <div className="rounded-2xl border border-[#ECEEF1] bg-white px-3.5 py-3 shadow-sm">
-      <div className="mb-2 flex items-center gap-2">
+    <div data-testid="final-price-panel" className="rounded-2xl border border-[#ECEEF1] bg-white px-3 py-2.5 shadow-sm">
+      <div className="flex items-center gap-2">
         <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#111111] text-white"><Coins className="size-3.5" /></span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[1rem] leading-tight font-semibold">Slutpris</span>
-          <span className="block truncate text-[0.8125rem] leading-tight text-[#5B6168]">{service}</span>
-        </span>
-        {quiet || hourly ? null : (
-          <button type="button" onClick={onEdit} className="flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1 text-[1rem]">
-            <Pencil className="size-3.5" /> Ändra
-          </button>
-        )}
+        <span className="shrink-0 text-[1rem] leading-tight font-semibold">Slutpris</span>
+        <span className="min-w-0 flex-1 truncate text-[0.8125rem] leading-tight text-[#5B6168]">{service}</span>
       </div>
       {hourly ? (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="mt-2 grid grid-cols-2 gap-2">
           <label className="text-[0.8125rem] font-semibold text-muted">
             Antal timmar
-            <input value={hoursValue} inputMode="decimal" onChange={(event) => onHours?.(event.target.value.replace(/[^\d.,]/g, "").slice(0, 5))} className="mt-1 w-full rounded-2xl border border-line bg-white px-3 py-2 text-lg font-semibold text-ink outline-none" />
+            <input value={hoursValue} inputMode="decimal" onChange={(event) => onHours?.(event.target.value.replace(/[^\d.,]/g, "").slice(0, 5))} className="mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 text-lg font-semibold text-ink outline-none" />
           </label>
           <label className="text-[0.8125rem] font-semibold text-muted">
             Timpris
-            <input value={rateValue} inputMode="numeric" onChange={(event) => onRate?.(event.target.value.replace(/\D/g, "").slice(0, 6))} className="mt-1 w-full rounded-2xl border border-line bg-white px-3 py-2 text-lg font-semibold text-ink outline-none" />
+            <input value={rateValue} inputMode="numeric" onChange={(event) => onRate?.(event.target.value.replace(/\D/g, "").slice(0, 6))} className="mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 text-lg font-semibold text-ink outline-none" />
           </label>
         </div>
-      ) : editing ? (
-        <input value={price} inputMode="numeric" onChange={(event) => onPrice?.(event.target.value.replace(/[^\d]/g, ""))} className="mt-1 w-full rounded-2xl border border-line bg-white px-3 py-2 text-2xl font-semibold outline-none" />
       ) : (
-        <p className="text-2xl font-bold tracking-tight">{amount > 0 ? formatKr(amount) : "Ange ett pris"}</p>
+        <label className="mt-2 flex items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 focus-within:border-[#111111]">
+          <span className="sr-only">Slutpris i kronor</span>
+          <input
+            value={price ?? ""}
+            inputMode="numeric"
+            pattern="[0-9]*"
+            placeholder="Ange ett pris"
+            aria-label="Slutpris i kronor"
+            onChange={(event) => onPrice?.(event.target.value.replace(/\D/g, "").slice(0, 7))}
+            className="min-w-0 flex-1 bg-transparent text-xl font-semibold outline-none"
+          />
+          <span className="text-[1rem] font-semibold text-[#5B6168]">kr</span>
+        </label>
       )}
-      {hourly && amount > 0 ? <p className="mt-3 text-2xl font-semibold tracking-tight">{formatKr(amount)}</p> : null}
-      <p className="text-[0.8125rem] text-[#6B7280]">Plus serviceavgift.</p>
-      <div className="mt-2 space-y-0.5 border-t border-[#ECEEF1] pt-2">
-        <ChatMeta icon={<Calendar className="size-3.5" />}>{when.replace(/\s*[–-]\s*\d{1,2}:\d{2}\s*$/, "")}</ChatMeta>
-        <ChatMeta icon={<MapPin className="size-3.5" />}>{place}</ChatMeta>
-      </div>
-      {quiet ? null : (
-        <button type="button" onClick={onSend} className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#111111] py-2.5 text-[1rem] font-semibold text-white active:opacity-90">
-          <Send className="size-4" /> Skicka pris till kund
-        </button>
-      )}
+      <p className="mt-1.5 text-[0.8125rem] text-[#6B7280]">
+        {amount > 0 ? `Kunden betalar ${sek(customer.total)} inkl. serviceavgift ${sek(customer.fee)}` : "Plus serviceavgift."}
+      </p>
+      <button type="button" onClick={onSend} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#111111] py-2.5 text-[1rem] font-semibold text-white active:opacity-90">
+        <Send className="size-4" /> Skicka pris till kund
+      </button>
     </div>
   );
 }
@@ -2481,7 +2495,7 @@ function TimeConfirmedCard({ when, place, time }: { when: string; place: string;
   );
 }
 
-function WorkerAction({ icon: Icon, label, active, busy, onClick }: { icon: LucideIcon; label: string; active?: boolean; busy?: boolean; onClick: () => void }) {
+function WorkerAction({ icon: Icon, label, active, primary, busy, onClick }: { icon: LucideIcon; label: string; active?: boolean; primary?: boolean; busy?: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
@@ -2491,7 +2505,7 @@ function WorkerAction({ icon: Icon, label, active, busy, onClick }: { icon: Luci
       disabled={busy}
       className={cn(
         "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[0.8125rem] font-semibold whitespace-nowrap transition-colors disabled:opacity-60",
-        active ? "border-[#111111] bg-[#111111] text-white" : "border-[#ECEEF1] bg-white text-[#0B0B0C] active:bg-[#F3F4F6]",
+        primary ? "border-[#111111] bg-[#111111] text-white" : "border-[#ECEEF1] bg-white text-[#0B0B0C] active:bg-[#F3F4F6]",
       )}
     >
       <Icon className="size-4 shrink-0" strokeWidth={2} />
