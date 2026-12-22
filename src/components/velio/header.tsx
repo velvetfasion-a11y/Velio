@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ArrowLeft, Bell, MapPin } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useVelio } from "@/lib/velio/store";
@@ -49,7 +50,7 @@ export function PlaceLink({ tone = "cream", compact = false }: { tone?: "cream" 
   );
 }
 
-export function AppHeader({ tone = "cream", onBack }: { tone?: "cream" | "glass"; onBack?: () => void }) {
+export function AppHeader({ tone = "cream", onBack, leftSlot }: { tone?: "cream" | "glass"; onBack?: () => void; leftSlot?: ReactNode }) {
   const go = useVelio((state) => state.go);
   const goBack = useVelio((state) => state.goBack);
   const closeSheet = useVelio((state) => state.closeSheet);
@@ -83,7 +84,11 @@ export function AppHeader({ tone = "cream", onBack }: { tone?: "cream" | "glass"
     <div className="px-4 pt-3 pb-1">
       {hidePlace || atRoot ? null : <PlaceLink tone={tone} />}
       <div className={cn("relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center", hidePlace || atRoot ? "" : "mt-1")}>
-        {atRoot && !hidePlace ? (
+        {atRoot && leftSlot ? (
+          <div className="w-full min-w-0 justify-self-start">
+            {leftSlot}
+          </div>
+        ) : atRoot && !hidePlace ? (
           <div className="w-full min-w-0 justify-self-start">
             <PlaceLink tone={tone} compact />
           </div>

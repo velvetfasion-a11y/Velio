@@ -575,7 +575,7 @@ service cloud.firestore {
     function isValidBusiness(data) {
       return hasRequiredFields(['uid', 'companyName', 'published', 'createdAt', 'updatedAt']) &&
         carriesPublicName(data.companyName) && mayPublish(data) &&
-        hasOnlyAllowedFields(['uid', 'companyName', 'companyForm', 'description', 'services', 'serviceArea', 'photoURL', 'published', 'profileVisibility', 'createdAt', 'updatedAt', 'lat', 'lng', 'radiusKm', 'idVerified']) &&
+        hasOnlyAllowedFields(['uid', 'companyName', 'companyForm', 'description', 'services', 'serviceArea', 'photoURL', 'published', 'profileVisibility', 'online', 'createdAt', 'updatedAt', 'lat', 'lng', 'radiusKm', 'idVerified']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         data.companyName is string &&
@@ -584,6 +584,7 @@ service cloud.firestore {
         (!('companyForm' in data) || data.companyForm in ['aktiebolag', 'enskild_firma', 'handelsbolag', 'kommanditbolag', 'ekonomisk_forening']) &&
         data.published is bool &&
         (!('profileVisibility' in data) || data.profileVisibility in ['public', 'private']) &&
+        (!('online' in data) || data.online is bool) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt) &&
         isValidOptionalString(data, 'description', 0, 4000) &&

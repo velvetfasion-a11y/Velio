@@ -20,7 +20,7 @@ import { Bubble, ChatComposer, ChatHeader, DayDivider, PinnedJobStrip, StripActi
 import { cn } from "@/lib/cn";
 import { AppHeader } from "@/components/velio/header";
 import { CityMap } from "@/components/velio/osm-map";
-import { BottomSheet, Btn, FullScreen, RatingOrNew } from "@/components/velio/ui";
+import { BottomSheet, Btn, FullScreen, RatingOrNew, SellerBadge } from "@/components/velio/ui";
 import { IdentityChoice } from "@/components/velio/identity-choice";
 import { liveIdentityLabel } from "@/lib/velio/identity-label";
 import { cancelBankIdGate, resumeBankIdGate, runWithBankId } from "@/lib/velio/bankid-gate";
@@ -478,27 +478,28 @@ export function ProviderSheet() {
 
   return (
     <div className="sheet-in absolute inset-0 z-30 flex flex-col bg-cream">
-      <div className="relative shrink-0">
-        {provider.photo ? (
-          <img src={provider.photo} alt="" className="h-56 w-full object-cover object-[center_20%]" />
-        ) : (
-          <div className="grid h-44 place-items-center bg-sand text-5xl font-semibold text-brown">{provider.initials}</div>
-        )}
-        <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-ink/60 to-transparent" />
-        <div className="absolute inset-x-0 top-0 text-paper">
-          <AppHeader tone="glass" />
-        </div>
-        <button
-          type="button"
-          aria-label={saved ? `Ta bort ${provider.name}` : `Spara ${provider.name}`}
-          onClick={() => toggleFavorite(provider.id)}
-          className="glass absolute right-4 bottom-4 grid size-11 place-items-center rounded-full text-ink"
-        >
-          <Heart className={saved ? "size-5 fill-brown text-brown" : "size-5"} />
-        </button>
+      <div className="shrink-0 bg-cream">
+        <AppHeader onBack={closeSheet} />
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-28">
+      <div className="min-h-0 flex-1 overflow-y-auto pb-28">
+        <div className="relative">
+          {provider.photo ? (
+            <img src={provider.photo} alt="" className="h-56 w-full object-cover object-[center_20%]" />
+          ) : (
+            <div className="grid h-44 place-items-center bg-sand text-5xl font-semibold text-brown">{provider.initials}</div>
+          )}
+          <button
+            type="button"
+            aria-label={saved ? `Ta bort ${provider.name}` : `Spara ${provider.name}`}
+            onClick={() => toggleFavorite(provider.id)}
+            className="glass absolute right-4 bottom-4 grid size-11 place-items-center rounded-full text-ink"
+          >
+            <Heart className={saved ? "size-5 fill-brown text-brown" : "size-5"} />
+          </button>
+        </div>
+
+        <div className="px-5 pt-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="ios-title flex items-center gap-2 text-[1.85rem]">
@@ -507,6 +508,9 @@ export function ProviderSheet() {
                 <BadgeCheck className="size-6 shrink-0 fill-gold text-paper" aria-label="Verifierad profil" />
               )}
             </h2>
+            <div className="mt-1.5">
+              <SellerBadge sellerKind={provider.sellerKind} />
+            </div>
             {provider.title || provider.experience ? (
               <p className="mt-2 text-[1rem] font-medium">
                 {[provider.title, provider.experience].filter(Boolean).join(" · ")}
@@ -638,6 +642,7 @@ export function ProviderSheet() {
             ) : null
           }
         />
+        </div>
       </div>
       <div className="absolute inset-x-0 bottom-0 z-10 border-t border-line bg-cream/90 px-4 py-3 backdrop-blur-xl">
         {mine ? (
@@ -650,7 +655,7 @@ export function ProviderSheet() {
             }}
             className="h-12 w-full rounded-full bg-brown text-[1.0625rem] font-semibold text-paper"
           >
-            Öppna min businessprofil
+            {provider.sellerKind === "company" ? "Öppna min företagsprofil" : "Öppna min hjälparprofil"}
           </button>
         ) : (
           <div className="flex gap-2">

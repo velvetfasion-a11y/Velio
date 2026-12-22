@@ -117,7 +117,7 @@ export function BusinessSetup() {
   const idMethod = useVelio((state) => state.idMethod);
   const [step, setStep] = useState<Step>("welcome");
   const [identityVia, setIdentityVia] = useState<"bankid" | "document" | null>(null);
-  const [seller, setSeller] = useState<Seller>(null);
+  const [seller, setSeller] = useState<Seller>("private");
   const [companyForm, setCompanyForm] = useState<CompanyFormId | "">("");
   const [org, setOrg] = useState("");
   const [companyBusy, setCompanyBusy] = useState(false);
@@ -330,7 +330,7 @@ export function BusinessSetup() {
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-6 pb-4">
-          <p className="text-[0.8125rem] font-semibold tracking-[0.22em] text-brown">VELIO BUSINESS</p>
+          <p className="text-[0.8125rem] font-semibold tracking-[0.22em] text-brown">BLI HJÄLPARE</p>
           <h1 className="ios-title mt-3 text-[2.15rem] leading-none">Ta emot uppdrag. Få betalt när kunden godkänt jobbet.</h1>
           <p className="mt-4 text-[1rem] leading-relaxed text-muted">
             Några korta steg.
@@ -369,7 +369,7 @@ export function BusinessSetup() {
     step === "identity"
       ? "ID-kontroll"
         : step === "org"
-        ? "Har du ett företag?"
+        ? "Hur vill du ta uppdrag?"
         : step === "person"
           ? "Ditt personnummer"
           : step === "trades"
@@ -388,7 +388,7 @@ export function BusinessSetup() {
     step === "identity"
       ? "Pass, körkort eller ID-kort och en selfie."
         : step === "org"
-        ? "Välj bolagsform."
+        ? "De flesta på VELIO hjälper som privatperson. Välj Företag om du har bolag."
         : step === "person"
           ? idVerified
             ? idMethod === "stripe_identity"
@@ -441,8 +441,8 @@ export function BusinessSetup() {
           {step === "org" ? (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
-                <ChoiceCard icon={Building2} title="Företag" subtitle="Aktiebolag eller enskild firma" selected={seller === "company"} onClick={() => setSeller("company")} />
-                <ChoiceCard icon={UserRound} title="Privatperson" subtitle="Inget företag" selected={seller === "private"} onClick={() => { setSeller("private"); setCompanyForm(""); }} />
+                <ChoiceCard icon={UserRound} title="Privatperson" subtitle="Standard · inget företag" selected={seller === "private"} onClick={() => { setSeller("private"); setCompanyForm(""); }} />
+                <ChoiceCard icon={Building2} title="Företag" subtitle="AB, enskild firma eller HB" selected={seller === "company"} onClick={() => setSeller("company")} />
               </div>
               {seller === "company" ? (
                 <OrgNumberFields

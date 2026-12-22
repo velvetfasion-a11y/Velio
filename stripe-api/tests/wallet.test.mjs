@@ -47,10 +47,10 @@ function walletStripe({ available = 250000, pending = 64000, account = COMPLETE,
 
 const seed = () => fakeDb({ users: { w1: { stripeAccountId: "acct_1" } } });
 
-test("planWithdrawal: standard is free, instant costs 5 kr + 1,5 % rounded-up, taken from the amount", () => {
+test("planWithdrawal: standard is free, instant costs 15 kr + 1,5 % rounded-up, taken from the amount", () => {
   assert.deepEqual(planWithdrawal({ amountSek: 500, method: "standard" }), { method: "standard", grossOre: 50000, feeOre: 0, netOre: 50000 });
-  // 5 + 7,50 = 12,50 -> 13 kr
-  assert.deepEqual(planWithdrawal({ amountSek: 500, method: "instant" }), { method: "instant", grossOre: 50000, feeOre: 1300, netOre: 48700 });
+  // 15 + 7,50 = 22,50 -> 23 kr
+  assert.deepEqual(planWithdrawal({ amountSek: 500, method: "instant" }), { method: "instant", grossOre: 50000, feeOre: 2300, netOre: 47700 });
 });
 
 test("instant fee always covers Stripe's cost (1,25 % of the payout + 5 kr) and matches the app formula", async () => {
@@ -82,8 +82,8 @@ test("instant fee always covers Stripe's cost (1,25 % of the payout + 5 kr) and 
 
 test("planWithdrawal rejects bad amounts, tiny instant amounts and unknown methods", () => {
   for (const amountSek of [0, -5, 1.5, "abc", undefined, 2_000_000]) assert.throws(() => planWithdrawal({ amountSek, method: "standard" }), /belopp|stort/i);
-  assert.throws(() => planWithdrawal({ amountSek: 6, method: "instant" }), /avgiften/); // fee 6 kr
-  assert.equal(planWithdrawal({ amountSek: 7, method: "instant" }).netOre, 100);
+  assert.throws(() => planWithdrawal({ amountSek: 16, method: "instant" }), /avgiften/); // fee 16 kr
+  assert.equal(planWithdrawal({ amountSek: 17, method: "instant" }).netOre, 100);
   assert.throws(() => planWithdrawal({ amountSek: 100, method: "fast" }), /Välj/);
 });
 
@@ -133,13 +133,13 @@ test("createWithdrawal standard: pays the full amount on the connected account a
   assert.equal(saved.amount, 100000);
 });
 
-test("createWithdrawal instant: sends the amount minus the 5 kr + 1,5 % fee instantly", async () => {
+test("createWithdrawal instant: sends the amount minus the 15 kr + 1,5 % fee instantly", async () => {
   const stripe = walletStripe();
   const out = await createWithdrawal({ db: seed(), stripe, uid: "w1", amountSek: 1000, method: "instant", requestId: "req-2" });
-  // 5 + 15 = 20 kr
-  assert.equal(stripe.calls.payouts[0].params.amount, 98000);
+  // 15 + 15 = 30 kr
+  assert.equal(stripe.calls.payouts[0].params.amount, 97000);
   assert.equal(stripe.calls.payouts[0].params.method, "instant");
-  assert.deepEqual({ amount: out.amount, fee: out.fee, net: out.net }, { amount: 1000, fee: 20, net: 980 });
+  assert.deepEqual({ amount: out.amount, fee: out.fee, net: out.net }, { amount: 1000, fee: 30, net: 970 });
 });
 
 test("createWithdrawal refuses more than available, an unconnected account and a missing requestId", async () => {
@@ -171,7 +171,7 @@ test("createWithdrawal instant: pulls the fee to the platform with an Account De
   const out = await createWithdrawal({ db, stripe, uid: "w1", amountSek: 1000, method: "instant", requestId: "req-9" });
   assert.equal(stripe.calls.debits.length, 1);
   assert.deepEqual(stripe.calls.debits[0].params, {
-    amount: 2000,
+    amount: 3000,
     currency: "sek",
     source: "acct_1",
     description: "VELIO avgift direktutbetalning",
@@ -182,8 +182,8 @@ test("createWithdrawal instant: pulls the fee to the platform with an Account De
   const saved = db.raw("payouts", out.payoutId);
   assert.equal(saved.feeStatus, "collected");
   assert.equal(saved.feePaymentId, "py_fee_1");
-  assert.equal(saved.feeOre, 2000);
-  assert.equal(saved.netOre, 98000);
+  assert.equal(saved.feeOre, 3000);
+  assert.equal(saved.netOre, 97000);
 });
 
 test("createWithdrawal standard: no fee, no Account Debit", async () => {

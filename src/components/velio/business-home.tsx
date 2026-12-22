@@ -54,7 +54,8 @@ function jobImage(serviceId: string) {
 }
 
 const dayLabels = ["Mån", "Tis", "Ons", "Tor", "Fre", "Lör", "Sön"];
-const hourOptions = Array.from({ length: 16 }, (_, index) => `${String(index + 6).padStart(2, "0")}:00`);
+export const START_HOUR_OPTIONS = Array.from({ length: 24 }, (_, index) => `${String(index).padStart(2, "0")}:00`);
+export const END_HOUR_OPTIONS = Array.from({ length: 25 }, (_, index) => `${String(index).padStart(2, "0")}:00`);
 
 function weekdayIndex(date: Date) {
   return (date.getDay() + 6) % 7;
@@ -90,23 +91,16 @@ export function BusinessHome() {
   const ageBand = useVelio((state) => state.ageBand);
   const youthApproval = useVelio((state) => state.youthApproval);
   const isYouth = helperAge({ dob: helperDob, ageBand }) === "youth";
-  // Offline until the worker chooses to look for jobs; the choice is remembered on this device.
-  const [open, setOpenState] = useState(false);
+  const setWorkerOnline = useVelio((state) => state.setWorkerOnline);
+  const [localOpen, setLocalOpen] = useState(false);
+  const [onlineBusy, setOnlineBusy] = useState(false);
   useEffect(() => {
     try {
-      setOpenState(window.localStorage.getItem("velio-worker-online") === "1");
+      setLocalOpen(window.localStorage.getItem("velio-worker-online") === "1");
     } catch {
       /* private mode: stay offline */
     }
   }, []);
-  const setOpen = (next: boolean) => {
-    setOpenState(next);
-    try {
-      window.localStorage.setItem("velio-worker-online", next ? "1" : "0");
-    } catch {
-      /* ignore */
-    }
-  };
   const [editing, setEditing] = useState(false);
   const [offersOpen, setOffersOpen] = useState(false);
   const [mapFocus, setMapFocus] = useState<string | null>(null);
@@ -145,6 +139,12 @@ export function BusinessHome() {
     saveSchedule(next);
   };
   const own = ownBusiness({ accountId, directory, loggedIn });
+  const open = own ? own.online === true : localOpen;
+  const setOpen = (next: boolean) => {
+    if (!own) setLocalOpen(next);
+    setOnlineBusy(true);
+    void setWorkerOnline(next).finally(() => setOnlineBusy(false));
+  };
   const tradeIds: ServiceId[] = own?.serviceIds
     ? own.serviceIds
     : listing?.serviceIds
@@ -167,6 +167,18 @@ export function BusinessHome() {
   const areaPrompt = useOutsideWorkArea({ enabled: loggedIn && Boolean(own), center: workerPoint, radiusKm });
   const areaSheet = areaOpen ? <WorkAreaSheet label={areaLabel} radiusKm={radiusKm} onClose={() => setAreaOpen(false)} /> : null;
   const areaChip = own ? <WorkAreaChip label={areaLabel} radiusKm={radiusKm} onOpen={() => setAreaOpen(true)} /> : null;
+  const headerAreaLabel = areaLabel ? (radiusKm > 0 ? `${areaLabel} · ${radiusKm} km` : areaLabel) : "Välj område";
+  const headerAreaChip = own ? (
+    <button
+      type="button"
+      aria-label={`Jobbområde: ${headerAreaLabel}`}
+      onClick={() => setAreaOpen(true)}
+      className="velio-tap inline-flex h-10 max-w-[calc(100%-0.375rem)] items-center gap-1 rounded-full bg-white px-2 text-left text-[0.6875rem] leading-none font-medium text-ink shadow-[0_1px_2px_rgba(17,17,17,0.06)] ring-1 ring-[#ECEEF1]"
+    >
+      <MapPin className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+      <span className="truncate">{headerAreaLabel}</span>
+    </button>
+  ) : null;
   const ownOpen = posted.filter((job) => {
     if (!accountId || job.ownerId !== accountId) return false;
     return job.status !== "cancelled" && job.status !== "completed" && job.status !== "worker_completed";
@@ -306,7 +318,7 @@ export function BusinessHome() {
 
   return (
     <div className="bg-white pb-8">
-      <AppHeader />
+      <AppHeader leftSlot={headerAreaChip} />
       <div className="px-4 sm:px-6">
         {/* Greeting + availability */}
         <div className="velio-card-in mt-1 flex items-center gap-3">
@@ -319,10 +331,8 @@ export function BusinessHome() {
             type="button"
             aria-label="Tillgänglig för uppdrag"
             aria-pressed={open}
-            onClick={() => {
-              setOpen(!open);
-              showToast(open ? "Du är offline" : "Du är online för uppdrag");
-            }}
+            disabled={onlineBusy}
+            onClick={() => setOpen(!open)}
             className={cn(
               "velio-tap flex h-11 shrink-0 items-center gap-2 rounded-full pr-1.5 pl-3.5 text-[1rem] font-bold",
               open ? "bg-[#E8F8EE] text-[#15803D]" : "bg-[#F3F4F6] text-[#6B7280]",
@@ -347,7 +357,6 @@ export function BusinessHome() {
         >
           <ArrowLeftRight className="size-5" /> Byt till kundläge
         </button>
-        <p className="mt-2 text-[1rem] leading-snug text-[#4B5563]">Här hittar du uppdrag. I kundläget bokar du hjälp.</p>
         {isYouth ? (
           <button
             type="button"
@@ -370,9 +379,8 @@ export function BusinessHome() {
             <ChevronRight className="size-5 shrink-0 text-[#6B7280]" />
           </button>
         ) : null}
-        {tradeNames.length || areaChip ? (
+        {tradeNames.length ? (
           <div className="biz-scroll -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 sm:-mx-6 sm:px-6">
-            {areaChip}
             {tradeIds.map((id, index) => (
               <span key={id} style={{ ["--stagger" as string]: index + 1 }} className="velio-card-in inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-[#F3F4F6] px-3 text-[0.8125rem] font-semibold text-[#111111]">
                 <span aria-hidden>{badgeFor(id).emoji}</span> {serviceById(id)?.name ?? badgeFor(id).short}
@@ -583,7 +591,7 @@ export function BusinessHome() {
                 <div className="velio-card-in rounded-[1.5rem] bg-[#F7F8FA] px-5 py-7 text-center">
                   <p className="text-[1.0625rem] font-extrabold">Du är offline</p>
                   <p className="mx-auto mt-1 max-w-[18rem] text-[1rem] leading-relaxed text-[#4B5563]">Gå online för att se nya uppdrag.</p>
-                  <button type="button" onClick={() => { setOpen(true); showToast("Du är online för uppdrag"); }} className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[1rem] font-bold text-white">
+                  <button type="button" disabled={onlineBusy} onClick={() => setOpen(true)} className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[1rem] font-bold text-white">
                     Gå online
                   </button>
                 </div>
@@ -1060,9 +1068,9 @@ function HoursEditor(props: {
               </div>
               {day.on && openDay === index ? (
                 <div className="mt-3 flex items-center gap-2">
-                  <HourSelect value={day.from} onChange={(from) => update(date, { from })} />
+                  <HourSelect value={day.from} options={START_HOUR_OPTIONS} onChange={(from) => update(date, { from })} />
                   <span>–</span>
-                  <HourSelect value={day.to} onChange={(to) => update(date, { to })} />
+                  <HourSelect value={day.to} options={END_HOUR_OPTIONS} onChange={(to) => update(date, { to })} />
                 </div>
               ) : null}
             </div>
@@ -1089,9 +1097,9 @@ function HoursEditor(props: {
             </button>
             {breakOpen ? (
               <div className="mt-2 flex items-center gap-2">
-                <HourSelect value={props.breakFrom} onChange={props.setBreakFrom} />
+                <HourSelect value={props.breakFrom} options={START_HOUR_OPTIONS} onChange={props.setBreakFrom} />
                 <span>–</span>
-                <HourSelect value={props.breakTo} onChange={props.setBreakTo} />
+                <HourSelect value={props.breakTo} options={END_HOUR_OPTIONS} onChange={props.setBreakTo} />
               </div>
             ) : null}
           </>
@@ -1106,10 +1114,10 @@ function HoursEditor(props: {
   );
 }
 
-function HourSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+function HourSelect({ value, options = START_HOUR_OPTIONS, onChange }: { value: string; options?: string[]; onChange: (value: string) => void }) {
   return (
     <select value={value} onChange={(event) => onChange(event.target.value)} className="flex-1 rounded-full border border-line bg-white px-3 py-2 text-[1rem]">
-      {hourOptions.map((hour) => (
+      {options.map((hour) => (
         <option key={hour}>{hour}</option>
       ))}
     </select>

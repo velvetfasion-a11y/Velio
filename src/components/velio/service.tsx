@@ -26,7 +26,7 @@ import {
 import { formatListingFromPrice } from "@/lib/velio/price";
 import { useVelio } from "@/lib/velio/store";
 import { AppHeader } from "@/components/velio/header";
-import { RatingOrNew } from "@/components/velio/ui";
+import { RatingOrNew, SellerBadge } from "@/components/velio/ui";
 import { cn } from "@/lib/cn";
 import { CityMap } from "@/components/velio/osm-map";
 
@@ -77,6 +77,7 @@ export function ServiceScreen() {
   const service = serviceById(serviceId);
   const [menu, setMenu] = useState<"time" | "place" | "tags" | null>(null);
   const [tag, setTag] = useState<string | null>(null);
+  const [sellerFilter, setSellerFilter] = useState<"all" | "private" | "company">("all");
   const [subId, setSubId] = useState<string | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [quick, setQuick] = useState<"today" | "tomorrow" | null>(null);
@@ -108,7 +109,8 @@ export function ServiceScreen() {
   if (origin && sort === "best") {
     nearby.sort((a, b) => (providerDistanceKm(a, origin) ?? 0) - (providerDistanceKm(b, origin) ?? 0));
   }
-  const visible = tag ? nearby.filter((person) => tagsOf(person).includes(tag)) : nearby;
+  const bySeller = sellerFilter === "all" ? nearby : nearby.filter((person) => (sellerFilter === "company" ? person.sellerKind === "company" : person.sellerKind !== "company"));
+  const visible = tag ? bySeller.filter((person) => tagsOf(person).includes(tag)) : bySeller;
   const ordered = visible;
   const live = bookings.find(
     (item) => item.serviceId === serviceId && (item.status === "accepted" || item.status === "enroute" || item.status === "scheduled"),
@@ -156,7 +158,31 @@ export function ServiceScreen() {
           ))}
         </div>
       </div>
-      <div className="relative px-4 pt-5 sm:px-6">
+      <div className="px-4 pt-3 sm:px-6">
+        <div className="inline-flex rounded-full bg-[#F3F4F6] p-1" role="group" aria-label="Typ av hjälpare">
+          {(
+            [
+              { id: "all", label: "Alla" },
+              { id: "private", label: "Privatperson" },
+              { id: "company", label: "Företag" },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={sellerFilter === item.id}
+              onClick={() => setSellerFilter(item.id)}
+              className={cn(
+                "velio-tap rounded-full px-3 py-1.5 text-[0.8125rem] font-semibold transition-colors duration-200",
+                sellerFilter === item.id ? "bg-[#111111] text-white" : "text-[#4B5563]",
+              )}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="relative px-4 pt-4 sm:px-6">
         <div className="flex items-center gap-3">
             <div className="flex rounded-full bg-[#F3F4F6] p-1">
               <button
@@ -349,9 +375,10 @@ export function ServiceScreen() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <button type="button" onClick={() => openProvider(person.id)} className="min-w-0 text-left">
-                        <span className="flex items-center gap-1 text-[1rem] font-semibold">
+                        <span className="flex items-center gap-1.5 text-[1rem] font-semibold">
                           <span className="truncate">{person.name}</span>
                           {person.demo ? null : <BadgeCheck className="size-3.5 shrink-0 fill-gold text-paper" aria-label="Verifierad" />}
+                          <SellerBadge sellerKind={person.sellerKind} />
                         </span>
                         <span className="mt-0.5 flex items-center gap-1 text-[0.8125rem] text-muted">
                           <RatingOrNew rating={person.rating} reviews={person.reviews} />{person.etaMin > 0 ? ` · ${person.etaMin} min` : ""}
@@ -419,6 +446,7 @@ export function ServiceScreen() {
                     onClick={() => {
                       clearDateTime();
                       setTag(null);
+                      setSellerFilter("all");
                     }}
                     className="velio-tap mt-2 h-12 w-full rounded-full border border-ink bg-white text-[1rem] font-bold text-ink"
                   >
@@ -443,11 +471,12 @@ export function ServiceScreen() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <button type="button" onClick={() => openProvider(person.id)} className="min-w-0 text-left">
-                        <span className="flex items-center gap-1 font-semibold">
+                        <span className="flex items-center gap-1.5 font-semibold">
                           <span className="truncate">{person.name}</span>
                           {person.demo ? null : (
                             <BadgeCheck className="size-4 shrink-0 fill-gold text-paper" aria-label="Verifierad" />
                           )}
+                          <SellerBadge sellerKind={person.sellerKind} />
                         </span>
                         <span className="mt-0.5 block truncate text-[0.8125rem] text-muted">{service.name}</span>
                       </button>

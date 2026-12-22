@@ -243,6 +243,7 @@ function businessToProvider(id: string, data: DocumentData): Provider {
     // Verified only when the BankID API wrote businesses/{uid}.idVerified (clients cannot set it).
     demo: data.idVerified !== true,
     profileVisibility: data.profileVisibility === "private" ? "private" : "public",
+    online: data.online === true,
     ...geoOf(data, serviceArea),
   };
 }
@@ -710,8 +711,9 @@ export function startGuestSession() {
         (snap) => {
           businesses.clear();
           for (const item of snap.docs) {
-            if (item.data().profileVisibility === "private") continue;
-            businesses.set(item.id, businessToProvider(item.id, item.data()));
+            const d = item.data();
+            if (d.profileVisibility === "private" || d.online !== true) continue;
+            businesses.set(item.id, businessToProvider(item.id, d));
           }
           emitDirectory([...businesses.values()]);
         },
@@ -782,8 +784,9 @@ export function startCloudSession(uid: string) {
         if (key !== uid) businesses.delete(key);
       }
       for (const item of snap.docs) {
-        if (item.data().profileVisibility === "private" && item.id !== uid) continue;
-        businesses.set(item.id, businessToProvider(item.id, item.data()));
+        const d = item.data();
+        if ((d.profileVisibility === "private" || d.online !== true) && item.id !== uid) continue;
+        businesses.set(item.id, businessToProvider(item.id, d));
       }
       emitBusinesses();
     }),
@@ -1144,6 +1147,7 @@ export async function publishWorkerProfile(input: {
     companyName,
     published,
     profileVisibility: input.profileVisibility === "private" ? "private" : "public",
+    ...(!businessSnap.exists() ? { online: false } : {}),
     updatedAt: serverTimestamp(),
   };
   if (description) businessPatch.description = description;
@@ -1196,6 +1200,14 @@ export async function setWorkerVisibility(visibility: "public" | "private") {
   const uid = uidOrThrow();
   await updateDoc(doc(db(), "businesses", uid), {
     profileVisibility: visibility,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function setWorkerOnline(online: boolean) {
+  const uid = uidOrThrow();
+  await updateDoc(doc(db(), "businesses", uid), {
+    online,
     updatedAt: serverTimestamp(),
   });
 }

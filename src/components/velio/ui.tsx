@@ -1,5 +1,5 @@
 import { useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
-import { ArrowLeft, Camera, Lock, Pencil, Plus, ShieldCheck, Star } from "lucide-react";
+import { ArrowLeft, Building2, Camera, Lock, Pencil, Plus, ShieldCheck, Star, UserRound } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { initialsOf, publicDisplayName, ratingLabel } from "@/lib/velio/data";
 import { useVelio } from "@/lib/velio/store";
@@ -22,6 +22,22 @@ export function Btn({
       )}
       {...props}
     />
+  );
+}
+
+export function SellerBadge({ sellerKind, className }: { sellerKind?: "company" | "private"; className?: string }) {
+  const isCompany = sellerKind === "company";
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[0.75rem] leading-tight font-semibold",
+        isCompany ? "bg-[#111111] text-white" : "bg-[#F3F4F6] text-[#374151]",
+        className,
+      )}
+    >
+      {isCompany ? <Building2 className="size-3 shrink-0" aria-hidden="true" /> : <UserRound className="size-3 shrink-0" aria-hidden="true" />}
+      {isCompany ? "Företag" : "Privatperson"}
+    </span>
   );
 }
 

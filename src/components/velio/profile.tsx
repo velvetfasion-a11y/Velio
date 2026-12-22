@@ -36,7 +36,7 @@ import { formatListingFromPrice, jobPriceDetail, overBudget, priceOrQuote } from
 import { cn } from "@/lib/cn";
 import { badgeFor } from "@/lib/velio/category-badge";
 import { liveIdentityLabel } from "@/lib/velio/identity-label";
-import { Btn, ProfilePhoto, RatingOrNew, ScreenHeader, SecurePayNote } from "@/components/velio/ui";
+import { Btn, ProfilePhoto, RatingOrNew, ScreenHeader, SecurePayNote, SellerBadge } from "@/components/velio/ui";
 import { RateJobButton } from "@/components/velio/rating-prompt";
 import { asset } from "@/lib/velio/asset";
 import { locationErrorSv, resolveCurrentLocation, type AddressHit } from "@/lib/velio/geo";
@@ -684,11 +684,11 @@ export function ProfileScreens() {
     const points = [
       { icon: ShieldCheck, title: verifyLabel, text: unverified ? "Gör ID-kontrollen innan du publicerar." : "Kunder ser att du är på riktigt.", emoji: "🛡️", bg: "#EFF6FF" },
       { icon: Layers, title: "Få uppdrag direkt", text: "Nya jobb i ditt område landar i appen.", emoji: "⚡", bg: "#FEF9C3" },
-      { icon: TrendingUp, title: "Bygg ditt företag", text: "Betyg, stamkunder och säkra utbetalningar.", emoji: "📈", bg: "#E8F8EE" },
+      { icon: TrendingUp, title: "Privatperson eller företag", text: "Börja enkelt som privatperson — eller lägg till företag när du vill.", emoji: "📈", bg: "#E8F8EE" },
     ];
     return (
       <div className="px-4 pt-4 pb-6">
-        <ScreenHeader title="VELIO Business" />
+        <ScreenHeader title="Hjälparprofil" />
         <section className="velio-card-in relative overflow-hidden rounded-[1.5rem] bg-[#111111] px-5 pt-6 pb-5 text-white">
           <span aria-hidden className="absolute top-4 right-4 flex gap-1.5">
             {["stad", "trad", "flytt", "el"].map((id, index) => (
@@ -729,10 +729,13 @@ export function ProfileScreens() {
         ) : null}
         {activeListing && listed ? (
           <div className="velio-card-in mt-4 rounded-[1.3rem] border border-[#ECEEF1] bg-white p-4" style={{ ["--stagger" as string]: 4 }}>
-            <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.8125rem] font-bold", own?.profileVisibility === "private" ? "bg-[#F3F4F6] text-[#374151]" : "bg-[#E8F8EE] text-[#15803D]")}>
-              <span className={cn("velio-live size-1.5", own?.profileVisibility === "private" ? "text-[#6B7280]" : "text-[#15803D]")} />
-              {own?.profileVisibility === "private" ? "PRIVAT" : "PUBLICERAD"}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.8125rem] font-bold", own?.profileVisibility === "private" ? "bg-[#F3F4F6] text-[#374151]" : "bg-[#E8F8EE] text-[#15803D]")}>
+                <span className={cn("velio-live size-1.5", own?.profileVisibility === "private" ? "text-[#6B7280]" : "text-[#15803D]")} />
+                {own?.profileVisibility === "private" ? "PRIVAT" : "PUBLICERAD"}
+              </span>
+              {own ? <SellerBadge sellerKind={own.sellerKind} /> : null}
+            </div>
             <p className="mt-2 text-[1.0625rem] font-bold">{own?.name || listed.name}</p>
             <p className="mt-0.5 text-[1rem] text-muted">
               {Number(activeListing.price) > 0 || (own?.offers ?? listing?.offers ?? []).length ? formatListingFromPrice(activeListing.price, own?.offers ?? listing?.offers) : "Pris enligt offert"} · {own?.profileVisibility === "private" ? "dold från sök och kartan" : "syns på hemsidan"}

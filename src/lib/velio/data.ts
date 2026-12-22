@@ -161,11 +161,13 @@ export type Provider = {
    * Private workers are hidden from search, lists and the customer map.
    */
   profileVisibility?: "public" | "private";
+  /** Online availability toggle from worker mode. Missing or false means offline (hidden from customer discovery). */
+  online?: boolean;
 };
 
-/** Customers can find and book this worker. A missing value stays public. */
-export function isDiscoverable(provider: Pick<Provider, "profileVisibility">) {
-  return provider.profileVisibility !== "private";
+/** Customers can find and book this worker only when public AND online. Missing/unset online stays offline. */
+export function isDiscoverable(provider: Pick<Provider, "profileVisibility" | "online">) {
+  return provider.profileVisibility !== "private" && provider.online === true;
 }
 
 /** Public “Om” text. Prices and F-skatt stay off the profile even if an older text still contains them. */

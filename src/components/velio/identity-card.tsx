@@ -80,9 +80,6 @@ export function WorkerIdentityBlock({ uid, fallback }: { uid: string; fallback?:
         <p className="font-semibold">Privatperson</p>
         <VerifiedBadge verified={identity.verified} />
       </div>
-      <p className="mt-1 leading-relaxed text-muted">
-        Privatperson. Hela namnet visas när bokningen är betald.
-      </p>
       <p className="mt-1 text-muted">{memberSinceLabel(identity.memberSince)}{identity.completedJobs > 0 ? " · " + completedJobsLabel(identity.completedJobs) : ""}</p>
     </div>
   );

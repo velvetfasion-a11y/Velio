@@ -43,7 +43,7 @@ import { jobPriceDetail, listingPriceUnit } from "@/lib/velio/price";
 import { AppHeader } from "@/components/velio/header";
 import { markThreadRead, unreadCount } from "@/components/velio/chat-chrome";
 import { cn } from "@/lib/cn";
-import { BottomSheet, Btn, RatingOrNew, StepProgress, TrustNote } from "@/components/velio/ui";
+import { BottomSheet, Btn, RatingOrNew, SellerBadge, StepProgress, TrustNote } from "@/components/velio/ui";
 import { asset } from "@/lib/velio/asset";
 import { badgeFor } from "@/lib/velio/category-badge";
 import type { AddressHit } from "@/lib/velio/geo";
@@ -347,6 +347,7 @@ export function Home() {
                     reviews={provider.reviews}
                     photo={provider.photo ?? ""}
                     serviceId={provider.serviceId}
+                    sellerKind={provider.sellerKind}
                     trade={providerTradeNames(provider)[0] ?? serviceById(provider.serviceId)?.name ?? "Tjänster"}
                     place={provider.place ?? provider.area}
                     distance={distanceLabel(km)}
@@ -464,6 +465,7 @@ function ProviderCard({
   reviews,
   photo,
   serviceId,
+  sellerKind,
   trade,
   place,
   distance,
@@ -479,6 +481,7 @@ function ProviderCard({
   reviews: number;
   photo: string;
   serviceId: string;
+  sellerKind?: "company" | "private";
   trade: string;
   place: string;
   distance: string;
@@ -506,7 +509,10 @@ function ProviderCard({
           </span>
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[1rem] font-bold text-[#111111]">{name}</span>
+          <span className="flex items-center gap-1.5">
+            <span className="truncate text-[1rem] font-bold text-[#111111]">{name}</span>
+            <SellerBadge sellerKind={sellerKind} />
+          </span>
           <span className="mt-0.5 block truncate text-[0.8125rem] text-[#6B7280]">{trade}</span>
           <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] font-medium text-[#374151]">
             <RatingOrNew rating={rating} reviews={reviews} />

@@ -416,6 +416,7 @@ function listingToProvider(input: {
   lng?: number;
   radiusKm?: number;
   profileVisibility?: "public" | "private";
+  online?: boolean;
 }): Provider {
   return {
     id: input.id,
@@ -453,6 +454,7 @@ function listingToProvider(input: {
     ...(typeof input.lat === "number" && typeof input.lng === "number" ? { lat: input.lat, lng: input.lng } : {}),
     ...(typeof input.radiusKm === "number" ? { radiusKm: input.radiusKm } : {}),
     profileVisibility: input.profileVisibility === "private" ? "private" : "public",
+    online: input.online === true,
   };
 }
 
@@ -702,6 +704,7 @@ type VelioState = {
   removePosted: (jobId: string) => Promise<boolean>;
   updatePosted: (jobId: string, edit: PostedJobEdit) => Promise<boolean>;
   setProfileVisibility: (visibility: "public" | "private") => Promise<void>;
+  setWorkerOnline: (online: boolean) => Promise<void>;
   /** Moves the worker's job area (centre + radius) and refreshes the job list. */
   setWorkArea: (input: { place: string; lat: number; lng: number; radiusKm: number }) => Promise<boolean>;
   /** Sends the worker's offer (a price is required) and opens the chat. Resolves true when the offer was sent. */
@@ -2420,6 +2423,7 @@ export const useVelio = create<VelioState>()(
               lng: listing.lng,
               radiusKm: listing.radiusKm,
               profileVisibility: listing.profileVisibility === "private" ? "private" : "public",
+              online: get().directory.find((item) => item.id === id)?.online === true,
             });
             published.rating = 0;
             published.reviews = 0;
@@ -2653,7 +2657,7 @@ export const useVelio = create<VelioState>()(
       setProfileVisibility: async (visibility) => {
         const own = ownBusiness({ accountId: get().accountId, directory: get().directory, loggedIn: get().loggedIn });
         if (!own) {
-          get().showToast("Publicera VELIO Business först");
+          get().showToast("Publicera din hjälparprofil först");
           return;
         }
         const previous = get().directory;
@@ -2670,6 +2674,35 @@ export const useVelio = create<VelioState>()(
           const { cloudErrorSv } = await import("@/lib/firebase/cloud");
           get().showToast(cloudErrorSv(error));
         }
+      },
+      setWorkerOnline: async (online) => {
+        const own = ownBusiness({ accountId: get().accountId, directory: get().directory, loggedIn: get().loggedIn });
+        try {
+          window.localStorage.setItem("velio-worker-online", online ? "1" : "0");
+        } catch {
+          /* ignore */
+        }
+        if (!own) {
+          get().showToast(online ? "Du är online för uppdrag" : "Du är offline");
+          return;
+        }
+        const previous = get().directory;
+        const directory = previous.map((item) => (item.id === own.id ? { ...item, online } : item));
+        syncDirectory(directory);
+        set({ directory });
+        if (isCloudActive()) {
+          try {
+            const { setWorkerOnline } = await import("@/lib/firebase/cloud");
+            await setWorkerOnline(online);
+          } catch (error) {
+            syncDirectory(previous);
+            set({ directory: previous });
+            const { cloudErrorSv } = await import("@/lib/firebase/cloud");
+            get().showToast(cloudErrorSv(error));
+            return;
+          }
+        }
+        get().showToast(online ? "Du är online för uppdrag" : "Du är offline");
       },
     }),
     {
