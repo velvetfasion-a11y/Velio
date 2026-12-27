@@ -17,7 +17,7 @@ export function usePublicIdentity(uid: string | null | undefined): PublicIdentit
 
 export function VerifiedBadge({ verified }: { verified: boolean }) {
   return verified ? (
-    <span className="inline-flex items-center gap-1 rounded-full bg-[#EAF2FF] px-2 py-0.5 text-[0.8125rem] font-semibold text-[#1D4ED8]">
+    <span className="inline-flex items-center gap-1 rounded-full bg-[#EDF2FF] px-2 py-0.5 text-[0.8125rem] font-semibold text-[#0052FF]">
       <BadgeCheck className="size-3.5" aria-hidden="true" />
       Verifierad
     </span>

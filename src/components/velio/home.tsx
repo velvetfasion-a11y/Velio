@@ -322,7 +322,7 @@ export function Home() {
               {activeAddress ? `${activeAddress.label} · ${activeAddress.line.split(",")[0]}` : people.length ? `${people.length} ${people.length === 1 ? "publicerad profil" : "publicerade profiler"} i Stockholm` : "Publicerade profiler i Stockholm"}
             </p>
           </div>
-          <button type="button" onClick={() => go("profile")} className="velio-tap shrink-0 text-[0.8125rem] font-semibold text-[#2563EB]">
+          <button type="button" onClick={() => go("profile")} className="velio-tap shrink-0 text-[0.8125rem] font-semibold text-[#0052FF]">
             Bli hjälpare →
           </button>
         </div>
@@ -729,10 +729,10 @@ export function InboxScreen() {
                       <span className="flex min-w-0 items-center gap-1">
                         <span className={cn("truncate text-[1rem] text-[#0B0B0C]", unread ? "font-bold" : "font-semibold")}>{name}</span>
                         {provider && !provider.demo ? (
-                          <BadgeCheck aria-label="Verifierad" className="size-4 shrink-0 fill-[#2563EB] text-white" />
+                          <BadgeCheck aria-label="Verifierad" className="size-4 shrink-0 fill-[#0052FF] text-white" />
                         ) : null}
                       </span>
-                      <span className={cn("shrink-0 text-[0.8125rem]", unread ? "font-semibold text-[#2563EB]" : "text-[#5B6168]")}>{last?.time ?? ""}</span>
+                      <span className={cn("shrink-0 text-[0.8125rem]", unread ? "font-semibold text-[#0052FF]" : "text-[#5B6168]")}>{last?.time ?? ""}</span>
                     </span>
                     <span className="mt-0.5 flex items-center gap-2">
                       <span className={cn("min-w-0 flex-1 truncate text-[1rem]", unread ? "font-medium text-[#0B0B0C]" : "text-[#5B6168]")}>
@@ -740,7 +740,7 @@ export function InboxScreen() {
                         {preview}
                       </span>
                       {unread ? (
-                        <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-[#2563EB] px-1.5 text-[0.8125rem] font-bold text-white">{unread > 9 ? "9+" : unread}</span>
+                        <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-[#0052FF] px-1.5 text-[0.8125rem] font-bold text-white">{unread > 9 ? "9+" : unread}</span>
                       ) : null}
                     </span>
                     {service || presence ? (
@@ -1129,7 +1129,7 @@ function JobSheet() {
                     <span className={cn("mt-0.5 block text-[1rem] leading-snug", active ? "text-white/70" : "text-neutral-500")}>{sub}</span>
                   </span>
                   {active ? (
-                    <span className="velio-pop-in grid size-7 shrink-0 place-items-center rounded-full bg-[#2563EB] text-white">
+                    <span className="velio-pop-in grid size-7 shrink-0 place-items-center rounded-full bg-[#0052FF] text-white">
                       <Check className="size-4" strokeWidth={3} />
                     </span>
                   ) : (
@@ -1360,7 +1360,7 @@ function JobCalendar({
               )}
             >
               <span className="leading-none">{day}</span>
-              {isToday ? <span className={cn("text-[0.8125rem] leading-none font-semibold", selected ? "text-white" : "text-[#2563EB]")}>Idag</span> : null}
+              {isToday ? <span className={cn("text-[0.8125rem] leading-none font-semibold", selected ? "text-white" : "text-[#0052FF]")}>Idag</span> : null}
             </button>
           );
         })}

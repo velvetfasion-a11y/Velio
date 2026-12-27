@@ -682,7 +682,7 @@ export function ProfileScreens() {
     const unverified = !idVerified || Boolean(own?.demo || idMethod === "demo");
     const verifyLabel = unverified ? "Ej verifierad" : liveIdentityLabel(idMethod);
     const points = [
-      { icon: ShieldCheck, title: verifyLabel, text: unverified ? "Gör ID-kontrollen innan du publicerar." : "Kunder ser att du är på riktigt.", emoji: "🛡️", bg: "#EFF6FF" },
+      { icon: ShieldCheck, title: verifyLabel, text: unverified ? "Gör ID-kontrollen innan du publicerar." : "Kunder ser att du är på riktigt.", emoji: "🛡️", bg: "#EDF2FF" },
       { icon: Layers, title: "Få uppdrag direkt", text: "Nya jobb i ditt område landar i appen.", emoji: "⚡", bg: "#FEF9C3" },
       { icon: TrendingUp, title: "Privatperson eller företag", text: "Börja enkelt som privatperson — eller lägg till företag när du vill.", emoji: "📈", bg: "#E8F8EE" },
     ];
@@ -723,7 +723,7 @@ export function ProfileScreens() {
         </div>
         {!own ? (
           <p className="velio-card-in mt-3 flex gap-2 rounded-[1.1rem] bg-[#F3F4F6] px-4 py-3 text-[0.8125rem] leading-relaxed text-[#5B6168]" style={{ ["--stagger" as string]: 4 }}>
-            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#2563EB]" />
+            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#0052FF]" />
             ID-kontrollen ingår i stegen.
           </p>
         ) : null}
@@ -1240,7 +1240,7 @@ export function ProfileScreens() {
           <div>
             <h2 className="font-sans text-[1.5rem] leading-tight font-bold tracking-[-0.02em]">{publicDisplayName(profile.name) || "Din profil"}</h2>
             {idVerified ? (
-              <p className="mt-2 flex items-center gap-1 text-[1rem] font-semibold text-[#2563EB]">
+              <p className="mt-2 flex items-center gap-1 text-[1rem] font-semibold text-[#0052FF]">
                 <ShieldCheck className="size-4" />
                 {verifyLabel}
               </p>
@@ -1311,7 +1311,7 @@ export function ProfileScreens() {
               <span className="relative mx-auto grid size-8 place-items-center">
                 <Icon className="size-5" strokeWidth={1.6} />
                 {item.badge ? (
-                  <span className="velio-pop-in absolute -top-1 -right-3 grid h-5 min-w-5 place-items-center rounded-full bg-[#2563EB] px-1 text-[0.8125rem] font-bold text-white">{item.badge}</span>
+                  <span className="velio-pop-in absolute -top-1 -right-3 grid h-5 min-w-5 place-items-center rounded-full bg-[#0052FF] px-1 text-[0.8125rem] font-bold text-white">{item.badge}</span>
                 ) : null}
               </span>
               <span className="mt-1 block text-[1rem] leading-tight font-medium">{item.label}</span>

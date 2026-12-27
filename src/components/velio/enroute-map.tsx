@@ -32,7 +32,7 @@ export function EnrouteMap({
         <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
         <Fit worker={a} job={b} />
         <CircleMarker center={b} radius={7} pathOptions={{ color: "#ffffff", fillColor: "#111111", fillOpacity: 1, weight: 3 }} />
-        <CircleMarker center={a} radius={7} pathOptions={{ color: "#ffffff", fillColor: "#2563EB", fillOpacity: 1, weight: 3 }} />
+        <CircleMarker center={a} radius={7} pathOptions={{ color: "#ffffff", fillColor: "#0052FF", fillOpacity: 1, weight: 3 }} />
       </MapContainer>
     </div>
   );

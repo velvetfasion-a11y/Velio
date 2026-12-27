@@ -133,9 +133,9 @@ export function OutsideAreaBanner({ areaLabel, outside, radiusKm, onDismiss, onS
     onSwitched();
   };
   return (
-    <div role="status" className="velio-scale-in mt-4 rounded-[1.4rem] border border-[#DBEAFE] bg-[#EFF6FF] p-4">
+    <div role="status" className="velio-scale-in mt-4 rounded-[1.4rem] border border-[#DCE5FF] bg-[#EDF2FF] p-4">
       <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#2563EB] shadow-sm">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#0052FF] shadow-sm">
           <MapPin className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
@@ -301,8 +301,8 @@ export function WorkAreaSheet({ label, radiusKm, onClose }: { label: string; rad
         ) : null}
 
         {pick ? (
-          <div className="velio-scale-in mt-4 flex items-center gap-3 rounded-[1.1rem] bg-[#EFF6FF] px-4 py-3">
-            <MapPin className="size-4 shrink-0 text-[#2563EB]" />
+          <div className="velio-scale-in mt-4 flex items-center gap-3 rounded-[1.1rem] bg-[#EDF2FF] px-4 py-3">
+            <MapPin className="size-4 shrink-0 text-[#0052FF]" />
             <span className="min-w-0 flex-1 truncate text-[1rem] font-bold">{publicAreaLabel(pick.place) || pick.place}</span>
           </div>
         ) : null}
@@ -329,7 +329,7 @@ export function WorkAreaSheet({ label, radiusKm, onClose }: { label: string; rad
           type="button"
           disabled={!pick || saving}
           onClick={() => void save()}
-          className="velio-tap mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#2563EB] text-[1rem] font-bold text-white disabled:opacity-40"
+          className="velio-tap mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#0052FF] text-[1rem] font-bold text-white transition-colors hover:bg-[#0046E0] active:bg-[#0046E0] disabled:opacity-40"
         >
           {saving ? <Loader2 className="size-4 animate-spin" /> : null}
           {pick ? "Spara jobbområde" : "Välj en plats ovan"}

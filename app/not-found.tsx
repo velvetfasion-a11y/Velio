@@ -30,7 +30,7 @@ export default function NotFound() {
             </span>
           ))}
         </div>
-        <p className="mt-8 text-[0.8125rem] font-bold tracking-[0.18em] text-[#2563EB]">404</p>
+        <p className="mt-8 text-[0.8125rem] font-bold tracking-[0.18em] text-[#0052FF]">404</p>
         <h1 className="mt-1 text-[2rem] leading-tight font-extrabold tracking-[-0.03em]">Sidan hittades inte</h1>
         <p className="mt-2 text-[1rem] leading-relaxed text-[#6B7280]">
           Länken kan vara gammal eller felstavad. Hitta hjälp nära dig direkt från startsidan.

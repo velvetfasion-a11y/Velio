@@ -315,7 +315,7 @@ export function MenuRow({
 /** Rating, or a clean "Ny" pill for helpers who have no reviews yet (never "0,0 (0)"). */
 export function RatingOrNew({ rating, reviews, className, showCount = true }: { rating: number; reviews: number; className?: string; showCount?: boolean }) {
   if (!reviews || !rating) {
-    return <span className={cn("inline-flex items-center rounded-full bg-[#EFF6FF] px-2 py-0.5 text-[0.8125rem] font-bold text-[#2563EB]", className)}>Ny</span>;
+    return <span className={cn("inline-flex items-center rounded-full bg-[#EDF2FF] px-2 py-0.5 text-[0.8125rem] font-bold text-[#0052FF]", className)}>Ny</span>;
   }
   return (
     <span className={cn("inline-flex items-center gap-1", className)}>

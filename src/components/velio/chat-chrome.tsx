@@ -53,7 +53,7 @@ export function ChatHeader({
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1">
             <span className="truncate text-[1rem] leading-tight font-semibold text-[#0B0B0C]">{name}</span>
-            {verified ? <BadgeCheck aria-label="Verifierad" className="size-4 shrink-0 fill-[#2563EB] text-white" /> : null}
+            {verified ? <BadgeCheck aria-label="Verifierad" className="size-4 shrink-0 fill-[#0052FF] text-white" /> : null}
           </span>
           <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[0.8125rem] leading-tight text-[#5B6168]">
             {subtitle ? <span className="truncate">{subtitle}</span> : null}

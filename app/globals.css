@@ -18,7 +18,12 @@
   --color-cream: #ffffff;
   --color-sand: #f3f4f6;
   --color-wheat: #e5e7eb;
-  --color-gold: #2563eb;
+  --color-gold: #0052ff;
+  /* Velio Blue accent system: primary 5.75:1 on white, white text 5.75:1 on primary. */
+  --color-accent: #0052ff;
+  --color-accent-hover: #0046e0;
+  --color-accent-soft: #edf2ff;
+  --color-accent-soft-line: #dce5ff;
   --color-bronze: #111111;
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", ui-sans-serif, system-ui, sans-serif;
@@ -196,10 +201,14 @@
   --color-cream: #ffffff;
   --color-sand: #f3f4f6;
   --color-wheat: #e5e7eb;
-  --color-gold: #2563eb;
+  --color-gold: #0052ff;
   --color-bronze: #111111;
   --font-serif: var(--font-display);
-  --biz-blue: #2563eb;
+  --biz-blue: #0052ff;
+  --color-accent: #0052ff;
+  --color-accent-hover: #0046e0;
+  --color-accent-soft: #edf2ff;
+  --color-accent-soft-line: #dce5ff;
   --biz-mint: #e8f8ee;
   background: #ffffff;
   color: #111111;

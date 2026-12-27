@@ -116,7 +116,7 @@ export function ErrorDialogHost() {
           type="button"
           disabled={busy}
           onClick={onPrimary}
-          className="velio-tap mt-6 h-[3.25rem] w-full rounded-full bg-[#111111] text-[1.0625rem] font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 active:scale-[0.98]"
+          className="velio-tap mt-6 h-[3.25rem] w-full rounded-full bg-[#111111] text-[1.0625rem] font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-[#0052FF] focus-visible:ring-offset-2 active:scale-[0.98]"
         >
           {dialog.primaryLabel}
         </button>
@@ -124,7 +124,7 @@ export function ErrorDialogHost() {
           <button
             type="button"
             onClick={() => closeErrorDialog()}
-            className="velio-tap mt-1 h-12 w-full rounded-full text-[1.0625rem] font-semibold text-[#5B6168] outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] active:bg-[#F3F4F6]"
+            className="velio-tap mt-1 h-12 w-full rounded-full text-[1.0625rem] font-semibold text-[#5B6168] outline-none focus-visible:ring-2 focus-visible:ring-[#0052FF] active:bg-[#F3F4F6]"
           >
             Stäng
           </button>

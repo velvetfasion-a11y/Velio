@@ -546,7 +546,7 @@ export function ProviderSheet() {
             </>
           ) : (
             <>
-              <span className="inline-flex items-center rounded-full bg-[#EFF6FF] px-2.5 py-0.5 text-[0.8125rem] font-bold text-[#2563EB]">Ny</span>
+              <span className="inline-flex items-center rounded-full bg-[#EDF2FF] px-2.5 py-0.5 text-[0.8125rem] font-bold text-[#0052FF]">Ny</span>
               <span className="text-[1rem] text-muted">Inga omdömen än</span>
             </>
           )}

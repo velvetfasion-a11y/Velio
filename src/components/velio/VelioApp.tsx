@@ -373,7 +373,7 @@ export function VelioApp() {
                       <Icon className="size-6" strokeWidth={active ? 2.2 : 1.8} />
                       {item.id === "inbox" && unread ? (
                         <span className="absolute -top-0.5 -right-1 grid size-2.5 place-items-center rounded-full bg-white">
-                          <span className="size-2 rounded-full bg-[#2563EB]" />
+                          <span className="size-2 rounded-full bg-[#0052FF]" />
                         </span>
                       ) : null}
                     </span>

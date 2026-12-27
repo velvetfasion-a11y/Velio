@@ -136,7 +136,7 @@ export function AppHeader({ tone = "cream", onBack, leftSlot }: { tone?: "cream"
           {unread > 0 ? (
             <span
               aria-label={`${unread} olästa notiser`}
-              className="absolute -top-0.5 -right-0.5 grid h-[1.15rem] min-w-[1.15rem] place-items-center rounded-full bg-[#2563EB] px-1 text-[0.6875rem] leading-none font-bold text-white ring-2 ring-white/80"
+              className="absolute -top-0.5 -right-0.5 grid h-[1.15rem] min-w-[1.15rem] place-items-center rounded-full bg-[#0052FF] px-1 text-[0.6875rem] leading-none font-bold text-white ring-2 ring-white/80"
             >
               {unread > 99 ? "99+" : unread}
             </span>
