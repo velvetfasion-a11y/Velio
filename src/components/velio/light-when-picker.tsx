@@ -76,7 +76,7 @@ export function LightWhenPicker({
   const chip = (active: boolean) =>
     cn(
       "h-10 shrink-0 rounded-full border px-4 text-[0.9375rem] font-semibold tabular-nums transition-colors",
-      active ? "border-[#0052FF] bg-[#0052FF] text-white" : "border-[#E5E7EB] bg-white text-[#0B0B0C] active:bg-[#F3F4F6]",
+      active ? "border-[#0B0B0C] bg-[#0B0B0C] text-white" : "border-[#E5E7EB] bg-white text-[#0B0B0C] active:bg-[#F3F4F6]",
     );
 
   return (

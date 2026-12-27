@@ -118,7 +118,7 @@ export function PinnedJobStrip({
         <span
           className={cn(
             "shrink-0 rounded-full px-2 py-0.5 text-[0.8125rem] font-semibold",
-            tone === "done" ? "bg-[#E8F8EE] text-[#166534]" : tone === "muted" ? "bg-[#ECEEF1] text-[#4B5563]" : tone === "waiting" ? "bg-[#FEF3C7] text-[#92400E]" : "bg-[#0052FF] text-white",
+            tone === "done" ? "bg-[#E8F8EE] text-[#166534]" : tone === "muted" ? "bg-[#ECEEF1] text-[#4B5563]" : tone === "waiting" ? "bg-[#FEF3C7] text-[#92400E]" : "bg-[#111111] text-white",
           )}
         >
           {status}
@@ -144,7 +144,7 @@ export function StripAction({ children, onClick, primary = false }: { children: 
       onClick={onClick}
       className={cn(
         "flex items-center justify-center gap-1.5 rounded-xl py-2 text-[0.8125rem] font-semibold",
-        primary ? "bg-[#0052FF] text-white" : "border border-[#ECEEF1] bg-white text-[#0B0B0C]",
+        primary ? "bg-[#111111] text-white" : "border border-[#ECEEF1] bg-white text-[#0B0B0C]",
       )}
     >
       {children}
@@ -159,7 +159,7 @@ export function Bubble({ mine, text, meta }: { mine: boolean; text: ReactNode; m
       <div
         className={cn(
           "max-w-[80%] rounded-2xl px-3.5 py-2.5 text-[1rem] leading-snug",
-          mine ? "rounded-br-sm bg-[#0052FF] text-white" : "rounded-bl-sm bg-[#F3F4F6] text-[#0B0B0C]",
+          mine ? "rounded-br-sm bg-[#111111] text-white" : "rounded-bl-sm bg-[#F3F4F6] text-[#0B0B0C]",
         )}
       >
         <p className="whitespace-pre-line [overflow-wrap:anywhere]">{text}</p>
@@ -210,7 +210,7 @@ export function ChatComposer({
           className="min-w-0 flex-1 rounded-full bg-[#F3F4F6] px-4 py-2.5 text-[1.0625rem] text-[#0B0B0C] outline-none placeholder:text-[#5B6168] focus:ring-2 focus:ring-[#111111]/10"
         />
         {trailing ?? (
-          <button type="submit" aria-label="Skicka" disabled={!draft.trim()} className="grid size-10 shrink-0 place-items-center rounded-full bg-[#0052FF] text-white transition-opacity disabled:opacity-35">
+          <button type="submit" aria-label="Skicka" disabled={!draft.trim()} className="grid size-10 shrink-0 place-items-center rounded-full bg-[#111111] text-white transition-opacity disabled:opacity-35">
             <Send className="size-[18px]" />
           </button>
         )}

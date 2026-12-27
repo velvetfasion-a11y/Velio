@@ -146,7 +146,7 @@ export function OutsideAreaBanner({ areaLabel, outside, radiusKm, onDismiss, onS
         </div>
       </div>
       <div className="mt-3.5 flex gap-2">
-        <button type="button" disabled={busy} onClick={() => void switchArea()} className="velio-tap inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#0052FF] px-4 text-[1rem] font-bold text-white disabled:opacity-70">
+        <button type="button" disabled={busy} onClick={() => void switchArea()} className="velio-tap inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#111111] px-4 text-[1rem] font-bold text-white disabled:opacity-70">
           {busy ? <Loader2 className="size-4 animate-spin" /> : null}
           <span className="truncate">{busy ? "Byter…" : "Byt till " + target}</span>
         </button>
@@ -260,7 +260,7 @@ export function WorkAreaSheet({ label, radiusKm, onClose }: { label: string; rad
           Nu: <span className="font-semibold text-[#111111]">{label ? label + (radiusKm > 0 ? " · " + radiusKm + " km" : "") : "inte valt"}</span>. Du ser uppdrag inom området.
         </p>
 
-        <button type="button" disabled={locating} onClick={() => void locateMe()} className="velio-tap mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#0052FF] text-[1rem] font-bold text-white disabled:opacity-70">
+        <button type="button" disabled={locating} onClick={() => void locateMe()} className="velio-tap mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#111111] text-[1rem] font-bold text-white disabled:opacity-70">
           {locating ? <Loader2 className="size-4 animate-spin" /> : <LocateFixed className="size-4" />}
           {locating ? "Hämtar plats…" : "Använd min nuvarande plats"}
         </button>
@@ -317,7 +317,7 @@ export function WorkAreaSheet({ label, radiusKm, onClose }: { label: string; rad
               onClick={() => setKm(value)}
               className={cn(
                 "velio-tap h-10 shrink-0 rounded-full px-4 text-[1rem] font-bold",
-                km === value ? "bg-[#0052FF] text-white" : "bg-[#F3F4F6] text-[#111111]",
+                km === value ? "bg-[#111111] text-white" : "bg-[#F3F4F6] text-[#111111]",
               )}
             >
               {value} km

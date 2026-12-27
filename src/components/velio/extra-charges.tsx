@@ -160,7 +160,7 @@ export function ExtraChargesPanel({ peerId, resolveJobId }: { peerId: string; re
                   Neka
                 </button>
               ) : <span />}
-              <button type="button" onClick={() => approve(item)} className="rounded-full bg-[#0052FF] py-2.5 text-[1rem] font-semibold text-white">
+              <button type="button" onClick={() => approve(item)} className="rounded-full bg-[#111111] py-2.5 text-[1rem] font-semibold text-white">
                 {item.status === "pending" ? "Godkänn" : "Betala"}
               </button>
             </div>
@@ -182,7 +182,7 @@ export function ExtraChargesPanel({ peerId, resolveJobId }: { peerId: string; re
               .catch(() => showToast("Kunde inte markera jobbet som klart. Försök igen."))
               .finally(() => setBusy(""));
           }}
-          className="mt-3 w-full rounded-full bg-[#0052FF] py-2.5 text-[1rem] font-semibold text-white disabled:opacity-40"
+          className="mt-3 w-full rounded-full bg-[#111111] py-2.5 text-[1rem] font-semibold text-white disabled:opacity-40"
         >
           Markera jobbet som klart
         </button>
@@ -217,7 +217,7 @@ export function ExtraChargesPanel({ peerId, resolveJobId }: { peerId: string; re
             <button type="button" onClick={() => setFormOpen(false)} className="rounded-full border border-[#D9DCE1] py-2.5 text-[1rem] font-semibold">
               Avbryt
             </button>
-            <button type="button" disabled={busy === "send"} onClick={() => void send()} className={cn("rounded-full bg-[#0052FF] py-2.5 text-[1rem] font-semibold text-white", busy === "send" && "opacity-40")}>
+            <button type="button" disabled={busy === "send"} onClick={() => void send()} className={cn("rounded-full bg-[#111111] py-2.5 text-[1rem] font-semibold text-white", busy === "send" && "opacity-40")}>
               Skicka
             </button>
           </div>

@@ -66,7 +66,7 @@ export function RescheduleSuggestion({
             <span className="block text-[0.75rem] font-medium text-[#5B6168]">Ändrad bokning</span>
             <span className="block truncate text-[1rem] font-semibold text-[#0B0B0C]">{canSend ? when : `${proposal.dateLabel} · välj tid`}</span>
           </span>
-          <span className="shrink-0 rounded-full bg-[#0052FF] px-3 py-1.5 text-[0.8125rem] font-semibold text-white">
+          <span className="shrink-0 rounded-full bg-[#0B0B0C] px-3 py-1.5 text-[0.8125rem] font-semibold text-white">
             {canSend ? "Skicka förslag" : "Välj tid"}
           </span>
         </button>

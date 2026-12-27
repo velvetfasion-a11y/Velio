@@ -44,13 +44,13 @@ export function CardShell({
     <div className={cn("w-full max-w-[300px]", mine && "ml-auto")}>
       <div className="overflow-hidden rounded-2xl border border-[#ECEEF1] bg-white shadow-sm">
         <div className={cn("flex items-center gap-2 px-3.5 py-2", tone === "ok" ? "bg-[#E8F8EE]" : "bg-[#F8F9FA]")}>
-          <span className={cn("grid size-6 shrink-0 place-items-center rounded-full", tone === "ok" ? "bg-[#16A34A] text-white" : "bg-[#0052FF] text-white")}>{icon}</span>
+          <span className={cn("grid size-6 shrink-0 place-items-center rounded-full", tone === "ok" ? "bg-[#16A34A] text-white" : "bg-[#111111] text-white")}>{icon}</span>
           <span className="min-w-0 flex-1">
             <span className={cn("block truncate text-[1rem] leading-tight font-semibold", tone === "ok" ? "text-[#15803D]" : "text-[#0B0B0C]")}>{title}</span>
             {subtitle ? <span className="block truncate text-[0.8125rem] leading-tight text-[#5B6168]">{subtitle}</span> : null}
           </span>
           {badge ? (
-            <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[0.8125rem] font-semibold", tone === "ok" ? "bg-white text-[#15803D]" : tone === "pending" ? "bg-[#0052FF] text-white" : "bg-[#ECEEF1] text-[#5B6168]")}>
+            <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[0.8125rem] font-semibold", tone === "ok" ? "bg-white text-[#15803D]" : tone === "pending" ? "bg-[#111111] text-white" : "bg-[#ECEEF1] text-[#5B6168]")}>
               {badge}
             </span>
           ) : null}
@@ -77,7 +77,7 @@ export function CardActions({ secondary, primary }: { secondary: { label: string
       <button type="button" onClick={secondary.onClick} className="rounded-xl border border-[#ECEEF1] bg-white py-2.5 text-[1rem] font-semibold text-[#0B0B0C] active:bg-[#F3F4F6]">
         {secondary.label}
       </button>
-      <button type="button" onClick={primary.onClick} className="rounded-xl bg-[#0052FF] py-2.5 text-[1rem] font-semibold text-white active:opacity-90">
+      <button type="button" onClick={primary.onClick} className="rounded-xl bg-[#111111] py-2.5 text-[1rem] font-semibold text-white active:opacity-90">
         {primary.label}
       </button>
     </div>
@@ -215,7 +215,7 @@ export function FinalPriceMessage({
         </p>
       ) : null}
       {!paid && !mine && onPay ? (
-        <button type="button" disabled={pending} onClick={onPay} className="mt-2.5 w-full rounded-xl bg-[#0052FF] py-2.5 text-[1rem] font-semibold text-white active:opacity-90 disabled:opacity-50">
+        <button type="button" disabled={pending} onClick={onPay} className="mt-2.5 w-full rounded-xl bg-[#111111] py-2.5 text-[1rem] font-semibold text-white active:opacity-90 disabled:opacity-50">
           Betala
         </button>
       ) : null}

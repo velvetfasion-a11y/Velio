@@ -7,7 +7,7 @@
 */
 @theme {
   --color-ink: #0b0b0c;
-  --color-brown: #0052ff;
+  --color-brown: #111111;
   --color-paper: #ffffff;
   --color-muted: #5b6168;
   --color-line: #eceef1;
@@ -24,7 +24,7 @@
   --color-accent-hover: #0046e0;
   --color-accent-soft: #edf2ff;
   --color-accent-soft-line: #dce5ff;
-  --color-bronze: #0052ff;
+  --color-bronze: #111111;
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
@@ -191,7 +191,7 @@
 */
 .velio-biz {
   --color-ink: #111111;
-  --color-brown: #0052ff;
+  --color-brown: #111111;
   --color-paper: #ffffff;
   --color-muted: #6b7280;
   --color-line: #e5e7eb;
@@ -202,7 +202,7 @@
   --color-sand: #f3f4f6;
   --color-wheat: #e5e7eb;
   --color-gold: #0052ff;
-  --color-bronze: #0052ff;
+  --color-bronze: #111111;
   --font-serif: var(--font-display);
   --biz-blue: #0052ff;
   --color-accent: #0052ff;
@@ -375,7 +375,7 @@ html[data-velio-native] .web-only {
   height: 3rem;
   align-items: center;
   border-radius: 9999px;
-  background: var(--color-accent);
+  background: var(--color-ink);
   padding: 0 1.5rem;
   font-weight: 600;
   color: #fff;
@@ -538,18 +538,4 @@ html[data-velio-native] {
 }
 @media (prefers-reduced-motion: reduce) {
   .velio-saldo-pop { animation: none; }
-}
-
-/* Velio Blue primary actions: pressed/hover deepens to #0046E0. */
-@media (hover: hover) {
-  .bg-brown:hover,
-  .bg-bronze:hover,
-  .bg-accent:hover {
-    background-color: #0046e0;
-  }
-}
-.bg-brown:active,
-.bg-bronze:active,
-.bg-accent:active {
-  background-color: #0046e0;
 }

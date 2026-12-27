@@ -386,7 +386,7 @@ export function VelioApp() {
                     onClick={() => go(item.id)}
                     className={cn(
                       "velio-tap flex min-h-14 min-w-16 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 text-[1rem] font-medium text-[#4B5563] active:bg-[#F3F4F6]",
-                      active && "font-bold text-[#0052FF]",
+                      active && "font-bold text-[#111111]",
                     )}
                   >
                     <span className={cn("relative transition-transform duration-300 [transition-timing-function:var(--ease-pop)]", active ? "scale-105" : "scale-100")}>

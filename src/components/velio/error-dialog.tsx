@@ -116,7 +116,7 @@ export function ErrorDialogHost() {
           type="button"
           disabled={busy}
           onClick={onPrimary}
-          className="velio-tap mt-6 h-[3.25rem] w-full rounded-full bg-[#0052FF] text-[1.0625rem] font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-[#0052FF] focus-visible:ring-offset-2 active:scale-[0.98]"
+          className="velio-tap mt-6 h-[3.25rem] w-full rounded-full bg-[#111111] text-[1.0625rem] font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-[#0052FF] focus-visible:ring-offset-2 active:scale-[0.98]"
         >
           {dialog.primaryLabel}
         </button>

@@ -45,13 +45,13 @@ export function CallActionSheet({
           <div className="mt-4 text-center">
             <p className="text-[1.75rem] font-semibold tracking-[-0.03em]">{proxyNumber}</p>
             <p className="mt-1 text-[0.8125rem] text-[#5C534C]">Ditt nummer visas inte.</p>
-            <a href={`tel:${proxyNumber}`} className="mt-4 flex h-[52px] items-center justify-center rounded-[14px] bg-[#0052FF] text-[1rem] font-semibold text-white active:scale-[0.98]">
+            <a href={`tel:${proxyNumber}`} className="mt-4 flex h-[52px] items-center justify-center rounded-[14px] bg-[#1A1A1A] text-[1rem] font-semibold text-white active:scale-[0.98]">
               Öppna telefon
             </a>
           </div>
         ) : (
           <div className="mt-4 space-y-2">
-            <button type="button" onClick={onApp} className="flex h-[52px] w-full items-center justify-center rounded-[14px] bg-[#0052FF] text-[1rem] font-semibold text-white active:scale-[0.98]">
+            <button type="button" onClick={onApp} className="flex h-[52px] w-full items-center justify-center rounded-[14px] bg-[#1A1A1A] text-[1rem] font-semibold text-white active:scale-[0.98]">
               Ring via appen
             </button>
             {masked ? (
@@ -171,7 +171,7 @@ function CallStage({ view }: { view: CallSnapshot }) {
           </RoundButton>
         </div>
       ) : ended ? (
-        <button type="button" onClick={() => callEngine.dismiss()} className="mx-auto h-[52px] w-full max-w-[280px] rounded-[14px] bg-[#0052FF] text-[1rem] font-semibold text-white active:scale-[0.98]">
+        <button type="button" onClick={() => callEngine.dismiss()} className="mx-auto h-[52px] w-full max-w-[280px] rounded-[14px] bg-[#1A1A1A] text-[1rem] font-semibold text-white active:scale-[0.98]">
           Stäng
         </button>
       ) : (

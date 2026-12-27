@@ -239,7 +239,7 @@ export function OnboardSheet() {
         <h2 className="mb-3 text-xl font-semibold">Velio Business</h2>
         <div className="relative overflow-hidden rounded-[1.2rem]">
           <img src={asset("/velio/business.jpg")} alt="" className="h-36 w-full object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-b from-ink/75 to-ink/25" />
+          <div className="absolute inset-0 bg-gradient-to-b from-brown/75 to-brown/25" />
           <div className="absolute inset-x-0 top-0 px-4 pt-3.5 text-white">
             <h3 className="font-serif text-[1.45rem] leading-none">Uppdatera ditt jobb</h3>
             <p className="mt-1.5 max-w-[16rem] text-[1rem] leading-snug">{blurbs[step - 1]}</p>

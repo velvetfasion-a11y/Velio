@@ -132,7 +132,7 @@ function RatingSheet({ task }: { task: RatingTask }) {
                   onClick={() => setTipChoice(choice)}
                   className={cn(
                     "velio-tap min-h-11 rounded-full px-4 text-[1rem] font-semibold",
-                    tipChoice === choice ? "bg-[#0052FF] text-paper" : "border border-line bg-white text-ink",
+                    tipChoice === choice ? "bg-ink text-paper" : "border border-line bg-white text-ink",
                   )}
                 >
                   {choice === 0 ? "Ingen" : choice === "custom" ? "Eget" : choice + " kr"}

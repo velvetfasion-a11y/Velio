@@ -107,7 +107,7 @@ export function JobEditSheet({ job, onClose }: { job: PostedJob; onClose: () => 
                   onClick={() => setSubcategoryId(item.id)}
                   className={cn(
                     "velio-tap rounded-full border px-3 py-1.5 text-[1rem]",
-                    subcategoryId === item.id ? "border-[#0052FF] bg-[#0052FF] text-white" : "border-line bg-paper",
+                    subcategoryId === item.id ? "border-[#111111] bg-[#111111] text-white" : "border-line bg-paper",
                   )}
                 >
                   {item.name}
@@ -193,7 +193,7 @@ export function JobEditSheet({ job, onClose }: { job: PostedJob; onClose: () => 
                         setEstHours("");
                       }
                     }}
-                    className={cn("h-11 rounded-[0.9rem] text-[1rem] font-semibold", priceMode === id ? "bg-[#0052FF] text-white" : "text-ink")}
+                    className={cn("h-11 rounded-[0.9rem] text-[1rem] font-semibold", priceMode === id ? "bg-[#111111] text-white" : "text-ink")}
                   >
                     {label}
                   </button>
@@ -249,7 +249,7 @@ export function JobEditSheet({ job, onClose }: { job: PostedJob; onClose: () => 
               }
               void save();
             }}
-            className="h-12 flex-1 rounded-full bg-[#0052FF] text-[1rem] font-semibold text-white disabled:opacity-50"
+            className="h-12 flex-1 rounded-full bg-[#111111] text-[1rem] font-semibold text-white disabled:opacity-50"
           >
             {busy ? "Sparar…" : "Spara ändringar"}
           </button>

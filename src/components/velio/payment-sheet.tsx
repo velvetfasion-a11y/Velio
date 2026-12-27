@@ -28,7 +28,7 @@ type Phase = "form" | "processing" | "failed" | "success";
 const appearance: Appearance = {
   theme: "stripe",
   variables: {
-    colorPrimary: "#0052FF",
+    colorPrimary: "#6B4226",
     colorBackground: "#ffffff",
     colorText: "#1A1A1A",
     colorDanger: "#9B2C2C",
@@ -38,7 +38,7 @@ const appearance: Appearance = {
   },
   rules: {
     ".Input": { border: "1px solid #E6E1DB", boxShadow: "none" },
-    ".Input:focus": { border: "1px solid #0052FF", boxShadow: "none" },
+    ".Input:focus": { border: "1px solid #6B4226", boxShadow: "none" },
     ".Label": { color: "#1A1A1A", fontWeight: "400" },
   },
 };
@@ -281,7 +281,7 @@ export function PaymentSheet({
           <div className="px-6 py-16 text-center">
             <p className="text-[1.125rem] font-semibold text-[#1A1A1A]">Betalningen behandlas</p>
             <p className="mt-2 text-[1rem] leading-relaxed text-[#4A4038]">Du kan stänga rutan.</p>
-            <button type="button" onClick={onClose} className="mt-6 h-12 rounded-full bg-[#0052FF] px-6 text-[1rem] font-semibold text-white">Stäng</button>
+            <button type="button" onClick={onClose} className="mt-6 h-12 rounded-full bg-[#111111] px-6 text-[1rem] font-semibold text-white">Stäng</button>
           </div>
         ) : !live && picker ? (
           <DemoMethodPicker
@@ -357,7 +357,7 @@ export function PaymentSheet({
                   <button
                     type="button"
                     onClick={payDemo}
-                    className="h-[52px] w-full rounded-[14px] bg-[#0052FF] text-[1rem] font-semibold text-white active:scale-[0.98]"
+                    className="h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold text-white active:scale-[0.98]"
                   >
                     Betala {sek(totalSek)}
                   </button>
@@ -502,7 +502,7 @@ function LiveCheckoutForm({
         <button
           type="submit"
           disabled={!stripe || submitting}
-          className="mt-4 h-[52px] w-full rounded-[14px] bg-[#0052FF] text-[1rem] font-semibold text-white active:scale-[0.98] disabled:opacity-60"
+          className="mt-4 h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold text-white active:scale-[0.98] disabled:opacity-60"
         >
           {submitting ? "Behandlar…" : `Betala ${sek(total)}`}
         </button>
@@ -544,7 +544,7 @@ function DemoMethodPicker({
           >
             <MethodMark method={option} />
             <span className="flex-1 text-[1rem]">{methodLabel[option]}</span>
-            <span className={`size-4 rounded-full border ${method === option ? "border-[#0052FF] bg-[#0052FF]" : "border-[#D5CEC6]"}`} />
+            <span className={`size-4 rounded-full border ${method === option ? "border-[#6B4226] bg-[#6B4226]" : "border-[#D5CEC6]"}`} />
           </button>
         ))}
       </div>
@@ -557,7 +557,7 @@ function DemoMethodPicker({
           }}
         >
           <p className="text-[1rem] text-[#4A4038]">{method === "card" ? "Kortet skrivs in säkert hos Stripe." : "Klarna öppnar sin bekräftelse."}</p>
-          <button type="submit" className="mt-4 h-[52px] w-full rounded-[14px] bg-[#0052FF] text-[1rem] font-semibold text-white active:scale-[0.98]">
+          <button type="submit" className="mt-4 h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold text-white active:scale-[0.98]">
             Betala {sek(total)}
           </button>
         </form>
@@ -681,7 +681,7 @@ function Success({
         </div>
         <p className="mt-3 text-[1rem] leading-snug text-[#1A1A1A]">{isTip ? "Dricks till " + first + "." : "Pengarna går till " + first + " när du godkänt jobbet."}</p>
       </div>
-      <button type="button" onClick={onPdf} className="mt-4 h-[52px] w-full rounded-[14px] bg-[#0052FF] text-[1rem] font-semibold text-white active:scale-[0.98]">
+      <button type="button" onClick={onPdf} className="mt-4 h-[52px] w-full rounded-[14px] bg-[#1A1A1A] text-[1rem] font-semibold text-white active:scale-[0.98]">
         Ladda ner kvitto
       </button>
       {note ? <p className="mt-3 text-center text-[1rem] text-[#4A4038]">{note}</p> : null}

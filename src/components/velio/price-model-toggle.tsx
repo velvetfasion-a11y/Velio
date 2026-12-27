@@ -30,7 +30,7 @@ export function PriceModelToggle({
             onClick={() => onChange(option.id)}
             className={cn(
               "h-7 rounded-full px-2 text-[0.8125rem] leading-none font-semibold whitespace-nowrap transition-colors",
-              on ? "bg-[#0052FF] text-white" : "text-[#6B7280]",
+              on ? "bg-[#111111] text-white" : "text-[#6B7280]",
             )}
           >
             {option.label}

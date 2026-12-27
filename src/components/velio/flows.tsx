@@ -1364,7 +1364,7 @@ function PendingOfferBar({ peerId, peerName }: { peerId: string; peerName: strin
         </div>
       ) : (
         <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
-          <button type="button" disabled={helperPending} onClick={() => openCheckout(offer.id)} className="h-12 rounded-full bg-[#0052FF] text-[1rem] font-semibold text-white disabled:opacity-50">Godkänn och betala</button>
+          <button type="button" disabled={helperPending} onClick={() => openCheckout(offer.id)} className="h-12 rounded-full bg-[#111111] text-[1rem] font-semibold text-white disabled:opacity-50">Godkänn och betala</button>
           <button type="button" onClick={() => setConfirmDecline(true)} className="h-12 rounded-full border border-[#D1D5DB] bg-white px-5 text-[1rem] font-semibold text-[#111111]">Avböj</button>
         </div>
       )}
@@ -1897,11 +1897,11 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
                 return (
                   <div key={stage.label} className="flex min-w-0 flex-1 flex-col items-center">
                     <div className="flex w-full items-center">
-                      <span className={index === 0 ? "h-px flex-1" : cn("h-px flex-1", on ? "bg-[#0052FF]" : "bg-[#ECEEF1]")} />
-                      <span className={cn("grid size-6 shrink-0 place-items-center rounded-full border", on ? "border-[#0052FF] bg-[#0052FF] text-white" : "border-[#ECEEF1] bg-white text-[#5B6168]")}>
+                      <span className={index === 0 ? "h-px flex-1" : cn("h-px flex-1", on ? "bg-[#111111]" : "bg-[#ECEEF1]")} />
+                      <span className={cn("grid size-6 shrink-0 place-items-center rounded-full border", on ? "border-[#111111] bg-[#111111] text-white" : "border-[#ECEEF1] bg-white text-[#5B6168]")}>
                         <Icon className="size-3" />
                       </span>
-                      <span className={index === stages.length - 1 ? "h-px flex-1" : cn("h-px flex-1", index < stageIndex ? "bg-[#0052FF]" : "bg-[#ECEEF1]")} />
+                      <span className={index === stages.length - 1 ? "h-px flex-1" : cn("h-px flex-1", index < stageIndex ? "bg-[#111111]" : "bg-[#ECEEF1]")} />
                     </div>
                     <p className="mt-1 text-center text-[0.8125rem] leading-tight text-[#0B0B0C]">{stage.label}</p>
                   </div>
@@ -1989,7 +1989,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
                         pushLocal({ id: `yes-${Date.now()}`, from: "me", text: `Jag tar uppdraget: ${job?.service ?? ""} ${job?.when ?? ""}.`, time: "21:50" });
                         showToast("Förfrågan godkänd");
                       }}
-                      className="rounded-xl bg-[#0052FF] py-2.5 text-[1rem] font-semibold text-white"
+                      className="rounded-xl bg-[#111111] py-2.5 text-[1rem] font-semibold text-white"
                     >
                       Godkänn
                     </button>
@@ -2008,7 +2008,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
                 <ChatMeta icon={<MapPin className="size-3.5" />}>{message.card.place}</ChatMeta>
                 <div className="mt-2.5 grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => { pushLocal({ id: `no-${Date.now()}`, from: "me", text: "Jag kan tyvärr inte den tiden.", time: "21:50" }); showToast("Förfrågan avböjd"); }} className="rounded-xl border border-[#ECEEF1] py-2.5 text-[1rem] font-semibold">Avböj</button>
-                  <button type="button" onClick={() => { pushLocal({ id: `yes-${Date.now()}`, from: "me", text: `Jag tar den nya tiden: ${message.card && message.card.kind === "reschedule" ? message.card.when : ""}.`, time: "21:50" }); showToast("Ny tid accepterad"); }} className="rounded-xl bg-[#0052FF] py-2.5 text-[1rem] font-semibold text-white">Acceptera</button>
+                  <button type="button" onClick={() => { pushLocal({ id: `yes-${Date.now()}`, from: "me", text: `Jag tar den nya tiden: ${message.card && message.card.kind === "reschedule" ? message.card.when : ""}.`, time: "21:50" }); showToast("Ny tid accepterad"); }} className="rounded-xl bg-[#111111] py-2.5 text-[1rem] font-semibold text-white">Acceptera</button>
                 </div>
               </CardShell>
             ) : (
@@ -2458,7 +2458,7 @@ function FinalPriceCard({
   return (
     <div data-testid="final-price-panel" className="rounded-2xl border border-[#ECEEF1] bg-white px-3 py-2.5 shadow-sm">
       <div className="flex items-center gap-2">
-        <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#0052FF] text-white"><Coins className="size-3.5" /></span>
+        <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#111111] text-white"><Coins className="size-3.5" /></span>
         <span className="shrink-0 text-[1rem] leading-tight font-semibold">Slutpris</span>
         <span className="min-w-0 flex-1 truncate text-[0.8125rem] leading-tight text-[#5B6168]">{service}</span>
       </div>
@@ -2491,7 +2491,7 @@ function FinalPriceCard({
       <p className="mt-1.5 text-[0.8125rem] text-[#6B7280]">
         {amount > 0 ? `Kunden betalar ${sek(customer.total)} inkl. serviceavgift ${sek(customer.fee)}` : "Plus serviceavgift."}
       </p>
-      <button type="button" onClick={onSend} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#0052FF] py-2.5 text-[1rem] font-semibold text-white active:opacity-90">
+      <button type="button" onClick={onSend} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#111111] py-2.5 text-[1rem] font-semibold text-white active:opacity-90">
         <Send className="size-4" /> Skicka pris till kund
       </button>
     </div>
@@ -2525,7 +2525,7 @@ function WorkerAction({ icon: Icon, label, active, primary, busy, onClick }: { i
       disabled={busy}
       className={cn(
         "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[0.8125rem] font-semibold whitespace-nowrap transition-colors disabled:opacity-60",
-        primary ? "border-[#0052FF] bg-[#0052FF] text-white" : "border-[#ECEEF1] bg-white text-[#0B0B0C] active:bg-[#F3F4F6]",
+        primary ? "border-[#111111] bg-[#111111] text-white" : "border-[#ECEEF1] bg-white text-[#0B0B0C] active:bg-[#F3F4F6]",
       )}
     >
       <Icon className="size-4 shrink-0" strokeWidth={2} />
@@ -2617,7 +2617,7 @@ function ChatCardView({
           onClick={action.onClick}
           className={cn(
             "mt-2.5 w-full rounded-xl py-2.5 text-[1rem] font-semibold",
-            card.kind === "done" ? "bg-[#0052FF] text-white active:opacity-90" : "border border-[#ECEEF1] bg-white text-[#0B0B0C] active:bg-[#F3F4F6]",
+            card.kind === "done" ? "bg-[#111111] text-white active:opacity-90" : "border border-[#ECEEF1] bg-white text-[#0B0B0C] active:bg-[#F3F4F6]",
           )}
         >
           {action.label}
@@ -2940,7 +2940,7 @@ export function BookSheet() {
                   <button
                     type="button"
                     onClick={() => choose({ key: "other", label: "Annan adress", line: otherPicked.label })}
-                    className="mt-3 h-11 w-full rounded-full bg-[#0052FF] text-[1rem] font-semibold text-white"
+                    className="mt-3 h-11 w-full rounded-full bg-ink text-[1rem] font-semibold text-white"
                   >
                     Använd den här adressen
                   </button>
@@ -3107,7 +3107,7 @@ export function ReceiptSheet() {
     <FullScreen title="Kvitto" onBack={closeSheet}>
       <div className="space-y-3 bg-soft px-5 pt-5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
         <div className="rounded-[1.4rem] border border-line bg-paper px-5 py-5">
-          <p className="font-serif text-[1.6rem] tracking-[0.22em] text-ink">VELIO</p>
+          <p className="font-serif text-[1.6rem] tracking-[0.22em] text-brown">VELIO</p>
           <p className="mt-4 text-[0.8125rem] font-semibold tracking-wide text-muted">KVITTO</p>
           <div className="mt-3 space-y-2 text-[1rem]">
             <p className="flex justify-between"><span className="text-muted">Nummer</span><span>{booking.id.slice(0, 8).toUpperCase()}</span></p>
@@ -3212,7 +3212,7 @@ export function TrackSheet() {
                     onClick={() => setTip(amount)}
                     className={
                       tip === amount
-                        ? "rounded-full bg-[#0052FF] px-3 py-2 text-[1rem] font-semibold text-paper"
+                        ? "rounded-full bg-ink px-3 py-2 text-[1rem] font-semibold text-paper"
                         : "rounded-full bg-soft px-3 py-2 text-[1rem] font-semibold"
                     }
                   >
@@ -3311,7 +3311,7 @@ export function LocationSheet() {
           <div className="border-t border-line px-4 pt-3 pb-4">
             <AddressSearch hideLocate placeholder="Skriv gata och ort" picked={typedHit} onPick={setTypedHit} onClear={() => setTypedHit(null)} />
             {typedHit ? (
-              <button type="button" onClick={useTypedAddress} className="mt-3 h-11 w-full rounded-full bg-[#0052FF] text-[1rem] font-semibold text-white">
+              <button type="button" onClick={useTypedAddress} className="mt-3 h-11 w-full rounded-full bg-ink text-[1rem] font-semibold text-white">
                 Använd den här adressen
               </button>
             ) : null}

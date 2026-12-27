@@ -150,7 +150,7 @@ export function ServiceScreen() {
               onClick={() => setSubId(subId === item.id ? null : item.id)}
               className={cn(
                 "velio-tap h-10 shrink-0 rounded-full border px-4 text-[1rem] font-semibold whitespace-nowrap transition-colors duration-200",
-                subId === item.id ? "border-[#0052FF] bg-[#0052FF] text-white shadow-[0_6px_16px_rgba(17,17,17,0.2)]" : "border-[#ECEEF1] bg-white text-[#111111]",
+                subId === item.id ? "border-[#111111] bg-[#111111] text-white shadow-[0_6px_16px_rgba(17,17,17,0.2)]" : "border-[#ECEEF1] bg-white text-[#111111]",
               )}
             >
               {item.name}
@@ -174,7 +174,7 @@ export function ServiceScreen() {
               onClick={() => setSellerFilter(item.id)}
               className={cn(
                 "velio-tap rounded-full px-3 py-1.5 text-[0.8125rem] font-semibold transition-colors duration-200",
-                sellerFilter === item.id ? "bg-[#0052FF] text-white" : "text-[#4B5563]",
+                sellerFilter === item.id ? "bg-[#111111] text-white" : "text-[#4B5563]",
               )}
             >
               {item.label}
@@ -190,7 +190,7 @@ export function ServiceScreen() {
                 onClick={() => setMapMode(false)}
                 className={cn(
                   "velio-tap flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[1rem] font-bold text-[#6B7280] transition-colors duration-200",
-                  !mapMode && "bg-[#0052FF] text-white",
+                  !mapMode && "bg-[#111111] text-white",
                 )}
               >
                 <List className="size-4" /> Lista
@@ -203,7 +203,7 @@ export function ServiceScreen() {
                 }}
                 className={cn(
                   "velio-tap flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[1rem] font-bold text-[#6B7280] transition-colors duration-200",
-                  mapMode && "bg-[#0052FF] text-white",
+                  mapMode && "bg-[#111111] text-white",
                 )}
               >
                 <MapPin className="size-4" /> Karta
@@ -239,7 +239,7 @@ export function ServiceScreen() {
             onClick={() => setMenu(menu === "tags" ? null : "tags")}
             className={cn(
               "velio-tap flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-[#ECEEF1] bg-white px-4 text-[1rem] font-semibold text-[#111111] transition-colors duration-200",
-              tag && "border-[#0052FF] bg-[#0052FF] text-white",
+              tag && "border-[#111111] bg-[#111111] text-white",
             )}
           >
             <SlidersHorizontal className="size-4" />
@@ -418,7 +418,7 @@ export function ServiceScreen() {
                   <button
                     type="button"
                     onClick={() => setSheet("job")}
-                    className="mt-3 h-12 w-full rounded-full bg-[#0052FF] px-4 text-[1rem] font-semibold text-paper"
+                    className="mt-3 h-12 w-full rounded-full bg-ink px-4 text-[1rem] font-semibold text-paper"
                   >
                     Lägg upp ett uppdrag
                   </button>
@@ -437,7 +437,7 @@ export function ServiceScreen() {
                   <button
                     type="button"
                     onClick={() => setSheet("job")}
-                    className="velio-tap mt-4 h-12 w-full rounded-full bg-[#0052FF] text-[1rem] font-bold text-white"
+                    className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[1rem] font-bold text-white"
                   >
                     Lägg upp ett uppdrag
                   </button>
@@ -672,7 +672,7 @@ function DateTimeCard({
           setCalendar(false);
           onConfirm();
         }}
-        className="velio-tap mt-4 h-12 w-full rounded-full bg-[#0052FF] text-[1rem] font-bold text-white"
+        className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[1rem] font-bold text-white"
       >
         Bekräfta
       </button>
@@ -782,7 +782,7 @@ function Chip({
       aria-pressed={on}
       className={cn(
         "velio-tap flex h-10 max-w-[46%] shrink-0 items-center gap-1.5 rounded-full border border-[#ECEEF1] bg-white px-3.5 text-[1rem] font-semibold text-[#111111] transition-colors duration-200",
-        on && "border-[#0052FF] bg-[#0052FF] text-white",
+        on && "border-[#111111] bg-[#111111] text-white",
         className,
       )}
     >

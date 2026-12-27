@@ -112,7 +112,7 @@ export function GetPaidCard() {
         appearance: {
           overlays: "dialog",
           variables: {
-            colorPrimary: "#0052FF",
+            colorPrimary: "#6B4226",
             colorText: "#1A1A1A",
             buttonBorderRadius: "999px",
             fontFamily: "Inter, -apple-system, sans-serif",
@@ -199,7 +199,7 @@ export function GetPaidCard() {
               type="button"
               disabled={busy}
               onClick={() => void openHosted()}
-              className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#0052FF] text-[1rem] font-semibold text-white disabled:opacity-60"
+              className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#6B4226] text-[1rem] font-semibold text-white disabled:opacity-60"
             >
               <Wallet className="size-4" />
               {busy ? "Öppnar…" : "Komplettera på den säkra sidan"}
@@ -213,7 +213,7 @@ export function GetPaidCard() {
             type="button"
             disabled={busy}
             onClick={() => void start()}
-            className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#0052FF] text-[1rem] font-semibold text-white disabled:opacity-60"
+            className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#6B4226] text-[1rem] font-semibold text-white disabled:opacity-60"
           >
             <Wallet className="size-4" />
             {busy

@@ -37,7 +37,7 @@ export function PublicHeader({ wide = false }: { wide?: boolean }) {
           <a href={appHref()} className="web-only ml-2 hidden min-h-11 items-center px-3 text-[1rem] text-muted underline underline-offset-4 xl:inline-flex">
             Boka på webben
           </a>
-          <a href={downloadHref()} className="web-only ml-1 hidden min-h-11 items-center rounded-full bg-[#0052FF] px-5 text-[1rem] font-semibold text-white hover:bg-[#0046E0] md:inline-flex">
+          <a href={downloadHref()} className="web-only ml-1 hidden min-h-11 items-center rounded-full bg-ink px-5 text-[1rem] font-semibold text-white md:inline-flex">
             Ladda ner appen
           </a>
         </nav>

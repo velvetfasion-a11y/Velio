@@ -129,7 +129,7 @@ function CompletedJobsChart({ jobs, workerId, now }: { jobs: readonly PostedJob[
               onClick={() => switchRange(id)}
               className={cn(
                 "velio-tap h-7 rounded-full px-3 text-[12px] font-semibold transition-colors duration-200",
-                range === id ? "bg-[#0052FF] text-white shadow-[0_1px_3px_rgba(17,17,17,0.18)]" : "text-[#5B6168]",
+                range === id ? "bg-[#111111] text-white shadow-[0_1px_3px_rgba(17,17,17,0.18)]" : "text-[#5B6168]",
               )}
             >
               {label}
@@ -605,7 +605,7 @@ export function BusinessHome() {
                       onClick={() => setSelectedDay(index)}
                       className={cn(
                         "velio-tap relative flex flex-col items-center rounded-2xl py-2 transition-colors duration-200",
-                        active ? "bg-[#0052FF] text-white shadow-[0_6px_16px_rgba(17,17,17,0.18)]" : "text-[#111111] hover:bg-[#F3F4F6]",
+                        active ? "bg-[#111111] text-white shadow-[0_6px_16px_rgba(17,17,17,0.18)]" : "text-[#111111] hover:bg-[#F3F4F6]",
                       )}
                     >
                       <span className={cn("text-[0.8125rem] font-semibold", active ? "text-white/70" : "text-[#6B7280]")}>{dayLabels[weekdayIndex(date)]}</span>
@@ -661,7 +661,7 @@ export function BusinessHome() {
                 setOffersOpen(true);
               }}
               style={{ ["--stagger" as string]: 5 }}
-              className="velio-card-in velio-tap velio-nudge-parent mt-6 flex h-14 w-full items-center gap-3 rounded-full bg-[#0052FF] pr-2 pl-5 text-left text-white shadow-[0_10px_24px_rgba(17,17,17,0.18)] lg:mt-0"
+              className="velio-card-in velio-tap velio-nudge-parent mt-6 flex h-14 w-full items-center gap-3 rounded-full bg-[#111111] pr-2 pl-5 text-left text-white shadow-[0_10px_24px_rgba(17,17,17,0.18)] lg:mt-0"
             >
               <span className="min-w-0 flex-1 text-[1rem] font-bold">Se nya uppdrag</span>
               {newCount > 0 ? (
@@ -699,7 +699,7 @@ export function BusinessHome() {
                       setMapFocus(null);
                       setOffersOpen(true);
                     }}
-                    className="velio-tap absolute right-3 bottom-3 z-[500] inline-flex h-10 items-center gap-1.5 rounded-full bg-[#0052FF] px-4 text-[0.8125rem] font-bold text-white shadow-[0_8px_20px_rgba(0,0,0,0.25)]"
+                    className="velio-tap absolute right-3 bottom-3 z-[500] inline-flex h-10 items-center gap-1.5 rounded-full bg-[#111111] px-4 text-[0.8125rem] font-bold text-white shadow-[0_8px_20px_rgba(0,0,0,0.25)]"
                   >
                     <MapIcon className="size-4" /> Öppna karta
                   </button>
@@ -727,7 +727,7 @@ export function BusinessHome() {
                 <div className="velio-card-in rounded-[1.5rem] bg-[#F7F8FA] px-5 py-7 text-center">
                   <p className="text-[1.0625rem] font-extrabold">Du är offline</p>
                   <p className="mx-auto mt-1 max-w-[18rem] text-[1rem] leading-relaxed text-[#4B5563]">Gå online för att se nya uppdrag.</p>
-                  <button type="button" disabled={onlineBusy} onClick={() => setOpen(true)} className="velio-tap mt-4 h-12 w-full rounded-full bg-[#0052FF] text-[1rem] font-bold text-white">
+                  <button type="button" disabled={onlineBusy} onClick={() => setOpen(true)} className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[1rem] font-bold text-white">
                     Gå online
                   </button>
                 </div>
@@ -744,7 +744,7 @@ export function BusinessHome() {
                     <>
                       <p className="text-[1.0625rem] font-extrabold">Publicera ditt yrke</p>
                       <p className="mx-auto mt-1 max-w-[17rem] text-[1rem] leading-relaxed text-[#6B7280]">Välj vad du gör, så dyker jobb upp här.</p>
-                      <button type="button" onClick={() => setSheet("onboard")} className="velio-tap mt-4 h-12 w-full rounded-full bg-[#0052FF] text-[1rem] font-bold text-white">
+                      <button type="button" onClick={() => setSheet("onboard")} className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[1rem] font-bold text-white">
                         Kom igång
                       </button>
                     </>
@@ -752,7 +752,7 @@ export function BusinessHome() {
                     <>
                       <p className="text-[1.0625rem] font-extrabold">Inga nya uppdrag just nu</p>
                       <p className="mx-auto mt-1 max-w-[17rem] text-[1rem] leading-relaxed text-[#6B7280]">Håll dig online — nya jobb inom {tradeNames.join(", ")} syns här så fort de postas.</p>
-                      <button type="button" onClick={() => now && setEditing(true)} className="velio-tap mt-4 h-12 w-full rounded-full bg-[#0052FF] text-[1rem] font-bold text-white">
+                      <button type="button" onClick={() => now && setEditing(true)} className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[1rem] font-bold text-white">
                         Ställ in jobbtider
                       </button>
                       {canFilterDistance ? (
@@ -813,7 +813,7 @@ function JobFeedCard({ job, index, onOpen }: { job: PostedJob; index: number; on
           <button type="button" onClick={onOpen} className="velio-tap h-12 rounded-full border border-[#E5E7EB] bg-white text-[1rem] font-bold text-[#111111]">
             Visa
           </button>
-          <button type="button" onClick={onOpen} className="velio-tap h-12 rounded-full bg-[#0052FF] text-[1rem] font-bold text-white">
+          <button type="button" onClick={onOpen} className="velio-tap h-12 rounded-full bg-[#111111] text-[1rem] font-bold text-white">
             {jobOfferAmount(job) > 0 ? "Ta uppdrag" : "Skicka offert"}
           </button>
         </div>
@@ -889,7 +889,7 @@ function OffersPage({
   const pill = (active: boolean) =>
     cn(
       "velio-tap h-10 shrink-0 rounded-full px-4 text-[1rem] font-bold whitespace-nowrap transition-colors duration-200",
-      active ? "bg-[#0052FF] text-white shadow-[0_6px_16px_rgba(17,17,17,0.22)]" : "bg-white text-[#111111] shadow-[0_2px_8px_rgba(17,17,17,0.10)]",
+      active ? "bg-[#111111] text-white shadow-[0_6px_16px_rgba(17,17,17,0.22)]" : "bg-white text-[#111111] shadow-[0_2px_8px_rgba(17,17,17,0.10)]",
     );
 
   return (
@@ -903,25 +903,25 @@ function OffersPage({
           {areaChip ? <div className="mt-2.5 flex">{areaChip}</div> : null}
         </div>
         <div className="flex shrink-0 items-center gap-1 rounded-full bg-[#F3F4F6] p-1" role="tablist" aria-label="Visa som">
-          <button type="button" role="tab" aria-selected={view === "map"} onClick={() => setView("map")} className={cn("velio-tap inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[0.8125rem] font-bold transition-colors duration-200", view === "map" ? "bg-[#0052FF] text-white" : "text-[#6B7280]")}>
+          <button type="button" role="tab" aria-selected={view === "map"} onClick={() => setView("map")} className={cn("velio-tap inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[0.8125rem] font-bold transition-colors duration-200", view === "map" ? "bg-[#111111] text-white" : "text-[#6B7280]")}>
             <MapIcon className="size-4" /> Karta
           </button>
-          <button type="button" role="tab" aria-selected={view === "list"} onClick={() => { setView("list"); setPicked(null); }} className={cn("velio-tap inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[0.8125rem] font-bold transition-colors duration-200", view === "list" ? "bg-[#0052FF] text-white" : "text-[#6B7280]")}>
+          <button type="button" role="tab" aria-selected={view === "list"} onClick={() => { setView("list"); setPicked(null); }} className={cn("velio-tap inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[0.8125rem] font-bold transition-colors duration-200", view === "list" ? "bg-[#111111] text-white" : "text-[#6B7280]")}>
             <List className="size-4" /> Lista
           </button>
         </div>
       </div>
 
       <div style={{ ["--stagger" as string]: 1 }} className="velio-card-in mt-5 flex items-center gap-1 rounded-full bg-[#F3F4F6] p-1 text-[1rem]">
-        <button type="button" onClick={() => setTab("new")} className={cn("velio-tap transition-colors duration-200 flex flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-2.5 font-semibold", tab === "new" ? "bg-[#0052FF] text-white" : "text-[#4B5563]")}>
+        <button type="button" onClick={() => setTab("new")} className={cn("velio-tap transition-colors duration-200 flex flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-2.5 font-semibold", tab === "new" ? "bg-[#111111] text-white" : "text-[#4B5563]")}>
           Nya uppdrag
           <span className={cn("grid min-w-5 place-items-center rounded-full px-1.5 text-[0.8125rem] font-bold", tab === "new" ? "bg-[#0052FF] text-white" : "bg-white text-[#111111]")}>{fresh.length}</span>
         </button>
-        <button type="button" onClick={() => setTab("active")} className={cn("velio-tap transition-colors duration-200 flex flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-2.5 font-semibold", tab === "active" ? "bg-[#0052FF] text-white" : "text-[#4B5563]")}>
+        <button type="button" onClick={() => setTab("active")} className={cn("velio-tap transition-colors duration-200 flex flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-2.5 font-semibold", tab === "active" ? "bg-[#111111] text-white" : "text-[#4B5563]")}>
           Pågående
           <span className={cn("grid min-w-5 place-items-center rounded-full px-1.5 text-[0.8125rem] font-bold", tab === "active" ? "bg-white text-[#111111]" : "bg-white text-[#111111]")}>{active.length}</span>
         </button>
-        <button type="button" onClick={() => setTab("done")} className={cn("velio-tap transition-colors duration-200 flex-1 rounded-full px-2 py-2.5 font-semibold", tab === "done" ? "bg-[#0052FF] text-white" : "text-[#4B5563]")}>
+        <button type="button" onClick={() => setTab("done")} className={cn("velio-tap transition-colors duration-200 flex-1 rounded-full px-2 py-2.5 font-semibold", tab === "done" ? "bg-[#111111] text-white" : "text-[#4B5563]")}>
           Avslutade
         </button>
       </div>
@@ -974,22 +974,22 @@ function OffersPage({
                       <p className="mb-2 text-[1rem] leading-snug text-[#374151]">Ta bort uppdraget?</p>
                       <div className="grid grid-cols-2 gap-2.5">
                         <button type="button" onClick={() => setConfirmDelete(false)} className="velio-tap h-12 rounded-full border border-[#E5E7EB] bg-white text-[1rem] font-bold text-[#111111]">Avbryt</button>
-                        <button type="button" onClick={() => { onDeleteOwn(preview.id); setPicked(null); setConfirmDelete(false); }} className="velio-tap h-12 rounded-full bg-[#0052FF] text-[1rem] font-bold text-white">Ta bort</button>
+                        <button type="button" onClick={() => { onDeleteOwn(preview.id); setPicked(null); setConfirmDelete(false); }} className="velio-tap h-12 rounded-full bg-[#111111] text-[1rem] font-bold text-white">Ta bort</button>
                       </div>
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 gap-2.5">
                       <button type="button" onClick={onManageOwn} className="velio-tap h-12 rounded-full border border-[#E5E7EB] bg-white text-[1rem] font-bold text-[#111111]">Hantera</button>
-                      <button type="button" onClick={() => setConfirmDelete(true)} className="velio-tap h-12 rounded-full bg-[#0052FF] text-[1rem] font-bold text-white">Ta bort uppdrag</button>
+                      <button type="button" onClick={() => setConfirmDelete(true)} className="velio-tap h-12 rounded-full bg-[#111111] text-[1rem] font-bold text-white">Ta bort uppdrag</button>
                     </div>
                   )
                 ) : (
                   <div className="grid grid-cols-[1fr_1.6fr] gap-2.5">
                     <button type="button" onClick={() => setConfirm(preview)} className="velio-tap h-12 rounded-full border border-[#E5E7EB] bg-white text-[1rem] font-bold text-[#111111]">Visa</button>
                     {tab === "new" ? (
-                      <button type="button" onClick={() => setConfirm(preview)} className="velio-tap h-12 rounded-full bg-[#0052FF] text-[1rem] font-bold text-white">{Number(preview.amount) > 0 ? "Ta uppdrag" : "Skicka offert"}</button>
+                      <button type="button" onClick={() => setConfirm(preview)} className="velio-tap h-12 rounded-full bg-[#111111] text-[1rem] font-bold text-white">{Number(preview.amount) > 0 ? "Ta uppdrag" : "Skicka offert"}</button>
                     ) : (
-                      <button type="button" onClick={() => setPicked(null)} className="velio-tap h-12 rounded-full bg-[#0052FF] text-[1rem] font-bold text-white">Stäng</button>
+                      <button type="button" onClick={() => setPicked(null)} className="velio-tap h-12 rounded-full bg-[#111111] text-[1rem] font-bold text-white">Stäng</button>
                     )}
                   </div>
                 )}
@@ -1036,7 +1036,7 @@ function OffersPage({
               {tab === "new" ? (
                 <div className="mt-4 grid grid-cols-[1fr_2fr] gap-2.5">
                   <button type="button" onClick={() => onDecline(job.id)} className="velio-tap h-12 rounded-full border border-[#E5E7EB] bg-white text-[1rem] font-bold text-[#111111]">Dölj</button>
-                  <button type="button" onClick={() => setConfirm(job)} className="velio-tap h-12 rounded-full bg-[#0052FF] text-[1rem] font-bold text-white">{Number(job.amount) > 0 ? "Visa och ta uppdrag" : "Visa och skicka offert"}</button>
+                  <button type="button" onClick={() => setConfirm(job)} className="velio-tap h-12 rounded-full bg-[#111111] text-[1rem] font-bold text-white">{Number(job.amount) > 0 ? "Visa och ta uppdrag" : "Visa och skicka offert"}</button>
                 </div>
               ) : null}
             </div>
@@ -1113,7 +1113,7 @@ function JobSheet({ job, canAct, onClose, onTake }: { job: Offer; canAct: boolea
               Du får ett meddelande när kunden godkänt jobbet.
             </p>
             {error ? <p role="alert" className="mt-3 text-[1rem] font-semibold text-[#B91C1C]">{error}</p> : null}
-            <button type="button" onClick={() => void send()} disabled={busy} className="velio-tap mt-4 h-14 w-full rounded-full bg-[#0052FF] text-[1.0625rem] font-bold text-white disabled:opacity-70">
+            <button type="button" onClick={() => void send()} disabled={busy} className="velio-tap mt-4 h-14 w-full rounded-full bg-[#111111] text-[1.0625rem] font-bold text-white disabled:opacity-70">
               {busy ? "Skickar…" : needsPrice ? "Skicka offert" : "Ta uppdrag"}
             </button>
           </>
