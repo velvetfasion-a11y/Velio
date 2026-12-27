@@ -328,7 +328,7 @@ export function VelioApp() {
   if (!ready) {
     return (
       <div key="boot" className="flex min-h-dvh items-center justify-center bg-stage">
-        <div className="font-serif text-2xl tracking-[0.28em] text-paper/80">VELIO</div>
+        <div className="font-serif text-2xl tracking-[0.28em] text-ink">VELIO</div>
         <span className="sr-only" role="status">Laddar VELIO…</span>
       </div>
     );
