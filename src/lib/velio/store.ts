@@ -1,6 +1,6 @@
 import type { YouthApprovalStatus } from "@/lib/velio/youth";
 import { routeToast } from "@/lib/velio/error-dialog";
-import { readBootContext, shouldResumePlace } from "@/lib/velio/startup-nav";
+import { bootAccountMode, readBootContext, shouldResumePlace } from "@/lib/velio/startup-nav";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import {
@@ -37,7 +37,7 @@ import { chatDtoToMsg, previewMessageText, resolveTakeRequestStatuses } from "@/
 import { isStaticHost, localSetAccountMode } from "@/lib/velio/local-auth";
 import { bookingMessage } from "@/lib/velio/booking-message";
 import { lastSection } from "@/lib/velio/threads";
-import { isCloudActive, setPreferCustomer } from "@/lib/firebase/session";
+import { isCloudActive, prefersCustomer, setPreferCustomer } from "@/lib/firebase/session";
 import { emptyWallet, type WalletState } from "@/lib/velio/wallet";
 import { isPersonnummerShaped, type CompanyFormId } from "@/lib/velio/company";
 import { hasLiveIdentity, liveIdentityPublishToast } from "@/lib/velio/identity-label";
@@ -1171,9 +1171,11 @@ export const useVelio = create<VelioState>()(
         const keepPlace = Boolean(opts?.keepPlace);
         const own = ownBusiness({ accountId: me.account.id, directory: get().directory, loggedIn: true });
         const accountMode =
-          own || get().accountMode === "business" || me.account.accountMode === "business"
+          !prefersCustomer() && (own || get().accountMode === "business" || me.account.accountMode === "business")
             ? "business"
-            : me.account.accountMode;
+            : prefersCustomer()
+              ? get().accountMode
+              : me.account.accountMode;
         // Always keep local threads so Meddelanden doesn't wipe chats on login/sync.
         const mapped = applyConversations(me.conversations, get().chats, get().peers);
         set({
@@ -2763,6 +2765,10 @@ export const useVelio = create<VelioState>()(
         const boot = readBootContext();
         const place = boot.place;
         const restoreView = Boolean(place) && shouldResumePlace(boot);
+        // "Home" is the regular customer Hem: unless a valid recent resume keeps arbetsläget, start as customer,
+        // and tell the directory sync not to push a worker profile back into arbetsläget during this session.
+        const accountMode: "customer" | "business" = bootAccountMode(boot);
+        setPreferCustomer(accountMode === "customer");
         let screen: Screen = restoreView && place && isScreen(place.screen) ? place.screen : "home";
         if (screen === "service" && !(place?.serviceId ?? serviceId)) screen = "home";
         if (screen === "checkout") screen = "posted";
@@ -2784,6 +2790,7 @@ export const useVelio = create<VelioState>()(
           screen,
           navStack,
           sheet,
+          accountMode,
           serviceId,
           providerId,
           mapMode: restoreView && screen === "service" ? Boolean(place?.mapMode ?? saved.mapMode) : false,

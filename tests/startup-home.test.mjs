@@ -8,7 +8,10 @@ import {
   isWorkPlace,
   parseLastPlace,
   shouldResumePlace,
+  bootAccountMode,
+  snapshotPlace,
   RESUME_WINDOW_MS,
+  LAST_PLACE_VERSION,
 } from "../src/lib/velio/startup-nav.ts";
 
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
@@ -26,6 +29,7 @@ const place = (over = {}) => ({
   providerId: null,
   mapMode: false,
   at: now - 60_000,
+  v: LAST_PLACE_VERSION,
   ...over,
 });
 const boot = (over = {}) => ({ reload: false, paymentReturn: false, sameSession: false, place: place(), now, ...over });
@@ -60,7 +64,8 @@ test("reopen: closed on another screen -> front page", () => {
 test("reopen: after the 30 minute window -> front page, unless the same tab session is still alive", () => {
   const old = place({ screen: "inbox", at: now - RESUME_WINDOW_MS - 1 });
   assert.equal(shouldResumePlace(boot({ place: old })), false);
-  assert.equal(shouldResumePlace(boot({ place: old, sameSession: true })), true);
+  // VUD-17: the same tab session no longer extends the 30 minute window.
+  assert.equal(shouldResumePlace(boot({ place: old, sameSession: true })), false);
   assert.equal(shouldResumePlace(boot({ place: place({ screen: "inbox", at: now - RESUME_WINDOW_MS + 1000 }) })), true);
 });
 
@@ -115,4 +120,60 @@ test("deep links and push taps still open their target after boot", () => {
   assert.match(app, /if \(deepLink\) useVelio\.getState\(\)\.openService\(deepLink\);/);
   assert.match(app, /if \(connectReturn && useVelio\.getState\(\)\.loggedIn\) useVelio\.getState\(\)\.go\("business"\);/);
   assert.match(store, /if \(data\.peer && get\(\)\.accountId === user\.uid\) get\(\)\.openThread\(data\.peer\);/);
+});
+
+const MIN = 60_000;
+
+test("VUD-17 refresh while in arbetslaget -> customer Hem", () => {
+  const ctx = boot({ reload: true, sameSession: true, place: place({ accountMode: "business", screen: "home" }) });
+  assert.equal(shouldResumePlace(ctx), false);
+  assert.equal(bootAccountMode(ctx), "customer");
+  assert.match(merge, /const accountMode: "customer" \| "business" = bootAccountMode\(boot\);/);
+  assert.match(merge, /sheet,\n\s+accountMode,/);
+});
+
+test("VUD-17 cold open with persisted business and no recent snapshot -> customer Hem", () => {
+  assert.equal(bootAccountMode(boot({ place: null })), "customer");
+  // Snapshot older than 30 minutes.
+  assert.equal(bootAccountMode(boot({ place: place({ accountMode: "business", at: now - 31 * MIN }) })), "customer");
+  // Old snapshot saved by the previous build (no version), e.g. first open after a TestFlight update.
+  const legacy = place({ accountMode: "business", at: now - 2 * MIN });
+  delete legacy.v;
+  assert.equal(shouldResumePlace(boot({ place: legacy, sameSession: true })), false);
+  assert.equal(bootAccountMode(boot({ place: legacy, sameSession: true })), "customer");
+  // Closed on a customer screen other than Meddelanden / work.
+  assert.equal(bootAccountMode(boot({ place: place({ accountMode: "customer", screen: "settings" }) })), "customer");
+});
+
+test("VUD-17 reopen 2 minutes after closing in arbetslaget or Meddelanden -> keep that place", () => {
+  const work = boot({ place: place({ accountMode: "business", screen: "home", at: now - 2 * MIN }) });
+  assert.equal(shouldResumePlace(work), true);
+  assert.equal(bootAccountMode(work), "business");
+  const inboxWork = boot({ place: place({ accountMode: "business", screen: "inbox", at: now - 2 * MIN }) });
+  assert.equal(bootAccountMode(inboxWork), "business");
+  const inbox = boot({ place: place({ accountMode: "customer", screen: "inbox", at: now - 2 * MIN }) });
+  assert.equal(shouldResumePlace(inbox), true);
+  assert.equal(bootAccountMode(inbox), "customer");
+  const chat = boot({ place: place({ accountMode: "customer", screen: "home", sheet: "chat", providerId: "p1", at: now - 2 * MIN }) });
+  assert.equal(shouldResumePlace(chat), true);
+});
+
+test("VUD-17 reopen 2 minutes after closing on profile (customer) -> customer Hem", () => {
+  const ctx = boot({ place: place({ accountMode: "customer", screen: "profile", at: now - 2 * MIN }) });
+  assert.equal(shouldResumePlace(ctx), false);
+  assert.equal(bootAccountMode(ctx), "customer");
+});
+
+test("VUD-17 saved places carry the startup version, and boot tells the directory sync to respect customer Hem", () => {
+  const snap = snapshotPlace({ screen: "home", sheet: null, navStack: [], accountMode: "business", serviceId: null, providerId: null, mapMode: false }, now);
+  assert.equal(snap.v, LAST_PLACE_VERSION);
+  assert.equal(parseLastPlace(JSON.stringify(snap))?.v, LAST_PLACE_VERSION);
+  assert.match(merge, /setPreferCustomer\(accountMode === "customer"\);/);
+  assert.match(store, /!prefersCustomer\(\) && \(own \|\| get\(\)\.accountMode === "business"/);
+});
+
+test("VUD-17 Stripe redirect return still keeps the place the customer paid from", () => {
+  const legacy = place({ accountMode: "business", screen: "history", sheet: "pay" });
+  delete legacy.v;
+  assert.equal(bootAccountMode(boot({ paymentReturn: true, place: legacy })), "business");
 });
