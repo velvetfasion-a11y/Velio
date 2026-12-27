@@ -1,8 +1,9 @@
-import { useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 import { ArrowLeft, Building2, Camera, Lock, Pencil, Plus, ShieldCheck, Star, UserRound } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { initialsOf, publicDisplayName, ratingLabel } from "@/lib/velio/data";
 import { useVelio } from "@/lib/velio/store";
+import { AvatarCropModal } from "@/components/velio/avatar-crop-modal";
 
 export function Btn({
   variant = "primary",
@@ -60,38 +61,12 @@ export function Avatar({ text, large = false }: { text: string; large?: boolean 
   );
 }
 
-function readAvatarFile(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(reader.error);
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const max = 480;
-        const scale = Math.min(1, max / Math.max(img.width, img.height));
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve(String(reader.result));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.82));
-      };
-      img.onerror = () => reject(new Error("Bilden kunde inte läsas"));
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
 export function ProfilePhoto({ large = false, prompt = false }: { large?: boolean; prompt?: boolean }) {
   const profile = useVelio((state) => state.profile);
   const setAvatar = useVelio((state) => state.setAvatar);
-  const showToast = useVelio((state) => state.showToast);
   const inputRef = useRef<HTMLInputElement>(null);
+  // The picked file waits here until the cropper saves or cancels.
+  const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
   const initials = initialsOf(publicDisplayName(profile.name) || "V") || "V";
   const hasPhoto = Boolean(profile.avatar);
 
@@ -121,13 +96,23 @@ export function ProfilePhoto({ large = false, prompt = false }: { large?: boolea
           const file = event.target.files?.[0];
           event.target.value = "";
           if (!file) return;
-          void readAvatarFile(file)
-            .then((avatar) => {
-              setAvatar(avatar);
-            })
-            .catch(() => showToast("Bilden kunde inte läsas"));
+          setPendingPhoto(file);
         }}
       />
+      {pendingPhoto ? (
+        <AvatarCropModal
+          file={pendingPhoto}
+          onCancel={() => {
+            setPendingPhoto(null);
+            if (inputRef.current) inputRef.current.value = "";
+          }}
+          onSave={(avatar) => {
+            setPendingPhoto(null);
+            if (inputRef.current) inputRef.current.value = "";
+            setAvatar(avatar);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
