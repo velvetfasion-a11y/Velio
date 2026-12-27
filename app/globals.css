@@ -510,3 +510,16 @@ html[data-velio-native] {
 @media (prefers-reduced-motion: reduce) {
   .velio-error-backdrop, .velio-error-card { animation: none !important; }
 }
+
+/* Utförda uppdrag bars: grow up from the baseline, staggered per bar. */
+@keyframes velio-bar-grow {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+.velio-bar-grow {
+  transform-origin: bottom;
+  animation: velio-bar-grow 520ms var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .velio-bar-grow { animation: none; }
+}

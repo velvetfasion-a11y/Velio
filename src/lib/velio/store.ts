@@ -324,6 +324,14 @@ export type PostedJob = {
   /** Approximate job position (~500 m grid). */
   lat?: number;
   lng?: number;
+  /** The worker who took the job (jobs.workerId), when one has. Used by the "Utförda uppdrag" diagram. */
+  workerId?: string;
+  /** ms since epoch when the worker marked the job done. */
+  workerCompletedAt?: number;
+  /** ms since epoch when the job was completed. */
+  completedAt?: number;
+  /** ms since epoch of the last change. */
+  updatedAt?: number;
 };
 
 export type PostedJobEdit = {

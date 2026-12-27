@@ -129,6 +129,16 @@ function asString(value: unknown) {
   return typeof value === "string" ? value : "";
 }
 
+/** Firestore Timestamp (or Date / ms) to ms since epoch; 0 when missing. */
+function millisOf(value: unknown) {
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+  if (value instanceof Date) return value.getTime();
+  const toMillis = value && typeof (value as { toMillis?: unknown }).toMillis === "function" ? (value as { toMillis: () => number }).toMillis : null;
+  if (!toMillis) return 0;
+  const ms = toMillis.call(value);
+  return typeof ms === "number" && Number.isFinite(ms) ? ms : 0;
+}
+
 function asNumber(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
@@ -431,6 +441,10 @@ function jobFromDoc(id: string, data: DocumentData): PostedJob {
     ownerId: asString(data.ownerId),
     status: asString(data.status) || "open",
     ...(jobPriceIsLocked(data) ? { priceLocked: true } : {}),
+    ...(asString(data.workerId) ? { workerId: asString(data.workerId) } : {}),
+    ...(millisOf(data.workerCompletedAt) ? { workerCompletedAt: millisOf(data.workerCompletedAt) } : {}),
+    ...(millisOf(data.completedAt) ? { completedAt: millisOf(data.completedAt) } : {}),
+    ...(millisOf(data.updatedAt) ? { updatedAt: millisOf(data.updatedAt) } : {}),
     ...(typeof data.fuzzLat === "number" && typeof data.fuzzLng === "number"
       ? { lat: data.fuzzLat, lng: data.fuzzLng }
       : typeof data.lat === "number" && typeof data.lng === "number"

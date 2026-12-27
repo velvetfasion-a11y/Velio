@@ -14,6 +14,7 @@ import { asset } from "@/lib/velio/asset";
 import { customerRatingLabel } from "@/lib/velio/identity";
 import { badgeFor, bizPrice } from "@/lib/velio/category-badge";
 import { JobMap } from "@/components/velio/osm-map";
+import { bucketTotal, completedWorkTimes, jobsWord, monthBuckets, weekBuckets } from "@/lib/velio/completed-jobs";
 
 const catalogIndex = (id: string) => {
   const index = (SERVICE_IDS as readonly string[]).indexOf(id);
@@ -71,6 +72,127 @@ function rangeLabel(now: Date, offset: number) {
   const last = days[6];
   if (first.getMonth() === last.getMonth()) return `${first.getDate()}–${last.getDate()} ${monthName(last)}`;
   return `${first.getDate()} ${monthName(first)}–${last.getDate()} ${monthName(last)}`;
+}
+
+/**
+ * Small "Utförda uppdrag" bar chart for the worker dashboard (Apple Health / Uber Driver style).
+ * Real data only: jobs this worker carried out, from the live jobs list.
+ */
+function CompletedJobsChart({ jobs, workerId, now }: { jobs: readonly PostedJob[]; workerId: string | null; now: Date | null }) {
+  const [range, setRange] = useState<"week" | "month">("week");
+  const [picked, setPicked] = useState<number | null>(null);
+  const times = useMemo(() => completedWorkTimes(jobs, workerId), [jobs, workerId]);
+  const buckets = useMemo(() => {
+    const today = now ?? new Date();
+    return range === "week" ? weekBuckets(times, today) : monthBuckets(times, today);
+  }, [times, now, range]);
+  const total = bucketTotal(buckets);
+  const currentIndex = Math.max(0, buckets.findIndex((bucket) => bucket.current));
+  const activeIndex = picked !== null && picked < buckets.length ? picked : currentIndex;
+  const active = buckets[activeIndex];
+  const max = Math.max(1, ...buckets.map((bucket) => bucket.count));
+  const readout =
+    total === 0
+      ? "Dina avslutade uppdrag visas här så fort första jobbet är klart."
+      : active
+        ? `${active.name} · ${jobsWord(active.count)}`
+        : "";
+  const switchRange = (next: "week" | "month") => {
+    setRange(next);
+    setPicked(null);
+  };
+  return (
+    <section
+      aria-label="Utförda uppdrag"
+      style={{ ["--stagger" as string]: 4 }}
+      className="velio-card-in mt-3.5 rounded-2xl border border-[#ECEEF1] bg-white p-4 shadow-sm"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[12px] font-medium text-[#5B6168]">Utförda uppdrag</p>
+          <p className="mt-0.5 flex items-baseline gap-1.5">
+            <span className="text-[24px] leading-none font-extrabold tracking-[-0.02em] text-[#0B0B0C] tabular-nums">{total}</span>
+            <span className="text-[12px] font-medium text-[#8A9099]">{range === "week" ? "denna vecka" : "denna månad"}</span>
+          </p>
+        </div>
+        <div role="group" aria-label="Period" className="flex shrink-0 rounded-full bg-[#F3F4F6] p-0.5">
+          {(
+            [
+              ["week", "Vecka"],
+              ["month", "Månad"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={range === id}
+              onClick={() => switchRange(id)}
+              className={cn(
+                "velio-tap h-7 rounded-full px-3 text-[12px] font-semibold transition-colors duration-200",
+                range === id ? "bg-[#111111] text-white shadow-[0_1px_3px_rgba(17,17,17,0.18)]" : "text-[#5B6168]",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div
+        key={range}
+        className={cn("mt-3 grid h-24 items-end gap-2", range === "week" ? "grid-cols-7" : "grid-cols-4")}
+        role="group"
+        aria-label={range === "week" ? "Utförda uppdrag per dag" : "Utförda uppdrag per vecka"}
+      >
+        {buckets.map((bucket, index) => {
+          const selected = index === activeIndex;
+          const height = bucket.count > 0 ? Math.max(14, Math.round((bucket.count / max) * 100)) : 0;
+          return (
+            <button
+              key={bucket.key}
+              type="button"
+              aria-pressed={selected}
+              aria-label={`${bucket.name}: ${jobsWord(bucket.count)}`}
+              onClick={() => setPicked(index)}
+              className="velio-tap group flex h-full min-w-0 flex-col items-center justify-end gap-1.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
+            >
+              <span className="flex w-full flex-1 items-end justify-center">
+                {bucket.count > 0 ? (
+                  <span
+                    className={cn(
+                      "velio-bar-grow block w-full max-w-[22px] rounded-t-[7px] rounded-b-[3px] transition-colors duration-200",
+                      selected ? "bg-[var(--color-accent)]" : "bg-[var(--color-accent-soft-line)] group-hover:bg-[#C3D2FF]",
+                    )}
+                    style={{ height: `${height}%`, animationDelay: `${index * 40}ms` }}
+                  />
+                ) : (
+                  <span
+                    className={cn(
+                      "velio-bar-grow block h-1.5 w-full max-w-[22px] rounded-full transition-colors duration-200",
+                      selected ? "bg-[var(--color-accent)]" : "bg-[#ECEEF1]",
+                    )}
+                    style={{ animationDelay: `${index * 40}ms` }}
+                  />
+                )}
+              </span>
+              <span
+                className={cn(
+                  "text-[11px] leading-none tabular-nums transition-colors duration-200",
+                  selected ? "font-bold text-[#0B0B0C]" : bucket.current ? "font-semibold text-[#3A3F45]" : "font-medium text-[#8A9099]",
+                )}
+              >
+                {bucket.label}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <p aria-live="polite" className="mt-2.5 truncate text-[12px] leading-snug font-medium text-[#5B6168]">
+        {readout}
+      </p>
+    </section>
+  );
 }
 
 export function BusinessHome() {
@@ -447,6 +569,9 @@ export function BusinessHome() {
                 <span className={cn("mt-2 block text-[1.75rem] leading-none font-extrabold tabular-nums", newCount > 0 && "text-[#0052FF]")}>{newCount}</span>
               </button>
             </div>
+
+            {/* Utförda uppdrag: small bar chart, real completed jobs only */}
+            <CompletedJobsChart jobs={posted} workerId={loggedIn ? accountId : null} now={now} />
 
             {/* Week schedule strip */}
             <section style={{ ["--stagger" as string]: 4 }} className="velio-card-in mt-6 rounded-[1.4rem] border border-[#ECEEF1] bg-white p-4 sm:p-5">
