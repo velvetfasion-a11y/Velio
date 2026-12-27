@@ -4,7 +4,7 @@ import { friendlyFailure, reportError } from "@/lib/velio/error-dialog";
 import { FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Elements, ExpressCheckoutElement, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { loadStripe } from "@stripe/stripe-js/pure";
-import type { Appearance } from "@stripe/stripe-js";
+import type { Appearance, StripeElementsOptions } from "@stripe/stripe-js";
 import { Check, ChevronRight, X } from "lucide-react";
 import { createPaymentIntent, payExtraCharge, payTip } from "@/lib/stripe/api";
 import { downloadInvoicePdf } from "@/lib/invoices";
@@ -68,13 +68,14 @@ export function PaymentSheet({
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<Phase>(initialPhase);
-  const [method, setMethod] = useState<Method>("apple");
+  const [method, setMethod] = useState<Method>("card");
   const [picker, setPicker] = useState(false);
   const [howOpen, setHowOpen] = useState(false);
   const [error, setError] = useState("");
   const [pdfNote, setPdfNote] = useState("");
   const [drag, setDrag] = useState(0);
   const [clientSecret, setClientSecret] = useState("");
+  const [customerSessionClientSecret, setCustomerSessionClientSecret] = useState("");
   const [paymentIntentId, setPaymentIntentId] = useState("");
   const [chargedOre, setChargedOre] = useState(0);
   const dragOrigin = useRef<number | null>(null);
@@ -92,6 +93,8 @@ export function PaymentSheet({
   useEffect(() => {
     if (!open || !live) return;
     let cancelled = false;
+    setClientSecret("");
+    setCustomerSessionClientSecret("");
     const start = order.tipRequestId
       ? payTip(order.jobId, Math.round(order.priceSek), order.tipRequestId)
       : order.extraChargeId
@@ -101,6 +104,7 @@ export function PaymentSheet({
       .then((result) => {
         if (!cancelled) {
           setClientSecret(result.clientSecret);
+          setCustomerSessionClientSecret(result.customerSessionClientSecret || "");
           setPaymentIntentId(result.paymentIntentId);
           if (typeof result.amount === "number" && result.amount > 0) setChargedOre(result.amount);
         }
@@ -172,7 +176,6 @@ export function PaymentSheet({
         setError(error || "Betalningen förbereds. Försök igen om ett ögonblick.");
         return;
       }
-      setPicker(true);
       return;
     }
     setError("");
@@ -189,6 +192,14 @@ export function PaymentSheet({
   const parts = isTip ? { work: Math.round(order.priceSek), fee: 0, total: Math.round(order.priceSek) } : quoteBreakdown(order.priceSek);
   const totalSek = chargedOre > 0 ? Math.round(chargedOre) / 100 : parts.total;
   const workerFirst = formatPublicName(order.workerName || "");
+
+  const handleConfirmFail = (message: string) => {
+    // Card problems (declined, wrong CVC) stay inline so the customer can fix them; anything else gets the popup.
+    reportError(new Error(message), "payment-confirm");
+    const inline = friendlyFailure(message, message, { source: "payment-confirm" });
+    setError(inline || "Betalningen gick inte igenom. Försök igen.");
+    setPhase("failed");
+  };
 
   return (
     <div className={`${contained ? "absolute" : "fixed"} inset-0 z-[80] flex items-end justify-center md:items-center md:p-8`}>
@@ -209,7 +220,7 @@ export function PaymentSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="velio-sheet relative w-full max-w-[420px] rounded-t-[24px] bg-white pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_-12px_40px_rgba(26,26,26,0.12)] md:rounded-[24px]"
+        className="velio-sheet relative max-h-[90dvh] w-full max-w-[420px] overflow-y-auto rounded-t-[24px] bg-white pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_-12px_40px_rgba(26,26,26,0.12)] md:rounded-[24px]"
         style={{ transform: drag ? `translateY(${drag}px)` : undefined }}
       >
         <div
@@ -272,27 +283,16 @@ export function PaymentSheet({
             <p className="mt-2 text-[1rem] leading-relaxed text-[#4A4038]">Du kan stänga rutan.</p>
             <button type="button" onClick={onClose} className="mt-6 h-12 rounded-full bg-[#111111] px-6 text-[1rem] font-semibold text-white">Stäng</button>
           </div>
-        ) : picker ? (
-          <MethodPicker
+        ) : !live && picker ? (
+          <DemoMethodPicker
             method={method}
             total={totalSek}
-            live={live && Boolean(clientSecret)}
-            clientSecret={clientSecret}
             onSelect={(next) => {
               setMethod(next);
-              if (next === "apple" || next === "google") setPicker(false);
+              if (next === "apple") setPicker(false);
             }}
             onBack={() => setPicker(false)}
-            onPaid={live && !clientSecret ? () => setError("Betalningen förbereds. Försök igen om ett ögonblick.") : succeed}
-            onProcessing={() => setPhase("processing")}
-            onFail={(message) => {
-              // Card problems (declined, wrong CVC) stay inline so the customer can fix them; anything else gets the popup.
-              reportError(new Error(message), "payment-confirm");
-              const inline = friendlyFailure(message, message, { source: "payment-confirm" });
-              setError(inline || "Betalningen gick inte igenom. Försök igen.");
-              setPhase("failed");
-              setPicker(false);
-            }}
+            onPaid={succeed}
           />
         ) : (
           <div className="px-6 pt-3 pb-2">
@@ -317,40 +317,54 @@ export function PaymentSheet({
               </>
             )}
 
-            <div className="mt-5 grid grid-cols-1 gap-2.5">
-              {live && clientSecret ? (
-                <div className="col-span-2">
-                  <LiveWallets clientSecret={clientSecret} onPaid={succeed} onProcessing={() => setPhase("processing")} onFail={setError} />
+            {live ? (
+              clientSecret ? (
+                <div className="mt-5">
+                  <LiveCheckout
+                    clientSecret={clientSecret}
+                    customerSessionClientSecret={customerSessionClientSecret}
+                    total={totalSek}
+                    onMethodChange={setMethod}
+                    onPaid={succeed}
+                    onProcessing={() => setPhase("processing")}
+                    onFail={handleConfirmFail}
+                  />
                 </div>
-              ) : (
-                <>
-                  <WalletButton brand="apple" onClick={payDemo} />
-                  <WalletButton brand="google" onClick={payDemo} />
-                </>
-              )}
-            </div>
+              ) : !error ? (
+                <div className="mt-5 space-y-3" aria-busy="true">
+                  <div className="h-[52px] w-full animate-pulse rounded-[14px] bg-[#F3EFEA]" />
+                  <div className="h-[112px] w-full animate-pulse rounded-[14px] bg-[#F6F3EF]" />
+                </div>
+              ) : null
+            ) : (
+              <>
+                <div className="mt-5 grid grid-cols-1 gap-2.5">
+                  <WalletButton brand="apple" onClick={() => { setMethod("apple"); payDemo(); }} />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPicker(true)}
+                  className="mt-4 flex w-full items-center gap-3 border-t border-[#EFEBE6] py-4 text-left active:scale-[0.99]"
+                >
+                  <MethodMark method={method} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[1rem] text-[#5C534C]">Byt betalningssätt</span>
+                    <span className="block text-[1rem] text-[#1A1A1A]">{methodLabel[method]}</span>
+                  </span>
+                  <ChevronRight className="size-4 text-[#6E6560]" />
+                </button>
+                {method === "card" || method === "klarna" ? (
+                  <button
+                    type="button"
+                    onClick={payDemo}
+                    className="h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold text-white active:scale-[0.98]"
+                  >
+                    Betala {sek(totalSek)}
+                  </button>
+                ) : null}
+              </>
+            )}
 
-            <button
-              type="button"
-              onClick={() => setPicker(true)}
-              className="mt-4 flex w-full items-center gap-3 border-t border-[#EFEBE6] py-4 text-left active:scale-[0.99]"
-            >
-              <MethodMark method={method} />
-              <span className="min-w-0 flex-1">
-                <span className="block text-[1rem] text-[#5C534C]">Byt betalningssätt</span>
-                <span className="block text-[1rem] text-[#1A1A1A]">{methodLabel[method]}</span>
-              </span>
-              <ChevronRight className="size-4 text-[#6E6560]" />
-            </button>
-            {method === "card" || method === "klarna" ? (
-              <button
-                type="button"
-                onClick={payDemo}
-                className="h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold text-white active:scale-[0.98]"
-              >
-                Betala {sek(totalSek)}
-              </button>
-            ) : null}
             {phase === "failed" || error ? <p role="alert" className="mt-3 text-[1rem] font-medium text-[#9B2C2C]">{error || "Betalningen gick inte igenom. Försök igen."}</p> : null}
           </div>
         )}
@@ -359,28 +373,158 @@ export function PaymentSheet({
   );
 }
 
-function MethodPicker({
-  method,
-  total,
-  live,
+/**
+ * Single Stripe Elements host for Apple Pay (ExpressCheckoutElement) + saved cards,
+ * Visa/Mastercard and Klarna (PaymentElement with CustomerSession).
+ */
+function LiveCheckout({
   clientSecret,
-  onSelect,
-  onBack,
+  customerSessionClientSecret,
+  total,
+  onMethodChange,
   onPaid,
   onProcessing,
   onFail,
 }: {
-  method: Method;
-  total: number;
-  live: boolean;
   clientSecret: string;
-  onSelect: (method: Method) => void;
-  onBack: () => void;
+  customerSessionClientSecret?: string;
+  total: number;
+  onMethodChange: (method: Method) => void;
   onPaid: () => void;
   onProcessing: () => void;
   onFail: (message: string) => void;
 }) {
-  const options: Method[] = ["apple", "google", "card", "klarna"];
+  const stripePromise = useMemo(() => loadStripe(stripePublishableKey()), []);
+  const options: StripeElementsOptions = useMemo(
+    () => ({
+      clientSecret,
+      ...(customerSessionClientSecret ? { customerSessionClientSecret } : {}),
+      appearance,
+      locale: "sv",
+    }),
+    [clientSecret, customerSessionClientSecret],
+  );
+  return (
+    <Elements key={`${clientSecret}:${customerSessionClientSecret || ""}`} stripe={stripePromise} options={options}>
+      <LiveCheckoutForm
+        total={total}
+        onMethodChange={onMethodChange}
+        onPaid={onPaid}
+        onProcessing={onProcessing}
+        onFail={onFail}
+      />
+    </Elements>
+  );
+}
+
+function LiveCheckoutForm({
+  total,
+  onMethodChange,
+  onPaid,
+  onProcessing,
+  onFail,
+}: {
+  total: number;
+  onMethodChange: (method: Method) => void;
+  onPaid: () => void;
+  onProcessing: () => void;
+  onFail: (message: string) => void;
+}) {
+  const stripe = useStripe();
+  const elements = useElements();
+  const [hasExpress, setHasExpress] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const confirm = async (expressMethod?: Method) => {
+    if (!stripe || !elements || submitting) return;
+    if (expressMethod) onMethodChange(expressMethod);
+    setSubmitting(true);
+    try {
+      const { error, paymentIntent } = await stripe.confirmPayment({
+        elements,
+        confirmParams: { return_url: paymentReturnUrl() },
+        redirect: "if_required",
+      });
+      if (error) {
+        onFail(safeError(error.message, "Betalningen gick inte igenom"));
+        return;
+      }
+      if (paymentIntent?.status === "succeeded") onPaid();
+      else if (paymentIntent?.status === "processing") onProcessing();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void confirm();
+  };
+
+  return (
+    <div>
+      <div className={hasExpress ? "mb-4" : ""}>
+        <ExpressCheckoutElement
+          onReady={({ availablePaymentMethods }) => {
+            setHasExpress(Boolean(availablePaymentMethods?.applePay || availablePaymentMethods?.googlePay));
+          }}
+          onConfirm={(event) => {
+            const picked: Method = event.expressPaymentType === "google_pay" ? "google" : "apple";
+            void confirm(picked);
+          }}
+          options={{
+            buttonHeight: 52,
+            layout: { maxColumns: 2, maxRows: 1 },
+            paymentMethods: { applePay: "auto", googlePay: "auto", link: "never", paypal: "never", amazonPay: "never" },
+          }}
+        />
+      </div>
+      {hasExpress ? (
+        <div className="mb-4 flex items-center gap-3 text-[0.8125rem] text-[#6E6560]">
+          <span className="h-px flex-1 bg-[#EFEBE6]" />
+          <span>eller kort &amp; Klarna</span>
+          <span className="h-px flex-1 bg-[#EFEBE6]" />
+        </div>
+      ) : null}
+      <form onSubmit={submit}>
+        <PaymentElement
+          onChange={(event) => {
+            if (event.value.type === "klarna") onMethodChange("klarna");
+            else if (event.value.type === "card") onMethodChange("card");
+          }}
+          options={{
+            layout: { type: "accordion", defaultCollapsed: false, spacedAccordionItems: true },
+            paymentMethodOrder: ["card", "klarna"],
+            wallets: { applePay: "never", googlePay: "never", link: "never" },
+            defaultValues: { billingDetails: { address: { country: "SE" } } },
+          }}
+        />
+        <button
+          type="submit"
+          disabled={!stripe || submitting}
+          className="mt-4 h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold text-white active:scale-[0.98] disabled:opacity-60"
+        >
+          {submitting ? "Behandlar…" : `Betala ${sek(total)}`}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function DemoMethodPicker({
+  method,
+  total,
+  onSelect,
+  onBack,
+  onPaid,
+}: {
+  method: Method;
+  total: number;
+  onSelect: (method: Method) => void;
+  onBack: () => void;
+  onPaid: () => void;
+}) {
+  const options: Method[] = ["apple", "card", "klarna"];
   return (
     <div className="px-6 pt-2 pb-2">
       <div className="flex items-center justify-between">
@@ -405,124 +549,20 @@ function MethodPicker({
         ))}
       </div>
       {method === "card" || method === "klarna" ? (
-        live && clientSecret ? (
-          <LiveCard clientSecret={clientSecret} total={total} onPaid={onPaid} onProcessing={onProcessing} onFail={onFail} />
-        ) : (
-          <DemoCard method={method} total={total} onPay={onPaid} />
-        )
+        <form
+          className="mt-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onPaid();
+          }}
+        >
+          <p className="text-[1rem] text-[#4A4038]">{method === "card" ? "Kortet skrivs in säkert hos Stripe." : "Klarna öppnar sin bekräftelse."}</p>
+          <button type="submit" className="mt-4 h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold text-white active:scale-[0.98]">
+            Betala {sek(total)}
+          </button>
+        </form>
       ) : null}
     </div>
-  );
-}
-
-function DemoCard({ method, total, onPay }: { method: Method; total: number; onPay: () => void }) {
-  return (
-    <form
-      className="mt-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onPay();
-      }}
-    >
-      <p className="text-[1rem] text-[#4A4038]">{method === "card" ? "Kortet skrivs in säkert hos Stripe." : "Klarna öppnar sin bekräftelse."}</p>
-      <button type="submit" className="mt-4 h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold text-white active:scale-[0.98]">
-        Betala {sek(total)}
-      </button>
-    </form>
-  );
-}
-
-
-function LiveWallets({ clientSecret, onPaid, onProcessing, onFail }: { clientSecret: string; onPaid: () => void; onProcessing: () => void; onFail: (message: string) => void }) {
-  const stripePromise = useMemo(() => loadStripe(stripePublishableKey()), []);
-  return (
-    <Elements stripe={stripePromise} options={{ clientSecret, appearance, locale: "sv" }}>
-      <WalletForm onPaid={onPaid} onProcessing={onProcessing} onFail={onFail} />
-    </Elements>
-  );
-}
-
-function WalletForm({ onPaid, onProcessing, onFail }: { onPaid: () => void; onProcessing: () => void; onFail: (message: string) => void }) {
-  const stripe = useStripe();
-  const elements = useElements();
-  const confirm = async () => {
-    if (!stripe || !elements) return;
-    const { error, paymentIntent } = await stripe.confirmPayment({
-      elements,
-      confirmParams: { return_url: paymentReturnUrl() },
-      redirect: "if_required",
-    });
-    if (error) {
-      onFail(safeError(error.message, "Betalningen gick inte igenom"));
-      return;
-    }
-    if (paymentIntent?.status === "succeeded") onPaid();
-    else if (paymentIntent?.status === "processing") onProcessing();
-  };
-  return (
-    <ExpressCheckoutElement
-      onConfirm={() => void confirm()}
-      options={{
-        buttonHeight: 52,
-        layout: { maxColumns: 2, maxRows: 1 },
-        paymentMethods: { applePay: "auto", googlePay: "auto", link: "never", paypal: "never", amazonPay: "never" },
-      }}
-    />
-  );
-}
-
-function LiveCard({
-  clientSecret,
-  total,
-  onPaid,
-  onProcessing,
-  onFail,
-}: {
-  clientSecret: string;
-  total: number;
-  onPaid: () => void;
-  onProcessing: () => void;
-  onFail: (message: string) => void;
-}) {
-  const stripePromise = useMemo(() => loadStripe(stripePublishableKey()), []);
-  return (
-    <Elements stripe={stripePromise} options={{ clientSecret, appearance, locale: "sv" }}>
-      <CardForm total={total} onPaid={onPaid} onProcessing={onProcessing} onFail={onFail} />
-    </Elements>
-  );
-}
-
-function CardForm({ total, onPaid, onProcessing, onFail }: { total: number; onPaid: () => void; onProcessing: () => void; onFail: (message: string) => void }) {
-  const stripe = useStripe();
-  const elements = useElements();
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!stripe || !elements) return;
-    const { error, paymentIntent } = await stripe.confirmPayment({
-      elements,
-      confirmParams: { return_url: paymentReturnUrl() },
-      redirect: "if_required",
-    });
-    if (error) {
-      onFail(safeError(error.message, "Betalningen gick inte igenom"));
-      return;
-    }
-    if (paymentIntent?.status === "succeeded") onPaid();
-    else if (paymentIntent?.status === "processing") onProcessing();
-  };
-  return (
-    <form className="mt-4" onSubmit={(event) => void submit(event)}>
-      <PaymentElement
-        options={{
-          layout: { type: "accordion", defaultCollapsed: false, spacedAccordionItems: true },
-          paymentMethodOrder: ["card", "klarna"],
-          wallets: { applePay: "never", googlePay: "never", link: "never" },
-        }}
-      />
-      <button type="submit" disabled={!stripe} className="mt-4 h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold text-white active:scale-[0.98] disabled:opacity-60">
-        Betala {sek(total)}
-      </button>
-    </form>
   );
 }
 
@@ -601,11 +641,14 @@ function Success({
 }) {
   const isTip = Boolean(order.tipRequestId);
   const { work, fee } = isTip ? { work: Math.round(order.priceSek), fee: 0 } : quoteBreakdown(order.priceSek);
-  const first = order.workerName ? formatPublicName(order.workerName) || "hjälparen" : "hjälparen";
+  const first = formatPublicName(order.workerName || "") || "hjälparen";
   return (
-    <div className="flex flex-col items-center px-6 pt-8 pb-6">
-      <span className="velio-pop grid size-16 place-items-center rounded-full bg-[#1A1A1A] text-white">
-        <Check className="size-8" strokeWidth={2.4} />
+    <div className="velio-fade flex flex-col items-center px-6 pt-6 pb-2">
+      <span
+        className="grid size-16 place-items-center rounded-full bg-[#E8F5ED] text-[#1D7A46]"
+        style={{ animation: "velio-pop 0.45s cubic-bezier(0.22, 1.35, 0.36, 1) forwards" }}
+      >
+        <Check className="size-8 stroke-[2.5]" />
       </span>
       <p className="mt-5 text-center text-[1.75rem] font-semibold tracking-[-0.03em]">{isTip ? "Dricksen är skickad till " + first : "Betalt!"}</p>
       <div className="mt-6 w-full rounded-2xl border border-[#EFEBE6] px-4 py-3">

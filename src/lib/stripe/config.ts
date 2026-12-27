@@ -76,6 +76,9 @@ export function paymentReturnUrl() {
   if (typeof window === "undefined") return "";
   const url = new URL(window.location.href);
   for (const key of ["payment_intent", "payment_intent_client_secret", "redirect_status"]) url.searchParams.delete(key);
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    return "https://velio.nu/";
+  }
   return url.toString();
 }
 

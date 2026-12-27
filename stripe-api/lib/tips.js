@@ -1,5 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { upsertAlert } from "./alerts.js";
+import { attachCustomerToReusableIntent, ensureCustomerAndSession } from "./customer.js";
 
 /**
  * Dricks (tips). After a job is finished and accepted (status "completed": the customer approved it,
@@ -67,13 +68,14 @@ export function isTipIntent(intent) {
   return intent?.metadata?.type === "tip" && Boolean(intent.metadata?.jobId) && Boolean(intent.metadata?.tipId);
 }
 
-function reply(intent, tipId) {
+function reply(intent, tipId, customerSessionClientSecret = "") {
   return {
     clientSecret: intent.client_secret,
     paymentIntentId: intent.id,
     amount: intent.amount,
     currency: intent.currency,
     tipId,
+    ...(customerSessionClientSecret ? { customerSessionClientSecret } : {}),
   };
 }
 
@@ -107,11 +109,15 @@ export async function prepareTipPayment({ db, stripe, uid, jobId, amountSek, req
   const existingSnap = await ref.get();
   const existing = existingSnap.exists ? existingSnap.data() : null;
   if (existing && existing.customerId !== uid) fail(403, "Bara kunden kan ge dricks");
+  const { customerId, customerSessionClientSecret } = await ensureCustomerAndSession({ db, stripe, uid });
   if (existing?.paymentIntentId) {
     const open = await stripe.paymentIntents.retrieve(existing.paymentIntentId);
     if (open.status === "succeeded") fail(409, "Du har redan gett dricks för det här jobbet", { code: "tip_already_paid" });
     if (open.status === "processing") fail(409, "Dricksen behandlas redan", { code: "payment_processing" });
-    if (open.status !== "canceled" && open.amount === amountOre && open.currency === "sek") return reply(open, tipId);
+    if (open.status !== "canceled" && open.amount === amountOre && open.currency === "sek") {
+      const reusable = await attachCustomerToReusableIntent({ stripe, intent: open, customerId });
+      return reply(reusable, tipId, customerSessionClientSecret);
+    }
     if (CANCELABLE.has(open.status)) await stripe.paymentIntents.cancel(open.id, { cancellation_reason: "abandoned" });
   }
   // A different, unpaid earlier tip attempt on this job: cancel it so only one tip can ever be paid.
@@ -127,6 +133,7 @@ export async function prepareTipPayment({ db, stripe, uid, jobId, amountSek, req
     {
       amount: amountOre,
       currency: "sek",
+      ...(customerId ? { customer: customerId } : {}),
       automatic_payment_methods: { enabled: true },
       transfer_group: transferGroup,
       description: "Dricks",
@@ -165,7 +172,7 @@ export async function prepareTipPayment({ db, stripe, uid, jobId, amountSek, req
   );
   // Server-only lookup so refund and dispute webhooks find the tip from its PaymentIntent.
   await db.collection("tipIntents").doc(intent.id).set({ jobId, tipId, createdAt: FieldValue.serverTimestamp() });
-  return reply(intent, tipId);
+  return reply(intent, tipId, customerSessionClientSecret);
 }
 
 /** Finds the tip a PaymentIntent belongs to (null for job and extra payments). */

@@ -123,6 +123,19 @@ function takeConnectReturn(): boolean {
   return true;
 }
 
+/** Stripe redirect payments (Klarna / 3DS) return with ?payment_intent=...&redirect_status=... Read once, then strip. */
+function takePaymentReturn(): "succeeded" | "processing" | "failed" | null {
+  if (typeof window === "undefined") return null;
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has("payment_intent") && !url.searchParams.has("redirect_status")) return null;
+  const status = url.searchParams.get("redirect_status");
+  for (const key of ["payment_intent", "payment_intent_client_secret", "redirect_status"]) url.searchParams.delete(key);
+  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  if (status === "succeeded") return "succeeded";
+  if (status === "processing") return "processing";
+  return "failed";
+}
+
 
 let rememberingPlace = false;
 /** Saves the current screen/sheet/mode to localStorage while the app is used and when it is hidden or closed. */
@@ -194,6 +207,7 @@ export function VelioApp() {
   useEffect(() => {
     const deepLink = takeDeepLink();
     const connectReturn = takeConnectReturn();
+    const paymentReturn = takePaymentReturn();
     const fast = guestFastPath();
     void Promise.resolve(useVelio.persist.rehydrate())
       .then(async () => {
@@ -222,6 +236,12 @@ export function VelioApp() {
         if (deepLink) useVelio.getState().openService(deepLink);
         // The business screen's "Få betalt" card refreshes the Stripe status as soon as it mounts.
         if (connectReturn && useVelio.getState().loggedIn) useVelio.getState().go("business");
+        if (paymentReturn && useVelio.getState().loggedIn) {
+          if (paymentReturn === "succeeded") useVelio.getState().showToast("Betalningen är klar!");
+          else if (paymentReturn === "processing") useVelio.getState().showToast("Betalningen behandlas…");
+          else useVelio.getState().showToast("Betalningen slutfördes inte. Försök igen.");
+          void useVelio.getState().refreshSync();
+        }
       })
       .finally(() => {
         setReady(true);

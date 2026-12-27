@@ -26,15 +26,23 @@ async function post<T>(path: string, body: Record<string, string | number>) {
   return data;
 }
 
+export type PaymentIntentResponse = {
+  clientSecret: string;
+  paymentIntentId: string;
+  amount: number;
+  currency: string;
+  customerSessionClientSecret?: string;
+};
+
 export function createPaymentIntent(offerId: string) {
-  return post<{ clientSecret: string; paymentIntentId: string; amount: number; currency: string }>("/api/create-payment-intent", {
+  return post<PaymentIntentResponse>("/api/create-payment-intent", {
     offerId,
   });
 }
 
 /** Customer approves a Tilläggsbelopp: returns the PaymentIntent for it (same endpoint, action "extra_pay"). */
 export function payExtraCharge(jobId: string, extraId: string) {
-  return post<{ clientSecret: string; paymentIntentId: string; amount: number; currency: string }>("/api/create-payment-intent", {
+  return post<PaymentIntentResponse>("/api/create-payment-intent", {
     action: "extra_pay",
     jobId,
     extraId,
@@ -43,7 +51,7 @@ export function payExtraCharge(jobId: string, extraId: string) {
 
 /** Dricks after an approved job: its own PaymentIntent, paid to the helper minus the card fee (same endpoint, action "tip_pay"). requestId makes a retry safe. */
 export function payTip(jobId: string, amountSek: number, requestId: string) {
-  return post<{ clientSecret: string; paymentIntentId: string; amount: number; currency: string; tipId: string }>("/api/create-payment-intent", {
+  return post<PaymentIntentResponse & { tipId: string }>("/api/create-payment-intent", {
     action: "tip_pay",
     jobId,
     amountSek,

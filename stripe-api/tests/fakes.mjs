@@ -67,11 +67,31 @@ export function fakeDb(seed = {}) {
   };
 }
 
-export function fakeStripe({ intents = {}, transfers = {}, failReversal = false } = {}) {
-  const calls = { create: [], createOpts: [], cancel: [], transfers: [], reversals: [] };
+export function fakeStripe({ intents = {}, transfers = {}, customers = {}, missingCustomers = [], failReversal = false } = {}) {
+  const calls = { create: [], createOpts: [], update: [], cancel: [], transfers: [], reversals: [], customers: [], customerSessions: [] };
+  const missing = new Set(missingCustomers);
   let n = 0;
   return {
     calls,
+    customers: {
+      async create(params, opts) {
+        const id = `cus_new_${++n}`;
+        const customer = { id, ...params };
+        customers[id] = customer;
+        calls.customers.push({ params, opts: opts || null });
+        return customer;
+      },
+    },
+    customerSessions: {
+      async create(params) {
+        calls.customerSessions.push(params);
+        if (missing.has(params.customer)) {
+          missing.delete(params.customer);
+          throw Object.assign(new Error("No such customer"), { code: "resource_missing", statusCode: 404 });
+        }
+        return { client_secret: `cuss_${params.customer}_secret_${++n}`, customer: params.customer, components: params.components };
+      },
+    },
     paymentIntents: {
       async retrieve(id) {
         if (!intents[id]) throw Object.assign(new Error("No such payment_intent"), { statusCode: 404 });
@@ -84,6 +104,11 @@ export function fakeStripe({ intents = {}, transfers = {}, failReversal = false 
         calls.create.push(params);
         calls.createOpts.push(opts || null);
         return intent;
+      },
+      async update(id, params) {
+        calls.update.push({ id, params });
+        intents[id] = { ...intents[id], ...params };
+        return intents[id];
       },
       async cancel(id) {
         calls.cancel.push(id);

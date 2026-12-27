@@ -2,6 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { upsertAlert } from "./alerts.js";
 import { breakdownFromSek, workerPartOfRefundOre } from "./money.js";
 import { requireVerifiedIdentity } from "./public-identity.js";
+import { attachCustomerToReusableIntent, ensureCustomerAndSession } from "./customer.js";
 
 /**
  * Tilläggsbelopp: when a booked job grows, the assigned worker adds an extra amount
@@ -34,7 +35,7 @@ export function validExtra(extra) {
   return Number.isInteger(amount) && amount >= 1 && amount <= EXTRA_MAX_SEK && reason.length >= 1 && reason.length <= EXTRA_REASON_MAX;
 }
 
-function reply(intent, extraId, feeOre, workOre) {
+function reply(intent, extraId, feeOre, workOre, customerSessionClientSecret = "") {
   return {
     clientSecret: intent.client_secret,
     paymentIntentId: intent.id,
@@ -43,6 +44,7 @@ function reply(intent, extraId, feeOre, workOre) {
     feeOre,
     workOre,
     extraId,
+    ...(customerSessionClientSecret ? { customerSessionClientSecret } : {}),
   };
 }
 
@@ -76,12 +78,17 @@ export async function prepareExtraChargePayment({ db, stripe, uid, jobId, extraI
 
   const { totalOre, feeOre, workOre } = breakdownFromSek(extra.amount);
 
+  const { customerId, customerSessionClientSecret } = await ensureCustomerAndSession({ db, stripe, uid });
+
   if (extra.paymentIntentId && extra.paymentStatus !== "failed" && extra.paymentStatus !== "canceled") {
     const existing = await stripe.paymentIntents.retrieve(extra.paymentIntentId);
     if (existing.status === "succeeded") fail(409, "Tillägget är redan betalt", { code: "already_paid" });
     if (existing.status === "processing") fail(409, "Betalningen behandlas redan", { code: "payment_processing" });
     if (existing.status !== "canceled") {
-      if (existing.amount === totalOre && existing.currency === "sek") return reply(existing, extraId, feeOre, workOre);
+      if (existing.amount === totalOre && existing.currency === "sek") {
+        const reusable = await attachCustomerToReusableIntent({ stripe, intent: existing, customerId });
+        return reply(reusable, extraId, feeOre, workOre, customerSessionClientSecret);
+      }
       if (CANCELABLE.has(existing.status)) await stripe.paymentIntents.cancel(existing.id, { cancellation_reason: "abandoned" });
     }
   }
@@ -90,6 +97,7 @@ export async function prepareExtraChargePayment({ db, stripe, uid, jobId, extraI
     {
       amount: totalOre,
       currency: "sek",
+      ...(customerId ? { customer: customerId } : {}),
       automatic_payment_methods: { enabled: true },
       transfer_group: jobId,
       description: "Tilläggsbelopp",
@@ -121,7 +129,7 @@ export async function prepareExtraChargePayment({ db, stripe, uid, jobId, extraI
   );
   // Server-only lookup so refund / dispute webhooks can find the extra from its PaymentIntent.
   await db.collection("extraChargeIntents").doc(intent.id).set({ jobId, extraId, createdAt: FieldValue.serverTimestamp() });
-  return reply(intent, extraId, feeOre, workOre);
+  return reply(intent, extraId, feeOre, workOre, customerSessionClientSecret);
 }
 
 /** Trust the split only when it adds up to what Stripe collected. */

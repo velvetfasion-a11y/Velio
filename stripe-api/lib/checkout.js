@@ -5,6 +5,7 @@ import { syncPayoutReady } from "./payout-ready.js";
 import { breakdownFromSek } from "./money.js";
 import { requireVerifiedIdentity } from "./public-identity.js";
 import { assertHelperMayTakeJob } from "./youth.js";
+import { attachCustomerToReusableIntent, ensureCustomerAndSession } from "./customer.js";
 
 const CANCELABLE = new Set(["requires_payment_method", "requires_confirmation", "requires_action", "requires_capture"]);
 
@@ -32,7 +33,7 @@ function fail(status, message, extra = {}) {
   throw error;
 }
 
-function reply(intent, feeOre, workOre) {
+function reply(intent, feeOre, workOre, customerSessionClientSecret = "") {
   return {
     clientSecret: intent.client_secret,
     paymentIntentId: intent.id,
@@ -40,6 +41,7 @@ function reply(intent, feeOre, workOre) {
     currency: intent.currency,
     feeOre,
     workOre,
+    ...(customerSessionClientSecret ? { customerSessionClientSecret } : {}),
   };
 }
 
@@ -93,12 +95,17 @@ export async function preparePaymentIntent({ db, stripe, uid, offerId }) {
     fail(409, "En annan offert på uppdraget betalas redan", { code: "other_offer" });
   }
 
+  const { customerId, customerSessionClientSecret } = await ensureCustomerAndSession({ db, stripe, uid });
+
   if (offer.paymentIntentId && offer.paymentStatus !== "failed" && offer.paymentStatus !== "canceled") {
     const existing = await stripe.paymentIntents.retrieve(offer.paymentIntentId);
     if (existing.status === "succeeded") fail(409, "Offerten är redan betald", { code: "already_paid" });
     if (existing.status === "processing") fail(409, "Betalningen behandlas redan", { code: "payment_processing" });
     if (existing.status !== "canceled") {
-      if (existing.amount === totalOre && existing.currency === "sek") return reply(existing, feeOre, workOre);
+      if (existing.amount === totalOre && existing.currency === "sek") {
+        const reusable = await attachCustomerToReusableIntent({ stripe, intent: existing, customerId });
+        return reply(reusable, feeOre, workOre, customerSessionClientSecret);
+      }
       // Offer amount changed since the intent was created: never let the two diverge.
       if (CANCELABLE.has(existing.status)) {
         await stripe.paymentIntents.cancel(existing.id, { cancellation_reason: "abandoned" });
@@ -110,6 +117,7 @@ export async function preparePaymentIntent({ db, stripe, uid, offerId }) {
     {
       amount: totalOre,
       currency: "sek",
+      ...(customerId ? { customer: customerId } : {}),
       automatic_payment_methods: { enabled: true },
       transfer_group: offer.jobId,
       metadata: {
@@ -143,7 +151,7 @@ export async function preparePaymentIntent({ db, stripe, uid, offerId }) {
     { paymentIntentId: intent.id, paymentStatus: "requires_payment", updatedAt: FieldValue.serverTimestamp() },
     { merge: true },
   );
-  return reply(intent, feeOre, workOre);
+  return reply(intent, feeOre, workOre, customerSessionClientSecret);
 }
 
 /**
