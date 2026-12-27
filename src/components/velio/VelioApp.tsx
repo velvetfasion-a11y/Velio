@@ -13,6 +13,7 @@ import { Toast } from "@/components/velio/ui";
 import { paymentsConnected } from "@/lib/stripe/config";
 import { FirstNameSheet } from "@/components/velio/first-name";
 import { LegalHost } from "@/components/velio/legal-sheet";
+import { markSessionAlive, writeLastPlace } from "@/lib/velio/startup-nav";
 
 /*
  * Only the shell, Home and Toast ship in the first app chunk. Every other screen and sheet is its own
@@ -122,6 +123,33 @@ function takeConnectReturn(): boolean {
   return true;
 }
 
+
+let rememberingPlace = false;
+/** Saves the current screen/sheet/mode to localStorage while the app is used and when it is hidden or closed. */
+function startRememberingPlace() {
+  if (rememberingPlace || typeof window === "undefined") return;
+  rememberingPlace = true;
+  const save = () => writeLastPlace(useVelio.getState());
+  save();
+  markSessionAlive();
+  let last = "";
+  useVelio.subscribe((state) => {
+    const key = `${state.screen}|${state.sheet}|${state.accountMode}|${state.serviceId}|${state.providerId}|${state.mapMode}|${state.navStack.join(",")}`;
+    if (key === last) return;
+    last = key;
+    save();
+  });
+  // Keep the timestamp fresh while the app is open, so closing it later still counts as "just closed".
+  window.setInterval(save, 60_000);
+  window.addEventListener("pagehide", save);
+  window.addEventListener("beforeunload", save);
+  document.addEventListener("visibilitychange", () => {
+    // Only record the place. Switching apps or minimizing never changes where the person is.
+    if (document.visibilityState === "hidden") save();
+    else save();
+  });
+}
+
 const guestScreens: Screen[] = ["home", "search", "service"];
 const guestSheets = ["provider", "sort", "location", "menu", "filters", "notes"];
 
@@ -169,6 +197,9 @@ export function VelioApp() {
     const fast = guestFastPath();
     void Promise.resolve(useVelio.persist.rehydrate())
       .then(async () => {
+        // Remember where the person is (for reopening on Meddelanden / the work place). Only after the startup
+        // decision above, so the boot itself never overwrites the place they left.
+        startRememberingPlace();
         useVelio.getState().reconcileNotifications();
         if (fast) {
           // Same signed-out state bootstrapAuth settles on for visitors, applied before first paint.
