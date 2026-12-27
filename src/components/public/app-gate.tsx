@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 function Splash() {
   return (
     <div className="flex min-h-dvh items-center justify-center bg-stage">
-      <div className="font-serif text-2xl tracking-[0.28em] text-paper/80">VELIO</div>
+      <div className="font-serif text-2xl tracking-[0.28em] text-ink">VELIO</div>
       {/* Screen-reader status in the body font: also starts the Inter download before the app paints, so text doesn't re-render late. */}
       <span className="sr-only" role="status">Laddar VELIO…</span>
     </div>
