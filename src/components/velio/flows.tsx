@@ -12,7 +12,7 @@ import { AddressSearch } from "@/components/velio/address-search";
 import { RecentAddressList } from "@/components/velio/recent-addresses";
 import { etaFromArea, geocodePlace, routeEta } from "@/lib/velio/route-eta";
 import { isCloudActive } from "@/lib/firebase/session";
-import { BookingChangeCard, CardActions, CardShell, ChatMeta, FinalPriceMessage, OnTheWayCard, TimeConfirmationCard } from "@/components/velio/chat-cards";
+import { BookingChangeCard, CardActions, CardShell, ChatMeta, FinalPriceMessage, OnTheWayCard, PaidConfirmationCard, TimeConfirmationCard } from "@/components/velio/chat-cards";
 import { CustomerCard, WorkerIdentityBlock } from "@/components/velio/identity-card";
 import { TextBubble, useVisibleMessages } from "@/components/velio/chat-message-actions";
 import { isPlainTextMessage } from "@/lib/velio/chat-actions";
@@ -929,7 +929,7 @@ export function ChatSheet() {
                 <p className="text-[0.8125rem] text-[#5B6168]">Reservera jobbet igen för att chatta med {provider.name}.</p>
               </CardShell>
             ) : message.card?.kind === "paid" ? (
-              <CardShell icon={<Check className="size-3.5" strokeWidth={3} />} title="Betalning mottagen" subtitle={`${message.card.amount.toLocaleString("sv-SE")} kr betalt via VELIO`} badge="Betald" tone="ok" time={message.time} />
+              <PaidConfirmationCard amountLabel={`${message.card.amount.toLocaleString("sv-SE")} kr`} mine={message.from === "me"} time={message.time} />
             ) : message.card ? (
               <ChatCardView
                 message={message}
@@ -2001,7 +2001,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
                 <p className="text-[0.8125rem] text-[#5B6168]">Reservera jobbet igen för att chatta med {customerName}.</p>
               </CardShell>
             ) : message.card?.kind === "paid" ? (
-              <CardShell icon={<Check className="size-3.5" strokeWidth={3} />} title="Betalning mottagen" subtitle={`${message.card.amount.toLocaleString("sv-SE")} kr har betalats av kunden`} badge="Betald" tone="ok" time={message.time} />
+              <PaidConfirmationCard amountLabel={`${message.card.amount.toLocaleString("sv-SE")} kr`} mine={message.from === "me"} time={message.time} />
             ) : message.card?.kind === "reschedule" ? (
               <CardShell icon={<Calendar className="size-3.5" />} title="Ny tid föreslagen" subtitle={message.card.service} badge="Väntar" tone="pending" time={message.time}>
                 <p className="text-[1rem] font-semibold text-[#0B0B0C]">{message.card.when}</p>

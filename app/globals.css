@@ -523,3 +523,19 @@ html[data-velio-native] {
 @media (prefers-reduced-motion: reduce) {
   .velio-bar-grow { animation: none; }
 }
+
+/* Saldo increase: subtle pop + mint highlight fading back to white. */
+@keyframes velio-saldo-pop {
+  0% { transform: scale(1); color: #ffffff; }
+  32% { transform: scale(1.06); color: #4ADE80; }
+  100% { transform: scale(1); color: #ffffff; }
+}
+.velio-saldo-pop {
+  display: inline-block;
+  transform-origin: left center;
+  will-change: transform;
+  animation: velio-saldo-pop 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .velio-saldo-pop { animation: none; }
+}

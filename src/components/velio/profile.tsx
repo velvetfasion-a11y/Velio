@@ -96,7 +96,7 @@ const faqs: { q: string; a: string; settings?: boolean }[] = [
   },
   {
     q: "Hur betalar jag?",
-    a: "I appen med Apple Pay, Google Pay, kort eller Klarna, när ni är överens om priset.",
+    a: "Apple Pay, kort (sparat kort) och Klarna — alltid säkert i VELIO, när ni är överens om priset.",
   },
   {
     q: "Så funkar betalningen",
@@ -458,13 +458,12 @@ export function ProfileScreens() {
           <SecurePayNote />
         </div>
         <p className="mb-3 text-[1rem] leading-snug text-ink">
-          Du väljer när du betalar.
+          Apple Pay, kort (sparat kort) och Klarna — alltid säkert i VELIO.
         </p>
         <div className="mb-4 space-y-2">
           {[
             ["Apple Pay", "Om du har det i telefonen"],
-            ["Google Pay", "Om du har det i telefonen"],
-            ["Kort", "VELIO sparar aldrig kortnumret"],
+            ["Kort (sparat kort)", "VELIO sparar aldrig kortnumret"],
             ["Klarna", "Om det visas när du betalar"],
           ].map(([label, detail]) => (
             <div key={label} className="rounded-2xl border border-line p-4">

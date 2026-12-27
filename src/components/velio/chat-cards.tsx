@@ -120,6 +120,39 @@ export function TimeConfirmationCard({
   );
 }
 
+
+/** Mint-green paid confirmation. Visual only: amounts are the same totals the card already showed. */
+export function PaidConfirmationCard({
+  amountLabel,
+  mine,
+  time,
+}: {
+  amountLabel: string;
+  mine?: boolean;
+  time?: string;
+}) {
+  return (
+    <div className={cn("w-full max-w-[300px]", mine && "ml-auto")}>
+      <div className="overflow-hidden rounded-2xl border border-[#BBF7D0] bg-white shadow-sm">
+        <div className="flex items-center gap-2 border-b border-[#BBF7D0] bg-[#E8F8EE] px-3.5 py-2.5">
+          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#16A34A] text-white">
+            <Check className="size-3.5" strokeWidth={3} />
+          </span>
+          <span className="min-w-0 flex-1 text-[1rem] leading-tight font-bold text-[#15803D]">Betald i VELIO</span>
+        </div>
+        <div className="bg-white px-3.5 pt-3 pb-3.5">
+          <p className="flex justify-between gap-2 text-[1rem] font-bold text-[#0B0B0C]">
+            <span>Totalt</span>
+            <span className="tabular-nums">{amountLabel}</span>
+          </p>
+          <p className="mt-1.5 text-[0.8125rem] leading-snug text-[#5B6168]">Pengarna är säkrade i VELIO</p>
+        </div>
+      </div>
+      {time ? <p className={cn("mt-0.5 px-1 text-[0.8125rem] text-[#5B6168]", mine ? "text-right" : "text-left")}>{time}</p> : null}
+    </div>
+  );
+}
+
 export function FinalPriceMessage({
   card,
   mine,
@@ -148,13 +181,16 @@ export function FinalPriceMessage({
     : undefined;
   const readiness = useOfferPayoutReady(payPending === undefined ? payableOffer?.id : undefined);
   const pending = payPending ?? readiness === false;
+  if (paid) {
+    return <PaidConfirmationCard amountLabel={sek(parts.total)} mine={mine} time={time} />;
+  }
   return (
     <CardShell
-      icon={paid ? <Check className="size-3.5" strokeWidth={3} /> : <CreditCard className="size-3.5" />}
-      title={paid ? "Betald" : "Slutpris"}
+      icon={<CreditCard className="size-3.5" />}
+      title="Slutpris"
       subtitle={card.service}
-      badge={paid ? "Betald" : mine ? "Väntar" : "Att betala"}
-      tone={paid ? "ok" : "pending"}
+      badge={mine ? "Väntar" : "Att betala"}
+      tone="pending"
       mine={mine}
       time={time}
     >

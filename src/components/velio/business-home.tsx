@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, Briefcase, Calendar, Check, ChevronLeft, ChevronRight, Clock, Coffee, MapPin, MessageCircle } from "lucide-react";
 import { formatPublicName } from "@/lib/velio/person-name";
 import { approximateJobCoords, distanceKm, greetingName, publicAreaLabel, serviceById, SERVICE_IDS, type ServiceId } from "@/lib/velio/data";
@@ -209,6 +209,15 @@ export function BusinessHome() {
   const posted = useVelio((state) => state.posted);
   const identities = useVelio((state) => state.identities);
   const wallet = useVelio((state) => state.wallet);
+  const prevSaldo = useRef<number | null>(null);
+  const [saldoPulse, setSaldoPulse] = useState(0);
+  useEffect(() => {
+    const next = wallet.available;
+    const prev = prevSaldo.current;
+    prevSaldo.current = next;
+    if (prev == null || !(next > prev)) return;
+    setSaldoPulse((n) => n + 1);
+  }, [wallet.available]);
   const helperDob = useVelio((state) => state.helperDob);
   const ageBand = useVelio((state) => state.ageBand);
   const youthApproval = useVelio((state) => state.youthApproval);
@@ -538,7 +547,9 @@ export function BusinessHome() {
                 </span>
               </div>
               <p className="mt-1 font-sans text-[2.4rem] leading-none font-extrabold tracking-[-0.03em] tabular-nums">
-                {wallet.available.toLocaleString("sv-SE")} <span className="text-[1.4rem] font-bold text-white/80">kr</span>
+                <span key={saldoPulse} className={saldoPulse > 0 ? "velio-saldo-pop" : undefined}>
+                  {wallet.available.toLocaleString("sv-SE")} <span className="text-[1.4rem] font-bold opacity-80">kr</span>
+                </span>
               </p>
               {wallet.pending > 0 ? (
                 <p className="mt-2 text-[0.8125rem] font-medium text-white/60 tabular-nums">{wallet.pending.toLocaleString("sv-SE")} kr väntar</p>
