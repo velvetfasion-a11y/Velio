@@ -26,7 +26,7 @@ import { watchRatings } from "@/lib/firebase/ratings-cloud";
 import { useRatings } from "@/lib/velio/ratings";
 import { firstNameOf, unshout } from "@/lib/velio/identity";
 import { formatPublicName } from "@/lib/velio/person-name";
-import { setCloudActive, setPreferCustomer, prefersCustomer } from "@/lib/firebase/session";
+import { setCloudActive, setPreferCustomer } from "@/lib/firebase/session";
 import { notifyPush } from "@/lib/velio/push";
 import { isCompanyFormId, type CompanyFormId } from "@/lib/velio/company";
 import { emptyWallet, normalizeWallet } from "@/lib/velio/wallet";
@@ -380,18 +380,21 @@ export async function loadOwnPhotos(uid: string): Promise<StoredPhotos | null> {
 
 /** Ratings are stored by velio-api after a job is completed (stripe-api/lib/ratings.js, src/lib/stripe/api.ts submitRating). The app cannot write reviews. */
 
-function emitDirectory(raw: Provider[]) {
+export function emitDirectory(raw: Provider[]) {
   lastDirectory = raw;
   loadPhotos(raw.map((item) => item.id));
   const list = enrich(raw);
   setProviders(list);
-  const own = list.find((item) => item.id === firebaseAuth().currentUser?.uid);
   const state = useVelio.getState();
+  // Signed-in uid; fall back to the account id the auth listener stored (same person).
+  const uid = firebaseAuth().currentUser?.uid ?? state.accountId;
+  const own = uid ? list.find((item) => item.id === uid || item.id === `biz-${uid}`) : undefined;
   useVelio.setState({
     directory: list,
-    ...(own && !prefersCustomer()
+    // A directory sync never changes accountMode: only the person (Utförare / Byt till arbetsläge, publishing)
+    // or a valid recent startup resume may enter arbetsläget. Keep the own listing ready for that switch.
+    ...(own
       ? {
-          accountMode: "business" as const,
           providerId: state.providerId ?? own.id,
           listing: state.listing ?? {
             serviceId: own.serviceId,
@@ -709,7 +712,8 @@ export function stopCloudSession() {
   recentCloudUid = null;
   recentCloudReady = false;
   setCloudActive(false);
-  setPreferCustomer(false);
+  // Do not reset the customer-start preference here: startGuestSession()/startCloudSession() call this during
+  // boot, and wiping it let the background sync push worker profiles into arbetsläget.
 }
 
 /** Logged-out browsing: only public, published helper profiles. No jobs, chats or personal data. */

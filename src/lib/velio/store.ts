@@ -37,7 +37,7 @@ import { chatDtoToMsg, previewMessageText, resolveTakeRequestStatuses } from "@/
 import { isStaticHost, localSetAccountMode } from "@/lib/velio/local-auth";
 import { bookingMessage } from "@/lib/velio/booking-message";
 import { lastSection } from "@/lib/velio/threads";
-import { isCloudActive, prefersCustomer, setPreferCustomer } from "@/lib/firebase/session";
+import { isCloudActive, setPreferCustomer } from "@/lib/firebase/session";
 import { emptyWallet, type WalletState } from "@/lib/velio/wallet";
 import { isPersonnummerShaped, type CompanyFormId } from "@/lib/velio/company";
 import { hasLiveIdentity, liveIdentityPublishToast } from "@/lib/velio/identity-label";
@@ -1155,7 +1155,8 @@ export const useVelio = create<VelioState>()(
       setAuthError: (error) => set({ authError: error }),
       applyAccountFlags: (account) => {
         set({
-          accountMode: account.accountMode,
+          // Background account flags never switch the mode; keep the current one.
+          accountMode: get().accountMode,
           idVerified: Boolean(account.idVerified),
           idMethod: account.idMethod ?? null,
           profile: {
@@ -1170,12 +1171,9 @@ export const useVelio = create<VelioState>()(
         const wasLoggedIn = get().loggedIn;
         const keepPlace = Boolean(opts?.keepPlace);
         const own = ownBusiness({ accountId: me.account.id, directory: get().directory, loggedIn: true });
-        const accountMode =
-          !prefersCustomer() && (own || get().accountMode === "business" || me.account.accountMode === "business")
-            ? "business"
-            : prefersCustomer()
-              ? get().accountMode
-              : me.account.accountMode;
+        // Login/sync never moves the person between customer and arbetsläget. The mode is decided by the startup
+        // decision (customer Hem unless a valid recent resume kept arbetsläget) and by explicit user actions.
+        const accountMode = get().accountMode;
         // Always keep local threads so Meddelanden doesn't wipe chats on login/sync.
         const mapped = applyConversations(me.conversations, get().chats, get().peers);
         set({
@@ -1316,7 +1314,8 @@ export const useVelio = create<VelioState>()(
             phone: saved.phone,
             avatar: get().profile.avatar,
           },
-          accountMode: saved.accountMode,
+          // Saving the profile never switches customer <-> arbetslaget.
+          accountMode: get().accountMode,
         });
         syncDirectoryName();
         return true;
@@ -1344,7 +1343,8 @@ export const useVelio = create<VelioState>()(
             email: contactEmail(me.account.email) || contactEmail(get().profile.email),
             avatar: get().profile.avatar,
           },
-          accountMode: me.account.accountMode,
+          // Background refresh never switches customer <-> arbetslaget.
+          accountMode: get().accountMode,
           idVerified: Boolean(me.account.idVerified),
           idMethod: me.account.idMethod ?? null,
         });

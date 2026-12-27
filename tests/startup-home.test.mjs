@@ -169,7 +169,12 @@ test("VUD-17 saved places carry the startup version, and boot tells the director
   assert.equal(snap.v, LAST_PLACE_VERSION);
   assert.equal(parseLastPlace(JSON.stringify(snap))?.v, LAST_PLACE_VERSION);
   assert.match(merge, /setPreferCustomer\(accountMode === "customer"\);/);
-  assert.match(store, /!prefersCustomer\(\) && \(own \|\| get\(\)\.accountMode === "business"/);
+  // VUD-18: login/sync keeps the current mode instead of consulting prefersCustomer().
+  assert.match(store, /const accountMode = get\(\)\.accountMode;/);
+  const cloud = read("src/lib/firebase/cloud.ts");
+  assert.doesNotMatch(cloud, /accountMode: "business" as const/);
+  const stop = cloud.slice(cloud.indexOf("export function stopCloudSession"), cloud.indexOf("export function startGuestSession"));
+  assert.doesNotMatch(stop, /setPreferCustomer\(false\)/);
 });
 
 test("VUD-17 Stripe redirect return still keeps the place the customer paid from", () => {
