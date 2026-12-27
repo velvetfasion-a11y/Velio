@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { DEMO_TIP_PICKERS } from "@/lib/velio/flags";
 import { FileText, Star, Bell, Heart, BadgeCheck, Shield, Calendar, MessageCircle, Clock, ChevronDown, ChevronRight, MapPin, Camera, Wrench, Navigation, ClipboardCheck, Car, Check, Coins, CreditCard, Send, Briefcase, Pencil, Ban, ClipboardList, Headphones, X, ShieldCheck, Receipt, UserX, type LucideIcon } from "lucide-react";
 import { formatPublicName, shownName } from "@/lib/velio/person-name";
+import { HelperAvatar, SilhouetteAvatar, useCanShowHelperPhoto } from "@/components/velio/helper-avatar";
 import { kr, providerById, providerDescription, providerTradeNames, ratingLabel, serviceById, sortLabels, whenOptions, type SortKey } from "@/lib/velio/data";
 import { ownBusiness, useVelio, bookingStatusLabel, type Booking, type ChatCard, type ChatMsg, type PostedJob } from "@/lib/velio/store";
 import { priceOrQuote, normalizeJobPrice, jobPriceCard, formatListingFromPrice, formatPriceWithUnit, formatServiceOfferPrice } from "@/lib/velio/price";
@@ -484,11 +485,7 @@ export function ProviderSheet() {
 
       <div className="min-h-0 flex-1 overflow-y-auto pb-28">
         <div className="relative">
-          {provider.photo ? (
-            <img src={provider.photo} alt="" className="h-56 w-full object-cover object-[center_20%]" />
-          ) : (
-            <div className="grid h-44 place-items-center bg-sand text-5xl font-semibold text-brown">{provider.initials}</div>
-          )}
+          <ProviderHero provider={provider} />
           <button
             type="button"
             aria-label={saved ? `Ta bort ${provider.name}` : `Spara ${provider.name}`}
@@ -814,6 +811,7 @@ export function ChatSheet() {
         statusTone={cancelled ? "muted" : "ok"}
         photo={provider.photo}
         initials={provider.initials}
+        provider={provider}
         verified={!provider.demo}
         online={!cancelled && !finished}
         onBack={backToInbox}
@@ -2679,10 +2677,16 @@ export function RateSheet() {
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
           <div className="flex items-center gap-3">
-            {provider?.photo ? (
-              <img src={provider.photo} alt="" className="size-14 rounded-full object-cover" />
+            {provider ? (
+              <HelperAvatar
+                provider={provider}
+                photo={provider.photo}
+                className="size-14 rounded-full"
+                imgClassName="size-14 rounded-full object-cover"
+                fallback={<span className="grid size-14 place-items-center rounded-full bg-sand font-semibold">{provider.initials}</span>}
+              />
             ) : (
-              <span className="grid size-14 place-items-center rounded-full bg-sand font-semibold">{provider?.initials}</span>
+              <span className="grid size-14 place-items-center rounded-full bg-sand font-semibold" />
             )}
             <div>
               <div className="flex items-center gap-1 text-lg font-semibold">
@@ -3409,4 +3413,20 @@ export function BankIdGateSheet() {
       </div>
     </div>
   );
+}
+
+
+function ProviderHero({ provider }: { provider: NonNullable<ReturnType<typeof providerById>> }) {
+  const showPhoto = useCanShowHelperPhoto(provider);
+  if (showPhoto && provider.photo) {
+    return <img src={provider.photo} alt="" className="h-56 w-full object-cover object-[center_20%]" />;
+  }
+  if (!showPhoto || !provider.companyForm) {
+    return (
+      <div className="grid h-44 place-items-center border-b border-[#E5E7EB] bg-white">
+        <SilhouetteAvatar className="size-24 rounded-full" iconClassName="h-[58%] w-[58%]" />
+      </div>
+    );
+  }
+  return <div className="grid h-44 place-items-center bg-sand text-5xl font-semibold text-brown">{provider.initials}</div>;
 }

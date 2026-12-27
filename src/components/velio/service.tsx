@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { HelperAvatar } from "@/components/velio/helper-avatar";
 import { nearestQuarter, TimeButtons } from "@/components/velio/time-buttons";
 import {
   BadgeCheck,
@@ -366,11 +367,13 @@ export function ServiceScreen() {
               >
                 <div className="flex gap-2.5">
                   <button type="button" onClick={() => openProvider(person.id)} className="shrink-0">
-                    {person.photo ? (
-                      <img src={person.photo} alt="" className="size-16 rounded-xl object-cover" />
-                    ) : (
-                      <span className="grid size-16 place-items-center rounded-xl bg-sand font-serif text-xl">{person.initials}</span>
-                    )}
+                    <HelperAvatar
+                      provider={person}
+                      photo={person.photo}
+                      className="size-16 rounded-xl"
+                      imgClassName="size-16 rounded-xl object-cover"
+                      fallback={<span className="grid size-16 place-items-center rounded-xl bg-sand font-serif text-xl">{person.initials}</span>}
+                    />
                   </button>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
@@ -460,13 +463,17 @@ export function ServiceScreen() {
               <article key={person.id} style={{ ["--stagger" as string]: Math.min(index, 8) }} className="velio-card-in velio-lift rounded-[1.35rem] border border-line bg-paper p-3 shadow-soft">
                 <div className="flex gap-3">
                   <button type="button" onClick={() => openProvider(person.id)} className="shrink-0">
-                    {person.photo ? (
-                      <img src={person.photo} alt="" className="size-[4.75rem] rounded-2xl object-cover" />
-                    ) : (
-                      <span className="grid size-[4.75rem] place-items-center rounded-2xl bg-sand text-xl font-semibold text-brown">
-                        {person.initials}
-                      </span>
-                    )}
+                    <HelperAvatar
+                      provider={person}
+                      photo={person.photo}
+                      className="size-[4.75rem] rounded-2xl"
+                      imgClassName="size-[4.75rem] rounded-2xl object-cover"
+                      fallback={
+                        <span className="grid size-[4.75rem] place-items-center rounded-2xl bg-sand text-xl font-semibold text-brown">
+                          {person.initials}
+                        </span>
+                      }
+                    />
                   </button>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">

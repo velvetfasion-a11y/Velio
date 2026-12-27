@@ -3,6 +3,8 @@
 import { useState, type ReactNode } from "react";
 import { ArrowLeft, BadgeCheck, ChevronDown, Ellipsis, Phone, Plus, Send } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { HelperAvatar } from "@/components/velio/helper-avatar";
+import type { AvatarProvider } from "@/lib/velio/helper-avatar-privacy";
 
 /** One compact, person-first header for every chat thread (~56px). */
 export function ChatHeader({
@@ -12,6 +14,7 @@ export function ChatHeader({
   statusTone = "ok",
   photo,
   initials,
+  provider,
   verified = false,
   online = false,
   onBack,
@@ -25,6 +28,8 @@ export function ChatHeader({
   statusTone?: "ok" | "muted";
   photo?: string | null;
   initials: string;
+  /** When set, an individual helper's photo follows the until-contacted rule. */
+  provider?: AvatarProvider;
   verified?: boolean;
   online?: boolean;
   onBack: () => void;
@@ -43,7 +48,15 @@ export function ChatHeader({
         className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
       >
         <span className="relative shrink-0">
-          {photo ? (
+          {provider ? (
+            <HelperAvatar
+              provider={provider}
+              photo={photo}
+              className="size-10 rounded-full"
+              imgClassName="size-10 rounded-full object-cover"
+              fallback={<span className="grid size-10 place-items-center rounded-full bg-[#111111] text-[0.8125rem] font-semibold text-white">{initials}</span>}
+            />
+          ) : photo ? (
             <img src={photo} alt="" className="size-10 rounded-full object-cover" />
           ) : (
             <span className="grid size-10 place-items-center rounded-full bg-[#111111] text-[0.8125rem] font-semibold text-white">{initials}</span>

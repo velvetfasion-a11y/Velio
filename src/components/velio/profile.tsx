@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { HelperAvatar } from "@/components/velio/helper-avatar";
 import {
   ArrowLeftRight,
   Briefcase,
@@ -498,11 +499,13 @@ export function ProfileScreens() {
             {people.map((person) => (
               <article key={person.id} className="flex items-center gap-3 rounded-[1.3rem] border border-line bg-paper/80 backdrop-blur-xl p-3">
                 <button type="button" onClick={() => openProvider(person.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                  {person.photo ? (
-                    <img src={person.photo} alt="" className="size-14 shrink-0 rounded-2xl object-cover" />
-                  ) : (
-                    <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-sand font-serif text-xl">{person.initials}</span>
-                  )}
+                  <HelperAvatar
+                    provider={person}
+                    photo={person.photo}
+                    className="size-14 shrink-0 rounded-2xl"
+                    imgClassName="size-14 shrink-0 rounded-2xl object-cover"
+                    fallback={<span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-sand font-serif text-xl">{person.initials}</span>}
+                  />
                   <span className="min-w-0">
                     <span className="block truncate font-semibold">{person.name}</span>
                     <span className="mt-0.5 block truncate text-[1rem] text-muted">{providerTradeNames(person).join(" · ") || serviceById(person.serviceId)?.name}</span>

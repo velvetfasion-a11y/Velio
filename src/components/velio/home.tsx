@@ -44,6 +44,7 @@ import { AppHeader } from "@/components/velio/header";
 import { markThreadRead, unreadCount } from "@/components/velio/chat-chrome";
 import { cn } from "@/lib/cn";
 import { BottomSheet, Btn, RatingOrNew, SellerBadge, StepProgress, TrustNote } from "@/components/velio/ui";
+import { HelperAvatar } from "@/components/velio/helper-avatar";
 import { asset } from "@/lib/velio/asset";
 import { badgeFor } from "@/lib/velio/category-badge";
 import type { AddressHit } from "@/lib/velio/geo";
@@ -346,6 +347,7 @@ export function Home() {
                     rating={provider.rating}
                     reviews={provider.reviews}
                     photo={provider.photo ?? ""}
+                    provider={provider}
                     serviceId={provider.serviceId}
                     sellerKind={provider.sellerKind}
                     trade={providerTradeNames(provider)[0] ?? serviceById(provider.serviceId)?.name ?? "Tjänster"}
@@ -464,6 +466,7 @@ function ProviderCard({
   rating,
   reviews,
   photo,
+  provider,
   serviceId,
   sellerKind,
   trade,
@@ -480,6 +483,7 @@ function ProviderCard({
   rating: number;
   reviews: number;
   photo: string;
+  provider: { id: string; sellerKind?: "company" | "private"; companyForm?: string; title?: string; about?: string; name?: string };
   serviceId: string;
   sellerKind?: "company" | "private";
   trade: string;
@@ -499,11 +503,15 @@ function ProviderCard({
     >
       <button type="button" onClick={onOpen} className="velio-tap group flex w-full items-center gap-3.5 p-3.5 pr-12 text-left">
         <span className="relative shrink-0">
-          {photo ? (
-            <img src={photo} alt="" className="size-[4.5rem] rounded-2xl object-cover object-[center_18%] transition-transform duration-500 ease-out group-hover:scale-105" />
-          ) : (
-            <span className="grid size-[4.5rem] place-items-center rounded-2xl bg-[#F3F4F6] text-[1.6rem] font-extrabold text-[#111111]">{name.slice(0, 1)}</span>
-          )}
+          <HelperAvatar
+            provider={provider}
+            photo={photo}
+            className="size-[4.5rem] rounded-2xl"
+            imgClassName="size-[4.5rem] rounded-2xl object-cover object-[center_18%] transition-transform duration-500 ease-out group-hover:scale-105"
+            fallback={
+              <span className="grid size-[4.5rem] place-items-center rounded-2xl bg-[#F3F4F6] text-[1.6rem] font-extrabold text-[#111111]">{name.slice(0, 1)}</span>
+            }
+          />
           <span className="absolute -right-1.5 -bottom-1.5 grid size-8 place-items-center rounded-full text-[1rem] shadow-[0_4px_12px_rgba(0,0,0,0.18)] ring-[3px] ring-white" style={{ background: badge.bg }} aria-hidden>
             {badge.emoji}
           </span>
@@ -522,8 +530,8 @@ function ProviderCard({
             </span>
           </span>
         </span>
-        <span className="absolute right-3.5 bottom-3.5 text-right text-[1rem] font-extrabold text-[#111111] tabular-nums whitespace-nowrap">
-          <span className="block text-[0.8125rem] font-medium text-[#6B7280]">från</span>
+        <span className="absolute top-[3.35rem] right-3.5 text-right text-[1rem] font-extrabold text-[#111111] tabular-nums whitespace-nowrap">
+          <span className="block text-[0.8125rem] font-medium leading-tight text-[#6B7280]">från</span>
           {price ? `${price} ${unit}` : "Offert"}
         </span>
       </button>
@@ -715,8 +723,18 @@ export function InboxScreen() {
                   className="flex w-full items-center gap-3 px-4 text-left active:bg-[#F8F9FA]"
                 >
                   <span className="relative shrink-0 py-3">
-                    {provider?.photo ? (
-                      <img src={provider.photo} alt="" className="size-12 rounded-full object-cover" />
+                    {provider ? (
+                      <HelperAvatar
+                        provider={provider}
+                        photo={provider.photo}
+                        className="size-12 rounded-full"
+                        imgClassName="size-12 rounded-full object-cover"
+                        fallback={
+                          <span className="grid size-12 place-items-center rounded-full bg-[#111111] text-[1rem] font-semibold text-white">
+                            {initials || "—"}
+                          </span>
+                        }
+                      />
                     ) : (
                       <span className="grid size-12 place-items-center rounded-full bg-[#111111] text-[1rem] font-semibold text-white">
                         {initials || "—"}
