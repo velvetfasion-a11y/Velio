@@ -16,7 +16,7 @@ export function downloadHref() {
 
 export function Button({ href: to, children, tone = "dark", className = "" }: { href: string; children: ReactNode; tone?: "dark" | "light" | "outline" | "outline-light"; className?: string }) {
   const tones = {
-    dark: "bg-ink text-white hover:bg-black/85",
+    dark: "bg-[#0052FF] text-white hover:bg-[#0046E0] shadow-[0_8px_24px_rgba(0,82,255,0.28)]",
     light: "bg-white text-ink hover:bg-white/90",
     outline: "border-2 border-ink text-ink hover:bg-soft",
     "outline-light": "border-2 border-white text-white hover:bg-white/10",
@@ -50,7 +50,7 @@ async function Qr({ value }: { value: string }) {
 export async function DownloadCta({ tone = "light", notify = false, qr = true, className = "" }: { tone?: "light" | "dark"; notify?: boolean; qr?: boolean; className?: string }) {
   const live = storeIsLive();
   const onDark = tone === "dark";
-  const badge = "inline-flex whitespace-nowrap min-h-16 items-center gap-3 rounded-2xl px-6 py-3 text-left " + (onDark ? "bg-white text-ink" : "bg-ink text-white");
+  const badge = "inline-flex whitespace-nowrap min-h-16 items-center gap-3 rounded-2xl px-6 py-3 text-left " + (onDark ? "bg-white text-ink" : "bg-[#0052FF] text-white hover:bg-[#0046E0]");
   return (
     <div className={"flex flex-col gap-5 sm:flex-row sm:items-center " + className}>
       <div className="flex flex-col items-start gap-3">
@@ -96,7 +96,7 @@ export async function DownloadCta({ tone = "light", notify = false, qr = true, c
 export function StickyDownloadBar() {
   return (
     <div className="web-only fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur md:hidden">
-      <a href={downloadHref()} className="flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-ink text-[1.0625rem] font-semibold text-white">
+      <a href={downloadHref()} className="flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-[#0052FF] text-[1.0625rem] font-semibold text-white shadow-[0_8px_24px_rgba(0,82,255,0.28)] hover:bg-[#0046E0]">
         <Smartphone className="size-5" aria-hidden="true" />
         Ladda ner appen
       </a>
@@ -135,12 +135,12 @@ export function PhoneMock({ variant = "customer", className = "" }: { variant?: 
             <div key={t} className="rounded-xl border border-line p-2.5">
               <p className="text-[0.9375rem] font-semibold">{t}</p>
               <p className="text-[0.8125rem] text-muted">{w}</p>
-              <p className="mt-2 rounded-full bg-ink py-1.5 text-center text-[0.8125rem] font-semibold text-white">Skicka offert</p>
+              <p className="mt-2 rounded-full bg-[#0052FF] py-1.5 text-center text-[0.8125rem] font-semibold text-white">Skicka offert</p>
             </div>
           ))}
         </div>
       )}
-      <div className="mt-3 rounded-full bg-ink py-2.5 text-center text-[0.875rem] font-semibold text-white">{customer ? "Beskriv jobbet" : "Gå online"}</div>
+      <div className="mt-3 rounded-full bg-[#0052FF] py-2.5 text-center text-[0.875rem] font-semibold text-white">{customer ? "Beskriv jobbet" : "Gå online"}</div>
     </div>
   );
 }
@@ -168,7 +168,7 @@ export function Steps({ items, tone = "light" }: { items: { title: string; body:
     <ol className={"mt-10 grid gap-5 " + (items.length === 4 ? "sm:grid-cols-2 lg:grid-cols-4" : "md:grid-cols-3")}>
       {items.map((item, i) => (
         <li key={item.title} className={"rounded-3xl p-6 " + (tone === "dark" ? "bg-white/10" : "bg-soft")}>
-          <span className={"flex size-12 items-center justify-center rounded-full text-[1.25rem] font-bold " + (tone === "dark" ? "bg-white text-ink" : "bg-ink text-white")}>{i + 1}</span>
+          <span className={"flex size-12 items-center justify-center rounded-full text-[1.25rem] font-bold " + (tone === "dark" ? "bg-white text-ink" : "bg-[#0052FF] text-white")}>{i + 1}</span>
           <h3 className="mt-4 text-[1.3125rem] leading-tight font-semibold">{item.title}</h3>
           <p className={"mt-2 text-[1.0625rem] leading-snug " + (tone === "dark" ? "text-white/80" : "text-muted")}>{item.body}</p>
         </li>
@@ -182,7 +182,7 @@ export function Points({ items, tone = "light" }: { items: { icon: ReactNode; ti
     <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
       {items.map((item) => (
         <li key={item.title} className={"rounded-3xl p-6 " + (tone === "dark" ? "bg-white/10" : "bg-soft")}>
-          <span className={"flex size-12 items-center justify-center rounded-2xl " + (tone === "dark" ? "bg-white text-ink" : "bg-ink text-white")}>{item.icon}</span>
+          <span className={"flex size-12 items-center justify-center rounded-2xl " + (tone === "dark" ? "bg-white text-ink" : "bg-[#0052FF] text-white")}>{item.icon}</span>
           <h3 className="mt-4 text-[1.25rem] leading-tight font-semibold">{item.title}</h3>
           <p className={"mt-2 text-[1.0625rem] leading-snug " + (tone === "dark" ? "text-white/80" : "text-muted")}>{item.body}</p>
         </li>

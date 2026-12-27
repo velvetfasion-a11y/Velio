@@ -169,7 +169,7 @@ function ProfileCompleteness({
         </span>
       </div>
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line" aria-hidden="true">
-        <div className="velio-progress h-full rounded-full bg-[#111111]" style={{ width: `${pct}%` }} />
+        <div className="velio-progress h-full rounded-full bg-[#0052FF]" style={{ width: `${pct}%` }} />
       </div>
       {complete ? (
         <p className="mt-2 text-[0.8125rem] text-ok">Alla uppgifter är ifyllda.</p>
@@ -210,7 +210,7 @@ function ProfileCompleteness({
             event.stopPropagation();
             onVerify();
           }}
-          className="mt-3 h-11 w-full rounded-full bg-[#111111] text-[1rem] font-bold text-white"
+          className="mt-3 h-11 w-full rounded-full bg-[#0052FF] text-[1rem] font-bold text-white"
         >
           {pending ? "Visa ID-kontrollen" : "Gör ID-kontrollen"}
         </button>
@@ -590,7 +590,7 @@ export function ProfileScreens() {
                                   setConfirmDeleteId(null);
                                 });
                               }}
-                              className="h-9 flex-1 rounded-full bg-[#111111] text-[1rem] font-semibold text-white"
+                              className="h-9 flex-1 rounded-full bg-[#0052FF] text-[1rem] font-semibold text-white"
                             >
                               Ta bort
                             </button>
@@ -599,7 +599,7 @@ export function ProfileScreens() {
                       ) : (
                         <div className="flex gap-2">
                           {!job.status || job.status === "open" || job.status === "assigned" ? (
-                            <button type="button" onClick={() => setEditJobId(job.id)} className="h-10 flex-1 rounded-full bg-[#111111] px-4 text-[1rem] font-semibold text-white">
+                            <button type="button" onClick={() => setEditJobId(job.id)} className="h-10 flex-1 rounded-full bg-[#0052FF] px-4 text-[1rem] font-semibold text-white">
                               Redigera
                             </button>
                           ) : null}
@@ -768,7 +768,7 @@ export function ProfileScreens() {
                   setAccountMode("business");
                   go("home");
                 }}
-                className="velio-tap h-11 rounded-full bg-[#111111] text-[1rem] font-bold text-white"
+                className="velio-tap h-11 rounded-full bg-[#0052FF] text-[1rem] font-bold text-white"
               >
                 Arbetsläget
               </button>
@@ -1196,7 +1196,7 @@ export function ProfileScreens() {
           <span
             aria-hidden
             className={cn(
-              "absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-[#111111] shadow-sm transition-transform duration-300 [transition-timing-function:var(--ease-spring)]",
+              "absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-[#0052FF] shadow-sm transition-transform duration-300 [transition-timing-function:var(--ease-spring)]",
               accountMode === "business" ? "translate-x-full" : "translate-x-0",
             )}
           />

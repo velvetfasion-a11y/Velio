@@ -27,7 +27,7 @@ function CallsLiveInApp() {
         <p className="mt-2 text-[1rem] leading-relaxed text-muted">
           Du kan ringa din kund eller hjälpare från en bekräftad bokning när du är inloggad. Öppna Velio och gå till ditt uppdrag.
         </p>
-        <a href={asset("/?app=1")} className="mt-6 inline-flex h-11 items-center rounded-full bg-ink px-5 text-[1rem] font-semibold text-white">
+        <a href={asset("/?app=1")} className="mt-6 inline-flex h-11 items-center rounded-full bg-[#0052FF] px-5 text-[1rem] font-semibold text-white">
           Öppna Velio
         </a>
       </div>

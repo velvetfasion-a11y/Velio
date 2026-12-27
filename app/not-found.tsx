@@ -37,7 +37,7 @@ export default function NotFound() {
         </p>
         <a
           href={`${base}/`}
-          className="velio-tap mt-6 flex h-12 w-full items-center justify-center rounded-full bg-[#111111] text-[1rem] font-bold text-white"
+          className="velio-tap mt-6 flex h-12 w-full items-center justify-center rounded-full bg-[#0052FF] text-[1rem] font-bold text-white"
         >
           Tillbaka till startsidan
         </a>

@@ -63,7 +63,7 @@ export function TimeButtons({
             onClick={() => onMinute(value)}
             className={cn(
               "h-12 rounded-full border-2 text-[1.0625rem] font-bold tabular-nums",
-              minute === value ? "border-ink bg-ink text-white" : "border-[#B8AEA4] bg-white text-ink",
+              minute === value ? "border-[#0052FF] bg-[#0052FF] text-white" : "border-[#B8AEA4] bg-white text-ink",
             )}
           >
             :{String(value).padStart(2, "0")}

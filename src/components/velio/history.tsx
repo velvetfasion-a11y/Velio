@@ -85,7 +85,7 @@ function InvoiceRow({ invoice }: { invoice: VelioInvoice }) {
       <button
         type="button"
         onClick={() => void downloadInvoicePdf(invoice.id, `${invoice.number || "kvitto"}.pdf`).catch((reason: unknown) => showToast(safeError(reason, "Kvittot kunde inte hämtas")))}
-        className="shrink-0 rounded-full bg-[#1A1A1A] px-3 py-2 text-[0.8125rem] font-semibold text-white"
+        className="shrink-0 rounded-full bg-[#0052FF] px-3 py-2 text-[0.8125rem] font-semibold text-white"
       >
         Ladda ner kvitto
       </button>

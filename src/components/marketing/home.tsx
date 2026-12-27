@@ -47,7 +47,7 @@ function AudienceCard({ to, image, title, body, cta, alt }: { to: string; image:
       <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink via-ink/85 to-transparent p-6 pt-24 sm:p-8 sm:pt-28">
         <h3 className="ios-title text-[1.9rem] sm:text-[2.25rem]">{title}</h3>
         <p className="mt-2 max-w-md text-[1.125rem] leading-snug text-white/90">{body}</p>
-        <span className="mt-4 inline-flex min-h-12 items-center gap-2 rounded-full bg-white px-6 text-[1.0625rem] font-semibold text-ink">
+        <span className="mt-4 inline-flex min-h-12 items-center gap-2 rounded-full bg-[#0052FF] px-6 text-[1.0625rem] font-semibold text-white shadow-[0_8px_24px_rgba(0,82,255,0.28)]">
           {cta}
           <ArrowRight className="size-5" aria-hidden="true" />
         </span>

@@ -198,7 +198,7 @@ export function TextBubble({
             type="button"
             disabled={busy || !draft.trim()}
             onClick={() => void commitEdit()}
-            className="h-9 rounded-full bg-[#0B0B0C] px-4 text-[0.9375rem] font-semibold text-white disabled:opacity-40"
+            className="h-9 rounded-full bg-[#0052FF] px-4 text-[0.9375rem] font-semibold text-white disabled:opacity-40"
           >
             Spara
           </button>
@@ -227,7 +227,7 @@ export function TextBubble({
         }}
         className={cn(
           "max-w-[80%] select-none rounded-2xl px-3.5 py-2.5 text-[1rem] leading-snug [-webkit-touch-callout:none]",
-          mine ? "rounded-br-sm bg-[#111111] text-white" : "rounded-bl-sm bg-[#F3F4F6] text-[#0B0B0C]",
+          mine ? "rounded-br-sm bg-[#0052FF] text-white" : "rounded-bl-sm bg-[#F3F4F6] text-[#0B0B0C]",
         )}
       >
         <p className="whitespace-pre-line [overflow-wrap:anywhere]">{message.text}</p>

@@ -21,7 +21,7 @@ export default function CheckoutPage() {
         <p className="mt-2 text-[1rem] leading-relaxed text-muted">
           Du betalar när du godkänner ett erbjudande i appen. Öppna Velio och gå till ditt uppdrag för att betala eller se kvittot.
         </p>
-        <a href={asset("/?app=1")} className="mt-6 inline-flex h-11 items-center rounded-full bg-ink px-5 text-[1rem] font-semibold text-white">
+        <a href={asset("/?app=1")} className="mt-6 inline-flex h-11 items-center rounded-full bg-[#0052FF] px-5 text-[1rem] font-semibold text-white">
           Öppna Velio
         </a>
       </div>

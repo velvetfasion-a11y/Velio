@@ -101,7 +101,7 @@ export function SupportHost() {
               placeholder="Beskriv vad som hänt"
               className="mt-6 w-full resize-none rounded-2xl border border-[#E6E1DB] bg-white px-4 py-3 text-[1rem] outline-none"
             />
-            <button type="button" onClick={() => void send()} className="mt-4 h-[52px] rounded-[14px] bg-[#1A1A1A] text-[1rem] font-semibold text-white active:scale-[0.98]">
+            <button type="button" onClick={() => void send()} className="mt-4 h-[52px] rounded-[14px] bg-[#0052FF] text-[1rem] font-semibold text-white active:scale-[0.98]">
               Skicka
             </button>
           </>

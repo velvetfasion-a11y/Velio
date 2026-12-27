@@ -134,7 +134,7 @@ export function PayoutConfirmation({ result, onDone, onUploadId }: { result: Hid
         </ul>
       ) : null}
       {needsDocument && onUploadId ? (
-        <button type="button" onClick={onUploadId} className="velio-tap mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#111111] text-[1rem] font-semibold text-white">
+        <button type="button" onClick={onUploadId} className="velio-tap mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#0052FF] text-[1rem] font-semibold text-white">
           <Camera className="size-4" /> Ladda upp legitimation
         </button>
       ) : null}
@@ -144,7 +144,7 @@ export function PayoutConfirmation({ result, onDone, onUploadId }: { result: Hid
         className={
           needsDocument && onUploadId
             ? "mt-2 h-11 w-full rounded-full text-[1rem] font-semibold text-muted"
-            : "velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[1rem] font-semibold text-white"
+            : "velio-tap mt-4 h-12 w-full rounded-full bg-[#0052FF] text-[1rem] font-semibold text-white"
         }
       >
         {needsDocument && onUploadId ? "Senare" : "Klar"}
@@ -315,7 +315,7 @@ export function IdDocumentForm({
           {error}
         </p>
       ) : null}
-      <button type="submit" disabled={!canSubmit} className="velio-tap h-12 w-full rounded-full bg-[#111111] text-[1rem] font-semibold text-white disabled:opacity-40">
+      <button type="submit" disabled={!canSubmit} className="velio-tap h-12 w-full rounded-full bg-[#0052FF] text-[1rem] font-semibold text-white disabled:opacity-40">
         {busy ? "Skickar…" : "Skicka legitimation"}
       </button>
       {onCancel ? (
@@ -589,7 +589,7 @@ export function HiddenPayoutForm({
       <button
         type="submit"
         disabled={!canSubmit}
-        className="velio-tap h-12 w-full rounded-full bg-[#111111] text-[1rem] font-semibold text-white disabled:opacity-40"
+        className="velio-tap h-12 w-full rounded-full bg-[#0052FF] text-[1rem] font-semibold text-white disabled:opacity-40"
       >
         {busy ? "Sparar…" : mode === "bank" ? "Spara bankkonto" : reviewing ? "Bekräfta och spara" : "Granska namnet"}
       </button>

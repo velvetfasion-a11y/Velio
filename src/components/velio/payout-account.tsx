@@ -56,7 +56,7 @@ export function PayoutAccountCard({ account }: { account: WalletState["account"]
       fetchClientSecret: async () => (await createAccountSession()).clientSecret,
       appearance: {
         overlays: "dialog",
-        variables: { colorPrimary: "#111111", colorText: "#111111", buttonBorderRadius: "999px", fontFamily: "Inter, -apple-system, sans-serif" },
+        variables: { colorPrimary: "#0052FF", colorText: "#111111", buttonBorderRadius: "999px", fontFamily: "Inter, -apple-system, sans-serif" },
       },
     });
     const { ConnectComponentsProvider, ConnectAccountOnboarding } = kit;

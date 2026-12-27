@@ -224,7 +224,7 @@ export function Home() {
           </button>
           {!loggedIn ? (
             <div className="biz-scroll -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6">
-              <button type="button" onClick={() => openAddressSheet()} className="velio-tap flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#111111] px-4 text-[0.8125rem] font-semibold text-white">
+              <button type="button" onClick={() => openAddressSheet()} className="velio-tap flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#0052FF] px-4 text-[0.8125rem] font-semibold text-white">
                 <MapPin className="size-4" /> Välj område
               </button>
               {[
@@ -371,7 +371,7 @@ export function Home() {
                   <span className="block font-bold text-[#111111]">Fler proffs ansluter varje vecka</span>
                   Posta ditt uppdrag så hör de av sig till dig.
                 </p>
-                <button type="button" onClick={() => setSheet("job")} className="velio-tap h-11 w-full shrink-0 rounded-full bg-[#111111] px-5 text-[1rem] font-bold text-white sm:w-auto">
+                <button type="button" onClick={() => setSheet("job")} className="velio-tap h-11 w-full shrink-0 rounded-full bg-[#0052FF] px-5 text-[1rem] font-bold text-white sm:w-auto">
                   Skapa uppdrag
                 </button>
               </div>
@@ -403,7 +403,7 @@ function NearbyEmpty({ filtered, onAll, onJob, onProfile }: { filtered: boolean;
         ) : (
           <button type="button" onClick={onProfile} className="velio-tap h-12 rounded-full border border-[#E5E7EB] bg-white text-[1rem] font-bold text-[#111111]">Bli hjälpare</button>
         )}
-        <button type="button" onClick={onJob} className="velio-tap h-12 rounded-full bg-[#111111] text-[1rem] font-bold text-white">Skapa uppdrag</button>
+        <button type="button" onClick={onJob} className="velio-tap h-12 rounded-full bg-[#0052FF] text-[1rem] font-bold text-white">Skapa uppdrag</button>
       </div>
     </div>
   );
@@ -666,7 +666,7 @@ export function InboxScreen() {
           <div className="mx-4 mt-6 rounded-2xl bg-[#F8F9FA] px-5 py-8 text-center">
             <p className="text-[1.0625rem] font-semibold text-[#0B0B0C]">Inga meddelanden ännu</p>
             <p className="mt-1 text-[1rem] text-[#4B5563]">{accountMode === "business" ? "Chattar med kunder hamnar här." : "Dina chattar hamnar här."}</p>
-            <button type="button" onClick={() => go("home")} className="mt-4 h-12 rounded-full bg-[#111111] px-5 text-[1rem] font-semibold text-white">
+            <button type="button" onClick={() => go("home")} className="mt-4 h-12 rounded-full bg-[#0052FF] px-5 text-[1rem] font-semibold text-white">
               {accountMode === "business" ? "Se nya uppdrag" : "Hitta hjälp"}
             </button>
           </div>
@@ -1118,7 +1118,7 @@ function JobSheet() {
                   }}
                   className={cn(
                     "velio-tap flex min-h-[4.5rem] w-full items-center gap-3 rounded-2xl px-4 py-3 text-left",
-                    active ? "bg-[#111111] text-white shadow-soft" : "border border-neutral-200 bg-white text-[#111111]",
+                    active ? "bg-[#0052FF] text-white shadow-soft" : "border border-neutral-200 bg-white text-[#111111]",
                   )}
                 >
                   <span className={cn("grid size-10 shrink-0 place-items-center rounded-full", active ? "bg-white/10" : "bg-neutral-100")}>
@@ -1162,7 +1162,7 @@ function JobSheet() {
                       }}
                       className={cn(
                         "min-h-11 rounded-full border text-[1rem] font-semibold",
-                        timeWindow === id ? "border-[#111111] bg-[#111111] text-white" : "border-neutral-200 bg-white text-[#111111]",
+                        timeWindow === id ? "border-[#0052FF] bg-[#0052FF] text-white" : "border-neutral-200 bg-white text-[#111111]",
                       )}
                     >
                       {label}
@@ -1356,7 +1356,7 @@ function JobCalendar({
               className={cn(
                 "mx-auto flex h-11 w-full flex-col items-center justify-center rounded-xl",
                 past && "text-muted/35",
-                selected && "bg-[#111111] text-white",
+                selected && "bg-[#0052FF] text-white",
               )}
             >
               <span className="leading-none">{day}</span>

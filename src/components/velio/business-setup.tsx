@@ -606,7 +606,7 @@ export function BusinessSetup() {
             <div className="overflow-hidden rounded-[1.4rem] border border-line bg-paper">
               <div className="bg-sand px-4 py-3">
                 {idVerified ? (
-                  <span className="rounded-full bg-[#111111] px-2.5 py-1 text-[0.8125rem] font-semibold text-white">{liveIdentityLabel(idMethod)}</span>
+                  <span className="rounded-full bg-[#0052FF] px-2.5 py-1 text-[0.8125rem] font-semibold text-white">{liveIdentityLabel(idMethod)}</span>
                 ) : (
                   <span className="rounded-full bg-[#F3F4F6] px-2.5 py-1 text-[0.8125rem] font-medium text-[#6B7280]">Ej verifierad</span>
                 )}
