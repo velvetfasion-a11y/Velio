@@ -10,8 +10,9 @@ function fail(status, message) {
 }
 
 /**
- * Customer reports a problem on a job. Always creates a report in reports/{id} for admin review,
- * and if the job has not been paid out yet, pauses the 30-minute auto-release (payoutStatus: "on_hold").
+ * Customer contacts VELIO about a problem on a job. Always creates a report in reports/{id} for admin,
+ * as information only. It never blocks, pauses or delays the payout: the 30-minute auto-release
+ * keeps running. Only real Stripe disputes, refunds and cancellations hold a payout.
  */
 export async function reportJobProblem({ db, uid, jobId, reason, note }) {
   const cleanJobId = String(jobId || "").trim();
@@ -39,31 +40,26 @@ export async function reportJobProblem({ db, uid, jobId, reason, note }) {
   };
   const reportRef = await db.collection("reports").add(reportPayload);
 
-  const alreadyPaid = Boolean(job.transferId) || job.payoutStatus === "paid";
-  if (!alreadyPaid) {
-    await ref.set(
-      {
-        problemReported: true,
-        problemReportStatus: "open",
-        problemReportId: reportRef.id,
-        problemReportedAt: FieldValue.serverTimestamp(),
-        payoutStatus: "on_hold",
-        payoutHoldReason: "problem_reported",
-        updatedAt: FieldValue.serverTimestamp(),
-      },
-      { merge: true },
-    );
-    await upsertAlert(db, {
-      key: `payout_on_hold:${cleanJobId}`,
-      type: "payout_on_hold",
-      severity: "warning",
-      title: "Utbetalning pausad",
-      body: "Kunden har rapporterat ett problem. Utbetalningen är pausad tills ärendet är granskat.",
-      jobId: cleanJobId,
-      userId: workerId,
-    });
-    return { ok: true, reportId: reportRef.id, payoutPaused: true, payoutStatus: "on_hold" };
-  }
+  // Informational flags only; payoutStatus / payoutHoldReason are deliberately left untouched.
+  await ref.set(
+    {
+      problemReported: true,
+      problemReportStatus: "open",
+      problemReportId: reportRef.id,
+      problemReportedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true },
+  );
+  await upsertAlert(db, {
+    key: `problem_reported:${cleanJobId}`,
+    type: "problem_reported",
+    severity: "info",
+    title: "Kund har kontaktat VELIO",
+    body: "Kunden har rapporterat ett problem på uppdraget. Utbetalningen påverkas inte.",
+    jobId: cleanJobId,
+    userId: workerId,
+  });
 
-  return { ok: true, reportId: reportRef.id, payoutPaused: false, payoutStatus: job.payoutStatus || "paid" };
+  return { ok: true, reportId: reportRef.id, payoutPaused: false, payoutStatus: job.payoutStatus || "none" };
 }

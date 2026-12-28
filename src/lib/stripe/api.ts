@@ -189,7 +189,7 @@ export function releasePayout(jobId: string) {
 }
 
 export function reportJobProblem(input: { jobId: string; reason: string; note?: string }) {
-  return post<{ ok: boolean; reportId: string; payoutPaused: boolean; payoutStatus: string }>("/api/release-payout", {
+  return post<{ ok: boolean; reportId: string; payoutPaused: false; payoutStatus: string }>("/api/release-payout", {
     action: "report_problem",
     jobId: input.jobId,
     reason: input.reason,

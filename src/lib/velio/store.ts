@@ -330,7 +330,7 @@ export type PostedJob = {
   lng?: number;
   /** Direct booking target worker uid (hidden from unrelated workers on the open job board). */
   directWorkerId?: string;
-  /** Customer reported a problem on this job; 30-min auto-payout is paused. */
+  /** Customer reported a problem on this job (information only; never pauses the payout). */
   problemReported?: boolean;
   problemReportStatus?: string;
   payoutStatus?: string;

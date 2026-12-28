@@ -34,6 +34,7 @@ import { GivenNameChoice } from "@/components/velio/given-name-choice";
 import { VerifyIdScreen } from "@/components/velio/verify-id";
 import { GetPaidCard } from "@/components/velio/get-paid";
 import { openSupportSheet } from "@/components/velio/support-sheet";
+import { ProblemContact } from "@/components/velio/problem-contact";
 import { LegalDoc } from "@/components/velio/legal-sheet";
 import { ownBusiness, useVelio, type Booking, type SavedAddress } from "@/lib/velio/store";
 import { formatListingFromPrice, jobPriceDetail, overBudget, priceOrQuote } from "@/lib/velio/price";
@@ -389,8 +390,6 @@ export function ProfileScreens() {
   const [openJobId, setOpenJobId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [reportJobId, setReportJobId] = useState<string | null>(null);
-  const [reportNote, setReportNote] = useState("");
-  const [reportBusy, setReportBusy] = useState(false);
   const [editJobId, setEditJobId] = useState<string | null>(null);
   const [visibilityBusy, setVisibilityBusy] = useState(false);
   const accountId = useVelio((state) => state.accountId);
@@ -579,7 +578,7 @@ export function ProfileScreens() {
                     <p className="text-[0.8125rem] text-muted">{job.address}</p>
                     <p className="mt-1 text-[1rem] font-semibold">{jobPriceDetail(job)}</p>
                     {job.status && job.status !== "open" ? (
-                      <p className="mt-1 text-[0.8125rem] font-semibold text-brown">{job.problemReported ? "Problem rapporterat – utbetalning pausad" : job.status === "assigned" ? "Tilldelat" : job.status === "worker_completed" || job.status === "completed" ? "Klart" : job.status === "cancelled" ? "Avbrutet" : ""}</p>
+                      <p className="mt-1 text-[0.8125rem] font-semibold text-brown">{job.status === "assigned" ? "Tilldelat" : job.status === "worker_completed" || job.status === "completed" ? "Klart" : job.status === "cancelled" ? "Avbrutet" : ""}</p>
                     ) : null}
                   </div>
                   </button>
@@ -627,54 +626,22 @@ export function ProfileScreens() {
                       </button>
                     ) : null}
                     {job.status === "completed" || job.status === "worker_completed" ? <RateJobButton jobId={job.id} /> : null}
-                    {job.priceLocked && (job.status === "assigned" || job.status === "worker_completed" || job.status === "completed") && !job.problemReported ? (
+                    {/* Contact-only: reporting a problem never pauses the worker payout. */}
+                    {job.priceLocked && (job.status === "assigned" || job.status === "worker_completed" || job.status === "completed") ? (
                       reportJobId === job.id ? (
                         <div className="mt-2 rounded-2xl bg-sand px-3 py-3">
-                          <p className="text-[0.875rem] font-semibold">Rapportera problem</p>
-                          <p className="mt-0.5 text-[0.8125rem] text-muted">Utbetalningen pausas tills ärendet är granskat.</p>
-                          <textarea
-                            value={reportNote}
-                            onChange={(event) => setReportNote(event.target.value)}
-                            rows={2}
-                            placeholder="Beskriv kort vad som hänt"
-                            className="mt-2 w-full rounded-xl border border-line bg-white px-3 py-2 text-[0.9375rem] outline-none"
-                          />
-                          <div className="mt-2 flex gap-2">
-                            <button
-                              type="button"
-                              onClick={() => { setReportJobId(null); setReportNote(""); }}
-                              className="h-9 flex-1 rounded-full border border-line bg-white text-[0.9375rem] font-semibold"
-                            >
-                              Avbryt
-                            </button>
-                            <button
-                              type="button"
-                              disabled={reportBusy}
-                              onClick={() => {
-                                setReportBusy(true);
-                                void import("@/lib/stripe/api")
-                                  .then(({ reportJobProblem }) => reportJobProblem({ jobId: job.id, reason: "other", note: reportNote.trim() || "Problem rapporterat" }))
-                                  .then((res) => {
-                                    useVelio.getState().showToast(res.payoutPaused ? "Rapport skickad. Utbetalningen är pausad." : "Rapporten är skickad.");
-                                    setReportJobId(null);
-                                    setReportNote("");
-                                  })
-                                  .catch(async (error: unknown) => {
-                                    const { cloudErrorSv } = await import("@/lib/firebase/cloud");
-                                    useVelio.getState().showToast(cloudErrorSv(error));
-                                  })
-                                  .finally(() => setReportBusy(false));
-                              }}
-                              className="h-9 flex-1 rounded-full bg-[#111111] text-[0.9375rem] font-semibold text-white disabled:opacity-50"
-                            >
-                              {reportBusy ? "Skickar…" : "Skicka"}
+                          <div className="mb-2 flex items-center justify-between">
+                            <p className="text-[0.875rem] font-semibold">Rapportera problem</p>
+                            <button type="button" onClick={() => setReportJobId(null)} className="text-[0.8125rem] font-semibold text-muted">
+                              Stäng
                             </button>
                           </div>
+                          <ProblemContact jobId={job.id} fallbackTargetUid={job.workerId} />
                         </div>
                       ) : (
                         <button
                           type="button"
-                          onClick={() => { setReportJobId(job.id); setReportNote(""); }}
+                          onClick={() => setReportJobId(job.id)}
                           className="mt-2 h-9 rounded-full border border-line px-3 text-[0.9375rem] font-semibold"
                         >
                           Rapportera problem

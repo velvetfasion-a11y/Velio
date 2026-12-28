@@ -53,6 +53,23 @@ export function isReleaseDue(job, hold, now = Date.now()) {
   return dueAt != null && now >= dueAt;
 }
 
+/**
+ * Legacy: jobs put on_hold only because the customer reported a problem (before reports became contact-only).
+ * They go back to "scheduled" on their original 30-minute schedule. Dispute/refund/cancel holds are left alone.
+ */
+export function isLegacyProblemHold(job) {
+  return Boolean(job) && job.payoutStatus === "on_hold" && job.payoutHoldReason === "problem_reported" && !job.transferId;
+}
+
+async function unstickLegacyProblemHold(db, ref, job) {
+  if (!isLegacyProblemHold(job)) return job;
+  await ref.set(
+    { payoutStatus: "scheduled", payoutHoldReason: "", updatedAt: FieldValue.serverTimestamp() },
+    { merge: true },
+  );
+  return { ...job, payoutStatus: "scheduled", payoutHoldReason: "" };
+}
+
 const PRESERVE_PAYOUT_STATUS = new Set(["paid", "reversed", "canceled", "on_hold", "paying"]);
 
 /**
@@ -92,7 +109,7 @@ export async function schedulePayoutOnPayment(db, jobId, { now = Date.now(), cur
 
 /** Why a job must not be paid out right now ("" means it may be). */
 export function payoutBlockedReason(job) {
-  if (job.problemReported === true || job.problemReportStatus === "open") return "problem_reported";
+  // A customer problem report is contact-only and never blocks the payout.
   if (job.disputeStatus === "lost" || job.paymentStatus === "dispute_lost") return "dispute_lost";
   if (job.disputeId && !DISPUTE_SETTLED.has(job.disputeStatus)) return "dispute_open";
   if (job.paymentStatus === "refunded") return "refunded";
@@ -117,8 +134,10 @@ export async function releaseDuePayouts(now = Date.now(), deps = {}) {
   const stripe = deps.stripe || stripeClient();
   const results = [];
   const snap = await db.collection("jobs").where("payoutStatus", "==", "scheduled").get();
-  for (const doc of snap.docs) {
-    const job = doc.data();
+  const legacyHeld = await db.collection("jobs").where("payoutStatus", "==", "on_hold").get();
+  const candidates = [...snap.docs, ...legacyHeld.docs.filter((doc) => isLegacyProblemHold(doc.data()))];
+  for (const doc of candidates) {
+    const job = await unstickLegacyProblemHold(db, doc.ref, doc.data());
     const hold = await db.collection("payoutHolds").doc(doc.id).get();
     const dueAt = releaseAtMillis(job, hold.exists ? hold.data() : null);
     if (dueAt == null || now < dueAt) continue;
@@ -161,7 +180,7 @@ export async function releaseDuePayoutsForWorker(workerId, now = Date.now(), dep
   const results = [];
   const snap = await db.collection("jobs").where("workerId", "==", workerId).get();
   for (const doc of snap.docs) {
-    const job = doc.data();
+    const job = await unstickLegacyProblemHold(db, doc.ref, doc.data());
     if (job.transferId || job.payoutStatus === "paid") continue;
     if (job.payoutStatus === "scheduled") {
       const hold = await db.collection("payoutHolds").doc(doc.id).get();
@@ -208,7 +227,7 @@ export async function scheduleOrTransfer(jobId, deps = {}) {
     error.status = 404;
     throw error;
   }
-  const job = snap.data();
+  const job = await unstickLegacyProblemHold(db, ref, snap.data());
   if (job.transferId || job.payoutStatus === "paid") {
     return { jobId, payoutStatus: "paid", transferId: job.transferId || null };
   }
@@ -228,7 +247,6 @@ export async function scheduleOrTransfer(jobId, deps = {}) {
 }
 
 const HOLD_TEXT = {
-  problem_reported: "Kunden har rapporterat ett problem. Utbetalningen är pausad tills ärendet är granskat.",
   dispute_open: "Kunden har bestridit betalningen. Utbetalningen väntar tills tvisten är avgjord.",
   dispute_lost: "Tvisten förlorades. Ingen utbetalning ska göras.",
   refunded: "Betalningen är återbetald. Ingen utbetalning ska göras.",

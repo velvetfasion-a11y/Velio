@@ -28,6 +28,7 @@ import { cancelBankIdGate, resumeBankIdGate, runWithBankId } from "@/lib/velio/b
 import { asset } from "@/lib/velio/asset";
 import { openCallSheet } from "@/components/velio/call-host";
 import { openSupportSheet } from "@/components/velio/support-sheet";
+import { ProblemContact } from "@/components/velio/problem-contact";
 import { MissedCallCard } from "@/components/velio/call-screen";
 import { MISSED_CALL_TEXT } from "@/lib/calls/ice";
 import { nothingPaidYetSentence, paymentsConnected, quoteBreakdown, sek } from "@/lib/stripe/config";
@@ -730,7 +731,7 @@ export function ChatSheet() {
   }, [chatJob, messages.length]);
   const [draft, setDraft] = useState("");
   useQueuedChatDraft(providerId, setDraft);
-  const [help, setHelp] = useState<null | "menu" | "report" | "detail" | "change" | "rebook" | "problem" | "sure" | "cancel">(null);
+  const [help, setHelp] = useState<null | "menu" | "report" | "contact" | "detail" | "change" | "rebook" | "problem" | "sure" | "cancel">(null);
   const [cancelReason, setCancelReason] = useState("");
   const [blockOpen, setBlockOpen] = useState(false);
   const [issue, setIssue] = useState("");
@@ -810,7 +811,7 @@ export function ChatSheet() {
     { icon: MessageCircle, label: "Annat problem", id: "other" },
     { icon: Headphones, label: "Kundtjänst", id: "support" },
   ];
-  // "Rapportera problem" records the report and pauses the 30-minute auto-payout on paid jobs.
+  // Reports from the help menu are recorded for admin only; they never pause the payout.
   const sendReport = async (text: string) => {
     const known = ["noshow", "late", "quality", "pay"] as const;
     const picked = issues.find((item) => item.label === issue)?.id;
@@ -820,7 +821,6 @@ export function ChatSheet() {
       if (reportJobId && paymentsConnected() && isCloudActive()) {
         const { reportJobProblem } = await import("@/lib/stripe/api");
         const out = await reportJobProblem({ jobId: reportJobId, reason, note: text || issue });
-        if (out.payoutPaused) showToast("Rapport skickad. Utbetalningen är pausad.");
         return true;
       }
       const { reportUser } = await import("@/lib/firebase/cloud");
@@ -866,10 +866,10 @@ export function ChatSheet() {
         }
         actions={
           finished || cancelled ? (
-            finished && !postedJob?.problemReported ? (
+            finished ? (
               <>
                 <StripAction primary onClick={() => useVelio.setState({ bookOffer: null, sheet: "book" })}>Boka igen</StripAction>
-                <StripAction onClick={() => setHelp("report")}><Shield className="size-4" /> Rapportera problem</StripAction>
+                <StripAction onClick={() => setHelp("contact")}><Headphones className="size-4" /> Rapportera problem</StripAction>
               </>
             ) : (
               <div className="col-span-2">
@@ -878,7 +878,7 @@ export function ChatSheet() {
             )
           ) : paid ? (
             <>
-              <StripAction onClick={() => setHelp("report")}><Shield className="size-4" /> Rapportera problem</StripAction>
+              <StripAction onClick={() => setHelp("contact")}><Headphones className="size-4" /> Rapportera problem</StripAction>
               <StripAction onClick={() => { setCancelReason(""); setHelp("cancel"); }}><Calendar className="size-4" /> Avboka</StripAction>
             </>
           ) : (
@@ -889,11 +889,6 @@ export function ChatSheet() {
           )
         }
       />
-      ) : null}
-      {postedJob?.problemReported && !cancelled ? (
-        <div className="mx-3 mt-2 rounded-2xl border border-[#ECEEF1] bg-[#F8F9FA] px-3.5 py-2.5">
-          <p className="text-[0.8125rem] leading-snug text-[#1A1A1A]">Problem rapporterat — utbetalningen är pausad.</p>
-        </div>
       ) : null}
       <PendingOfferBar peerId={provider.id} peerName={provider.name} />
       <div ref={scroller} data-chat-scroll="" className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 [overflow-anchor:none]">
@@ -1055,6 +1050,23 @@ export function ChatSheet() {
       />
       </>
       )}
+        {help === "contact" ? (
+        <div className="absolute inset-0 z-20 flex flex-col justify-end bg-black/25" onClick={() => setHelp(null)}>
+          <div className="max-h-[85%] overflow-y-auto rounded-t-[1.6rem] bg-cream px-4 pt-3 pb-6" onClick={(event) => event.stopPropagation()}>
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="font-serif text-[1.7rem] leading-none">Rapportera problem</h3>
+              <button type="button" aria-label="Stäng" onClick={() => setHelp(null)} className="grid size-8 place-items-center">
+                <X className="size-5" />
+              </button>
+            </div>
+            <ProblemContact
+              jobId={postedJob?.id || (chatJob && !isDirectBookingKey(chatJob) ? chatJob : keyedBooking?.jobId || "")}
+              fallbackTargetUid={provider.id}
+            />
+          </div>
+        </div>
+      ) : null}
       {help === "rebook" ? (
         <div className="absolute inset-0 z-20 flex flex-col justify-end bg-black/30" onClick={() => setHelp(null)}>
           <div className="max-h-[88%] overflow-y-auto rounded-t-[1.7rem] bg-paper px-5 pt-2.5 pb-5" onClick={(event) => event.stopPropagation()}>
@@ -1113,7 +1125,7 @@ export function ChatSheet() {
             </button>
           </div>
         </div>
-      ) : help ? (
+      ) : help && help !== "contact" ? (
         <div className="absolute inset-0 z-20 flex flex-col justify-end bg-black/25" onClick={() => setHelp(null)}>
           <div className="max-h-[85%] overflow-y-auto rounded-t-[1.6rem] bg-cream px-4 pt-3 pb-6" onClick={(event) => event.stopPropagation()}>
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />

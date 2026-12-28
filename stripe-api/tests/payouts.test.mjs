@@ -324,7 +324,7 @@ test("scheduleOrTransfer respects 30-minute window", async () => {
   assert.equal(stripe.calls.transfers.length, 1);
 });
 
-test("customer reportJobProblem pauses 30-min payout release and blocks on-demand/cron transfers; non-owner rejected", async () => {
+test("customer reportJobProblem is contact-only: it never pauses the payout and the 30-min release still happens", async () => {
   const db = fakeDb({
     users,
     payoutHolds: { j1: { jobId: "j1", startedAt: NOW, releaseAt: NOW + RELEASE_HOLD_MS } },
@@ -345,19 +345,63 @@ test("customer reportJobProblem pauses 30-min payout release and blocks on-deman
     note: "Arbetet blev inte klart",
   });
   assert.equal(reported.ok, true);
-  assert.equal(reported.payoutPaused, true);
-  assert.equal(reported.payoutStatus, "on_hold");
+  assert.equal(reported.payoutPaused, false);
 
   const job = db.raw("jobs", "j1");
   assert.equal(job.problemReported, true);
   assert.equal(job.problemReportStatus, "open");
-  assert.equal(job.payoutStatus, "on_hold");
-  assert.equal(job.payoutHoldReason, "problem_reported");
-  assert.equal(payoutBlockedReason(job), "problem_reported");
+  assert.equal(job.payoutStatus, "scheduled");
+  assert.notEqual(job.payoutHoldReason, "problem_reported");
+  assert.equal(payoutBlockedReason(job), "");
+  // Even a stale flag from the old pause behaviour must not block.
+  assert.equal(payoutBlockedReason({ ...job, problemReported: true, problemReportStatus: "open" }), "");
+
+  // Before 30 minutes nothing is released yet.
+  const early = await releaseDuePayoutsForWorker("w1", NOW + 10 * 60 * 1000, { db, stripe });
+  assert.equal(early.length, 0);
+  assert.equal(stripe.calls.transfers.length, 0);
 
   const workerRelease = await releaseDuePayoutsForWorker("w1", NOW + RELEASE_HOLD_MS + 60_000, { db, stripe });
+  assert.equal(workerRelease.length, 1);
+  assert.equal(db.raw("jobs", "j1").payoutStatus, "paid");
+  assert.equal(stripe.calls.transfers.length, 1);
+});
+
+test("customer report does not stop the cron release, and real disputes still block", async () => {
+  const db = fakeDb({
+    users,
+    payoutHolds: { j1: { jobId: "j1", startedAt: NOW, releaseAt: NOW + RELEASE_HOLD_MS } },
+    jobs: { j1: base({ status: "completed", payoutStatus: "scheduled", releaseAt: ts(NOW + RELEASE_HOLD_MS) }) },
+  });
+  const stripe = fakeStripe({ intents });
+  await reportJobProblem({ db, uid: "cust", jobId: "j1", reason: "other", note: "" });
   const cronRelease = await releaseDuePayouts(NOW + RELEASE_HOLD_MS + 60_000, { db, stripe });
-  assert.equal(workerRelease.length, 0);
-  assert.equal(cronRelease.length, 0);
-  assert.equal(stripe.calls.transfers.length, 0);
+  assert.equal(cronRelease.length, 1);
+  assert.equal(db.raw("jobs", "j1").payoutStatus, "paid");
+
+  assert.equal(payoutBlockedReason({ disputeId: "dp_1", disputeStatus: "needs_response" }), "dispute_open");
+  assert.equal(payoutBlockedReason({ paymentStatus: "refunded" }), "refunded");
+});
+
+test("legacy jobs held only for a problem report go back on the normal schedule and release", async () => {
+  const db = fakeDb({
+    users,
+    payoutHolds: {
+      legacy: { jobId: "legacy", startedAt: NOW, releaseAt: NOW + RELEASE_HOLD_MS },
+      disputed: { jobId: "disputed", startedAt: NOW, releaseAt: NOW + RELEASE_HOLD_MS },
+    },
+    jobs: {
+      legacy: base({
+        status: "completed", payoutStatus: "on_hold", payoutHoldReason: "problem_reported",
+        problemReported: true, problemReportStatus: "open", releaseAt: ts(NOW + RELEASE_HOLD_MS),
+      }),
+      disputed: base({ status: "completed", payoutStatus: "on_hold", payoutHoldReason: "dispute_open", disputeId: "dp_1", disputeStatus: "needs_response" }),
+    },
+  });
+  const stripe = fakeStripe({ intents });
+  const out = await releaseDuePayouts(NOW + RELEASE_HOLD_MS + 60_000, { db, stripe });
+  assert.equal(out.length, 1);
+  assert.equal(db.raw("jobs", "legacy").payoutStatus, "paid");
+  assert.equal(db.raw("jobs", "disputed").payoutStatus, "on_hold");
+  assert.equal(stripe.calls.transfers.length, 1);
 });
