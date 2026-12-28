@@ -122,12 +122,38 @@ function num(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
+/** Proposed date and time for a Föreslagen tid card, falling back to the linked job when an older card has none. */
+export function proposedWhenLabel(
+  card: { date?: string; time?: string; when?: string },
+  fallbackWhen?: string,
+) {
+  const date = (card.date ?? "").trim();
+  const clock = (card.time ?? "").trim();
+  const own = [date, clock].filter(Boolean).join(", ");
+  if (own) return own;
+  const stored = (card.when ?? "").trim();
+  if (stored) return stored;
+  const fallback = (fallbackWhen ?? "").trim();
+  if (!fallback || /^tid bestäms/i.test(fallback)) return "";
+  return fallback;
+}
+
 /** Older slot/quote cards and plain-text sends render as the structured cards. */
 export function presentCard(card: ChatCard): ChatCard {
   if (card.kind === "slot") {
     const clock = card.when.match(/(\d{1,2}:\d{2})\s*$/)?.[1] ?? "";
     const date = clock ? card.when.replace(/,?\s*\d{1,2}:\d{2}\s*$/, "") : card.when;
     return { kind: "time_confirmation", date, time: clock, place: card.place, service: card.service, status: "waiting" };
+  }
+  if (card.kind === "time_confirmation") {
+    const extra = card as typeof card & { when?: unknown };
+    const when = typeof extra.when === "string" ? extra.when.trim() : "";
+    if (when && !(card.date ?? "").trim() && !(card.time ?? "").trim()) {
+      const clock = when.match(/(\d{1,2}:\d{2})\s*$/)?.[1] ?? "";
+      const date = clock ? when.replace(/,?\s*\d{1,2}:\d{2}\s*$/, "").trim() : when;
+      return { ...card, date, time: clock };
+    }
+    return card;
   }
   if (card.kind === "quote") {
     return { kind: "final_price", service: card.service, amount: card.amount, when: card.when, place: card.place, status: "waiting" };
@@ -137,7 +163,9 @@ export function presentCard(card: ChatCard): ChatCard {
 
 export function legacyCard(text: string): ChatCard | null {
   if (/^Tack, jag har skickat min tidsbekräftelse/i.test(text)) {
-    return { kind: "time_confirmation", date: "", time: "", place: "", service: "Uppdrag", status: "waiting" };
+    const clock = text.match(/(\d{1,2}:\d{2})/)?.[1] ?? "";
+    const date = text.match(/(\d{1,2}\s+[a-zåäö]{3,}|idag|i dag|imorgon|i morgon)/i)?.[1] ?? "";
+    return { kind: "time_confirmation", date, time: clock, place: "", service: "Uppdrag", status: "waiting" };
   }
   const price = text.match(/^Slutpris:\s*([\d\s\u00a0]+)\s*kr/i);
   if (price) {

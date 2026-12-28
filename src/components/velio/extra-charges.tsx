@@ -154,14 +154,14 @@ export function ExtraChargesPanel({ peerId, resolveJobId }: { peerId: string; re
             <p className="shrink-0 text-[1rem] font-semibold">+{kr(item.amount)}</p>
           </div>
           {role === "customer" && answerable && !job.payoutStarted ? (
-            <div className="mt-2 grid grid-cols-2 gap-2">
+            <div className={item.status === "pending" ? "mt-2 grid grid-cols-2 gap-2" : "mt-2 grid grid-cols-1 gap-2"}>
               {item.status === "pending" ? (
                 <button type="button" disabled={busy === item.id} onClick={() => void decline(item)} className="rounded-full border border-[#D9DCE1] py-2.5 text-[1rem] font-semibold disabled:opacity-40">
                   Neka
                 </button>
               ) : <span />}
-              <button type="button" onClick={() => approve(item)} className="rounded-full bg-[#111111] py-2.5 text-[1rem] font-semibold text-white">
-                {item.status === "pending" ? "Godkänn" : "Betala"}
+              <button type="button" onClick={() => approve(item)} className="rounded-full bg-[#111111] px-3 py-2.5 text-[1rem] font-semibold tracking-wide whitespace-nowrap text-white">
+                {item.status === "pending" ? "Godkänn" : "BETALA ARBETAREN"}
               </button>
             </div>
           ) : (

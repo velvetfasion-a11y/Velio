@@ -367,9 +367,9 @@ export function PaymentSheet({
                   <button
                     type="button"
                     onClick={payDemo}
-                    className="h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold text-white active:scale-[0.98]"
+                    className="h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold tracking-wide whitespace-nowrap text-white active:scale-[0.98]"
                   >
-                    Betala {sek(totalSek)}
+                    BETALA ARBETAREN
                   </button>
                 ) : null}
               </>
@@ -514,9 +514,9 @@ function LiveCheckoutForm({
         <button
           type="submit"
           disabled={!stripe || submitting}
-          className="mt-4 h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold text-white active:scale-[0.98] disabled:opacity-60"
+          className="mt-4 h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold tracking-wide whitespace-nowrap text-white active:scale-[0.98] disabled:opacity-60"
         >
-          {submitting ? "Behandlar…" : `Betala ${sek(total)}`}
+          {submitting ? "Behandlar…" : "BETALA ARBETAREN"}
         </button>
       </form>
     </div>
@@ -569,8 +569,8 @@ function DemoMethodPicker({
           }}
         >
           <p className="text-[1rem] text-[#4A4038]">{method === "card" ? "Kortet skrivs in säkert hos Stripe." : "Klarna öppnar sin bekräftelse."}</p>
-          <button type="submit" className="mt-4 h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold text-white active:scale-[0.98]">
-            Betala {sek(total)}
+          <button type="submit" className="mt-4 h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold tracking-wide whitespace-nowrap text-white active:scale-[0.98]">
+            BETALA ARBETAREN
           </button>
         </form>
       ) : null}

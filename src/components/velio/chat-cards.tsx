@@ -10,6 +10,7 @@ import { isCloudActive } from "@/lib/firebase/session";
 import { Calendar, Car, Check, CreditCard, MapPin } from "lucide-react";
 import { quoteBreakdown, sek } from "@/lib/stripe/config";
 import { distanceLabel, etaPhrase } from "@/lib/velio/route-eta";
+import { proposedWhenLabel } from "@/lib/velio/chat-codec";
 import { overBudget } from "@/lib/velio/price";
 import { useVelio, type ChatCard } from "@/lib/velio/store";
 import { cn } from "@/lib/cn";
@@ -85,21 +86,25 @@ export function CardActions({ secondary, primary }: { secondary: { label: string
   );
 }
 
+
 export function TimeConfirmationCard({
   card,
   mine,
   time,
   onAccept,
   onPropose,
+  fallbackWhen,
 }: {
   card: Extract<ChatCard, { kind: "time_confirmation" }>;
   mine: boolean;
   time?: string;
   onAccept?: () => void;
   onPropose?: () => void;
+  /** Linked job/booking time, used when an older card was saved without its date and time. */
+  fallbackWhen?: string;
 }) {
   const confirmed = card.status === "confirmed";
-  const when = [card.date, card.time].filter(Boolean).join(", ");
+  const when = proposedWhenLabel(card, fallbackWhen);
   return (
     <CardShell
       icon={confirmed ? <Check className="size-3.5" strokeWidth={3} /> : <Calendar className="size-3.5" />}
@@ -111,7 +116,7 @@ export function TimeConfirmationCard({
       time={time}
     >
       <div className="space-y-1">
-        {when ? <p className="text-[1rem] font-semibold text-[#0B0B0C]">{when}</p> : null}
+        {when ? <p className="text-[1.25rem] leading-tight font-bold tracking-tight text-[#111111]">{when}</p> : null}
         {card.place ? <ChatMeta icon={<MapPin className="size-3.5" />}>{card.place}</ChatMeta> : null}
       </div>
       {!mine && !confirmed && onAccept && onPropose ? (
@@ -215,8 +220,8 @@ export function FinalPriceMessage({
         <PayoutSetupNotice compact workerId={peerId || payableOffer?.ownerId} helperName={peerId ? directory.find((person) => person.id === peerId)?.name : undefined} />
       ) : null}
       {!paid && !mine && onPay ? (
-        <button type="button" disabled={pending} onClick={onPay} className="mt-2.5 w-full rounded-xl bg-[#111111] py-2.5 text-[1rem] font-semibold text-white active:opacity-90 disabled:opacity-50">
-          Betala
+        <button type="button" disabled={pending} onClick={onPay} className="mt-2.5 w-full rounded-xl bg-[#111111] px-3 py-2.5 text-[0.9375rem] font-semibold tracking-wide whitespace-nowrap text-white active:opacity-90 disabled:opacity-50">
+          BETALA ARBETAREN
         </button>
       ) : null}
     </CardShell>
@@ -305,13 +310,14 @@ export function OnTheWayCard({
     <CardShell
       icon={arrived ? <Check className="size-3.5" strokeWidth={3} /> : <Car className="size-3.5" />}
       title={arrived ? "Framme" : "På väg"}
-      subtitle={arrived ? "Hjälparen är framme" : phrase}
+      subtitle={arrived ? "Hjälparen är framme" : undefined}
       badge={card.approximate && !arrived ? "Ungefär" : undefined}
       tone={arrived ? "ok" : "pending"}
       time={time}
     >
-      {(distance && !arrived) || card.place ? (
+      {(!arrived && phrase) || (distance && !arrived) || card.place ? (
         <div className="space-y-0.5">
+          {!arrived && phrase ? <p className="text-[1.25rem] leading-tight font-bold tracking-tight text-[#111111]">{phrase}</p> : null}
           {distance && !arrived ? <p className="text-[0.8125rem] font-medium text-[#0B0B0C]">{distance}</p> : null}
           {card.place ? <ChatMeta icon={<MapPin className="size-3.5" />}>{card.place}</ChatMeta> : null}
         </div>

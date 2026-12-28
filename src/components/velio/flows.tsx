@@ -865,6 +865,7 @@ export function ChatSheet() {
                 card={message.card}
                 mine={message.from === "me"}
                 time={message.time}
+                fallbackWhen={postedJob?.when || booking?.whenLabel || parsedBooking.when}
                 onAccept={() => void patchCard(provider.id, message.id, { status: "confirmed" })}
                 onPropose={openChange}
               />
@@ -1414,6 +1415,8 @@ function SyncedPeerChat({
   const lastId = messages[messages.length - 1]?.id;
   useChatBottom(scroller, peerId, `${lastId ?? ""}:${messages.length}`);
   const waitingOffer = useVelio((state) => state.jobOffers.some((item) => item.status === "pending" && (item.ownerId === peerId || item.jobOwnerId === peerId)));
+  const peerFallbackWhen = (thread.section.key ? thread.posted.find((job) => job.id === thread.section.key)?.when : undefined)
+    ?? thread.posted.find((job) => job.ownerId === peerId || job.workerId === peerId)?.when;
   const initials = peerName
     .split(" ")
     .map((part) => part[0])
@@ -1447,6 +1450,7 @@ function SyncedPeerChat({
                   card={message.card}
                   mine={message.from === "me"}
                   time={message.time}
+                  fallbackWhen={peerFallbackWhen}
                   onAccept={() => void patchCard(peerId, message.id, { status: "confirmed" })}
                   onPropose={() => { setChangePlace(""); setChangeAbout(""); openChange(); }}
                 />
@@ -1930,7 +1934,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
             {message.text === MISSED_CALL_TEXT ? (
               <MissedCallCard time={message.time} />
             ) : message.card?.kind === "time_confirmation" ? (
-              <TimeConfirmationCard card={message.card} mine time={message.time} />
+              <TimeConfirmationCard card={message.card} mine time={message.time} fallbackWhen={linkedJob?.when || booked.when} />
             ) : message.card?.kind === "booking_change" ? (
               <BookingChangeCard
                 card={message.card}
