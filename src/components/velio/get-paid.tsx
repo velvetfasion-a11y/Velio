@@ -6,6 +6,7 @@ import { CheckCircle2, Wallet } from "lucide-react";
 import { connectOnboardingLink, connectStatus, hostedPayoutLink, createAccountSession, createConnectAccount, type ConnectStatus } from "@/lib/stripe/api";
 import { paymentsMode, showTestBadge, stripePublishableKey } from "@/lib/stripe/config";
 import { safeError } from "@/lib/velio/safe-error";
+import { GET_PAID_ANCHOR_ID } from "@/lib/velio/payout-cta";
 import { HiddenPayoutForm, PayoutStatusBadge, payoutStatusLines, payoutStatusOf } from "@/components/velio/payout-onboarding-form";
 
 export function GetPaidCard() {
@@ -139,7 +140,7 @@ export function GetPaidCard() {
   };
 
   return (
-    <section className="mt-5 rounded-[1.2rem] border border-line bg-white p-4">
+    <section id={GET_PAID_ANCHOR_ID} className="mt-5 scroll-mt-4 rounded-[1.2rem] border border-line bg-white p-4">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[0.8125rem] font-semibold tracking-wide text-[#6B4226]">FÅ BETALT</p>
@@ -149,9 +150,16 @@ export function GetPaidCard() {
         {showTestBadge() ? <span className="rounded-full bg-[#F3EEE8] px-2.5 py-1 text-[0.8125rem] font-semibold text-[#6B4226]">Testläge</span> : null}
       </div>
       {!complete && mode !== "demo" && hiddenState !== "verifying" && status?.accountState !== "rejected" ? (
-        <p className="mt-3 rounded-2xl bg-[#FFFBEB] px-3 py-2.5 text-[1rem] leading-snug font-semibold text-[#92400E]" role="status">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void (needsHosted ? openHosted() : start())}
+          className="mt-3 block w-full rounded-2xl bg-[#FFFBEB] px-3 py-2.5 text-left text-[1rem] leading-snug font-semibold text-[#92400E] disabled:opacity-60"
+          role="status"
+        >
           Påminnelse: slutför din utbetalningsinfo. Kunder kan inte betala dig förrän den är klar.
-        </p>
+          <span className="mt-1 block font-bold text-[#111111] underline underline-offset-2">Lägg till utbetalningsinfo →</span>
+        </button>
       ) : null}
       {complete ? (
         <p className="mt-3 flex items-center gap-2 rounded-2xl bg-[#EEF7F0] px-3 py-3 text-[1rem] font-semibold text-[#166534]">

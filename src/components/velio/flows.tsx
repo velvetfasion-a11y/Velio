@@ -43,7 +43,9 @@ import { ID_CHECK_EXPLAINER } from "@/lib/velio/id-check";
 import { jobStage } from "@/lib/velio/job-stage";
 import { workerActionOrder, workerActionStage, workerTimeLabel } from "@/lib/velio/worker-actions";
 import { SUPPORT_EMAIL } from "@/lib/velio/legal-entity";
-import { HELPER_PAYOUT_PENDING_TEXT, useOfferPayoutReady } from "@/lib/velio/payout-ready";
+import { useOfferPayoutReady } from "@/lib/velio/payout-ready";
+import { PayoutSetupNotice } from "@/components/velio/payout-setup-notice";
+import { useQueuedChatDraft } from "@/lib/velio/payout-cta";
 import { chatRoleForPeer } from "@/lib/velio/chat-roles";
 
 /**
@@ -706,6 +708,7 @@ export function ChatSheet() {
     if (chatJob) void import("@/lib/firebase/identity-cloud").then((m) => m.loadBookingParties(chatJob));
   }, [chatJob, messages.length]);
   const [draft, setDraft] = useState("");
+  useQueuedChatDraft(providerId, setDraft);
   const [help, setHelp] = useState<null | "menu" | "report" | "detail" | "change" | "rebook" | "problem" | "sure" | "cancel">(null);
   const [cancelReason, setCancelReason] = useState("");
   const [blockOpen, setBlockOpen] = useState(false);
@@ -1350,7 +1353,7 @@ function PendingOfferBar({ peerId, peerName }: { peerId: string; peerName: strin
         Totalt {sek(total)}
       </p>
       {helperPending ? (
-        <p className="mt-2 rounded-xl bg-white/70 px-3 py-2 text-[0.9375rem] leading-snug text-[#4B5563]" role="status">{HELPER_PAYOUT_PENDING_TEXT}</p>
+        <PayoutSetupNotice compact workerId={offer.ownerId} helperName={peerName} />
       ) : null}
       {confirmDecline ? (
         <div className="mt-3">
@@ -1672,6 +1675,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
   const [price, setPrice] = useState("");
   const [editingPrice, setEditingPrice] = useState(false);
   const [draft, setDraft] = useState("");
+  useQueuedChatDraft(threadKey, setDraft);
   const [moreOpen, setMoreOpen] = useState(false);
   const [blockOpen, setBlockOpen] = useState(false);
   const [changeOpen, setChangeOpen] = useState(false);

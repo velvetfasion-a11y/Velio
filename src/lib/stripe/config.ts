@@ -63,7 +63,7 @@ export function payNowSentence(totalSek: number, workerName?: string) {
 }
 
 /** velio-api also pays out automatically 48 h after the worker marks the job done, unless the customer reports a problem. */
-export const AUTO_RELEASE_NOTE = "VELIO håller pengarna tills du godkänt jobbet. Svarar du inte betalas de ut 48 timmar efter att jobbet markerats som klart. Är något fel? Tryck på Rapportera problem i chatten.";
+export const AUTO_RELEASE_NOTE = "Pengarna kommer automatiskt till ditt VELIO-konto.";
 
 /** Shown before anything is paid: a booking request costs nothing. */
 export function nothingPaidYetSentence(workerName?: string) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useOfferPayoutReady } from "@/lib/velio/payout-ready";
+import { PayoutSetupNotice } from "@/components/velio/payout-setup-notice";
 
 import type { ReactNode } from "react";
 import dynamic from "next/dynamic";
@@ -173,6 +174,7 @@ export function FinalPriceMessage({
   const parts = quoteBreakdown(card.amount);
   const paid = card.status === "paid";
   const posted = useVelio((state) => state.posted);
+  const directory = useVelio((state) => state.directory);
   const accountId = useVelio((state) => state.accountId);
   const budgetJob = posted.find((job) => (!accountId || job.ownerId === accountId) && overBudget(card.amount, job));
   const jobOffers = useVelio((state) => state.jobOffers);
@@ -210,9 +212,7 @@ export function FinalPriceMessage({
         </div>
       ) : null}
       {!paid && !mine && onPay && pending ? (
-        <p className="mt-2.5 rounded-xl bg-[#F3F4F6] px-3 py-2.5 text-center text-[0.9375rem] leading-snug text-[#4B5563]" role="status">
-          Hjälparen håller på att slutföra sin utbetalningsinfo
-        </p>
+        <PayoutSetupNotice compact workerId={peerId || payableOffer?.ownerId} helperName={peerId ? directory.find((person) => person.id === peerId)?.name : undefined} />
       ) : null}
       {!paid && !mine && onPay ? (
         <button type="button" disabled={pending} onClick={onPay} className="mt-2.5 w-full rounded-xl bg-[#111111] py-2.5 text-[1rem] font-semibold text-white active:opacity-90 disabled:opacity-50">

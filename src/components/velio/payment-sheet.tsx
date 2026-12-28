@@ -21,6 +21,9 @@ import {
 } from "@/lib/stripe/config";
 import { safeError } from "@/lib/velio/safe-error";
 import { formatPublicName } from "@/lib/velio/person-name";
+import { useVelio } from "@/lib/velio/store";
+import { isHelperPayoutPendingMessage } from "@/lib/velio/payout-cta";
+import { PayoutSetupNotice } from "@/components/velio/payout-setup-notice";
 
 type Method = "apple" | "google" | "card" | "klarna";
 type Phase = "form" | "processing" | "failed" | "success";
@@ -79,6 +82,13 @@ export function PaymentSheet({
   const [paymentIntentId, setPaymentIntentId] = useState("");
   const [chargedOre, setChargedOre] = useState(0);
   const dragOrigin = useRef<number | null>(null);
+  const checkout = useVelio((state) => state.checkout);
+  const jobOffers = useVelio((state) => state.jobOffers);
+  const checkoutWorkerId =
+    (checkout && checkout.offerId === order.offerId ? checkout.workerId : "") ||
+    jobOffers.find((item) => item.id === order.offerId)?.ownerId ||
+    "";
+  const payoutBlocked = isHelperPayoutPendingMessage(error);
   const mode = paymentsMode();
   const live = (mode === "test" || mode === "live") && order.offerId !== "demo";
 
@@ -365,7 +375,9 @@ export function PaymentSheet({
               </>
             )}
 
-            {phase === "failed" || error ? <p role="alert" className="mt-3 text-[1rem] font-medium text-[#9B2C2C]">{error || "Betalningen gick inte igenom. Försök igen."}</p> : null}
+            {payoutBlocked ? (
+              <PayoutSetupNotice workerId={checkoutWorkerId} helperName={order.workerName} />
+            ) : phase === "failed" || error ? <p role="alert" className="mt-3 text-[1rem] font-medium text-[#9B2C2C]">{error || "Betalningen gick inte igenom. Försök igen."}</p> : null}
           </div>
         )}
       </div>

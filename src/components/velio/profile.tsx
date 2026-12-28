@@ -47,7 +47,8 @@ import { RecentAddressList } from "@/components/velio/recent-addresses";
 import { JobEditSheet } from "@/components/velio/job-edit-sheet";
 import { ProfileVisibilityChoice } from "@/components/velio/profile-visibility";
 import { SUPPORT_EMAIL } from "@/lib/velio/legal-entity";
-import { HELPER_PAYOUT_PENDING_TEXT, useOfferPayoutReadiness } from "@/lib/velio/payout-ready";
+import { useOfferPayoutReadiness } from "@/lib/velio/payout-ready";
+import { PayoutSetupNotice } from "@/components/velio/payout-setup-notice";
 import {
   SWEDISH_MOBILE_ERROR,
   firstMissing,
@@ -102,7 +103,7 @@ const faqs: { q: string; a: string; settings?: boolean }[] = [
   },
   {
     q: "Så funkar betalningen",
-    a: "VELIO håller pengarna tills du godkänt jobbet. Svarar du inte betalas de ut 48 timmar efter att jobbet markerats som klart. Är något fel? Tryck på Rapportera problem i chatten.",
+    a: "Pengarna kommer automatiskt till ditt VELIO-konto.",
   },
   {
     q: "Hur fungerar RUT-avdrag?",
@@ -652,7 +653,7 @@ export function ProfileScreens() {
                               </div>
                             ) : null}
                             {offer.status === "pending" && offer.jobOwnerId === accountId && payoutReadiness[offer.id] === false ? (
-                              <p className="mt-1.5 text-[0.9375rem] leading-snug text-muted" role="status">{HELPER_PAYOUT_PENDING_TEXT}</p>
+                              <PayoutSetupNotice compact workerId={offer.ownerId} helperName={directory.find((person) => person.id === offer.ownerId)?.name} />
                             ) : null}
                           </div>
                         ))}
