@@ -165,7 +165,7 @@ export function legacyCard(text: string): ChatCard | null {
   if (/^Tack, jag har skickat min tidsbekräftelse/i.test(text)) {
     const clock = text.match(/(\d{1,2}:\d{2})/)?.[1] ?? "";
     const date = text.match(/(\d{1,2}\s+[a-zåäö]{3,}|idag|i dag|imorgon|i morgon)/i)?.[1] ?? "";
-    return { kind: "time_confirmation", date, time: clock, place: "", service: "Uppdrag", status: "waiting" };
+    return { kind: "time_confirmation", date, time: clock, place: "", service: "Uppdrag", status: "waiting", legacy: true };
   }
   const price = text.match(/^Slutpris:\s*([\d\s\u00a0]+)\s*kr/i);
   if (price) {
@@ -176,13 +176,23 @@ export function legacyCard(text: string): ChatCard | null {
   return null;
 }
 
+/** A card stored as chat text (VELIO_CARD slot/quote) is not a structured card document, so status updates are denied. */
+function markTextCardReadOnly(card: ChatCard): ChatCard {
+  if (card.kind === "time_confirmation") return { ...card, legacy: true };
+  return card;
+}
+
 export function displayMessage(message: ChatMsg): ChatMsg {
   if (message.card) {
     const card = presentCard(message.card);
     return card === message.card ? message : { ...message, card };
   }
   const decoded = message.text ? decodeStoredMessage(message.text) : {};
-  const card = decoded.card ? presentCard(decoded.card) : message.text ? legacyCard(message.text) : null;
+  const card = decoded.card
+    ? markTextCardReadOnly(presentCard(decoded.card))
+    : message.text
+      ? legacyCard(message.text)
+      : null;
   if (!card) return message;
   return { ...message, card, text: undefined };
 }

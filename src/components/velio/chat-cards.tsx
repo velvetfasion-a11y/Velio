@@ -119,7 +119,7 @@ export function TimeConfirmationCard({
         {when ? <p className="text-[1.25rem] leading-tight font-bold tracking-tight text-[#111111]">{when}</p> : null}
         {card.place ? <ChatMeta icon={<MapPin className="size-3.5" />}>{card.place}</ChatMeta> : null}
       </div>
-      {!mine && !confirmed && onAccept && onPropose ? (
+      {!mine && !confirmed && !card.legacy && onAccept && onPropose ? (
         <CardActions secondary={{ label: "Ny tid", onClick: onPropose }} primary={{ label: "Godkänn", onClick: onAccept }} />
       ) : null}
     </CardShell>

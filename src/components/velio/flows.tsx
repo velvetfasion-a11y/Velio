@@ -338,12 +338,16 @@ async function patchCard(peerId: string, messageId: string, patch: Record<string
     },
   });
   if (!remote || !isCloudActive() || messageId.startsWith("card-") || messageId.startsWith("local-")) return;
+  const target = prev.find((message) => message.id === messageId);
+  const shown = target ? displayMessage(target) : undefined;
+  // Legacy plain-text notes rendered as a time card are not card documents. A status write is always denied.
+  if (shown?.card?.kind === "time_confirmation" && shown.card.legacy) return;
   try {
     const { patchStructuredMessage } = await import("@/lib/firebase/cloud");
     await patchStructuredMessage(peerId, messageId, patch);
   } catch (error) {
     const { cloudErrorSv } = await import("@/lib/firebase/cloud");
-    useVelio.getState().showToast(cloudErrorSv(error));
+    useVelio.getState().showToast(cloudErrorSv(error, { op: "patchStructuredMessage", path: "chats/*/messages/*" }));
   }
 }
 

@@ -146,6 +146,8 @@ export type ChatCard =
       place: string;
       service: string;
       status: "waiting" | "confirmed";
+      /** Plain-text legacy note shown as a card. It is not a structured chat card document, so it cannot be approved. */
+      legacy?: boolean;
     }
   | {
       kind: "final_price";

@@ -98,9 +98,27 @@ function uidOrThrow() {
 }
 
 /** A short Swedish message that says what actually went wrong, as far as the app can tell. */
-export function cloudErrorSv(error: unknown) {
+/** Operation that hit permission-denied, for the client-error report. Never include ids or personal data. */
+export type CloudErrorContext = { op: string; path: string };
+
+function reportPermissionDenied(context: CloudErrorContext | undefined) {
+  if (!context) return;
+  const op = context.op.replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 40);
+  const path = context.path.replace(/[^A-Za-z0-9_./{}*-]/g, "").slice(0, 60);
+  void import("@/lib/velio/error-dialog")
+    .then(({ reportError }) => {
+      const detail = new Error(`permission-denied ${op} ${path}`.trim());
+      (detail as Error & { code?: string }).code = "permission-denied";
+      reportError(detail, `pd ${op} ${path}`.trim().slice(0, 60));
+    })
+    .catch(() => undefined);
+}
+
+export function cloudErrorSv(error: unknown, context?: CloudErrorContext) {
   const code = errorCode(error);
   if (code === "permission-denied") {
+    const tagged = error && typeof error === "object" ? (error as { velioCloudOp?: CloudErrorContext }).velioCloudOp : undefined;
+    reportPermissionDenied(context ?? tagged);
     if (!firebaseAuth().currentUser) return "Du är utloggad. Logga in igen.";
     const state = useVelio.getState();
     if (!(state.idVerified && (state.idMethod === "stripe_identity" || state.idMethod === "bankid"))) {
@@ -1763,7 +1781,14 @@ export async function patchStructuredMessage(peerUid: string, messageId: string,
     }
     next[key] = value === undefined ? deleteField() : value;
   }
-  await updateDoc(doc(db(), "chats", meta.id, "messages", messageId), next);
+  try {
+    await updateDoc(doc(db(), "chats", meta.id, "messages", messageId), next);
+  } catch (error) {
+    if (error && typeof error === "object") {
+      (error as { velioCloudOp?: CloudErrorContext }).velioCloudOp = { op: "patchStructuredMessage", path: "chats/*/messages/*" };
+    }
+    throw error;
+  }
   // Status flips (time confirmed, change answered, arrived) notify the other person. ETA ticks do not.
   if (typeof patch.status === "string") notifyPush({ kind: "message", chatId: meta.id, messageId });
 }
