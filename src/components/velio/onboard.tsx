@@ -106,7 +106,7 @@ export function OnboardSheet() {
   const allowLocation = useVelio((state) => state.allowLocation);
   const locationBusy = useVelio((state) => state.locationBusy);
   const [km, setKm] = useState(saved?.km ?? 20);
-  const [days, setDays] = useState(saved?.days ?? [0, 1, 2, 3, 4]);
+  const [days, setDays] = useState(saved?.days?.length ? saved.days : [0, 1, 2, 3, 4, 5, 6]);
   const [from, setFrom] = useState(saved?.from ?? "08:00");
   const [to, setTo] = useState(saved?.to ?? "17:00");
   const [offs, setOffs] = useState<string[]>(saved?.offs ?? []);

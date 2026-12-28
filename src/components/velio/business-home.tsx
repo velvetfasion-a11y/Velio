@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftRight, Briefcase, Calendar, Check, ChevronLeft, ChevronRight, Clock, Coffee, MapPin, MessageCircle } from "lucide-react";
+import { ArrowLeftRight, Briefcase, Calendar, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock, Coffee, MapPin, MessageCircle } from "lucide-react";
 import { formatPublicName } from "@/lib/velio/person-name";
 import { approximateJobCoords, distanceKm, greetingName, publicAreaLabel, serviceById, SERVICE_IDS, type ServiceId } from "@/lib/velio/data";
 import { OutsideAreaBanner, useOutsideWorkArea, WorkAreaChip, WorkAreaSheet } from "@/components/velio/work-area";
 import { jobOfferAmount, jobPriceCard, jobPriceDetail } from "@/lib/velio/price";
-import { hoursOn, loadSchedule, sameLocalDay, saveSchedule, weekDates, withDateHours, type DayHours, type WorkSchedule } from "@/lib/velio/schedule";
+import { defaultSchedule, hoursOn, loadSchedule, sameLocalDay, saveSchedule, weekDates, withDateHours, type DayHours, type WorkSchedule } from "@/lib/velio/schedule";
 import { ownBusiness, useVelio, type PostedJob } from "@/lib/velio/store";
 import { AppHeader } from "@/components/velio/header";
 import { ProfilePhoto } from "@/components/velio/ui";
@@ -238,12 +238,11 @@ export function BusinessHome() {
   const [confirmFocus, setConfirmFocus] = useState<string | null>(null);
   const [offers, setOffers] = useState<Offer[]>(seedOffers);
   const [skipped, setSkipped] = useState<string[]>([]);
-  const [schedule, setSchedule] = useState<WorkSchedule>({ days: [], from: "08:00", to: "17:00", dates: {} });
+  const [schedule, setSchedule] = useState<WorkSchedule>(defaultSchedule());
   const [now, setNow] = useState<Date | null>(null);
-  const [breakOn, setBreakOn] = useState(true);
+  const [breakOn, setBreakOn] = useState(false);
   const [breakFrom, setBreakFrom] = useState("12:00");
   const [breakTo, setBreakTo] = useState("13:00");
-  const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [areaOpen, setAreaOpen] = useState(false);
   const setSheet = useVelio((state) => state.setSheet);
   useEffect(() => {
@@ -326,7 +325,6 @@ export function BusinessHome() {
   });
   const listedJobs = open ? openJobs : [];
   const first = greetingName(profile.name);
-  const thisWeek = now ? weekDates(now, 0) : [];
 
   const newCount = offers.filter((offer) => offer.status === "new").length + listedJobs.length;
 
@@ -441,10 +439,7 @@ export function BusinessHome() {
   }
 
   const activeOffers = offers.filter((offer) => offer.status === "active");
-  const todayIndex = now ? thisWeek.findIndex((date) => sameLocalDay(date, now)) : -1;
-  const dayIndex = selectedDay ?? (todayIndex >= 0 ? todayIndex : 0);
-  const selectedDate = thisWeek[dayIndex];
-  const selectedHours = selectedDate ? hoursOn(schedule, selectedDate) : null;
+  const completedJobCount = completedWorkTimes(posted, loggedIn ? accountId : null).length;
   const emojiChips = ["handla", "stad", "trad", "flytt", "el", "mon"];
 
   return (
@@ -563,10 +558,10 @@ export function BusinessHome() {
                 style={{ ["--stagger" as string]: 2 }}
                 className="velio-card-in velio-tap velio-lift rounded-[1.3rem] border border-[#ECEEF1] bg-white p-4 text-left"
               >
-                <span className="flex items-center gap-1.5 text-[0.8125rem] font-semibold text-[#6B7280]">
-                  <Briefcase className="size-3.5" /> Aktiva uppdrag
+                <span className="flex items-center gap-1.5 whitespace-nowrap text-[0.8125rem] font-semibold text-[#6B7280]">
+                  <CheckCircle2 className="size-3.5 shrink-0" /> Utförda jobb
                 </span>
-                <span className="mt-2 block text-[1.75rem] leading-none font-extrabold tabular-nums">{activeOffers.length}</span>
+                <span className="mt-2 block text-[1.75rem] leading-none font-extrabold tabular-nums">{completedJobCount}</span>
               </button>
               <button
                 type="button"
@@ -574,60 +569,31 @@ export function BusinessHome() {
                 style={{ ["--stagger" as string]: 3 }}
                 className="velio-card-in velio-tap velio-lift rounded-[1.3rem] border border-[#ECEEF1] bg-white p-4 text-left"
               >
-                <span className="flex items-center gap-1.5 text-[0.8125rem] font-semibold text-[#6B7280]">
-                  {newCount > 0 ? <span className="velio-live text-[#0052FF]" /> : <Clock className="size-3.5" />} Nya förfrågningar
+                <span className="flex items-center gap-1.5 whitespace-nowrap text-[0.8125rem] font-semibold text-[#6B7280]">
+                  <Briefcase className="size-3.5 shrink-0" /> Aktiva uppdrag
                 </span>
-                <span className={cn("mt-2 block text-[1.75rem] leading-none font-extrabold tabular-nums", newCount > 0 && "text-[#0052FF]")}>{newCount}</span>
+                <span className="mt-2 block text-[1.75rem] leading-none font-extrabold tabular-nums">{activeOffers.length}</span>
               </button>
             </div>
 
             {/* Utförda uppdrag: small bar chart, real completed jobs only */}
             <CompletedJobsChart jobs={posted} workerId={loggedIn ? accountId : null} now={now} />
 
-            {/* Week schedule strip */}
-            <section style={{ ["--stagger" as string]: 4 }} className="velio-card-in mt-6 rounded-[1.4rem] border border-[#ECEEF1] bg-white p-4 sm:p-5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-[1rem] font-extrabold tracking-[-0.01em]">Din vecka</h2>
-                <button type="button" onClick={() => now && setEditing(true)} className="velio-tap inline-flex items-center gap-1 text-[0.8125rem] font-semibold text-[#0052FF]">
-                  Jobbtider <ChevronRight className="size-3.5" />
-                </button>
-              </div>
-              <div className="mt-4 grid grid-cols-7 gap-1.5">
-                {thisWeek.map((date, index) => {
-                  const hours = hoursOn(schedule, date);
-                  const isToday = now ? sameLocalDay(date, now) : false;
-                  const active = index === dayIndex;
-                  return (
-                    <button
-                      key={date.toDateString()}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setSelectedDay(index)}
-                      className={cn(
-                        "velio-tap relative flex flex-col items-center rounded-2xl py-2 transition-colors duration-200",
-                        active ? "bg-[#111111] text-white shadow-[0_6px_16px_rgba(17,17,17,0.18)]" : "text-[#111111] hover:bg-[#F3F4F6]",
-                      )}
-                    >
-                      <span className={cn("text-[0.8125rem] font-semibold", active ? "text-white/70" : "text-[#6B7280]")}>{dayLabels[weekdayIndex(date)]}</span>
-                      <span className="mt-0.5 text-[1rem] leading-none font-extrabold tabular-nums">{date.getDate()}</span>
-                      <span className={cn("mt-1.5 size-1.5 rounded-full", hours.on ? (active ? "bg-[#4ADE80]" : "bg-[#16A34A]") : "bg-transparent", isToday && !hours.on && "bg-[#9CA3AF]")} />
-                    </button>
-                  );
-                })}
-              </div>
-              {selectedDate && selectedHours ? (
-                <div key={dayIndex} className="velio-scale-in mt-3 flex items-center gap-3 rounded-2xl bg-[#F3F4F6] px-3.5 py-3">
-                  <Calendar className="size-4 shrink-0" />
-                  <span className="min-w-0 flex-1 text-[1rem]">
-                    <span className="font-bold">{now && sameLocalDay(selectedDate, now) ? "Idag" : `${dayLabels[weekdayIndex(selectedDate)]} ${selectedDate.getDate()} ${monthName(selectedDate)}`}</span>
-                    <span className="text-[#6B7280]"> · {selectedHours.on ? `${selectedHours.from}–${selectedHours.to}` : "Ledig"}</span>
-                  </span>
-                  <span className={cn("rounded-full px-2.5 py-1 text-[0.8125rem] font-bold", selectedHours.on ? "bg-[#E8F8EE] text-[#15803D]" : "bg-white text-[#6B7280]")}>
-                    {selectedHours.on ? "Jobbar" : "Ej tillgänglig"}
-                  </span>
-                </div>
-              ) : null}
-            </section>
+            {/* Din vecka: compact entry to Jobbtider */}
+            <button
+              type="button"
+              onClick={() => now && setEditing(true)}
+              style={{ ["--stagger" as string]: 4 }}
+              className="velio-card-in velio-tap mt-6 flex w-full items-center gap-3 rounded-[1.4rem] border border-[#ECEEF1] bg-white p-4 text-left sm:p-5"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-[1rem] font-extrabold tracking-[-0.01em] text-[#111111]">Din vecka</span>
+                <span className="mt-0.5 block text-[0.875rem] font-medium text-[#6B7280]">Anpassa dina jobbtider</span>
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1 text-[0.8125rem] font-semibold text-[#0052FF]">
+                Jobbtider <ChevronRight className="size-3.5" />
+              </span>
+            </button>
 
             {activeOffers.length ? (
               <section className="velio-card-in mt-6 rounded-[1.4rem] border border-[#ECEEF1] bg-white p-4 sm:p-5">
