@@ -15,6 +15,7 @@ import {
 } from "../lib/payouts.js";
 import { submitRating } from "../lib/ratings.js";
 import { createWithdrawal, walletBalance } from "../lib/wallet.js";
+import { reportJobProblem } from "../lib/problem-report.js";
 import { fakeDb, fakeStripe } from "./fakes.mjs";
 
 const NOW = Date.UTC(2026, 11, 11, 12);
@@ -321,4 +322,42 @@ test("scheduleOrTransfer respects 30-minute window", async () => {
   const paid = await scheduleOrTransfer("j1", { db, stripe, now: NOW + RELEASE_HOLD_MS });
   assert.equal(paid.payoutStatus, "paid");
   assert.equal(stripe.calls.transfers.length, 1);
+});
+
+test("customer reportJobProblem pauses 30-min payout release and blocks on-demand/cron transfers; non-owner rejected", async () => {
+  const db = fakeDb({
+    users,
+    payoutHolds: { j1: { jobId: "j1", startedAt: NOW, releaseAt: NOW + RELEASE_HOLD_MS } },
+    jobs: { j1: base({ status: "completed", payoutStatus: "scheduled", releaseAt: ts(NOW + RELEASE_HOLD_MS) }) },
+  });
+  const stripe = fakeStripe({ intents });
+
+  await assert.rejects(
+    reportJobProblem({ db, uid: "w1", jobId: "j1", reason: "quality", note: "nope" }),
+    { status: 403 },
+  );
+
+  const reported = await reportJobProblem({
+    db,
+    uid: "cust",
+    jobId: "j1",
+    reason: "quality",
+    note: "Arbetet blev inte klart",
+  });
+  assert.equal(reported.ok, true);
+  assert.equal(reported.payoutPaused, true);
+  assert.equal(reported.payoutStatus, "on_hold");
+
+  const job = db.raw("jobs", "j1");
+  assert.equal(job.problemReported, true);
+  assert.equal(job.problemReportStatus, "open");
+  assert.equal(job.payoutStatus, "on_hold");
+  assert.equal(job.payoutHoldReason, "problem_reported");
+  assert.equal(payoutBlockedReason(job), "problem_reported");
+
+  const workerRelease = await releaseDuePayoutsForWorker("w1", NOW + RELEASE_HOLD_MS + 60_000, { db, stripe });
+  const cronRelease = await releaseDuePayouts(NOW + RELEASE_HOLD_MS + 60_000, { db, stripe });
+  assert.equal(workerRelease.length, 0);
+  assert.equal(cronRelease.length, 0);
+  assert.equal(stripe.calls.transfers.length, 0);
 });

@@ -64,17 +64,18 @@ async function openOfferCheckout(input: {
   after?: () => void;
 }) {
   const state = useVelio.getState();
-  const key = threadJobKey(input.peerId, input.messageId);
-  const offer = isDirectBookingKey(key)
-    ? undefined
-    : state.jobOffers.find(
-        (item) =>
-          item.ownerId === input.peerId &&
-          (!key || item.jobId === key) &&
-          (!input.onlyMyJobs || item.jobOwnerId === state.accountId) &&
-          item.status !== "declined" &&
-          item.status !== "withdrawn",
-      );
+  const rawKey = threadJobKey(input.peerId, input.messageId);
+  const key = isDirectBookingKey(rawKey)
+    ? state.bookings.find((item) => item.id === rawKey)?.jobId || state.chatJobs[input.peerId]
+    : rawKey;
+  const offer = state.jobOffers.find(
+    (item) =>
+      item.ownerId === input.peerId &&
+      (!key || item.jobId === key) &&
+      (!input.onlyMyJobs || item.jobOwnerId === state.accountId) &&
+      item.status !== "declined" &&
+      item.status !== "withdrawn",
+  );
   if (!offer && paymentsConnected()) {
     state.showToast("Inget pris än. Be hjälparen skicka en offert.");
     return;
@@ -809,14 +810,21 @@ export function ChatSheet() {
     { icon: MessageCircle, label: "Annat problem", id: "other" },
     { icon: Headphones, label: "Kundtjänst", id: "support" },
   ];
-  // "Rapportera problem" writes a report (reports collection, status open) that the admin API lists.
+  // "Rapportera problem" records the report and pauses the 30-minute auto-payout on paid jobs.
   const sendReport = async (text: string) => {
     const known = ["noshow", "late", "quality", "pay"] as const;
     const picked = issues.find((item) => item.label === issue)?.id;
     const reason = known.find((item) => item === picked) ?? "other";
+    const reportJobId = postedJob?.id || (chatJob && !isDirectBookingKey(chatJob) ? chatJob : "");
     try {
+      if (reportJobId && paymentsConnected() && isCloudActive()) {
+        const { reportJobProblem } = await import("@/lib/stripe/api");
+        const out = await reportJobProblem({ jobId: reportJobId, reason, note: text || issue });
+        if (out.payoutPaused) showToast("Rapport skickad. Utbetalningen är pausad.");
+        return true;
+      }
       const { reportUser } = await import("@/lib/firebase/cloud");
-      await reportUser({ targetUid: provider.id, jobId: chatJob, reason, note: text || issue });
+      await reportUser({ targetUid: provider.id, jobId: reportJobId || chatJob, reason, note: text || issue });
       return true;
     } catch (error) {
       const { cloudErrorSv } = await import("@/lib/firebase/cloud");
@@ -858,9 +866,21 @@ export function ChatSheet() {
         }
         actions={
           finished || cancelled ? (
-            <div className="col-span-2">
-              <StripAction primary onClick={() => useVelio.setState({ bookOffer: null, sheet: "book" })}>{cancelled ? "Boka om" : "Boka igen"}</StripAction>
-            </div>
+            finished && !postedJob?.problemReported ? (
+              <>
+                <StripAction primary onClick={() => useVelio.setState({ bookOffer: null, sheet: "book" })}>Boka igen</StripAction>
+                <StripAction onClick={() => setHelp("report")}><Shield className="size-4" /> Rapportera problem</StripAction>
+              </>
+            ) : (
+              <div className="col-span-2">
+                <StripAction primary onClick={() => useVelio.setState({ bookOffer: null, sheet: "book" })}>{cancelled ? "Boka om" : "Boka igen"}</StripAction>
+              </div>
+            )
+          ) : paid ? (
+            <>
+              <StripAction onClick={() => setHelp("report")}><Shield className="size-4" /> Rapportera problem</StripAction>
+              <StripAction onClick={() => { setCancelReason(""); setHelp("cancel"); }}><Calendar className="size-4" /> Avboka</StripAction>
+            </>
           ) : (
             <>
               <StripAction onClick={openChange}><ClipboardList className="size-4" /> Ändra bokning</StripAction>
@@ -869,6 +889,11 @@ export function ChatSheet() {
           )
         }
       />
+      ) : null}
+      {postedJob?.problemReported && !cancelled ? (
+        <div className="mx-3 mt-2 rounded-2xl border border-[#ECEEF1] bg-[#F8F9FA] px-3.5 py-2.5">
+          <p className="text-[0.8125rem] leading-snug text-[#1A1A1A]">Problem rapporterat — utbetalningen är pausad.</p>
+        </div>
       ) : null}
       <PendingOfferBar peerId={provider.id} peerName={provider.name} />
       <div ref={scroller} data-chat-scroll="" className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 [overflow-anchor:none]">

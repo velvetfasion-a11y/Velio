@@ -340,6 +340,7 @@ export function BusinessHome() {
   const openJobs = posted.filter((job) => {
     // Only jobs nobody has taken. Jobs assigned to me (or anyone) are not up for grabs, they are in my own list.
     if (job.status && job.status !== "open") return false;
+    if (job.directWorkerId && job.directWorkerId !== accountId) return false;
     if (skipped.includes(job.id) || job.ownerId === accountId || !tradeIds.includes(job.serviceId)) return false;
     // 16-17: only light daytime tasks are listed (the rules and checkout refuse the rest anyway).
     if (isYouth && youthJobBlockReason({ serviceId: job.serviceId, subcategoryId: job.subcategoryId, when: job.when, estHours: job.estHours })) return false;

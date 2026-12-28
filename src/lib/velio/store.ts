@@ -235,6 +235,8 @@ export type Booking = {
   holdKr?: number;
   /** What the customer wrote when booking. */
   note?: string;
+  /** Linked Firestore job id created for this direct booking so the worker's price can be paid in-app. */
+  jobId?: string;
 };
 
 export type Listing = {
@@ -326,6 +328,12 @@ export type PostedJob = {
   /** Approximate job position (~500 m grid). */
   lat?: number;
   lng?: number;
+  /** Direct booking target worker uid (hidden from unrelated workers on the open job board). */
+  directWorkerId?: string;
+  /** Customer reported a problem on this job; 30-min auto-payout is paused. */
+  problemReported?: boolean;
+  problemReportStatus?: string;
+  payoutStatus?: string;
   /** The worker who took the job (jobs.workerId), when one has. Used by the "Utförda uppdrag" diagram. */
   workerId?: string;
   /** ms since epoch when the worker marked the job done. */
@@ -2134,9 +2142,26 @@ export const useVelio = create<VelioState>()(
           bookingId: booking.id,
         });
         if (isCloudActive()) {
-          // The booking only counts once the first message has really been delivered.
+          // Create a real Firestore job for the direct booking so the helper's price creates a real payable offer.
           void import("@/lib/firebase/cloud")
-            .then(({ sendPeerMessage }) => sendPeerMessage(provider.id, message, booking.id))
+            .then(async ({ createCloudJob, sendPeerMessage }) => {
+              const createdJobId = await createCloudJob({
+                serviceId: provider.serviceId,
+                title: chosen?.name || serviceById(provider.serviceId)?.name || "Uppdrag",
+                text: text || (chosen ? chosen.name : serviceById(provider.serviceId)?.name || "Direktbokning"),
+                when: booking.whenLabel,
+                address: booking.location,
+                rate: "fixed",
+                price: price > 0 ? price : 0,
+                priceType: price > 0 ? "fixed" : "quote",
+                directWorkerId: provider.id,
+              });
+              set({
+                bookings: get().bookings.map((item) => (item.id === booking.id ? { ...item, jobId: createdJobId } : item)),
+                chatJobs: { ...get().chatJobs, [provider.id]: createdJobId },
+              });
+              return sendPeerMessage(provider.id, message, createdJobId);
+            })
             .catch((error: unknown) => {
               set({
                 bookings: get().bookings.filter((item) => item.id !== booking.id),

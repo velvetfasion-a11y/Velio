@@ -276,7 +276,26 @@ export default async function handler(req, res) {
     if (req.method === "POST" && root === "reports" && id && action === "resolve") {
       const status = req.body?.status === "dismissed" ? "dismissed" : "resolved";
       const note = String(req.body?.note || "").trim().slice(0, 500);
+      const reportSnap = await db.collection("reports").doc(id).get();
+      const reportJobId = reportSnap.exists ? String(reportSnap.data()?.jobId || "").trim() : "";
       await db.collection("reports").doc(id).set({ status, resolutionNote: note, resolvedBy: admin.uid, resolvedAt: FieldValue.serverTimestamp() }, { merge: true });
+      if (reportJobId) {
+        const jobRef = db.collection("jobs").doc(reportJobId);
+        const jobSnap = await jobRef.get();
+        if (jobSnap.exists) {
+          const jobData = jobSnap.data() || {};
+          const patch = {
+            problemReported: false,
+            problemReportStatus: status,
+            updatedAt: FieldValue.serverTimestamp(),
+          };
+          if (jobData.payoutHoldReason === "problem_reported" && jobData.payoutStatus === "on_hold") {
+            patch.payoutHoldReason = "";
+            patch.payoutStatus = "scheduled";
+          }
+          await jobRef.set(patch, { merge: true });
+        }
+      }
       await writeAudit(db, admin.uid, "report.resolve", "report", id, { status });
       return res.status(200).json({ ok: true });
     }

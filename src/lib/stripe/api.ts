@@ -188,6 +188,15 @@ export function releasePayout(jobId: string) {
   return post<{ payoutStatus: string }>("/api/release-payout", { jobId });
 }
 
+export function reportJobProblem(input: { jobId: string; reason: string; note?: string }) {
+  return post<{ ok: boolean; reportId: string; payoutPaused: boolean; payoutStatus: string }>("/api/release-payout", {
+    action: "report_problem",
+    jobId: input.jobId,
+    reason: input.reason,
+    note: input.note || "",
+  });
+}
+
 export function cancelCloudJob(jobId: string, reason: string) {
   return post<{ ok: boolean; released: boolean }>(`/api/support/jobs/${jobId}/cancel`, { reason });
 }

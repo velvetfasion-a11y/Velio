@@ -3,6 +3,7 @@ import { applyCors } from "../lib/cors.js";
 import { markWorkerCompleted } from "../lib/completion.js";
 import { adminDb, userFromRequest } from "../lib/firebase.js";
 import { RELEASE_HOLD_MS, scheduleOrTransfer } from "../lib/payouts.js";
+import { reportJobProblem } from "../lib/problem-report.js";
 import { clientError } from "../lib/api-errors.js";
 import { notifyJobStatus, safePush } from "../lib/push.js";
 import { safeRefresh } from "../lib/public-identity.js";
@@ -15,6 +16,10 @@ export default async function handler(req, res) {
     const jobId = String(req.body?.jobId || "");
     if (!jobId) return res.status(400).json({ error: "jobId saknas" });
     const db = adminDb();
+    if (req.body?.action === "report_problem") {
+      const out = await reportJobProblem({ db, uid: user.uid, jobId, reason: req.body?.reason, note: req.body?.note });
+      return res.status(200).json(out);
+    }
     const ref = db.collection("jobs").doc(jobId);
     const snap = await ref.get();
     if (!snap.exists) return res.status(404).json({ error: "Uppdraget finns inte" });

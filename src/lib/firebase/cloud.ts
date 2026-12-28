@@ -462,6 +462,10 @@ function jobFromDoc(id: string, data: DocumentData): PostedJob {
     ownerId: asString(data.ownerId),
     status: asString(data.status) || "open",
     ...(jobPriceIsLocked(data) ? { priceLocked: true } : {}),
+    ...(asString(schedule.directWorkerId) ? { directWorkerId: asString(schedule.directWorkerId) } : {}),
+    ...(data.problemReported === true || asString(data.problemReportStatus) === "open" ? { problemReported: true } : {}),
+    ...(asString(data.problemReportStatus) ? { problemReportStatus: asString(data.problemReportStatus) } : {}),
+    ...(asString(data.payoutStatus) ? { payoutStatus: asString(data.payoutStatus) } : {}),
     ...(asString(data.workerId) ? { workerId: asString(data.workerId) } : {}),
     ...(millisOf(data.workerCompletedAt) ? { workerCompletedAt: millisOf(data.workerCompletedAt) } : {}),
     ...(millisOf(data.completedAt) ? { completedAt: millisOf(data.completedAt) } : {}),
@@ -1310,6 +1314,7 @@ export async function createCloudJob(input: {
   estHours?: number;
   lat?: number;
   lng?: number;
+  directWorkerId?: string;
 }) {
   const uid = uidOrThrow();
   const service = resolveServiceId(input.serviceId);
@@ -1325,6 +1330,7 @@ export async function createCloudJob(input: {
       serviceId: service?.id ?? input.serviceId,
       ...(input.subcategoryId ? { subcategoryId: input.subcategoryId.slice(0, 40) } : {}),
       ...(customTitle ? { jobTitle: customTitle } : {}),
+      ...(input.directWorkerId ? { directWorkerId: input.directWorkerId.slice(0, 128) } : {}),
       rate: input.priceType === "hourly" || input.rate === "hour" ? "hour" : "fixed",
     },
     createdAt: serverTimestamp(),

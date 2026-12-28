@@ -92,6 +92,7 @@ export async function schedulePayoutOnPayment(db, jobId, { now = Date.now(), cur
 
 /** Why a job must not be paid out right now ("" means it may be). */
 export function payoutBlockedReason(job) {
+  if (job.problemReported === true || job.problemReportStatus === "open") return "problem_reported";
   if (job.disputeStatus === "lost" || job.paymentStatus === "dispute_lost") return "dispute_lost";
   if (job.disputeId && !DISPUTE_SETTLED.has(job.disputeStatus)) return "dispute_open";
   if (job.paymentStatus === "refunded") return "refunded";
@@ -227,6 +228,7 @@ export async function scheduleOrTransfer(jobId, deps = {}) {
 }
 
 const HOLD_TEXT = {
+  problem_reported: "Kunden har rapporterat ett problem. Utbetalningen är pausad tills ärendet är granskat.",
   dispute_open: "Kunden har bestridit betalningen. Utbetalningen väntar tills tvisten är avgjord.",
   dispute_lost: "Tvisten förlorades. Ingen utbetalning ska göras.",
   refunded: "Betalningen är återbetald. Ingen utbetalning ska göras.",
