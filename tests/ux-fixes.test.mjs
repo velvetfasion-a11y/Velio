@@ -26,7 +26,7 @@ test("both sides see the same status: Väntar på svar until the customer has pa
   assert.equal(jobStage({ jobStatus: "open" }).label, "Väntar på svar");
   assert.equal(jobStage({ jobStatus: "open", paid: true }).label, "Bokad och betald");
   assert.equal(jobStage({ jobStatus: "assigned", step: 2 }).label, "På väg");
-  assert.equal(jobStage({ jobStatus: "worker_completed" }).label, "Klar – väntar på godkännande");
+  assert.equal(jobStage({ jobStatus: "worker_completed" }).label, "Klar");
   assert.equal(jobStage({ jobStatus: "completed" }).label, "Klar");
   assert.equal(jobStage({ cancelled: true, jobStatus: "open" }).label, "Avbokad");
 });

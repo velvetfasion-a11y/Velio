@@ -574,7 +574,7 @@ export function ProfileScreens() {
                     <p className="text-[0.8125rem] text-muted">{job.address}</p>
                     <p className="mt-1 text-[1rem] font-semibold">{jobPriceDetail(job)}</p>
                     {job.status && job.status !== "open" ? (
-                      <p className="mt-1 text-[0.8125rem] font-semibold text-brown">{job.status === "assigned" ? "Tilldelat" : job.status === "worker_completed" ? "Väntar på kundens godkännande" : job.status === "completed" ? "Klart" : job.status === "cancelled" ? "Avbrutet" : ""}</p>
+                      <p className="mt-1 text-[0.8125rem] font-semibold text-brown">{job.status === "assigned" ? "Tilldelat" : job.status === "worker_completed" || job.status === "completed" ? "Klart" : job.status === "cancelled" ? "Avbrutet" : ""}</p>
                     ) : null}
                   </div>
                   </button>
@@ -615,12 +615,13 @@ export function ProfileScreens() {
                         </div>
                       )
                     ) : null}
-                    {job.status === "assigned" ? (
+                    {/* Paying is the approval: a paid (price-locked) job has no mark-done step. */}
+                    {job.status === "assigned" && !job.priceLocked ? (
                       <button type="button" onClick={() => markJobDone(job.id)} className="mt-2 h-9 rounded-full border border-line px-3 text-[1rem] font-semibold">
                         Markera som klart
                       </button>
                     ) : null}
-                    {job.status === "completed" ? <RateJobButton jobId={job.id} /> : null}
+                    {job.status === "completed" || job.status === "worker_completed" ? <RateJobButton jobId={job.id} /> : null}
                     <div className="mt-2 space-y-2">
                       {jobOffers
                         .filter((offer) => offer.jobId === job.id)

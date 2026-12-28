@@ -6,6 +6,7 @@ import type { ExtraCharge, JobMoney } from "@/lib/firebase/cloud";
 import { isCloudActive } from "@/lib/firebase/session";
 import { useVelio } from "@/lib/velio/store";
 import { cn } from "@/lib/cn";
+import { RateJobButton } from "@/components/velio/rating-prompt";
 
 const PAID = new Set(["succeeded", "partially_refunded"]);
 
@@ -16,7 +17,7 @@ function kr(value: number) {
 /**
  * Tilläggsbelopp on a booked job. The worker asks for an extra amount with a reason; the
  * customer taps Godkänn (pays it in the normal payment sheet) or Neka. Shows
- * Startpris + Tillägg = Totalt. Money stays with VELIO until the job is done.
+ * Startpris + Tillägg = Totalt. Once the job is paid (status completed) both sides get a Betygsätt button.
  */
 export function ExtraChargesPanel({ peerId, resolveJobId }: { peerId: string; resolveJobId: () => Promise<string> }) {
   const accountId = useVelio((state) => state.accountId);
@@ -170,25 +171,11 @@ export function ExtraChargesPanel({ peerId, resolveJobId }: { peerId: string; re
         </div>
       ))}
 
-      {role === "worker" && job.status === "assigned" && job.paymentStatus === "succeeded" ? (
-        <button
-          type="button"
-          disabled={busy === "done"}
-          onClick={() => {
-            setBusy("done");
-            void import("@/lib/stripe/api")
-              .then(({ releasePayout }) => releasePayout(jobId))
-              .then(() => showToast("Klart. Du får ett meddelande när kunden godkänt jobbet."))
-              .catch(() => showToast("Kunde inte markera jobbet som klart. Försök igen."))
-              .finally(() => setBusy(""));
-          }}
-          className="mt-3 w-full rounded-full bg-[#111111] py-2.5 text-[1rem] font-semibold text-white disabled:opacity-40"
-        >
-          Markera jobbet som klart
-        </button>
-      ) : null}
-      {role === "worker" && job.status === "worker_completed" ? (
-        <p className="mt-3 text-center text-[0.8125rem] text-[#5B6168]">Du får ett meddelande när kunden godkänt jobbet.</p>
+      {/* Paying is the approval: no mark-done / customer-approval step after payment. */}
+      {job.status === "completed" ? (
+        <div className="flex justify-center" data-testid="rate-completed-job">
+          <RateJobButton jobId={jobId} />
+        </div>
       ) : null}
 
       {canAdd && !formOpen ? (

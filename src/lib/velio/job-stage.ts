@@ -17,7 +17,7 @@ export type JobStage = { label: string; tone: "active" | "done" | "muted" | "wai
 export function jobStage(input: JobStageInput): JobStage {
   if (input.cancelled || input.jobStatus === "cancelled") return { label: "Avbokad", tone: "muted" };
   if (input.jobStatus === "completed") return { label: "Klar", tone: "done" };
-  if (input.jobStatus === "worker_completed") return { label: "Klar – väntar på godkännande", tone: "active" };
+  if (input.jobStatus === "worker_completed") return { label: "Klar", tone: "done" };
   if (input.paid || input.jobStatus === "assigned") {
     if ((input.step ?? 0) >= 3) return { label: "Framme", tone: "active" };
     if ((input.step ?? 0) >= 2) return { label: "På väg", tone: "active" };
