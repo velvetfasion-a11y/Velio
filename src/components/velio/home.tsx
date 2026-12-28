@@ -39,6 +39,7 @@ import { distanceKm, distanceLabel, greetingName, isDiscoverable, providerCoords
 import { runWithBankId } from "@/lib/velio/bankid-gate";
 import { hasLiveIdentity } from "@/lib/velio/identity-label";
 import { useVelio } from "@/lib/velio/store";
+import { excludeOwnProviders } from "@/lib/velio/helper-avatar-privacy";
 import { jobPriceDetail, listingPriceUnit } from "@/lib/velio/price";
 import { AppHeader } from "@/components/velio/header";
 import { markThreadRead, unreadCount } from "@/components/velio/chat-chrome";
@@ -133,6 +134,7 @@ export function Home() {
   const toggleFavorite = useVelio((state) => state.toggleFavorite);
   const firstName = greetingName(profile.name);
   const loggedIn = useVelio((state) => state.loggedIn);
+  const accountId = useVelio((state) => state.accountId);
   const openAddressSheet = useVelio((state) => state.openAddressSheet);
   const [showAll, setShowAll] = useState(false);
   const query = search.trim().toLowerCase();
@@ -146,7 +148,8 @@ export function Home() {
       : userLocation
         ? { lat: userLocation.lat, lng: userLocation.lng }
         : null;
-  const people = directory
+  // Customer discovery never lists the signed-in person's own helper profile.
+  const people = excludeOwnProviders(directory, { accountId, loggedIn })
     .filter(
       (person) =>
         isDiscoverable(person) &&
@@ -517,11 +520,11 @@ function ProviderCard({
           </span>
         </span>
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5">
-            <span className="truncate text-[1rem] font-bold text-[#111111]">{name}</span>
+          <span className="block truncate text-[1rem] font-bold text-[#111111]">{trade}</span>
+          <span className="mt-0.5 flex items-center gap-1.5">
+            <span className="truncate text-[0.8125rem] text-[#6B7280]">{name}</span>
             <SellerBadge sellerKind={sellerKind} />
           </span>
-          <span className="mt-0.5 block truncate text-[0.8125rem] text-[#6B7280]">{trade}</span>
           <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] font-medium text-[#374151]">
             <RatingOrNew rating={rating} reviews={reviews} />
             <span className="inline-flex min-w-0 items-center gap-1 text-[#6B7280]">
@@ -581,8 +584,10 @@ export function SearchScreen() {
 
 function ProviderHits({ query, onOpen }: { query: string; onOpen: (id: string) => void }) {
   const directory = useVelio((state) => state.directory);
+  const accountId = useVelio((state) => state.accountId);
+  const loggedIn = useVelio((state) => state.loggedIn);
   if (!query) return null;
-  const hits = directory.filter(
+  const hits = excludeOwnProviders(directory, { accountId, loggedIn }).filter(
     (provider) =>
       isDiscoverable(provider) &&
       (provider.name.toLowerCase().includes(query) ||
@@ -601,8 +606,8 @@ function ProviderHits({ query, onOpen }: { query: string; onOpen: (id: string) =
           className="flex w-full items-center justify-between rounded-2xl bg-paper px-4 py-3 text-left"
         >
           <span>
-            <span className="block font-semibold">{provider.name}</span>
-            <span className="text-[1rem] text-muted">{providerTradeNames(provider).join(" · ")}</span>
+            <span className="block font-semibold">{providerTradeNames(provider).join(" · ") || serviceById(provider.serviceId)?.name}</span>
+            <span className="text-[1rem] text-muted">{provider.name}</span>
           </span>
           <RatingOrNew className="text-[1rem]" rating={provider.rating} reviews={provider.reviews} showCount={false} />
         </button>

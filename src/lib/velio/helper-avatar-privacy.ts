@@ -104,3 +104,38 @@ export function useSilhouetteAvatar(provider: AvatarProvider, state: ContactStat
   // Contacted or own individual without a photo: silhouette instead of a letter.
   return !isCompanyHelper(provider);
 }
+
+export type OwnProviderRef = {
+  id: string;
+  ownerUid?: string | null;
+  uid?: string | null;
+  userId?: string | null;
+};
+
+export type OwnProviderViewer = {
+  accountId: string | null | undefined;
+  loggedIn?: boolean;
+};
+
+/**
+ * The signed-in person's own helper listing.
+ * Same identity rule as isOwnHelper / ownBusiness: the listing id is the uid or "biz-<uid>".
+ * Signed-out viewers (no accountId, or loggedIn false) never own a listing here.
+ */
+export function isOwnProvider(provider: OwnProviderRef, viewer: OwnProviderViewer): boolean {
+  if (viewer.loggedIn === false) return false;
+  const me = viewer.accountId;
+  if (!me) return false;
+  return (
+    isOwnHelper(provider.id, me) ||
+    isOwnHelper(provider.ownerUid ?? "", me) ||
+    isOwnHelper(provider.uid ?? "", me) ||
+    isOwnHelper(provider.userId ?? "", me)
+  );
+}
+
+/** Customer discovery: drop the signed-in person's own helper profile, keep everyone else. */
+export function excludeOwnProviders<T extends OwnProviderRef>(providers: T[], viewer: OwnProviderViewer): T[] {
+  if (viewer.loggedIn === false || !viewer.accountId) return providers;
+  return providers.filter((provider) => !isOwnProvider(provider, viewer));
+}

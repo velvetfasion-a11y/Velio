@@ -26,6 +26,7 @@ import {
 } from "@/lib/velio/data";
 import { formatListingFromPrice } from "@/lib/velio/price";
 import { useVelio } from "@/lib/velio/store";
+import { excludeOwnProviders } from "@/lib/velio/helper-avatar-privacy";
 import { AppHeader } from "@/components/velio/header";
 import { RatingOrNew, SellerBadge } from "@/components/velio/ui";
 import { cn } from "@/lib/cn";
@@ -67,6 +68,8 @@ export function ServiceScreen() {
   const openProvider = useVelio((state) => state.openProvider);
   const bookings = useVelio((state) => state.bookings);
   const directory = useVelio((state) => state.directory);
+  const accountId = useVelio((state) => state.accountId);
+  const loggedIn = useVelio((state) => state.loggedIn);
   const openThread = useVelio((state) => state.openThread);
   const favorites = useVelio((state) => state.favorites);
   const toggleFavorite = useVelio((state) => state.toggleFavorite);
@@ -95,7 +98,8 @@ export function ServiceScreen() {
     setCustom(false);
     setMenu(null);
   };
-  const people = filterProviders({ serviceId, time, sort, area, list: directory }).filter((person) =>
+  // Own helper profile stays out of customer browse lists, map pins and map preview cards.
+  const people = filterProviders({ serviceId, time, sort, area, list: excludeOwnProviders(directory, { accountId, loggedIn }) }).filter((person) =>
     isOpenAt(person, chosenDate, hour),
   );
   // Real radius matching: the requester's saved address or shared location, against each helper's area.
@@ -378,7 +382,8 @@ export function ServiceScreen() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <button type="button" onClick={() => openProvider(person.id)} className="min-w-0 text-left">
-                        <span className="flex items-center gap-1.5 text-[1rem] font-semibold">
+                        <span className="block truncate text-[1rem] font-semibold">{service.name}</span>
+                        <span className="mt-0.5 flex items-center gap-1.5 text-[0.8125rem] text-muted">
                           <span className="truncate">{person.name}</span>
                           {person.demo ? null : <BadgeCheck className="size-3.5 shrink-0 fill-gold text-paper" aria-label="Verifierad" />}
                           <SellerBadge sellerKind={person.sellerKind} />
@@ -478,14 +483,14 @@ export function ServiceScreen() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <button type="button" onClick={() => openProvider(person.id)} className="min-w-0 text-left">
-                        <span className="flex items-center gap-1.5 font-semibold">
+                        <span className="block truncate font-semibold">{service.name}</span>
+                        <span className="mt-0.5 flex items-center gap-1.5 text-[0.8125rem] text-muted">
                           <span className="truncate">{person.name}</span>
                           {person.demo ? null : (
                             <BadgeCheck className="size-4 shrink-0 fill-gold text-paper" aria-label="Verifierad" />
                           )}
                           <SellerBadge sellerKind={person.sellerKind} />
                         </span>
-                        <span className="mt-0.5 block truncate text-[0.8125rem] text-muted">{service.name}</span>
                       </button>
                       <button
                         type="button"

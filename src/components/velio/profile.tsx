@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { shownName } from "@/lib/velio/person-name";
 import { contactEmail, isDiscoverable, isSignInEmail, providerTradeNames, publicDisplayName, serviceById } from "@/lib/velio/data";
+import { isOwnProvider } from "@/lib/velio/helper-avatar-privacy";
 import { HistoryCard } from "@/components/velio/history";
 import { GivenNameChoice } from "@/components/velio/given-name-choice";
 import { VerifyIdScreen } from "@/components/velio/verify-id";
@@ -490,7 +491,8 @@ export function ProfileScreens() {
     const people = favorites
       .map((id) => directory.find((person) => person.id === id))
       .filter((person): person is NonNullable<typeof person> => Boolean(person))
-      .filter((person) => isDiscoverable(person));
+      .filter((person) => isDiscoverable(person))
+      .filter((person) => !isOwnProvider(person, { accountId, loggedIn: true }));
     return (
       <div className="px-4 pt-4">
         <ScreenHeader title="Favoriter" />
@@ -507,8 +509,8 @@ export function ProfileScreens() {
                     fallback={<span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-sand font-serif text-xl">{person.initials}</span>}
                   />
                   <span className="min-w-0">
-                    <span className="block truncate font-semibold">{person.name}</span>
-                    <span className="mt-0.5 block truncate text-[1rem] text-muted">{providerTradeNames(person).join(" · ") || serviceById(person.serviceId)?.name}</span>
+                    <span className="block truncate font-semibold">{providerTradeNames(person).join(" · ") || serviceById(person.serviceId)?.name}</span>
+                    <span className="mt-0.5 block truncate text-[1rem] text-muted">{person.name}</span>
                     <span className="mt-0.5 block text-[1rem]">{formatListingFromPrice(person.price, person.offers)}</span>
                   </span>
                 </button>

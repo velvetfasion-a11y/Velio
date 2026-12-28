@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useMemo } from "react";
 import { MapContainer, TileLayer, Marker, Popup, CircleMarker, Circle, useMap } from "react-leaflet";
 import L from "leaflet";
-import { distanceLabel, hasRealCoords, providerCoords, providerDistanceKm, type Provider } from "@/lib/velio/data";
+import { distanceLabel, hasRealCoords, providerCoords, providerDistanceKm, providerTradeNames, serviceById, type Provider } from "@/lib/velio/data";
 import { formatListingFromPrice } from "@/lib/velio/price";
 import type { UserLocation } from "@/lib/velio/geo";
 import { badgeFor } from "@/lib/velio/category-badge";
@@ -147,7 +147,8 @@ export function CityMap({
             >
               <Popup>
                 <button type="button" className="text-left text-[1rem] font-semibold" onClick={() => onSelect?.(person.id)}>
-                  {person.name}
+                  {providerTradeNames(person)[0] ?? serviceById(person.serviceId)?.name ?? "Tjänster"}
+                  <span className="mt-0.5 block text-[0.8125rem] font-normal text-muted">{person.name}</span>
                   <span className="mt-0.5 block text-[0.8125rem] font-normal text-muted">
                     {person.area} · {formatListingFromPrice(person.price, person.offers)}{away ? ` · ${away}` : ""}
                   </span>
