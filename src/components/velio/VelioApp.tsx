@@ -45,6 +45,7 @@ const PaymentSheet = dynamic(() => loadPayment().then((m) => m.PaymentSheet), { 
 const CallHost = dynamic(() => loadCallHost().then((m) => m.CallHost), { ssr: false });
 const RatingHost = dynamic(() => import("@/components/velio/rating-prompt").then((m) => m.RatingHost), { ssr: false });
 const SupportHost = dynamic(() => loadSupport().then((m) => m.SupportHost), { ssr: false });
+const JobAlertHost = dynamic(() => import("@/components/velio/job-alert-popup").then((m) => m.JobAlertHost), { ssr: false });
 const BankIdSheet = dynamic(() => loadFlows().then((m) => m.BankIdSheet), { ssr: false });
 const BankIdGateSheet = dynamic(() => loadFlows().then((m) => m.BankIdGateSheet), { ssr: false });
 const BookSheet = dynamic(() => loadFlows().then((m) => m.BookSheet), { ssr: false });
@@ -434,6 +435,7 @@ export function VelioApp() {
             <CallHost />
             <RatingHost />
             <SupportHost />
+            <JobAlertHost />
             {checkoutOpen && checkout ? (
               <PaymentSheet
                 contained

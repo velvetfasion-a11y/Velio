@@ -1,5 +1,6 @@
 import { ArrowLeft, Bell, CheckCircle2, CircleX, ClipboardList, Info } from "lucide-react";
-import { useVelio, type AppNotification } from "@/lib/velio/store";
+import { ownBusiness, useVelio, type AppNotification } from "@/lib/velio/store";
+import { openJobAlertSettings } from "@/lib/velio/job-alert-prefs";
 import { PlaceLink } from "@/components/velio/header";
 import { cn } from "@/lib/cn";
 import { Btn } from "@/components/velio/ui";
@@ -35,6 +36,7 @@ export function NotificationsScreen() {
   const notes = useVelio((state) => state.appNotifications);
   const markNotificationRead = useVelio((state) => state.markNotificationRead);
   const openBookingFromNotification = useVelio((state) => state.openBookingFromNotification);
+  const helper = useVelio((state) => Boolean(state.loggedIn && ownBusiness({ accountId: state.accountId, directory: state.directory, loggedIn: state.loggedIn })));
 
   const sorted = [...notes].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
@@ -56,6 +58,19 @@ export function NotificationsScreen() {
       </div>
 
       <div className="px-4 pt-2 pb-8">
+        {helper ? (
+          <button
+            type="button"
+            onClick={() => openJobAlertSettings()}
+            className="mb-3 flex w-full items-center justify-between rounded-[1.35rem] border border-line bg-paper px-4 py-3.5 text-left"
+          >
+            <span>
+              <span className="block text-[1rem] font-semibold">Notisinställningar</span>
+              <span className="mt-0.5 block text-[0.9rem] text-muted">Välj vilka uppdragsnotiser du får.</span>
+            </span>
+            <span className="text-[1rem] font-semibold">Ändra</span>
+          </button>
+        ) : null}
         {sorted.length === 0 ? <p className="text-[1rem] text-muted">Inga notiser ännu.</p> : null}
         <div className="space-y-3">
           {sorted.map((note) => {

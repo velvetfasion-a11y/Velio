@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { Bell } from "lucide-react";
+import { openJobAlertSettings } from "@/lib/velio/job-alert-prefs";
 import { HelperAvatar } from "@/components/velio/helper-avatar";
 import {
   ArrowLeftRight,
@@ -940,6 +942,20 @@ export function ProfileScreens() {
                     </div>
                   ) : null}
                 </div>
+                {own ? (
+                  <button
+                    type="button"
+                    onClick={() => openJobAlertSettings()}
+                    className="flex w-full items-center gap-3 px-4 py-3.5 text-left"
+                  >
+                    <Bell className="size-5 shrink-0" strokeWidth={1.6} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[1rem]">Notisinställningar</span>
+                      <span className="mt-0.5 block text-[0.8125rem] text-muted">Välj vilka uppdragsnotiser du får.</span>
+                    </span>
+                    <ChevronRight className="size-4 text-muted" />
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   role="switch"

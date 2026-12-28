@@ -236,6 +236,30 @@ export function BusinessHome() {
   const [offersOpen, setOffersOpen] = useState(false);
   const [mapFocus, setMapFocus] = useState<string | null>(null);
   const [confirmFocus, setConfirmFocus] = useState<string | null>(null);
+  useEffect(() => {
+    const openJob = (id: string | null) => {
+      if (!id) return;
+      setMapFocus(null);
+      setConfirmFocus(id);
+      setOffersOpen(true);
+      try {
+        window.sessionStorage.removeItem("velio-pending-job-from-alert");
+      } catch {
+        /* ignore */
+      }
+    };
+    const onAlert = (event: Event) => {
+      const id = (event as CustomEvent<string>).detail;
+      openJob(typeof id === "string" ? id : null);
+    };
+    window.addEventListener("velio-open-job-from-alert", onAlert);
+    try {
+      openJob(window.sessionStorage.getItem("velio-pending-job-from-alert"));
+    } catch {
+      /* ignore */
+    }
+    return () => window.removeEventListener("velio-open-job-from-alert", onAlert);
+  }, []);
   const [offers, setOffers] = useState<Offer[]>(seedOffers);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [schedule, setSchedule] = useState<WorkSchedule>(defaultSchedule());
@@ -335,7 +359,19 @@ export function BusinessHome() {
       <OffersPage
         areaChip={areaChip}
         offers={offers}
-        posted={listedJobs.map((job) => ({
+        posted={(confirmFocus && !listedJobs.some((job) => job.id === confirmFocus)
+          ? [
+              ...listedJobs,
+              ...posted.filter(
+                (job) =>
+                  job.id === confirmFocus &&
+                  job.ownerId !== accountId &&
+                  (!job.status || job.status === "open") &&
+                  !skipped.includes(job.id),
+              ),
+            ]
+          : listedJobs
+        ).map((job) => ({
           id: job.id,
           title: job.text,
           place: job.address,
