@@ -17,7 +17,7 @@ import { BookingChangeCard, CardActions, CardShell, ChatMeta, FinalPriceMessage,
 import { CustomerCard, WorkerIdentityBlock } from "@/components/velio/identity-card";
 import { TextBubble, useVisibleMessages } from "@/components/velio/chat-message-actions";
 import { isPlainTextMessage } from "@/lib/velio/chat-actions";
-import { Bubble, ChatComposer, ChatHeader, DayDivider, PinnedJobStrip, StripAction, markThreadRead } from "@/components/velio/chat-chrome";
+import { Bubble, ChatComposer, ChatHeader, DayDivider, PinnedJobStrip, StripAction, markThreadRead, useChatKeyboardViewport } from "@/components/velio/chat-chrome";
 import { cn } from "@/lib/cn";
 import { AppHeader } from "@/components/velio/header";
 import { CityMap } from "@/components/velio/osm-map";
@@ -679,6 +679,22 @@ function presence(messages: ChatMsg[]) {
   return { label: "Aktiv nu", moving: false };
 }
 
+
+/** Chat thread shell pinned to the visual viewport while the iOS keyboard is open. */
+function ChatThreadShell({ children }: { children: React.ReactNode }) {
+  const keyboardShell = useChatKeyboardViewport();
+  return (
+    <div
+      ref={keyboardShell.ref}
+      data-chat-keyboard={keyboardShell.keyboardOpen ? "open" : "closed"}
+      style={keyboardShell.style}
+      className="velio-safe-top absolute inset-0 z-30 flex h-full flex-col overflow-hidden bg-white"
+    >
+      {children}
+    </div>
+  );
+}
+
 export function ChatSheet() {
   const providerId = useVelio((state) => state.providerId);
   const chats = useVelio((state) => state.chats);
@@ -806,7 +822,7 @@ export function ChatSheet() {
   };
 
   return (
-    <div className="absolute inset-0 z-30 flex h-full flex-col overflow-hidden bg-white">
+    <ChatThreadShell>
       <ChatHeader
         name={provider.name}
         subtitle={[chatWorkerName && chatWorkerName !== provider.name ? chatWorkerName : "", service?.name].filter(Boolean).join(" · ")}
@@ -851,7 +867,7 @@ export function ChatSheet() {
       />
       ) : null}
       <PendingOfferBar peerId={provider.id} peerName={provider.name} />
-      <div ref={scroller} className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 [overflow-anchor:none]">
+      <div ref={scroller} data-chat-scroll="" className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 [overflow-anchor:none]">
         {messages.map((raw) => {
           const message = displayMessage(raw);
           return (
@@ -1249,7 +1265,7 @@ export function ChatSheet() {
           </div>
         </div>
       ) : null}
-    </div>
+    </ChatThreadShell>
   );
 }
 
@@ -1425,7 +1441,7 @@ function SyncedPeerChat({
     .toUpperCase();
 
   return (
-    <div className="absolute inset-0 z-30 flex h-full flex-col overflow-hidden bg-white">
+    <ChatThreadShell>
       <ChatHeader
         name={peerName}
         subtitle="VELIO-chatt"
@@ -1437,7 +1453,7 @@ function SyncedPeerChat({
         onMore={() => setMenuOpen(true)}
       />
       <PendingOfferBar peerId={peerId} peerName={peerName} />
-      <div ref={scroller} className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 [overflow-anchor:none]">
+      <div ref={scroller} data-chat-scroll="" className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 [overflow-anchor:none]">
         {messages.map((raw) => <Fragment key={raw.id}>{thread.labels.get(raw.id) ? <SectionDivider label={thread.labels.get(raw.id) ?? ""} /> : null}{(() => {
           const message = displayMessage(raw);
           if (message.text === MISSED_CALL_TEXT) {
@@ -1615,7 +1631,7 @@ function SyncedPeerChat({
         onOpen={(proposal) => { setChangePlace(""); setChangeAbout(""); openChange(proposal); }}
       />
       <ChatComposer draft={draft} setDraft={setDraft} onSend={onSend} />
-    </div>
+    </ChatThreadShell>
   );
 }
 
@@ -1872,7 +1888,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="absolute inset-0 z-30 flex h-full flex-col overflow-hidden bg-white">
+    <ChatThreadShell>
       <ChatHeader
         name={customerName}
         subtitle="Kund"
@@ -1925,7 +1941,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
         }
       />
 
-      <div ref={thread} className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 [overflow-anchor:none]">
+      <div ref={thread} data-chat-scroll="" className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 [overflow-anchor:none]">
         {messages.map((raw) => {
           const message = displayMessage(raw);
           return (
@@ -2253,7 +2269,7 @@ function WorkerChat({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       ) : null}
-    </div>
+    </ChatThreadShell>
   );
 }
 

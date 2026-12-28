@@ -1,10 +1,135 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { chatKeyboardViewportLayout, shouldResetDocumentScroll } from "@/lib/velio/chat-keyboard-viewport";
 import { ArrowLeft, BadgeCheck, ChevronDown, Ellipsis, Phone, Plus, Send } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { HelperAvatar } from "@/components/velio/helper-avatar";
 import type { AvatarProvider } from "@/lib/velio/helper-avatar-privacy";
+
+
+export type ChatKeyboardShell = {
+  ref: RefObject<HTMLDivElement | null>;
+  keyboardOpen: boolean;
+  style: CSSProperties | undefined;
+};
+
+/**
+ * iMessage-style keyboard handling for a chat thread shell.
+ * While the keyboard is open the shell is pinned (position: fixed) to the visual viewport,
+ * so the header stays under the status bar and the composer sits flush above the keyboard.
+ * The document scroll iOS performs to reveal the input is undone.
+ */
+export function useChatKeyboardViewport(): ChatKeyboardShell {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [layout, setLayout] = useState<{ open: boolean; style?: CSSProperties }>({ open: false });
+
+  useEffect(() => {
+    const shell = ref.current;
+    if (!shell || typeof window === "undefined") return;
+    const vv = window.visualViewport;
+    let frame = 0;
+    let wasOpen = false;
+    // Full height while the keyboard is closed. If the native web view itself shrinks with the keyboard,
+    // window.innerHeight shrinks too, so compare against this remembered height.
+    let closedHeight = Math.max(window.innerHeight, vv ? vv.height : 0);
+    const timers: number[] = [];
+
+    const composerFocused = () => {
+      const active = document.activeElement;
+      if (!(active instanceof HTMLElement) || !shell.contains(active)) return false;
+      return active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable;
+    };
+
+    const scrollToLatest = () => {
+      const list = shell.querySelector<HTMLElement>("[data-chat-scroll]");
+      if (!list) return;
+      const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      list.scrollTo({ top: list.scrollHeight, behavior: reduce ? "auto" : "smooth" });
+    };
+
+    const update = () => {
+      frame = 0;
+      const focused = composerFocused();
+      if (!focused && !wasOpen) closedHeight = Math.max(window.innerHeight, vv ? vv.height : 0);
+      const measure = () =>
+        chatKeyboardViewportLayout({
+          innerHeight: Math.max(window.innerHeight, closedHeight),
+          visualHeight: vv ? vv.height : null,
+          visualOffsetTop: vv ? vv.offsetTop : null,
+          composerFocused: focused,
+        });
+      let next = measure();
+      if (next.keyboardOpen || focused) {
+        if (shouldResetDocumentScroll(window.scrollX, window.scrollY)) {
+          window.scrollTo(0, 0);
+          // Re-read: after undoing the document jump the visual viewport offset is usually 0.
+          next = measure();
+        }
+      }
+      if (next.keyboardOpen && next.height != null) {
+        // Keep the phone-frame width on wide screens (fixed is relative to the viewport).
+        const parent = shell.parentElement;
+        const rect = parent ? parent.getBoundingClientRect() : null;
+        const style: CSSProperties = {
+          position: "fixed",
+          top: `${next.top}px`,
+          height: `${next.height}px`,
+          bottom: "auto",
+          ...(rect && rect.width > 0 ? { left: `${rect.left}px`, width: `${rect.width}px`, right: "auto" } : { left: 0, right: 0 }),
+        };
+        setLayout((prev) =>
+          prev.open && prev.style && prev.style.top === style.top && prev.style.height === style.height && prev.style.left === style.left && prev.style.width === style.width
+            ? prev
+            : { open: true, style },
+        );
+        if (!wasOpen) {
+          wasOpen = true;
+          scrollToLatest();
+          timers.push(window.setTimeout(scrollToLatest, 260));
+        }
+      } else {
+        if (wasOpen) {
+          wasOpen = false;
+          if (shouldResetDocumentScroll(window.scrollX, window.scrollY)) window.scrollTo(0, 0);
+        }
+        setLayout((prev) => (prev.open ? { open: false } : prev));
+      }
+    };
+
+    const schedule = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(update);
+    };
+    const scheduleSoon = () => {
+      schedule();
+      // iOS finishes keyboard + reveal scrolling after focus events; re-check a few times.
+      timers.push(window.setTimeout(schedule, 80), window.setTimeout(schedule, 320));
+    };
+
+    vv?.addEventListener("resize", schedule);
+    vv?.addEventListener("scroll", schedule);
+    window.addEventListener("resize", schedule);
+    window.addEventListener("scroll", schedule, { passive: true });
+    shell.addEventListener("focusin", scheduleSoon);
+    shell.addEventListener("focusout", scheduleSoon);
+    update();
+
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      for (const t of timers) window.clearTimeout(t);
+      vv?.removeEventListener("resize", schedule);
+      vv?.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", schedule);
+      shell.removeEventListener("focusin", scheduleSoon);
+      shell.removeEventListener("focusout", scheduleSoon);
+      if (shouldResetDocumentScroll(window.scrollX, window.scrollY)) window.scrollTo(0, 0);
+    };
+  }, []);
+
+  return { ref, keyboardOpen: layout.open, style: layout.style };
+}
 
 /** One compact, person-first header for every chat thread (~56px). */
 export function ChatHeader({
@@ -202,9 +327,9 @@ export function ChatComposer({
 }) {
   return (
     <div className="shrink-0 border-t border-[#ECEEF1] bg-white">
-      <p className="pt-1 text-center text-[0.8125rem] text-[#6B7280]">🛡️ Betala alltid i VELIO för fullt skydd</p>
+      <p className="velio-chat-safety pt-1 text-center text-[0.8125rem] text-[#6B7280]">🛡️ Betala alltid i VELIO för fullt skydd</p>
       <form
-        className="flex items-center gap-2 px-3 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+        className="velio-chat-composer-form flex items-center gap-2 px-3 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
         onSubmit={(event) => {
           event.preventDefault();
           onSend();
@@ -220,7 +345,7 @@ export function ChatComposer({
           onChange={(event) => setDraft(event.target.value)}
           placeholder="Skriv ett meddelande..."
           enterKeyHint="send"
-          className="min-w-0 flex-1 rounded-full bg-[#F3F4F6] px-4 py-2.5 text-[1.0625rem] text-[#0B0B0C] outline-none placeholder:text-[#5B6168] focus:ring-2 focus:ring-[#111111]/10"
+          className="min-w-0 flex-1 rounded-full bg-[#F3F4F6] px-4 py-2.5 text-[max(16px,1.0625rem)] text-[#0B0B0C] outline-none placeholder:text-[#5B6168] focus:ring-2 focus:ring-[#111111]/10"
         />
         {trailing ?? (
           <button type="submit" aria-label="Skicka" disabled={!draft.trim()} className="grid size-10 shrink-0 place-items-center rounded-full bg-[#111111] text-white transition-opacity disabled:opacity-35">

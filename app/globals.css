@@ -539,3 +539,12 @@ html[data-velio-native] {
 @media (prefers-reduced-motion: reduce) {
   .velio-saldo-pop { animation: none; }
 }
+
+/* Chat keyboard (iOS): while the thread is pinned to the visual viewport, drop the home-indicator
+   inset and the safety caption so the composer sits flush above the keyboard. */
+[data-chat-keyboard="open"] .velio-chat-safety {
+  display: none;
+}
+[data-chat-keyboard="open"] .velio-chat-composer-form {
+  padding-bottom: 0.5rem;
+}
