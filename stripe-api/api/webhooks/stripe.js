@@ -10,7 +10,8 @@ import { applyExtraChargeIntent, findExtraByIntent, handleExtraChargeRefunded, h
 import { applyTipIntent, findTipByIntent, handleTipDispute, handleTipRefunded, isTipIntent } from "../../lib/tips.js";
 import { stripeClient, stripeIsLive, webhookSecrets } from "../../lib/stripe.js";
 import { notifyJobPaid, safePush } from "../../lib/push.js";
-import { writeBookingParties } from "../../lib/public-identity.js";
+import { safeRefresh, writeBookingParties } from "../../lib/public-identity.js";
+import { schedulePayoutOnPayment } from "../../lib/payouts.js";
 
 export const config = { api: { bodyParser: false } };
 
@@ -107,16 +108,19 @@ export default async function handler(req, res) {
           const jobPatch = { ...patch };
           if (offerId) jobPatch.offerId = offerId;
           if (intent.metadata?.workerId) jobPatch.workerId = intent.metadata.workerId;
-          if (status === "succeeded" && (!current?.status || current.status === "open" || current.status === "assigned")) {
-            jobPatch.status = "assigned";
-          }
-          await db.collection("jobs").doc(jobId).set(jobPatch, { merge: true });
           if (status === "succeeded") {
+            // Paying IS the approval: complete immediately (unlocking mutual ratings for both sides)
+            // and schedule payout release for 30 minutes after payment receipt.
+            await schedulePayoutOnPayment(db, jobId, { current, jobPatch });
             // Paid: now the two sides may see each other's full name (jobs/{id}/private/parties, rules: owner + booked worker).
             const customerId = intent.metadata?.customerId || current?.ownerId || "";
             const workerId = intent.metadata?.workerId || current?.workerId || "";
             await safePush(() => writeBookingParties(db, { jobId, customerId, workerId }));
             await safePush(() => notifyJobPaid(db, jobId));
+            await safeRefresh(db, customerId);
+            await safeRefresh(db, workerId);
+          } else {
+            await db.collection("jobs").doc(jobId).set(jobPatch, { merge: true });
           }
         }
         if (offerId) {

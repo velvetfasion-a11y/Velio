@@ -2,7 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { applyCors } from "../lib/cors.js";
 import { markWorkerCompleted } from "../lib/completion.js";
 import { adminDb, userFromRequest } from "../lib/firebase.js";
-import { scheduleOrTransfer } from "../lib/payouts.js";
+import { RELEASE_HOLD_MS, scheduleOrTransfer } from "../lib/payouts.js";
 import { clientError } from "../lib/api-errors.js";
 import { notifyJobStatus, safePush } from "../lib/push.js";
 import { safeRefresh } from "../lib/public-identity.js";
@@ -28,11 +28,12 @@ export default async function handler(req, res) {
       }
       return res.status(403).json({ error: "Bara kunden kan avsluta uppdraget" });
     }
-    // The 3 hour hold starts when the customer releases, not from a client-written completedAt.
+    // 30-minute hold from payment receipt (or now if paidAt is missing on a legacy job).
     const holdRef = db.collection("payoutHolds").doc(jobId);
     const hold = await holdRef.get();
     if (!hold.exists) {
-      await holdRef.set({ jobId, startedAt: Date.now(), createdAt: FieldValue.serverTimestamp() });
+      const paidMs = typeof job.paidAt?.toMillis === "function" ? job.paidAt.toMillis() : (typeof job.paidAt === "number" ? job.paidAt : Date.now());
+      await holdRef.set({ jobId, startedAt: paidMs, releaseAt: paidMs + RELEASE_HOLD_MS, createdAt: FieldValue.serverTimestamp() });
     }
     await ref.set(
       {

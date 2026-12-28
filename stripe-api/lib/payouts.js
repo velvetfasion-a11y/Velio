@@ -7,7 +7,9 @@ import { transferPaidExtras } from "./extra-charges.js";
 import { safeRefresh } from "./public-identity.js";
 import { notifyJobStatus, safePush } from "./push.js";
 
-const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
+/** Funds become withdrawable 30 minutes after payment is received (no separate customer approval gate). */
+export const RELEASE_HOLD_MS = 30 * 60 * 1000;
+/** Legacy fallback for pre-deploy worker_completed jobs so nothing in flight is stranded. */
 export const AUTO_RELEASE_MS = 48 * 60 * 60 * 1000;
 
 /** Dispute statuses where the money is no longer at risk for the worker. */
@@ -25,11 +27,67 @@ function completedMillis(job) {
   return millis(job.completedAt);
 }
 
-/** Server-written hold. Falls back to completedAt only for jobs released before payoutHolds existed. */
+/** Server-written hold start (payment receipt). Falls back to paidAt/completedAt for legacy jobs. */
 export function payoutHoldMillis(job, hold) {
   const started = Number(hold?.startedAt);
   if (Number.isFinite(started) && started > 0) return started;
-  return completedMillis(job);
+  return millis(job?.paidAt) ?? completedMillis(job);
+}
+
+/** Timestamp (ms) when a scheduled job's 30-minute hold ends and funds may transfer to the worker. */
+export function releaseAtMillis(job, hold) {
+  const fromHold = Number(hold?.releaseAt);
+  if (Number.isFinite(fromHold) && fromHold > 0) return fromHold;
+  const fromJob = millis(job?.releaseAt);
+  if (fromJob != null && fromJob > 0) return fromJob;
+  const started = payoutHoldMillis(job, hold);
+  return started != null ? started + RELEASE_HOLD_MS : null;
+}
+
+/** True when a scheduled job has passed its 30-minute window and has no dispute/refund block. */
+export function isReleaseDue(job, hold, now = Date.now()) {
+  if (!job || job.payoutStatus !== "scheduled") return false;
+  if (job.transferId) return false;
+  if (payoutBlockedReason(job)) return false;
+  const dueAt = releaseAtMillis(job, hold);
+  return dueAt != null && now >= dueAt;
+}
+
+const PRESERVE_PAYOUT_STATUS = new Set(["paid", "reversed", "canceled", "on_hold", "paying"]);
+
+/**
+ * Called from payment_intent.succeeded: paying IS the approval.
+ * Moves the job straight to "completed" (unlocking mutual ratings immediately for both sides)
+ * and schedules the payout transfer for 30 minutes after payment receipt.
+ * Idempotent on webhook retries: an existing payoutHolds/{jobId} timestamp is never pushed forward.
+ */
+export async function schedulePayoutOnPayment(db, jobId, { now = Date.now(), current = null, jobPatch = {} } = {}) {
+  const holdRef = db.collection("payoutHolds").doc(jobId);
+  const holdSnap = await holdRef.get();
+  let releaseAtMs;
+  if (holdSnap.exists) {
+    releaseAtMs = releaseAtMillis(current || {}, holdSnap.data()) || (now + RELEASE_HOLD_MS);
+  } else {
+    releaseAtMs = now + RELEASE_HOLD_MS;
+    await holdRef.set({
+      jobId,
+      startedAt: now,
+      releaseAt: releaseAtMs,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+  }
+  const patch = { ...jobPatch };
+  if (current?.status !== "cancelled") {
+    patch.status = "completed";
+    if (!current?.completedAt) patch.completedAt = FieldValue.serverTimestamp();
+  }
+  const keepExistingPayout = Boolean(current?.transferId) || PRESERVE_PAYOUT_STATUS.has(current?.payoutStatus);
+  if (!keepExistingPayout) {
+    patch.payoutStatus = "scheduled";
+    patch.releaseAt = Timestamp.fromMillis(releaseAtMs);
+  }
+  await db.collection("jobs").doc(jobId).set(patch, { merge: true });
+  return { jobId, status: patch.status || current?.status || "completed", payoutStatus: patch.payoutStatus || current?.payoutStatus || "scheduled", releaseAtMs };
 }
 
 /** Why a job must not be paid out right now ("" means it may be). */
@@ -61,8 +119,8 @@ export async function releaseDuePayouts(now = Date.now(), deps = {}) {
   for (const doc of snap.docs) {
     const job = doc.data();
     const hold = await db.collection("payoutHolds").doc(doc.id).get();
-    const at = payoutHoldMillis(job, hold.exists ? hold.data() : null);
-    if (at == null || now - at < THREE_HOURS_MS) continue;
+    const dueAt = releaseAtMillis(job, hold.exists ? hold.data() : null);
+    if (dueAt == null || now < dueAt) continue;
     if (job.transferId) continue;
     results.push(await transferJob(stripe, db, doc.id, job));
   }
@@ -90,8 +148,58 @@ export async function releaseDuePayouts(now = Date.now(), deps = {}) {
   return results;
 }
 
+/**
+ * On-demand release for one worker (called when they view Saldo or request a withdrawal)
+ * so funds become available at t+30m without waiting for the daily cron.
+ * Uses a single-field query on workerId (no composite Firestore index needed).
+ */
+export async function releaseDuePayoutsForWorker(workerId, now = Date.now(), deps = {}) {
+  if (!workerId) return [];
+  const db = deps.db || adminDb();
+  const stripe = deps.stripe || stripeClient();
+  const results = [];
+  const snap = await db.collection("jobs").where("workerId", "==", workerId).get();
+  for (const doc of snap.docs) {
+    const job = doc.data();
+    if (job.transferId || job.payoutStatus === "paid") continue;
+    if (job.payoutStatus === "scheduled") {
+      const hold = await db.collection("payoutHolds").doc(doc.id).get();
+      const dueAt = releaseAtMillis(job, hold.exists ? hold.data() : null);
+      if (dueAt == null || now < dueAt) continue;
+      try {
+        results.push(await transferJob(stripe, db, doc.id, job));
+      } catch (error) {
+        console.warn("[payouts] on-demand release failed", doc.id, String(error?.message || error).slice(0, 200));
+      }
+      continue;
+    }
+    if (isAutoReleaseDue(job, now)) {
+      try {
+        await doc.ref.set(
+          {
+            status: "completed",
+            completedAt: FieldValue.serverTimestamp(),
+            autoReleased: true,
+            payoutStatus: "scheduled",
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true },
+        );
+        await safeRefresh(db, job.ownerId);
+        await safeRefresh(db, workerId);
+        await safePush(() => notifyJobStatus(db, doc.id, ""));
+        results.push({ ...(await transferJob(stripe, db, doc.id, job)), autoReleased: true });
+      } catch (error) {
+        console.warn("[payouts] legacy auto-release failed", doc.id, String(error?.message || error).slice(0, 200));
+      }
+    }
+  }
+  return results;
+}
+
 export async function scheduleOrTransfer(jobId, deps = {}) {
   const db = deps.db || adminDb();
+  const now = deps.now ?? Date.now();
   const ref = db.collection("jobs").doc(jobId);
   const snap = await ref.get();
   if (!snap.exists) {
@@ -106,13 +214,14 @@ export async function scheduleOrTransfer(jobId, deps = {}) {
   const blocked = payoutBlockedReason(job);
   if (blocked) return holdPayout(db, ref, jobId, job, blocked);
   const holdSnap = await db.collection("payoutHolds").doc(jobId).get();
-  const at = payoutHoldMillis(job, holdSnap.exists ? holdSnap.data() : null);
-  if (at == null || Date.now() - at < THREE_HOURS_MS) {
+  const dueAt = releaseAtMillis(job, holdSnap.exists ? holdSnap.data() : null);
+  if (dueAt == null || now < dueAt) {
+    const releaseAtMs = dueAt ?? (now + RELEASE_HOLD_MS);
     await ref.set(
-      { payoutStatus: "scheduled", updatedAt: FieldValue.serverTimestamp() },
+      { payoutStatus: "scheduled", releaseAt: Timestamp.fromMillis(releaseAtMs), updatedAt: FieldValue.serverTimestamp() },
       { merge: true },
     );
-    return { jobId, payoutStatus: "scheduled" };
+    return { jobId, payoutStatus: "scheduled", releaseAt: releaseAtMs };
   }
   return transferJob(deps.stripe || stripeClient(), db, jobId, job);
 }
@@ -220,22 +329,33 @@ export async function transferJob(stripe, db, jobId) {
     if (!(error instanceof PayoutAmountError)) throw error;
     return failPayout(db, ref, jobId, job, error.reason, error.message);
   }
-  const transfer = await stripe.transfers.create(
-    {
-      amount,
-      currency: "sek",
-      destination,
-      source_transaction: chargeId,
-      transfer_group: jobId,
-      metadata: {
-        jobId,
-        offerId: offerId || "",
-        workerId: workerId || "",
-        customerId: job.ownerId || "",
+  let transfer;
+  try {
+    transfer = await stripe.transfers.create(
+      {
+        amount,
+        currency: "sek",
+        destination,
+        source_transaction: chargeId,
+        transfer_group: jobId,
+        metadata: {
+          jobId,
+          offerId: offerId || "",
+          workerId: workerId || "",
+          customerId: job.ownerId || "",
+        },
       },
-    },
-    { idempotencyKey: `payout:${jobId}` },
-  );
+      { idempotencyKey: `payout:${jobId}` },
+    );
+  } catch (error) {
+    // Transient Stripe failure: put the job back to "scheduled" so the next wallet view or cron retries safely
+    // with the exact same idempotencyKey.
+    await ref.set(
+      { payoutStatus: "scheduled", payoutClaimedAt: null, updatedAt: FieldValue.serverTimestamp() },
+      { merge: true },
+    ).catch(() => undefined);
+    throw error;
+  }
   // A refund can land between the claim and this write. Don't record "paid" over it.
   const raced = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);

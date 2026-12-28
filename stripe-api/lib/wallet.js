@@ -11,6 +11,7 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { refreshConnectStatus } from "./connect-account.js";
 import { upsertAlert } from "./alerts.js";
+import { releaseDuePayoutsForWorker } from "./payouts.js";
 
 // Direkt fee: 15 kr + 1,5 % of the withdrawal, rounded-up to whole kr. Covers Stripe's cost for an
 // instant payout to a connected account (0,25 % + 5 kr per payout + 1 % Instant Payouts = 1,25 % + 5 kr).
@@ -88,7 +89,7 @@ export async function collectInstantFee({ db, stripe, uid, accountId, payoutId, 
   }
 }
 
-export async function walletBalance({ db, stripe, uid }) {
+export async function walletBalance({ db, stripe, uid, now = Date.now() }) {
   const status = await refreshConnectStatus({ db, stripe, uid });
   const base = {
     accountId: status.accountId,
@@ -102,6 +103,8 @@ export async function walletBalance({ db, stripe, uid }) {
     bankName: "",
   };
   if (status.missing || status.stripeOnboardingStatus !== "complete") return base;
+  // Release any of this worker's paid jobs whose 30-minute hold has elapsed before reading their balance.
+  await releaseDuePayoutsForWorker(uid, now, { db, stripe }).catch(() => []);
   const opts = { stripeAccount: status.accountId };
   const [balance, account, externals] = await Promise.all([
     stripe.balance.retrieve(opts),
@@ -134,7 +137,7 @@ export async function manageLink({ db, stripe, uid }) {
   return { url: link.url };
 }
 
-export async function createWithdrawal({ db, stripe, uid, amountSek, method, requestId }) {
+export async function createWithdrawal({ db, stripe, uid, amountSek, method, requestId, now = Date.now() }) {
   const plan = planWithdrawal({ amountSek, method });
   const key = String(requestId || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 60);
   if (!key) throw httpError("requestId saknas");
@@ -142,6 +145,8 @@ export async function createWithdrawal({ db, stripe, uid, amountSek, method, req
   if (status.missing || status.stripeOnboardingStatus !== "complete") {
     throw httpError("Koppla ett utbetalningskonto först", 409);
   }
+  // Release any of this worker's paid jobs whose 30-minute hold has elapsed so they can withdraw right at t+30m.
+  await releaseDuePayoutsForWorker(uid, now, { db, stripe }).catch(() => []);
   const opts = { stripeAccount: status.accountId };
   const balance = await stripe.balance.retrieve(opts);
   const availableOre = sumSek(balance.available);
