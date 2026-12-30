@@ -2,13 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { jobOfferAmount, jobPriceCard } from "../src/lib/velio/price.ts";
 import { jobStage } from "../src/lib/velio/job-stage.ts";
-import { payNowSentence, quoteBreakdown, nothingPaidYetSentence } from "../src/lib/stripe/config.ts";
+import { quoteBreakdown, nothingPaidYetSentence } from "../src/lib/stripe/config.ts";
 import { unshout, firstNameOf } from "../src/lib/velio/identity.ts";
 import { nearestQuarter } from "../src/lib/velio/quarter.ts";
 
 test("one exact total: job price plus 10 % fee, the same number the server charges", () => {
   assert.deepEqual(quoteBreakdown(900), { work: 900, fee: 90, total: 990 });
-  assert.equal(payNowSentence(990, "Anna"), "Pengarna går till Anna när du betalar.");
   assert.match(nothingPaidYetSentence("Anna"), /^Du betalar inget nu\./);
 });
 

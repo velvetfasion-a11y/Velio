@@ -17,7 +17,6 @@ import {
 import { downloadInvoicePdf } from "@/lib/invoices";
 import {
   AUTO_RELEASE_NOTE,
-  payNowSentence,
   paymentReturnUrl,
   paymentsMode,
   quoteBreakdown,
@@ -28,6 +27,7 @@ import {
 } from "@/lib/stripe/config";
 import { safeError } from "@/lib/velio/safe-error";
 import { formatPublicName } from "@/lib/velio/person-name";
+import { firstNameOf } from "@/lib/velio/identity";
 import { useVelio } from "@/lib/velio/store";
 import { isHelperPayoutPendingMessage } from "@/lib/velio/payout-cta";
 import { PayoutSetupNotice } from "@/components/velio/payout-setup-notice";
@@ -38,7 +38,7 @@ type Phase = "form" | "processing" | "failed" | "success";
 const appearance: Appearance = {
   theme: "stripe",
   variables: {
-    colorPrimary: "#6B4226",
+    colorPrimary: "#111111",
     colorBackground: "#ffffff",
     colorText: "#1A1A1A",
     colorDanger: "#9B2C2C",
@@ -48,7 +48,7 @@ const appearance: Appearance = {
   },
   rules: {
     ".Input": { border: "1px solid #E6E1DB", boxShadow: "none" },
-    ".Input:focus": { border: "1px solid #6B4226", boxShadow: "none" },
+    ".Input:focus": { border: "1px solid #111111", boxShadow: "none" },
     ".Label": { color: "#1A1A1A", fontWeight: "400" },
   },
 };
@@ -94,6 +94,8 @@ export function PaymentSheet({
   const dragOrigin = useRef<number | null>(null);
   const checkout = useVelio((state) => state.checkout);
   const jobOffers = useVelio((state) => state.jobOffers);
+  const directory = useVelio((state) => state.directory);
+  const peers = useVelio((state) => state.peers);
   const checkoutWorkerId =
     (checkout && checkout.offerId === order.offerId ? checkout.workerId : "") ||
     jobOffers.find((item) => item.id === order.offerId)?.ownerId ||
@@ -213,7 +215,9 @@ export function PaymentSheet({
   const isTip = Boolean(order.tipRequestId);
   const parts = isTip ? { work: Math.round(order.priceSek), fee: 0, total: Math.round(order.priceSek) } : quoteBreakdown(order.priceSek);
   const totalSek = chargedOre > 0 ? Math.round(chargedOre) / 100 : parts.total;
-  const workerFirst = formatPublicName(order.workerName || "");
+  const workerName = order.workerName || directory.find((person) => person.id === checkoutWorkerId)?.name || peers[checkoutWorkerId]?.name || "";
+  const workerFirst = firstNameOf(workerName);
+  const payLabel = workerFirst ? "Betala " + workerFirst : "Betala";
 
   const handleConfirmFail = (message: string) => {
     // Card problems (declined, wrong CVC) stay inline so the customer can fix them; anything else gets the popup.
@@ -302,11 +306,12 @@ export function PaymentSheet({
         ) : phase === "processing" ? (
           <div className="px-6 py-16 text-center">
             <p className="text-[1.125rem] font-semibold text-[#1A1A1A]">Betalningen behandlas</p>
-            <p className="mt-2 text-[1rem] leading-relaxed text-[#4A4038]">Du kan stänga rutan.</p>
+
             <button type="button" onClick={onClose} className="mt-6 h-12 rounded-full bg-[#111111] px-6 text-[1rem] font-semibold text-white">Stäng</button>
           </div>
         ) : !live && picker ? (
           <DemoMethodPicker
+            payLabel={payLabel}
             method={method}
             total={totalSek}
             onSelect={(next) => {
@@ -326,18 +331,11 @@ export function PaymentSheet({
               <p className="mt-2 text-[0.8125rem] text-[#6E6560]">Testläge – inga riktiga kort debiteras ännu</p>
             ) : null}
             <p className="mt-3 text-[1rem] text-[#4A4038]">{detail}</p>
-            <p className="mt-1 text-[1rem] leading-snug text-[#1A1A1A]">{isTip ? "Dricks till " + (workerFirst || "hjälparen") : payNowSentence(totalSek, workerFirst)}</p>
             <div className="mt-3 space-y-1 text-[1rem] text-[#4A4038]">
               <p className="flex justify-between"><span>{isTip ? "Dricks" : order.extraChargeId ? "Tillägg" : "Jobbpris"}</span><span>{sek(parts.work)}</span></p>
               {isTip ? null : <p className="flex justify-between"><span>Serviceavgift</span><span>{sek(parts.fee)}</span></p>}
               <p className="flex justify-between border-t border-[#EFEBE6] pt-1 font-semibold text-[#1A1A1A]"><span>Totalt</span><span>{sek(totalSek)}</span></p>
             </div>
-            {isTip ? null : (
-              <>
-                <button type="button" onClick={() => setHowOpen((open) => !open)} aria-expanded={howOpen} className="mt-2 min-h-11 text-[1rem] font-semibold text-[#1A1A1A] underline underline-offset-2">Så funkar betalningen</button>
-                {howOpen ? <p className="text-[1rem] leading-snug text-[#4A4038]">{AUTO_RELEASE_NOTE}</p> : null}
-              </>
-            )}
 
             {live && !order.extraChargeId && !order.tipRequestId ? (
               <SaldoPayment
@@ -358,6 +356,7 @@ export function PaymentSheet({
                 <div className="mt-5">
                   {hasNativeStripePay() ? (
                     <NativeIosCheckout
+                      payLabel={payLabel}
                       clientSecret={clientSecret}
                       customerId={customerId}
                       customerSessionClientSecret={customerSessionClientSecret}
@@ -368,6 +367,7 @@ export function PaymentSheet({
                     />
                   ) : (
                     <LiveCheckout
+                      payLabel={payLabel}
                       clientSecret={clientSecret}
                       customerSessionClientSecret={customerSessionClientSecret}
                       total={totalSek}
@@ -405,9 +405,9 @@ export function PaymentSheet({
                   <button
                     type="button"
                     onClick={payDemo}
-                    className="h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold tracking-wide whitespace-nowrap text-white active:scale-[0.98]"
+                    className="h-14 w-full rounded-full bg-brown text-[1.0625rem] font-semibold text-paper disabled:opacity-50"
                   >
-                    BETALA ARBETAREN
+                    {payLabel}
                   </button>
                 ) : null}
               </>
@@ -416,6 +416,12 @@ export function PaymentSheet({
             {payoutBlocked ? (
               <PayoutSetupNotice workerId={checkoutWorkerId} helperName={order.workerName} />
             ) : phase === "failed" || error ? <p role="alert" className="mt-3 text-[1rem] font-medium text-[#9B2C2C]">{error || "Betalningen gick inte igenom. Försök igen."}</p> : null}
+            {isTip ? null : (
+              <div className="mt-2 px-2 text-center text-[12px] leading-snug font-normal text-[#777777]">
+                <button type="button" onClick={() => setHowOpen((open) => !open)} aria-expanded={howOpen} className="min-h-8 font-normal text-[#777777]">Så funkar betalningen</button>
+                {howOpen ? <p>{AUTO_RELEASE_NOTE}</p> : null}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -429,6 +435,7 @@ export function PaymentSheet({
  * - Native Stripe PaymentSheet for saved cards, new cards, and Klarna (velio://stripe-redirect).
  */
 function NativeIosCheckout({
+  payLabel,
   clientSecret,
   customerId,
   customerSessionClientSecret,
@@ -437,6 +444,7 @@ function NativeIosCheckout({
   onPaid,
   onFail,
 }: {
+  payLabel: string;
   clientSecret: string;
   customerId?: string;
   customerSessionClientSecret?: string;
@@ -517,7 +525,7 @@ function NativeIosCheckout({
             type="button"
             disabled={busy !== ""}
             onClick={() => void handleApplePay()}
-            className="flex h-[52px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#0A0A0A] text-[1rem] font-semibold text-white active:scale-[0.98] disabled:opacity-60"
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-[#0A0A0A] text-[1rem] font-semibold text-white active:scale-[0.98] disabled:opacity-60"
           >
             <svg viewBox="0 0 18 22" className="h-[18px] w-auto fill-current" aria-hidden="true">
               <path d="M14.7 11.6c0-2.1 1.7-3.2 1.8-3.3-1-1.5-2.5-1.7-3.1-1.7-1.3-.1-2.6.8-3.2.8-.7 0-1.7-.8-2.8-.8-1.4 0-2.8.8-3.5 2.1-1.5 2.6-.4 6.5 1.1 8.6.7 1 1.6 2.2 2.7 2.1 1.1 0 1.5-.7 2.8-.7 1.3 0 1.7.7 2.8.7 1.2 0 1.9-1 2.6-2.1.8-1.2 1.2-2.3 1.2-2.4-.1 0-2.4-.9-2.4-3.3zM12.5 5.1c.6-.7 1-1.7.9-2.7-.9 0-1.9.6-2.5 1.3-.5.6-1 1.6-.9 2.6 1 .1 1.9-.5 2.5-1.2z" />
@@ -533,9 +541,9 @@ function NativeIosCheckout({
             type="button"
             disabled={busy !== ""}
             onClick={() => void handlePaymentSheet()}
-            className="h-[52px] w-full rounded-[14px] border border-[#E6E1DB] bg-white text-[1rem] font-semibold text-[#1A1A1A] active:scale-[0.98] disabled:opacity-60"
+            className="h-14 w-full rounded-full bg-brown text-[1.0625rem] font-semibold text-paper disabled:opacity-50"
           >
-            {busy === "sheet" ? "Öppnar…" : "Betala med kort eller Klarna"}
+            {busy === "sheet" ? "Öppnar…" : payLabel}
           </button>
         </>
       ) : (
@@ -543,9 +551,9 @@ function NativeIosCheckout({
           type="button"
           disabled={busy !== ""}
           onClick={() => void handlePaymentSheet()}
-          className="h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold tracking-wide whitespace-nowrap text-white active:scale-[0.98] disabled:opacity-60"
+          className="h-14 w-full rounded-full bg-brown text-[1.0625rem] font-semibold text-paper disabled:opacity-50"
         >
-          {busy === "sheet" ? "Öppnar…" : "Betala med kort eller Klarna"}
+          {busy === "sheet" ? "Öppnar…" : payLabel}
         </button>
       )}
     </div>
@@ -557,6 +565,7 @@ function NativeIosCheckout({
  * Visa/Mastercard and Klarna (PaymentElement with CustomerSession).
  */
 function LiveCheckout({
+  payLabel,
   clientSecret,
   customerSessionClientSecret,
   total,
@@ -565,6 +574,7 @@ function LiveCheckout({
   onProcessing,
   onFail,
 }: {
+  payLabel: string;
   clientSecret: string;
   customerSessionClientSecret?: string;
   total: number;
@@ -586,6 +596,7 @@ function LiveCheckout({
   return (
     <Elements key={`${clientSecret}:${customerSessionClientSecret || ""}`} stripe={stripePromise} options={options}>
       <LiveCheckoutForm
+        payLabel={payLabel}
         total={total}
         onMethodChange={onMethodChange}
         onPaid={onPaid}
@@ -597,12 +608,14 @@ function LiveCheckout({
 }
 
 function LiveCheckoutForm({
+  payLabel,
   total,
   onMethodChange,
   onPaid,
   onProcessing,
   onFail,
 }: {
+  payLabel: string;
   total: number;
   onMethodChange: (method: Method) => void;
   onPaid: () => void;
@@ -681,9 +694,9 @@ function LiveCheckoutForm({
         <button
           type="submit"
           disabled={!stripe || submitting}
-          className="mt-4 h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold tracking-wide whitespace-nowrap text-white active:scale-[0.98] disabled:opacity-60"
+          className="mt-4 h-14 w-full rounded-full bg-brown text-[1.0625rem] font-semibold text-paper disabled:opacity-50"
         >
-          {submitting ? "Behandlar…" : "BETALA ARBETAREN"}
+          {submitting ? "Behandlar…" : payLabel}
         </button>
       </form>
     </div>
@@ -691,12 +704,14 @@ function LiveCheckoutForm({
 }
 
 function DemoMethodPicker({
+  payLabel,
   method,
   total,
   onSelect,
   onBack,
   onPaid,
 }: {
+  payLabel: string;
   method: Method;
   total: number;
   onSelect: (method: Method) => void;
@@ -707,7 +722,7 @@ function DemoMethodPicker({
   return (
     <div className="px-6 pt-2 pb-2">
       <div className="flex items-center justify-between">
-        <button type="button" onClick={onBack} className="h-11 px-1 text-[1rem] font-semibold text-[#6B4226]">
+        <button type="button" onClick={onBack} className="h-11 px-1 text-[1rem] font-semibold text-[#111111]">
           Tillbaka
         </button>
         <p className="text-[1rem] font-semibold text-[#1A1A1A]">Betalningssätt</p>
@@ -723,7 +738,7 @@ function DemoMethodPicker({
           >
             <MethodMark method={option} />
             <span className="flex-1 text-[1rem]">{methodLabel[option]}</span>
-            <span className={`size-4 rounded-full border ${method === option ? "border-[#6B4226] bg-[#6B4226]" : "border-[#D5CEC6]"}`} />
+            <span className={`size-4 rounded-full border ${method === option ? "border-[#111111] bg-[#111111]" : "border-[#D5CEC6]"}`} />
           </button>
         ))}
       </div>
@@ -735,9 +750,8 @@ function DemoMethodPicker({
             onPaid();
           }}
         >
-          <p className="text-[1rem] text-[#4A4038]">{method === "card" ? "Kortet skrivs in säkert hos Stripe." : "Klarna öppnar sin bekräftelse."}</p>
-          <button type="submit" className="mt-4 h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold tracking-wide whitespace-nowrap text-white active:scale-[0.98]">
-            BETALA ARBETAREN
+          <button type="submit" className="mt-4 h-14 w-full rounded-full bg-brown text-[1.0625rem] font-semibold text-paper disabled:opacity-50">
+            {payLabel}
           </button>
         </form>
       ) : null}
@@ -858,7 +872,6 @@ function Success({
           <span>Betalsätt</span>
           <span>{method}</span>
         </div>
-        <p className="mt-3 text-[1rem] leading-snug text-[#1A1A1A]">{isTip ? "Dricks till " + first + "." : "Pengarna går till " + first + " när du betalar."}</p>
       </div>
       <button type="button" onClick={onPdf} className="mt-4 h-[52px] w-full rounded-[14px] bg-[#1A1A1A] text-[1rem] font-semibold text-white active:scale-[0.98]">
         Ladda ner kvitto

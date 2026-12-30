@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 import type { ExtraCharge, JobMoney } from "@/lib/firebase/cloud";
 import { isCloudActive } from "@/lib/firebase/session";
 import { useVelio } from "@/lib/velio/store";
+import { firstNameOf } from "@/lib/velio/identity";
 import { cn } from "@/lib/cn";
 import { RateJobButton } from "@/components/velio/rating-prompt";
 
@@ -21,6 +22,7 @@ function kr(value: number) {
  */
 export function ExtraChargesPanel({ peerId, resolveJobId }: { peerId: string; resolveJobId: () => Promise<string> }) {
   const accountId = useVelio((state) => state.accountId);
+  const peers = useVelio((state) => state.peers);
   const showToast = useVelio((state) => state.showToast);
   const [jobId, setJobId] = useState("");
   const [job, setJob] = useState<JobMoney | null>(null);
@@ -161,8 +163,8 @@ export function ExtraChargesPanel({ peerId, resolveJobId }: { peerId: string; re
                   Neka
                 </button>
               ) : <span />}
-              <button type="button" onClick={() => approve(item)} className="rounded-full bg-[#111111] px-3 py-2.5 text-[1rem] font-semibold tracking-wide whitespace-nowrap text-white">
-                {item.status === "pending" ? "Godkänn" : "BETALA ARBETAREN"}
+              <button type="button" onClick={() => approve(item)} className="rounded-full bg-brown px-3 py-2.5 text-[1rem] font-semibold text-paper">
+                {item.status === "pending" ? "Godkänn" : ["Betala", firstNameOf(peers[peerId]?.name)].filter(Boolean).join(" ")}
               </button>
             </div>
           ) : (

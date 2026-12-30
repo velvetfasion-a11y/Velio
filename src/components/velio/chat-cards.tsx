@@ -12,6 +12,7 @@ import { quoteBreakdown, sek } from "@/lib/stripe/config";
 import { distanceLabel, etaPhrase } from "@/lib/velio/route-eta";
 import { proposedWhenLabel } from "@/lib/velio/chat-codec";
 import { overBudget } from "@/lib/velio/price";
+import { firstNameOf } from "@/lib/velio/identity";
 import { useVelio, type ChatCard } from "@/lib/velio/store";
 import { cn } from "@/lib/cn";
 
@@ -180,6 +181,7 @@ export function FinalPriceMessage({
   const paid = card.status === "paid";
   const posted = useVelio((state) => state.posted);
   const directory = useVelio((state) => state.directory);
+  const peers = useVelio((state) => state.peers);
   const accountId = useVelio((state) => state.accountId);
   const budgetJob = posted.find((job) => (!accountId || job.ownerId === accountId) && overBudget(card.amount, job));
   const jobOffers = useVelio((state) => state.jobOffers);
@@ -220,8 +222,8 @@ export function FinalPriceMessage({
         <PayoutSetupNotice compact workerId={peerId || payableOffer?.ownerId} helperName={peerId ? directory.find((person) => person.id === peerId)?.name : undefined} />
       ) : null}
       {!paid && !mine && onPay ? (
-        <button type="button" disabled={pending} onClick={onPay} className="mt-2.5 w-full rounded-xl bg-[#111111] px-3 py-2.5 text-[0.9375rem] font-semibold tracking-wide whitespace-nowrap text-white active:opacity-90 disabled:opacity-50">
-          BETALA ARBETAREN
+        <button type="button" disabled={pending} onClick={onPay} className="mt-2.5 h-14 w-full rounded-full bg-brown px-3 text-[1.0625rem] font-semibold text-paper disabled:opacity-50">
+          {["Betala", firstNameOf(directory.find((person) => person.id === peerId)?.name || (peerId ? peers[peerId]?.name : ""))].filter(Boolean).join(" ")}
         </button>
       ) : null}
     </CardShell>

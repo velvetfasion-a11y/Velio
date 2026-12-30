@@ -55,13 +55,6 @@ export function quoteBreakdown(priceSek: number) {
   return { work, fee, total };
 }
 
-/** The one sentence about money, used everywhere the customer is about to pay. True to velio-api: the total is charged now and kept by VELIO until the customer approves the job. */
-export function payNowSentence(totalSek: number, workerName?: string) {
-  const who = (workerName || "").trim() || "hjälparen";
-  void totalSek;
-  return `Pengarna går till ${who} när du betalar.`;
-}
-
 /** Payout note shown to workers. */
 export const AUTO_RELEASE_NOTE = "Beloppet syns i ditt saldo när kunden betalar. Av säkerhetsskäl kan det tas ut efter 30 minuter.";
 

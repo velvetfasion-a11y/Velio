@@ -27,21 +27,16 @@ export function SaldoPaymentOption({
 }) {
   if (!quote?.available || !quote.totalOre) return null;
   return (
-    <div className="mt-5 rounded-[14px] border border-[#E6E1DB] bg-white p-3">
+    <div className="mt-5">
       <button
         type="button"
         disabled={busy}
         onClick={onPay}
-        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#111111] px-4 text-[1rem] font-semibold text-white disabled:opacity-50"
+        className="flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-brown px-4 text-[1.0625rem] font-semibold text-paper disabled:opacity-50"
       >
         <Wallet className="size-5" aria-hidden />
         {busy ? "Betalningen behandlas…" : "Betala med Saldo (" + kr(quote.availableOre ?? 0) + ")"}
       </button>
-      <p className="mt-2 text-center text-[0.8125rem] leading-snug text-[#4A4038]">
-        {quote.pending
-          ? "Din tidigare betalning med Saldo behöver kontrolleras."
-          : "När du trycker här godkänner du att VELIO drar " + kr(quote.totalOre) + " från ditt Saldo."}
-      </p>
       {error ? <p role="alert" className="mt-2 text-[0.875rem] text-[#9B2C2C]">{error}</p> : null}
     </div>
   );

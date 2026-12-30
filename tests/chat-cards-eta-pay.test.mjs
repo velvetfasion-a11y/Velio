@@ -1,5 +1,5 @@
 /**
- * På väg ETA is large and bold, chat pay buttons say BETALA ARBETAREN,
+ * På väg ETA is large and bold, chat pay buttons say Betala <förnamn>,
  * and Föreslagen tid shows the proposed date and time.
  * Run: node --experimental-strip-types --test tests/chat-cards-eta-pay.test.mjs
  */
@@ -35,10 +35,14 @@ test("På väg shows the ETA as large bold black text", () => {
   assert.doesNotMatch(cards, /subtitle=\{arrived \? "Hjälparen är framme" : phrase\}/);
 });
 
-test("customer pay buttons say BETALA ARBETAREN", () => {
-  assert.match(cards, /BETALA ARBETAREN/);
+test("customer pay buttons say Betala followed by the helper's first name", () => {
+  assert.match(cards, /\["Betala", firstNameOf/);
   assert.doesNotMatch(cards, />\s*Betala\s*</);
-  assert.equal((sheet.match(/BETALA ARBETAREN/g) ?? []).length, 3);
+  assert.match(sheet, /workerFirst \? "Betala " \+ workerFirst/);
+  assert.doesNotMatch(sheet + cards, /BETALA ARBETAREN/);
+  assert.doesNotMatch(sheet, /#6B4226/);
+  assert.doesNotMatch(sheet, /Pengarna går till|payNowSentence/);
+  assert.match(sheet, /Så funkar betalningen/);
   assert.doesNotMatch(sheet, /Betala \{sek/);
 });
 
