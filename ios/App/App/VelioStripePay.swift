@@ -52,11 +52,12 @@ public class VelioStripePayPlugin: CAPInstancePlugin, CAPBridgedPlugin {
     }
 
     @objc func payWithApplePay(_ call: CAPPluginCall) {
-        DispatchQueue.main.async { [weak self] in
+        Task { @MainActor [weak self] in
             self?.startApplePay(call)
         }
     }
 
+    @MainActor
     private func startApplePay(_ call: CAPPluginCall) {
         let publishableKey = (call.getString("publishableKey") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let clientSecret = (call.getString("clientSecret") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -100,11 +101,12 @@ public class VelioStripePayPlugin: CAPInstancePlugin, CAPBridgedPlugin {
     }
 
     @objc func presentPaymentSheet(_ call: CAPPluginCall) {
-        DispatchQueue.main.async { [weak self] in
+        Task { @MainActor [weak self] in
             self?.startPaymentSheet(call)
         }
     }
 
+    @MainActor
     private func startPaymentSheet(_ call: CAPPluginCall) {
         let publishableKey = (call.getString("publishableKey") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let clientSecret = (call.getString("clientSecret") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
