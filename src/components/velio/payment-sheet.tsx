@@ -7,6 +7,12 @@ import { loadStripe } from "@stripe/stripe-js/pure";
 import type { Appearance, StripeElementsOptions } from "@stripe/stripe-js";
 import { Check, ChevronRight, X } from "lucide-react";
 import { createPaymentIntent, payExtraCharge, payTip } from "@/lib/stripe/api";
+import {
+  checkNativeApplePay,
+  hasNativeStripePay,
+  payWithNativeApplePay,
+  presentNativePaymentSheet,
+} from "@/lib/stripe/native-pay";
 import { downloadInvoicePdf } from "@/lib/invoices";
 import {
   AUTO_RELEASE_NOTE,
@@ -78,6 +84,7 @@ export function PaymentSheet({
   const [pdfNote, setPdfNote] = useState("");
   const [drag, setDrag] = useState(0);
   const [clientSecret, setClientSecret] = useState("");
+  const [customerId, setCustomerId] = useState("");
   const [customerSessionClientSecret, setCustomerSessionClientSecret] = useState("");
   const [paymentIntentId, setPaymentIntentId] = useState("");
   const [chargedOre, setChargedOre] = useState(0);
@@ -104,6 +111,7 @@ export function PaymentSheet({
     if (!open || !live) return;
     let cancelled = false;
     setClientSecret("");
+    setCustomerId("");
     setCustomerSessionClientSecret("");
     const start = order.tipRequestId
       ? payTip(order.jobId, Math.round(order.priceSek), order.tipRequestId)
@@ -114,6 +122,7 @@ export function PaymentSheet({
       .then((result) => {
         if (!cancelled) {
           setClientSecret(result.clientSecret);
+          setCustomerId(result.customerId || "");
           setCustomerSessionClientSecret(result.customerSessionClientSecret || "");
           setPaymentIntentId(result.paymentIntentId);
           if (typeof result.amount === "number" && result.amount > 0) setChargedOre(result.amount);
@@ -330,15 +339,27 @@ export function PaymentSheet({
             {live ? (
               clientSecret ? (
                 <div className="mt-5">
-                  <LiveCheckout
-                    clientSecret={clientSecret}
-                    customerSessionClientSecret={customerSessionClientSecret}
-                    total={totalSek}
-                    onMethodChange={setMethod}
-                    onPaid={succeed}
-                    onProcessing={() => setPhase("processing")}
-                    onFail={handleConfirmFail}
-                  />
+                  {hasNativeStripePay() ? (
+                    <NativeIosCheckout
+                      clientSecret={clientSecret}
+                      customerId={customerId}
+                      customerSessionClientSecret={customerSessionClientSecret}
+                      amountOre={chargedOre > 0 ? chargedOre : Math.round(totalSek * 100)}
+                      onMethodChange={setMethod}
+                      onPaid={succeed}
+                      onFail={handleConfirmFail}
+                    />
+                  ) : (
+                    <LiveCheckout
+                      clientSecret={clientSecret}
+                      customerSessionClientSecret={customerSessionClientSecret}
+                      total={totalSek}
+                      onMethodChange={setMethod}
+                      onPaid={succeed}
+                      onFail={handleConfirmFail}
+                      onProcessing={() => setPhase("processing")}
+                    />
+                  )}
                 </div>
               ) : !error ? (
                 <div className="mt-5 space-y-3" aria-busy="true">
@@ -381,6 +402,135 @@ export function PaymentSheet({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Native iOS checkout using Stripe iOS SDK (VelioStripePayPlugin):
+ * - Apple Pay primary button when provisioned and available on the device.
+ * - Native Stripe PaymentSheet for saved cards, new cards, and Klarna (velio://stripe-redirect).
+ */
+function NativeIosCheckout({
+  clientSecret,
+  customerId,
+  customerSessionClientSecret,
+  amountOre,
+  onMethodChange,
+  onPaid,
+  onFail,
+}: {
+  clientSecret: string;
+  customerId?: string;
+  customerSessionClientSecret?: string;
+  amountOre: number;
+  onMethodChange: (method: Method) => void;
+  onPaid: () => void;
+  onFail: (message: string) => void;
+}) {
+  const [applePayReady, setApplePayReady] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState<"" | "apple" | "sheet">("");
+  const publishableKey = stripePublishableKey();
+
+  useEffect(() => {
+    let active = true;
+    void checkNativeApplePay().then((res) => {
+      if (active) setApplePayReady(Boolean(res.supported));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleApplePay = async () => {
+    if (busy || !publishableKey) return;
+    onMethodChange("apple");
+    setBusy("apple");
+    try {
+      const res = await payWithNativeApplePay({
+        publishableKey,
+        clientSecret,
+        amountOre,
+        label: "VELIO",
+      });
+      if (res.status === "succeeded") onPaid();
+      else if (res.status === "failed") onFail(safeError(res.message, "Betalningen gick inte igenom"));
+    } catch (reason) {
+      onFail(safeError(reason, "Betalningen gick inte igenom"));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const handlePaymentSheet = async () => {
+    if (busy || !publishableKey) return;
+    onMethodChange("card");
+    setBusy("sheet");
+    try {
+      const res = await presentNativePaymentSheet({
+        publishableKey,
+        clientSecret,
+        customerId,
+        customerSessionClientSecret,
+        applePay: applePayReady === true,
+      });
+      if (res.status === "succeeded") onPaid();
+      else if (res.status === "failed") onFail(safeError(res.message, "Betalningen gick inte igenom"));
+    } catch (reason) {
+      onFail(safeError(reason, "Betalningen gick inte igenom"));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  if (applePayReady === null) {
+    return (
+      <div className="space-y-3" aria-busy="true">
+        <div className="h-[52px] w-full animate-pulse rounded-[14px] bg-[#F3EFEA]" />
+        <div className="h-[52px] w-full animate-pulse rounded-[14px] bg-[#F6F3EF]" />
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {applePayReady ? (
+        <>
+          <button
+            type="button"
+            disabled={busy !== ""}
+            onClick={() => void handleApplePay()}
+            className="flex h-[52px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#0A0A0A] text-[1rem] font-semibold text-white active:scale-[0.98] disabled:opacity-60"
+          >
+            <svg viewBox="0 0 18 22" className="h-[18px] w-auto fill-current" aria-hidden="true">
+              <path d="M14.7 11.6c0-2.1 1.7-3.2 1.8-3.3-1-1.5-2.5-1.7-3.1-1.7-1.3-.1-2.6.8-3.2.8-.7 0-1.7-.8-2.8-.8-1.4 0-2.8.8-3.5 2.1-1.5 2.6-.4 6.5 1.1 8.6.7 1 1.6 2.2 2.7 2.1 1.1 0 1.5-.7 2.8-.7 1.3 0 1.7.7 2.8.7 1.2 0 1.9-1 2.6-2.1.8-1.2 1.2-2.3 1.2-2.4-.1 0-2.4-.9-2.4-3.3zM12.5 5.1c.6-.7 1-1.7.9-2.7-.9 0-1.9.6-2.5 1.3-.5.6-1 1.6-.9 2.6 1 .1 1.9-.5 2.5-1.2z" />
+            </svg>
+            <span>{busy === "apple" ? "Behandlar…" : "Betala med Apple Pay"}</span>
+          </button>
+          <div className="my-3.5 flex items-center gap-3 text-[0.8125rem] text-[#6E6560]">
+            <span className="h-px flex-1 bg-[#EFEBE6]" />
+            <span>eller kort &amp; Klarna</span>
+            <span className="h-px flex-1 bg-[#EFEBE6]" />
+          </div>
+          <button
+            type="button"
+            disabled={busy !== ""}
+            onClick={() => void handlePaymentSheet()}
+            className="h-[52px] w-full rounded-[14px] border border-[#E6E1DB] bg-white text-[1rem] font-semibold text-[#1A1A1A] active:scale-[0.98] disabled:opacity-60"
+          >
+            {busy === "sheet" ? "Öppnar…" : "Betala med kort eller Klarna"}
+          </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          disabled={busy !== ""}
+          onClick={() => void handlePaymentSheet()}
+          className="h-[52px] w-full rounded-[14px] bg-[#6B4226] text-[1rem] font-semibold tracking-wide whitespace-nowrap text-white active:scale-[0.98] disabled:opacity-60"
+        >
+          {busy === "sheet" ? "Öppnar…" : "Betala med kort eller Klarna"}
+        </button>
+      )}
     </div>
   );
 }

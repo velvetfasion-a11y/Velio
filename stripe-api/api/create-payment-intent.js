@@ -21,6 +21,7 @@ export default async function handler(req, res) {
       const ready = await offerPayoutReadiness({ db, stripe: stripeClient(), uid: user.uid, offerIds: req.body?.offerIds });
       return res.status(200).json(ready);
     }
+    const platform = req.body?.platform === "ios" ? "ios" : "web";
     // action "extra_pay": the customer approves a Tilläggsbelopp and pays it (same endpoint, 12-function limit).
     if (req.body?.action === "extra_pay") {
       const extra = await prepareExtraChargePayment({
@@ -29,6 +30,7 @@ export default async function handler(req, res) {
         uid: user.uid,
         jobId: String(req.body?.jobId || ""),
         extraId: String(req.body?.extraId || ""),
+        platform,
       });
       return res.status(200).json(extra);
     }
@@ -41,6 +43,7 @@ export default async function handler(req, res) {
         jobId: String(req.body?.jobId || ""),
         amountSek: Number(req.body?.amountSek),
         requestId: String(req.body?.requestId || ""),
+        platform,
       });
       return res.status(200).json(tip);
     }
@@ -49,6 +52,7 @@ export default async function handler(req, res) {
       stripe: stripeClient(),
       uid: user.uid,
       offerId: String(req.body?.offerId || ""),
+      platform,
     });
     return res.status(200).json(result);
   } catch (error) {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { preparePaymentIntent } from "../lib/checkout.js";
 import { prepareExtraChargePayment } from "../lib/extra-charges.js";
 import { prepareTipPayment } from "../lib/tips.js";
-import { PAYMENT_ELEMENT_CUSTOMER_SESSION_COMPONENTS } from "../lib/customer.js";
+import { MOBILE_PAYMENT_ELEMENT_CUSTOMER_SESSION_COMPONENTS, PAYMENT_ELEMENT_CUSTOMER_SESSION_COMPONENTS } from "../lib/customer.js";
 import { fakeDb, fakeStripe } from "./fakes.mjs";
 
 function seedOfferDb({ customerExtra = {}, offerExtra = {} } = {}) {
@@ -143,4 +143,18 @@ test("prepareExtraChargePayment and prepareTipPayment attach customer and return
   assert.equal(stripe.calls.create[1].customer, "cus_saved_1");
   assert.equal(stripe.calls.create[1].setup_future_usage, undefined);
   assert.ok(tipRes.customerSessionClientSecret?.startsWith("cuss_cus_saved_1_secret_"));
+});
+
+test("preparePaymentIntent with platform='ios' uses mobile_payment_element CustomerSession and returns customerId", async () => {
+  const db = seedOfferDb();
+  const stripe = fakeStripe();
+
+  const res = await preparePaymentIntent({ db, stripe, uid: "cust1", offerId: "offer1", platform: "ios" });
+
+  const storedCustomerId = db.raw("users", "cust1")?.stripeCustomerId;
+  assert.ok(storedCustomerId);
+  assert.equal(res.customerId, storedCustomerId);
+  assert.equal(stripe.calls.customerSessions.length, 1);
+  assert.deepEqual(stripe.calls.customerSessions[0].components, MOBILE_PAYMENT_ELEMENT_CUSTOMER_SESSION_COMPONENTS);
+  assert.ok(res.customerSessionClientSecret?.startsWith(`cuss_${storedCustomerId}_secret_`));
 });

@@ -68,13 +68,14 @@ export function isTipIntent(intent) {
   return intent?.metadata?.type === "tip" && Boolean(intent.metadata?.jobId) && Boolean(intent.metadata?.tipId);
 }
 
-function reply(intent, tipId, customerSessionClientSecret = "") {
+function reply(intent, tipId, customerSessionClientSecret = "", customerId = "") {
   return {
     clientSecret: intent.client_secret,
     paymentIntentId: intent.id,
     amount: intent.amount,
     currency: intent.currency,
     tipId,
+    ...(customerId ? { customerId } : {}),
     ...(customerSessionClientSecret ? { customerSessionClientSecret } : {}),
   };
 }
@@ -84,7 +85,7 @@ function reply(intent, tipId, customerSessionClientSecret = "") {
  * payment sheet (checkout does not save cards, so there is no off-session charge to try first).
  * Only for the job's own customer, a completed job, a helper with a payout account, and no earlier paid tip.
  */
-export async function prepareTipPayment({ db, stripe, uid, jobId, amountSek, requestId, env = process.env }) {
+export async function prepareTipPayment({ db, stripe, uid, jobId, amountSek, requestId, platform = "web", env = process.env }) {
   if (!tipsEnabled(env)) fail(404, "Dricks är inte påslaget ännu", { code: "tips_disabled" });
   if (!jobId) fail(400, "jobId krävs");
   if (!validTipSek(amountSek)) fail(400, "Dricks kan vara " + TIP_MIN_SEK + " till " + TIP_MAX_SEK + " kr i hela kronor", { code: "tip_amount" });
@@ -109,14 +110,14 @@ export async function prepareTipPayment({ db, stripe, uid, jobId, amountSek, req
   const existingSnap = await ref.get();
   const existing = existingSnap.exists ? existingSnap.data() : null;
   if (existing && existing.customerId !== uid) fail(403, "Bara kunden kan ge dricks");
-  const { customerId, customerSessionClientSecret } = await ensureCustomerAndSession({ db, stripe, uid });
+  const { customerId, customerSessionClientSecret } = await ensureCustomerAndSession({ db, stripe, uid, platform });
   if (existing?.paymentIntentId) {
     const open = await stripe.paymentIntents.retrieve(existing.paymentIntentId);
     if (open.status === "succeeded") fail(409, "Du har redan gett dricks för det här jobbet", { code: "tip_already_paid" });
     if (open.status === "processing") fail(409, "Dricksen behandlas redan", { code: "payment_processing" });
     if (open.status !== "canceled" && open.amount === amountOre && open.currency === "sek") {
       const reusable = await attachCustomerToReusableIntent({ stripe, intent: open, customerId });
-      return reply(reusable, tipId, customerSessionClientSecret);
+      return reply(reusable, tipId, customerSessionClientSecret, customerId);
     }
     if (CANCELABLE.has(open.status)) await stripe.paymentIntents.cancel(open.id, { cancellation_reason: "abandoned" });
   }
@@ -172,7 +173,7 @@ export async function prepareTipPayment({ db, stripe, uid, jobId, amountSek, req
   );
   // Server-only lookup so refund and dispute webhooks find the tip from its PaymentIntent.
   await db.collection("tipIntents").doc(intent.id).set({ jobId, tipId, createdAt: FieldValue.serverTimestamp() });
-  return reply(intent, tipId, customerSessionClientSecret);
+  return reply(intent, tipId, customerSessionClientSecret, customerId);
 }
 
 /** Finds the tip a PaymentIntent belongs to (null for job and extra payments). */

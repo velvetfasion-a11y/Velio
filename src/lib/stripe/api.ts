@@ -1,6 +1,7 @@
 import { firebaseAuth } from "@/lib/firebase/client";
 import { paymentsApiBase } from "@/lib/stripe/config";
 import { safeError } from "@/lib/velio/safe-error";
+import { hasNativeStripePay } from "@/lib/stripe/native-pay";
 
 async function post<T>(path: string, body: Record<string, string | number>) {
   const base = paymentsApiBase();
@@ -31,12 +32,14 @@ export type PaymentIntentResponse = {
   paymentIntentId: string;
   amount: number;
   currency: string;
+  customerId?: string;
   customerSessionClientSecret?: string;
 };
 
 export function createPaymentIntent(offerId: string) {
   return post<PaymentIntentResponse>("/api/create-payment-intent", {
     offerId,
+    ...(hasNativeStripePay() ? { platform: "ios" } : {}),
   });
 }
 
@@ -46,6 +49,7 @@ export function payExtraCharge(jobId: string, extraId: string) {
     action: "extra_pay",
     jobId,
     extraId,
+    ...(hasNativeStripePay() ? { platform: "ios" } : {}),
   });
 }
 
@@ -56,6 +60,7 @@ export function payTip(jobId: string, amountSek: number, requestId: string) {
     jobId,
     amountSek,
     requestId,
+    ...(hasNativeStripePay() ? { platform: "ios" } : {}),
   });
 }
 

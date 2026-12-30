@@ -23,6 +23,18 @@ export const PAYMENT_ELEMENT_CUSTOMER_SESSION_COMPONENTS = {
   },
 };
 
+export const MOBILE_PAYMENT_ELEMENT_CUSTOMER_SESSION_COMPONENTS = {
+  mobile_payment_element: {
+    enabled: true,
+    features: {
+      payment_method_redisplay: "enabled",
+      payment_method_save: "enabled",
+      payment_method_remove: "enabled",
+      payment_method_allow_redisplay_filters: ["always", "limited", "unspecified"],
+    },
+  },
+};
+
 const CUSTOMER_ATTACHABLE_STATUSES = new Set(["requires_payment_method", "requires_confirmation"]);
 
 function customerProfileFromUser(user) {
@@ -68,7 +80,7 @@ async function createCustomerForUser({ db, stripe, uid, user, forceFresh = false
  * client_secret for PaymentElement. Gracefully returns empty strings if the provided
  * stripe double does not implement customers/customerSessions.
  */
-export async function ensureCustomerAndSession({ db, stripe, uid }) {
+export async function ensureCustomerAndSession({ db, stripe, uid, platform = "web" }) {
   if (!uid || !stripe?.customers?.create) {
     return { customerId: "", customerSessionClientSecret: "" };
   }
@@ -87,7 +99,7 @@ export async function ensureCustomerAndSession({ db, stripe, uid }) {
   try {
     const session = await stripe.customerSessions.create({
       customer: customerId,
-      components: PAYMENT_ELEMENT_CUSTOMER_SESSION_COMPONENTS,
+      components: platform === "ios" ? MOBILE_PAYMENT_ELEMENT_CUSTOMER_SESSION_COMPONENTS : PAYMENT_ELEMENT_CUSTOMER_SESSION_COMPONENTS,
     });
     return {
       customerId,
@@ -99,7 +111,7 @@ export async function ensureCustomerAndSession({ db, stripe, uid }) {
     customerId = await createCustomerForUser({ db, stripe, uid, user, forceFresh: true });
     const session = await stripe.customerSessions.create({
       customer: customerId,
-      components: PAYMENT_ELEMENT_CUSTOMER_SESSION_COMPONENTS,
+      components: platform === "ios" ? MOBILE_PAYMENT_ELEMENT_CUSTOMER_SESSION_COMPONENTS : PAYMENT_ELEMENT_CUSTOMER_SESSION_COMPONENTS,
     });
     return {
       customerId,

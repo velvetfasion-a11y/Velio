@@ -35,7 +35,7 @@ export function validExtra(extra) {
   return Number.isInteger(amount) && amount >= 1 && amount <= EXTRA_MAX_SEK && reason.length >= 1 && reason.length <= EXTRA_REASON_MAX;
 }
 
-function reply(intent, extraId, feeOre, workOre, customerSessionClientSecret = "") {
+function reply(intent, extraId, feeOre, workOre, customerSessionClientSecret = "", customerId = "") {
   return {
     clientSecret: intent.client_secret,
     paymentIntentId: intent.id,
@@ -44,6 +44,7 @@ function reply(intent, extraId, feeOre, workOre, customerSessionClientSecret = "
     feeOre,
     workOre,
     extraId,
+    ...(customerId ? { customerId } : {}),
     ...(customerSessionClientSecret ? { customerSessionClientSecret } : {}),
   };
 }
@@ -53,7 +54,7 @@ function reply(intent, extraId, feeOre, workOre, customerSessionClientSecret = "
  * (amount + the usual 10 % VELIO fee). The first checkout does not save a card, so the
  * customer confirms this one in the same in-app payment sheet.
  */
-export async function prepareExtraChargePayment({ db, stripe, uid, jobId, extraId }) {
+export async function prepareExtraChargePayment({ db, stripe, uid, jobId, extraId, platform = "web" }) {
   await requireVerifiedIdentity(db, uid);
   if (!jobId || !extraId) fail(400, "jobId och extraId krävs");
   const jobSnap = await db.collection("jobs").doc(jobId).get();
@@ -78,7 +79,7 @@ export async function prepareExtraChargePayment({ db, stripe, uid, jobId, extraI
 
   const { totalOre, feeOre, workOre } = breakdownFromSek(extra.amount);
 
-  const { customerId, customerSessionClientSecret } = await ensureCustomerAndSession({ db, stripe, uid });
+  const { customerId, customerSessionClientSecret } = await ensureCustomerAndSession({ db, stripe, uid, platform });
 
   if (extra.paymentIntentId && extra.paymentStatus !== "failed" && extra.paymentStatus !== "canceled") {
     const existing = await stripe.paymentIntents.retrieve(extra.paymentIntentId);
@@ -87,7 +88,7 @@ export async function prepareExtraChargePayment({ db, stripe, uid, jobId, extraI
     if (existing.status !== "canceled") {
       if (existing.amount === totalOre && existing.currency === "sek") {
         const reusable = await attachCustomerToReusableIntent({ stripe, intent: existing, customerId });
-        return reply(reusable, extraId, feeOre, workOre, customerSessionClientSecret);
+        return reply(reusable, extraId, feeOre, workOre, customerSessionClientSecret, customerId);
       }
       if (CANCELABLE.has(existing.status)) await stripe.paymentIntents.cancel(existing.id, { cancellation_reason: "abandoned" });
     }
@@ -129,7 +130,7 @@ export async function prepareExtraChargePayment({ db, stripe, uid, jobId, extraI
   );
   // Server-only lookup so refund / dispute webhooks can find the extra from its PaymentIntent.
   await db.collection("extraChargeIntents").doc(intent.id).set({ jobId, extraId, createdAt: FieldValue.serverTimestamp() });
-  return reply(intent, extraId, feeOre, workOre, customerSessionClientSecret);
+  return reply(intent, extraId, feeOre, workOre, customerSessionClientSecret, customerId);
 }
 
 /** Trust the split only when it adds up to what Stripe collected. */

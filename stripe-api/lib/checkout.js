@@ -33,7 +33,7 @@ function fail(status, message, extra = {}) {
   throw error;
 }
 
-function reply(intent, feeOre, workOre, customerSessionClientSecret = "") {
+function reply(intent, feeOre, workOre, customerSessionClientSecret = "", customerId = "") {
   return {
     clientSecret: intent.client_secret,
     paymentIntentId: intent.id,
@@ -41,6 +41,7 @@ function reply(intent, feeOre, workOre, customerSessionClientSecret = "") {
     currency: intent.currency,
     feeOre,
     workOre,
+    ...(customerId ? { customerId } : {}),
     ...(customerSessionClientSecret ? { customerSessionClientSecret } : {}),
   };
 }
@@ -51,7 +52,7 @@ function reply(intent, feeOre, workOre, customerSessionClientSecret = "") {
  * - Reuses a stored intent only if its amount still equals the server-computed total;
  *   otherwise the stale intent is cancelled and a fresh one is created.
  */
-export async function preparePaymentIntent({ db, stripe, uid, offerId }) {
+export async function preparePaymentIntent({ db, stripe, uid, offerId, platform = "web" }) {
   if (!offerId) fail(400, "offerId saknas");
   // Booking and paying need a finished ID check (Stripe Identity, or BankID when it is on).
   await requireVerifiedIdentity(db, uid);
@@ -95,7 +96,7 @@ export async function preparePaymentIntent({ db, stripe, uid, offerId }) {
     fail(409, "En annan offert på uppdraget betalas redan", { code: "other_offer" });
   }
 
-  const { customerId, customerSessionClientSecret } = await ensureCustomerAndSession({ db, stripe, uid });
+  const { customerId, customerSessionClientSecret } = await ensureCustomerAndSession({ db, stripe, uid, platform });
 
   if (offer.paymentIntentId && offer.paymentStatus !== "failed" && offer.paymentStatus !== "canceled") {
     const existing = await stripe.paymentIntents.retrieve(offer.paymentIntentId);
@@ -104,7 +105,7 @@ export async function preparePaymentIntent({ db, stripe, uid, offerId }) {
     if (existing.status !== "canceled") {
       if (existing.amount === totalOre && existing.currency === "sek") {
         const reusable = await attachCustomerToReusableIntent({ stripe, intent: existing, customerId });
-        return reply(reusable, feeOre, workOre, customerSessionClientSecret);
+        return reply(reusable, feeOre, workOre, customerSessionClientSecret, customerId);
       }
       // Offer amount changed since the intent was created: never let the two diverge.
       if (CANCELABLE.has(existing.status)) {
@@ -151,7 +152,7 @@ export async function preparePaymentIntent({ db, stripe, uid, offerId }) {
     { paymentIntentId: intent.id, paymentStatus: "requires_payment", updatedAt: FieldValue.serverTimestamp() },
     { merge: true },
   );
-  return reply(intent, feeOre, workOre, customerSessionClientSecret);
+  return reply(intent, feeOre, workOre, customerSessionClientSecret, customerId);
 }
 
 /**
