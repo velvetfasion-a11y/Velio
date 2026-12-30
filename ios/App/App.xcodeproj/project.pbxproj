@@ -20,6 +20,9 @@
 		9575E84B30268401004C1ED7 /* VelioGoogleAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E84A30268400004C1ED7 /* VelioGoogleAuth.swift */; };
 		9575E84D30268403004C1ED7 /* VelioImagePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E84C30268402004C1ED7 /* VelioImagePicker.swift */; };
 		9575E84F30268405004C1ED7 /* VelioPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E84E30268404004C1ED7 /* VelioPush.swift */; };
+		9575E85230268408004C1ED7 /* VelioStripePay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E85130268407004C1ED7 /* VelioStripePay.swift */; };
+		9575E8553026840B004C1ED7 /* StripePaymentSheet in Frameworks */ = {isa = PBXBuildFile; productRef = 9575E8543026840A004C1ED7 /* StripePaymentSheet */; };
+		9575E8573026840D004C1ED7 /* StripeApplePay in Frameworks */ = {isa = PBXBuildFile; productRef = 9575E8563026840C004C1ED7 /* StripeApplePay */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -37,6 +40,7 @@
 		9575E84A30268400004C1ED7 /* VelioGoogleAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VelioGoogleAuth.swift; sourceTree = "<group>"; };
 		9575E84C30268402004C1ED7 /* VelioImagePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VelioImagePicker.swift; sourceTree = "<group>"; };
 		9575E84E30268404004C1ED7 /* VelioPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VelioPush.swift; sourceTree = "<group>"; };
+		9575E85130268407004C1ED7 /* VelioStripePay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VelioStripePay.swift; sourceTree = "<group>"; };
 		9575E85030268406004C1ED7 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -46,6 +50,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */,
+				9575E8553026840B004C1ED7 /* StripePaymentSheet in Frameworks */,
+				9575E8573026840D004C1ED7 /* StripeApplePay in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -75,6 +81,7 @@
 				9575E84A30268400004C1ED7 /* VelioGoogleAuth.swift */,
 				9575E84C30268402004C1ED7 /* VelioImagePicker.swift */,
 				9575E84E30268404004C1ED7 /* VelioPush.swift */,
+				9575E85130268407004C1ED7 /* VelioStripePay.swift */,
 				9575E85030268406004C1ED7 /* App.entitlements */,
 				9575E844302683A6004C1ED7 /* App.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
@@ -107,6 +114,8 @@
 			name = App;
 			packageProductDependencies = (
 				4D22ABE82AF431CB00220026 /* CapApp-SPM */,
+				9575E8543026840A004C1ED7 /* StripePaymentSheet */,
+				9575E8563026840C004C1ED7 /* StripeApplePay */,
 			);
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
@@ -139,6 +148,7 @@
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
 				D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */,
+				9575E85330268409004C1ED7 /* XCRemoteSwiftPackageReference "stripe-ios-spm" */,
 			);
 			productRefGroup = 504EC3051FED79650016851F /* Products */;
 			projectDirPath = "";
@@ -175,6 +185,7 @@
 				9575E84B30268401004C1ED7 /* VelioGoogleAuth.swift in Sources */,
 				9575E84D30268403004C1ED7 /* VelioImagePicker.swift in Sources */,
 				9575E84F30268405004C1ED7 /* VelioPush.swift in Sources */,
+				9575E85230268408004C1ED7 /* VelioStripePay.swift in Sources */,
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -376,11 +387,32 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		9575E85330268409004C1ED7 /* XCRemoteSwiftPackageReference "stripe-ios-spm" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/stripe/stripe-ios-spm.git";
+			requirement = {
+				kind = exactVersion;
+				version = 25.6.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		4D22ABE82AF431CB00220026 /* CapApp-SPM */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */;
 			productName = "CapApp-SPM";
+		};
+		9575E8543026840A004C1ED7 /* StripePaymentSheet */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 9575E85330268409004C1ED7 /* XCRemoteSwiftPackageReference "stripe-ios-spm" */;
+			productName = StripePaymentSheet;
+		};
+		9575E8563026840C004C1ED7 /* StripeApplePay */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 9575E85330268409004C1ED7 /* XCRemoteSwiftPackageReference "stripe-ios-spm" */;
+			productName = StripeApplePay;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

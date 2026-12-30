@@ -1,5 +1,6 @@
 import SwiftUI
 import Capacitor
+import StripeCore
 
 @main
 struct CapacitorApp: App {
@@ -10,6 +11,9 @@ struct CapacitorApp: App {
             CapacitorView()
                 .ignoresSafeArea()
                 .onOpenURL { url in
+                    if StripeAPI.handleURLCallback(with: url) {
+                        return
+                    }
                     SceneDelegateProxy.shared.handle(openURL: url)
                 }
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in

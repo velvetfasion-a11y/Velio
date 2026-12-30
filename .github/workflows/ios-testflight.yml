@@ -139,7 +139,7 @@ jobs:
       - run: npm run sync
 
       - name: Manual signing for the App target (CI checkout only)
-        run: node scripts/ci-manual-signing.mjs "$PROFILE_NAME" "$APPLE_TEAM_ID"
+        run: node scripts/ci-manual-signing.mjs "$PROFILE_NAME" "$APPLE_TEAM_ID" "$RUNNER_TEMP/pp.plist"
 
       - name: Archive
         run: |
