@@ -1,11 +1,14 @@
+import { Sparkles } from "lucide-react";
+import { createPortal } from "react-dom";
+import { GoldUpgradeSheet } from "@/components/velio/gold-upgrade-sheet";
+import { GoldBadge } from "@/components/velio/ui";
+import { GOLD_PRICE_WEEK_KR, isGoldActive } from "@/lib/velio/activity";
 import { useHelperNotificationCount } from "@/components/velio/helper-notification-count";
 import { useEffect, useRef, useState } from "react";
 import { Bell } from "lucide-react";
 import { openJobAlertSettings } from "@/lib/velio/job-alert-prefs";
 import { HelperAvatar } from "@/components/velio/helper-avatar";
 import {
-  ArrowLeftRight,
-  Briefcase,
   Calendar,
   ChevronRight,
   ClipboardList,
@@ -13,7 +16,6 @@ import {
   Crown,
   Heart,
   HelpCircle,
-  House,
   Layers,
   LogOut,
   Mail,
@@ -1265,7 +1267,7 @@ export function ProfileScreens() {
 
   return (
     <div className="bg-cream px-4 pt-5 pb-8 sm:px-6">
-      {own ? (
+      {own || listing || accountMode === "business" ? (
         <div className="relative mb-4 grid grid-cols-2 rounded-full bg-[#F3F4F6] p-1" role="group" aria-label="Byt mellan kund och hjälpare">
           <span
             aria-hidden
@@ -1289,6 +1291,10 @@ export function ProfileScreens() {
             type="button"
             aria-pressed={accountMode === "business"}
             onClick={() => {
+              if (!own) {
+                go("business");
+                return;
+              }
               setAccountMode("business");
               go("home");
             }}
@@ -1302,10 +1308,8 @@ export function ProfileScreens() {
       {listing || own ? (
         <ModeSwitch
           name={profile.name}
-          mode={accountMode}
           idVerified={idVerified}
           idMethod={idMethod}
-          onMode={setAccountMode}
         />
       ) : (
       <section style={{ ["--stagger" as string]: 1 }} className="velio-card-in relative overflow-hidden rounded-[1.4rem] border border-[#ECEEF1] bg-white p-5">
@@ -1441,33 +1445,19 @@ export function ProfileScreens() {
 
 function ModeSwitch({
   name,
-  mode,
   idVerified,
   idMethod,
-  onMode,
 }: {
   name: string;
-  mode: "customer" | "business";
   idVerified: boolean;
   idMethod: string | null;
-  onMode: (mode: "customer" | "business") => void;
 }) {
-  const go = useVelio((state) => state.go);
+  const [goldOpen, setGoldOpen] = useState(false);
   const accountId = useVelio((state) => state.accountId);
   const directory = useVelio((state) => state.directory);
-  const ownsListing = Boolean(ownBusiness({ accountId, directory, loggedIn: true }));
-  const pick = (next: "customer" | "business") => {
-    if (next === "business" && !ownsListing) {
-      go("business");
-      return;
-    }
-    onMode(next);
-    if (next === "business" && ownsListing) {
-      go("business");
-      return;
-    }
-    go("home");
-  };
+  const avatar = useVelio((state) => state.profile.avatar);
+  const own = ownBusiness({ accountId, directory, loggedIn: true });
+  const activeGold = isGoldActive(own);
   const badge = idVerified ? liveIdentityLabel(idMethod) : "Konto aktivt";
   return (
     <div>
@@ -1483,53 +1473,38 @@ function ModeSwitch({
           </span>
         </div>
       </div>
-      <div className="mt-5 rounded-[1.35rem] border border-line bg-paper/80 backdrop-blur-xl p-3">
-        <p className="text-center text-[1rem] font-semibold">Välj hur du vill använda VELIO</p>
-        <div className="relative mt-3 grid grid-cols-2 gap-2">
-          <ModeCard active={mode === "customer"} icon={House} title="VELIO Customer" text="Boka tjänster och få hjälp" onClick={() => pick("customer")} />
-          <button
-            type="button"
-            aria-label="Byt läge"
-            onClick={() => pick(mode === "customer" ? "business" : "customer")}
-            className="absolute top-1/2 left-1/2 z-10 grid size-9 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-line bg-white shadow-sm"
-          >
-            <ArrowLeftRight className="size-4" />
-          </button>
-          <ModeCard
-            active={mode === "business"}
-            icon={Briefcase}
-            title="VELIO Business"
-            text={idVerified || ownsListing ? "Erbjud tjänster och ta emot uppdrag" : "Kräver ID-handling och selfie"}
-            onClick={() => pick("business")}
-          />
+      <div className="relative mt-5 overflow-hidden rounded-[1.35rem] border border-[#E5CC8A] bg-gradient-to-br from-[#FFFDF5] via-[#FFF8E3] to-[#F7E8BE] p-4">
+        <div className="pointer-events-none absolute -top-12 -right-10 size-40 rounded-full bg-[#F5D77E]/30 blur-2xl" aria-hidden />
+        <div className="relative rounded-2xl border-2 border-[#D4AF37] bg-white p-3 shadow-[0_4px_16px_rgba(164,121,35,0.15)]">
+          <div className="flex items-center gap-3">
+            <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-full bg-[#111111] font-serif text-lg text-white ring-2 ring-[#D4AF37] ring-offset-2">
+              {avatar ? <img src={avatar} alt="" className="size-full object-cover" /> : (publicDisplayName(name) || name || "V").slice(0, 1)}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-[1rem] font-bold text-[#111111]">{publicDisplayName(name) || name}</span>
+            <GoldBadge compact />
+          </div>
+        </div>
+        <div className="relative mt-4">
+          <h3 className="text-[1.3rem] leading-tight font-extrabold tracking-[-0.02em] text-[#111111]">
+            {activeGold ? "Din Guldram är aktiv" : "Stå ut med Guldram"}
+          </h3>
+          <p className="mt-1 text-[0.9375rem] leading-snug text-[#4B4030]">
+            Syns först med en guldig ram · {GOLD_PRICE_WEEK_KR} kr/vecka
+          </p>
+          {!activeGold ? (
+            <button
+              type="button"
+              onClick={() => setGoldOpen(true)}
+              className="velio-tap mt-3.5 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#111111] px-4 text-[1rem] font-bold text-white"
+            >
+              <Sparkles className="size-4 text-[#E8C86A]" aria-hidden />
+              Se Guldram
+            </button>
+          ) : null}
         </div>
       </div>
+      {goldOpen ? createPortal(<GoldUpgradeSheet open={goldOpen} onClose={() => setGoldOpen(false)} />, document.body) : null}
     </div>
-  );
-}
-
-function ModeCard({
-  active,
-  icon: Icon,
-  title,
-  text,
-  onClick,
-}: {
-  active: boolean;
-  icon: typeof House;
-  title: string;
-  text: string;
-  onClick: () => void;
-}) {
-  return (
-    <button type="button" onClick={onClick} className={cn("relative min-h-[8.4rem] rounded-2xl px-2 py-4 text-center", active ? "bg-brown text-white" : "border border-line bg-soft")}>
-      <span className={cn("absolute top-2.5 right-2.5 grid size-5 place-items-center rounded-full text-[0.8125rem]", active ? "bg-white text-brown" : "border border-[#d9d1c7]")}>
-        {active ? "✓" : ""}
-      </span>
-      <Icon className="mx-auto size-7" strokeWidth={1.4} />
-      <span className="mt-2 block text-[1rem] font-bold">{title}</span>
-      <span className={cn("mt-1 block text-[0.8125rem] leading-snug", active ? "text-white/85" : "text-[#3c3834]")}>{text}</span>
-    </button>
   );
 }
 
