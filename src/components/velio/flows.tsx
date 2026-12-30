@@ -1,3 +1,4 @@
+import { sellerFilterOptions, useSellerFilterMenu } from "@/lib/velio/seller-filter-menu";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { DEMO_TIP_PICKERS } from "@/lib/velio/flags";
 import { FileText, Star, Bell, Heart, BadgeCheck, Shield, Calendar, MessageCircle, Clock, ChevronDown, ChevronRight, MapPin, Camera, Wrench, Navigation, ClipboardCheck, Car, Check, Coins, CreditCard, Send, Briefcase, Pencil, Ban, ClipboardList, Headphones, X, ShieldCheck, Receipt, UserX, type LucideIcon } from "lucide-react";
@@ -3140,16 +3141,43 @@ export function RequestSheet() {
 export function SortSheet() {
   const closeSheet = useVelio((state) => state.closeSheet);
   const setSort = useVelio((state) => state.setSort);
+  const sort = useVelio((state) => state.sort);
+  const screen = useVelio((state) => state.screen);
+  const sellerFilter = useSellerFilterMenu((state) => state.value);
+  const setSellerFilter = useSellerFilterMenu((state) => state.set);
   const keys = Object.keys(sortLabels) as SortKey[];
   return (
     <BottomSheet title="Sortera" onClose={closeSheet}>
       <div className="space-y-2">
         {keys.map((key) => (
-          <Btn key={key} variant="secondary" onClick={() => setSort(key)}>
+          <Btn key={key} variant="secondary" aria-pressed={sort === key} onClick={() => setSort(key)}>
             {sortLabels[key]}
+            {screen === "service" && sort === key ? <Check className="size-4" aria-hidden /> : null}
           </Btn>
         ))}
       </div>
+      {screen === "service" && setSellerFilter ? (
+        <div className="mt-5 border-t border-line pt-4" role="group" aria-labelledby="seller-filter-heading">
+          <p id="seller-filter-heading" className="mb-2 text-[0.875rem] font-semibold text-muted">Visa</p>
+          <div className="overflow-hidden rounded-2xl border border-line bg-paper">
+            {sellerFilterOptions.map((item, index) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={sellerFilter === item.id}
+                onClick={() => {
+                  setSellerFilter(item.id);
+                  closeSheet();
+                }}
+                className={cn("velio-tap flex min-h-12 w-full items-center justify-between px-4 py-3 text-left text-[1rem]", index > 0 && "border-t border-line", sellerFilter === item.id ? "font-semibold text-ink" : "text-ink")}
+              >
+                <span>{item.label}</span>
+                {sellerFilter === item.id ? <Check className="size-5 shrink-0" aria-hidden /> : null}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </BottomSheet>
   );
 }

@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useSellerFilterMenu, sellerFilterOptions, type SellerFilter } from "@/lib/velio/seller-filter-menu";
 import { HelperAvatar } from "@/components/velio/helper-avatar";
 import { nearestQuarter, TimeButtons } from "@/components/velio/time-buttons";
 import {
@@ -83,7 +84,15 @@ export function ServiceScreen() {
   const service = serviceById(serviceId);
   const [menu, setMenu] = useState<"time" | "place" | "tags" | null>(null);
   const [tag, setTag] = useState<string | null>(null);
-  const [sellerFilter, setSellerFilter] = useState<"all" | "private" | "company">("all");
+  const [sellerFilter, setSellerFilter] = useState<SellerFilter>("all");
+  useEffect(() => {
+    useSellerFilterMenu.setState({ value: sellerFilter, set: setSellerFilter });
+  }, [sellerFilter]);
+  useEffect(() => {
+    return () => {
+      useSellerFilterMenu.setState({ value: "all", set: null });
+    };
+  }, []);
   const [subId, setSubId] = useState<string | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [quick, setQuick] = useState<"today" | "tomorrow" | null>(null);
@@ -174,30 +183,6 @@ export function ServiceScreen() {
           ))}
         </div>
       </div>
-      <div className="px-4 pt-3 sm:px-6">
-        <div className="inline-flex rounded-full bg-[#F3F4F6] p-1" role="group" aria-label="Typ av hjälpare">
-          {(
-            [
-              { id: "all", label: "Alla" },
-              { id: "private", label: "Privatperson" },
-              { id: "company", label: "Företag" },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={sellerFilter === item.id}
-              onClick={() => setSellerFilter(item.id)}
-              className={cn(
-                "velio-tap rounded-full px-3 py-1.5 text-[0.8125rem] font-semibold transition-colors duration-200",
-                sellerFilter === item.id ? "bg-[#111111] text-white" : "text-[#4B5563]",
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      </div>
       <div className="relative px-4 pt-4 sm:px-6">
         <div className="flex items-center gap-3">
             <div className="flex rounded-full bg-[#F3F4F6] p-1">
@@ -225,24 +210,23 @@ export function ServiceScreen() {
                 <MapPin className="size-4" /> Karta
               </button>
             </div>
-            {!mapMode ? (
-              <div className="ml-auto flex items-center gap-2">
-                {ordered.length > 0 ? (
-                  <button
-                    type="button"
-                    onClick={handleRandomPick}
-                    className="velio-tap inline-flex h-9 items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-white px-3 text-[0.875rem] font-semibold text-[#111111] shadow-xs"
-                  >
-                    <Shuffle className="size-3.5" />
-                    <span>Slumpa</span>
-                  </button>
-                ) : null}
-                <button type="button" onClick={() => setSheet("sort")} className="flex items-center gap-1 text-[1rem] font-medium text-ink">
-                  {sortLabels[sort]}
-                  <ChevronDown className="size-4" />
+            <div className="ml-auto flex min-w-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSheet("sort")}
+                  aria-label={sellerFilter === "all" ? `Sortera: ${sortLabels[sort]}` : `Sortera: ${sortLabels[sort]}. Visa: ${sellerFilterOptions.find((item) => item.id === sellerFilter)?.label}`}
+                  className="flex min-w-0 items-center gap-1 text-right text-[0.9375rem] font-medium text-ink"
+                >
+                  {sellerFilter !== "all" ? <span className="size-2 shrink-0 rounded-full bg-[#0052FF]" aria-hidden /> : null}
+                  <span className="min-w-0">
+                    <span className="block">{sortLabels[sort]}</span>
+                    {sellerFilter !== "all" ? (
+                      <span className="block text-[0.75rem] leading-tight text-[#0052FF]">Visa: {sellerFilterOptions.find((item) => item.id === sellerFilter)?.label}</span>
+                    ) : null}
+                  </span>
+                  <ChevronDown className="size-4 shrink-0" />
                 </button>
-              </div>
-            ) : null}
+            </div>
         </div>
         <div className="mt-4 flex items-center gap-2">
           <div className="biz-scroll flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
@@ -438,6 +422,19 @@ export function ServiceScreen() {
         </div>
       ) : (
         <div className="space-y-4 px-4 pt-5 pb-8 sm:px-6">
+          {ordered.length > 0 ? (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[0.875rem] text-[#6B7280]">{ordered.length} hjälpare</p>
+              <button
+                type="button"
+                onClick={handleRandomPick}
+                className="velio-tap inline-flex h-10 items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-white px-4 text-[0.875rem] font-semibold text-[#111111] shadow-xs"
+              >
+                <Shuffle className="size-4" />
+                <span>Slumpa</span>
+              </button>
+            </div>
+          ) : null}
           {visible.length === 0 ? (
             <div className="rounded-2xl bg-paper px-4 py-6 text-[1rem] text-muted">
               {directory.length === 0 ? (
