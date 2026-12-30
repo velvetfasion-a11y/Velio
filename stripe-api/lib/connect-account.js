@@ -20,6 +20,7 @@ export function isMissingAccountError(error) {
   const status = error.statusCode || error.raw?.statusCode;
   const message = String(error.message || "");
   if (status === 404 && /account/i.test(message)) return true;
+  if (status === 403 && /account|access|exist|platform/i.test(message)) return true;
   return /No such account|does not have access to account|not connected to your platform/i.test(message);
 }
 

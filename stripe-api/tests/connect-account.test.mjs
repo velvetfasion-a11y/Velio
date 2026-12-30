@@ -51,6 +51,7 @@ test("isMissingAccountError only matches definitive not-found errors", () => {
   assert.equal(isMissingAccountError(new Error("The provided key does not have access to account 'acct_1' (or that account does not exist).")), true);
   assert.equal(isMissingAccountError(Object.assign(new Error("Connection error"), { statusCode: 500 })), false);
   assert.equal(isMissingAccountError(Object.assign(new Error("Rate limited"), { statusCode: 429 })), false);
+  assert.equal(isMissingAccountError(Object.assign(new Error("Application access to account revoked"), { statusCode: 403 })), true);
 });
 
 test("connectStatusFromAccount maps v1 and v2 shapes", () => {
