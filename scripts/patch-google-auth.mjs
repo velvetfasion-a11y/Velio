@@ -32,7 +32,7 @@ export function patchGoogleAuth(wwwDir) {
   const RX_SIC = /function \w+\(e,t,n\)\{return\(0,\w+\.xZ\)\(e\.app\)\?Promise\.reject\(\w+\(e\)\):(\w+)\(\(0,\w+\.Ku\)\(e\),\w+\.credential\(t,n\)\)\.catch/;
   const RX_EXPORTS = /\d+:\(\w,\w,\w\)=>\{(?:"use strict";)?\w\.d\(\w,\{/g;
   // 2. thin re-export module: 3885:(t,e,r)=>{"use strict";r.d(e,{HF:()=>n.Y,...
-  const RX_REEXPORT = /(\{"use strict";\w\.d\(\w,\{HF:\(\)=>(\w+)\.Y,)/;
+  const RX_REEXPORT = /(\{(?:"use strict";)?\w\.d\(\w,\{HF:\(\)=>(\w+)\.Y,)/;
   // 3. the Google sign-in function used by the site.
   const RX_GOOGLE = /let (\w)=new (\w+)\.HF;\1\.setCustomParameters\(\{prompt:"select_account"\}\);let (\w)=\(0,(\w+)\.firebaseAuth\)\(\);return\(0,\2\.df\)\(\3,\1\)\.then\(/g;
 
