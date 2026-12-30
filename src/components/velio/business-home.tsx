@@ -1154,7 +1154,7 @@ function JobSheet({ job, canAct, onClose, onTake }: { job: Offer; canAct: boolea
               <p className="mt-4 text-[1rem] leading-snug text-[#111111]">Du erbjuder kunden jobbet för <span className="font-bold">{job.priceDetail || job.price}</span>.</p>
             )}
             <p className="mt-3 rounded-2xl bg-[#F3F4F6] px-4 py-3 text-[1rem] leading-snug text-[#111111]">
-              Du får ett meddelande när kunden godkänt jobbet.
+              Du får ett meddelande när kunden har betalat.
             </p>
             {error ? <p role="alert" className="mt-3 text-[1rem] font-semibold text-[#B91C1C]">{error}</p> : null}
             <button type="button" onClick={() => void send()} disabled={busy} className="velio-tap mt-4 h-14 w-full rounded-full bg-[#111111] text-[1.0625rem] font-bold text-white disabled:opacity-70">

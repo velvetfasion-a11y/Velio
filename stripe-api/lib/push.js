@@ -303,11 +303,11 @@ export async function notifyJobStatus(db, jobId, actorUid, deps = {}) {
     note = { title: "Du har fått uppdraget", body: "Kunden valde dig för " + title + "." };
   } else if (status === "worker_completed") {
     to = [owner];
-    note = { title: "Uppdraget är klart", body: (await displayName(db, worker)) + " har markerat " + title + " som klart. Bekräfta i appen." };
+    note = { title: "Uppdraget är klart", body: (await displayName(db, worker)) + " har markerat " + title + " som klart." };
   } else if (status === "completed" && worker) {
     // Both sides are asked for a rating (lib/ratings.js). The one who approved is the actor and gets the prompt in the app instead.
     to = [worker, owner];
-    note = { title: "Uppdraget är avslutat", body: "Kunden har bekräftat " + title + ". Utbetalningen är på väg. Betygsätt kunden i appen." };
+    note = { title: "Uppdraget är avslutat", body: "Kunden har betalat för " + title + ". Utbetalningen är på väg. Betygsätt kunden i appen." };
     notes = {
       [owner]: { title: "Hur gick det?", body: "Betygsätt " + (await displayName(db, worker)) + " för " + title + "." },
     };

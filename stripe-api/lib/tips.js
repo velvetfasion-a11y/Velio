@@ -96,7 +96,7 @@ export async function prepareTipPayment({ db, stripe, uid, jobId, amountSek, req
   if (!jobSnap.exists) fail(404, "Uppdraget finns inte");
   const job = jobSnap.data();
   if (job.ownerId !== uid) fail(403, "Bara kunden kan ge dricks");
-  if (job.status !== "completed") fail(409, "Du kan ge dricks när jobbet är godkänt", { code: "not_completed" });
+  if (job.status !== "completed") fail(409, "Du kan ge dricks när jobbet är avslutat", { code: "not_completed" });
   if (!PAID.has(job.paymentStatus)) fail(409, "Jobbet är inte betalt");
   if (PAID.has(job.tipStatus)) fail(409, "Du har redan gett dricks för det här jobbet", { code: "tip_already_paid" });
   if (job.tipStatus === "processing") fail(409, "Dricksen behandlas redan", { code: "payment_processing" });
