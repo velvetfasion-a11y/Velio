@@ -1,9 +1,11 @@
+import { RefreshMission } from "@/components/velio/refresh-mission";
 import { Sparkles } from "lucide-react";
 import { createPortal } from "react-dom";
 import { GoldUpgradeSheet } from "@/components/velio/gold-upgrade-sheet";
 import { GoldBadge } from "@/components/velio/ui";
 import { isGoldActive } from "@/lib/velio/activity";
 import { useHelperNotificationCount } from "@/components/velio/helper-notification-count";
+import { useProfileContacts } from "@/components/velio/profile-contacts-hook";
 import { useEffect, useRef, useState } from "react";
 import { Bell } from "lucide-react";
 import { openJobAlertSettings } from "@/lib/velio/job-alert-prefs";
@@ -117,6 +119,11 @@ const faqs: { q: string; a: string; settings?: boolean }[] = [
   },
 ];
 
+function LiveProfileContacts(props: Omit<Parameters<typeof ProfileCompleteness>[0], "phone" | "email" | "loading" | "failed" | "onRetry">) {
+  const contacts = useProfileContacts();
+  return <ProfileCompleteness {...props} phone={contacts.phone} email={contacts.email} loading={contacts.loading} failed={contacts.failed} onRetry={contacts.retry} />;
+}
+
 function ProfileCompleteness({
   name,
   avatar,
@@ -124,6 +131,9 @@ function ProfileCompleteness({
   email,
   verified,
   pending,
+  loading = false,
+  failed = false,
+  onRetry,
   onVerify,
   onPick,
 }: {
@@ -133,9 +143,26 @@ function ProfileCompleteness({
   email: boolean;
   verified: boolean;
   pending: boolean;
+  loading?: boolean;
+  failed?: boolean;
+  onRetry?: () => void;
   onVerify: () => void;
   onPick: (key: ProfileItemKey) => void;
 }) {
+  if (loading || failed) {
+    return (
+      <section aria-busy={loading} className="mt-3 rounded-2xl border border-[#ECEEF1] bg-white px-4 py-3">
+        <p className="font-semibold">{loading ? "Hämtar dina uppgifter…" : "Kunde inte hämta dina uppgifter"}</p>
+        {failed ? (
+          <button type="button" onClick={onRetry} className="mt-2 min-h-11 text-[0.875rem] font-semibold text-[#111111] underline underline-offset-2">
+            Försök igen
+          </button>
+        ) : (
+          <div className="mt-3 h-1.5 rounded-full bg-line" aria-hidden="true" />
+        )}
+      </section>
+    );
+  }
   const checks: ProfileCheck[] = [
     { key: "name", label: "Namn", ok: Boolean(name) },
     { key: "avatar", label: "Profilbild", ok: avatar },
@@ -585,8 +612,8 @@ export function ProfileScreens() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <p className="font-semibold">{job.title || service?.name}</p>
-                      <span className="shrink-0 rounded-full bg-ok/15 px-2 py-0.5 text-[0.8125rem] text-ok">
-                        {job.status === "assigned" ? "Tilldelat" : job.status === "completed" || job.status === "worker_completed" ? "Klart" : job.status === "cancelled" ? "Avbrutet" : "Publicerad"}
+                      <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[0.8125rem]", job.status === "archived" ? "bg-sand text-muted" : "bg-ok/15 text-ok")}>
+                        {job.status === "assigned" ? "Tilldelat" : job.status === "completed" || job.status === "worker_completed" ? "Klart" : job.status === "cancelled" ? "Avbrutet" : job.status === "archived" ? "Arkiverat" : "Publicerad"}
                       </span>
                     </div>
                     <p className="mt-1 line-clamp-2 text-[1rem] text-muted">{job.text}</p>
@@ -599,6 +626,7 @@ export function ProfileScreens() {
                   </div>
                   </button>
                   <div className="mt-2 pl-[4.75rem]">
+                    <RefreshMission job={job} />
                     {open ? (
                       confirmDeleteId === job.id ? (
                         <div className="rounded-2xl bg-sand px-3 py-3">
@@ -685,7 +713,7 @@ export function ProfileScreens() {
                             </p>
                             {offer.message ? <p className="mt-1 text-[1rem] text-muted">{offer.message}</p> : null}
                             {overBudget(offer.amount, job) ? <p className="mt-1 text-[0.8125rem] text-brown">Över kundens budget</p> : null}
-                            {offer.status === "pending" && offer.jobOwnerId === accountId && offer.ownerId !== accountId ? (
+                            {offer.status === "pending" && job.status !== "archived" && offer.jobOwnerId === accountId && offer.ownerId !== accountId ? (
                               <div className="mt-2 flex gap-2">
                                 <button type="button" disabled={payoutReadiness[offer.id] === false} onClick={() => openCheckout(offer.id)} className="h-11 rounded-full bg-brown px-4 text-[1rem] font-semibold text-paper disabled:opacity-50">
                                   Godkänn och betala
@@ -836,8 +864,10 @@ export function ProfileScreens() {
       publicDisplayName(profile.name) || publicDisplayName(own?.name) || publicDisplayName(listing?.title) || publicDisplayName(own?.title);
     const knownEmail = contactEmail(profile.email);
     const saveContact = async (patch: Partial<typeof profile>, toast: string) => {
-      const next = { ...profile, ...patch, name: publicDisplayName(patch.name ?? profile.name) || knownName };
-      const ok = await saveProfile(next);
+      const latest = useVelio.getState().profile;
+      const next = { ...latest, ...patch, name: publicDisplayName(patch.name ?? latest.name) || knownName };
+      const changed = "phone" in patch ? "phone" : "email" in patch ? "email" : "name";
+      const ok = await saveProfile(next, changed);
       if (!ok) return;
       showToast(toast);
       // Opened from the profile completeness card: go back to the profile, where the percentage updates.
@@ -1355,11 +1385,9 @@ export function ProfileScreens() {
       </section>
       )}
 
-      <ProfileCompleteness
+      <LiveProfileContacts
         name={publicDisplayName(profile.name)}
         avatar={Boolean(profile.avatar)}
-        phone={Boolean(profile.phone)}
-        email={Boolean(contactEmail(profile.email))}
         verified={idVerified}
         pending={Boolean(kycPending) && !idVerified}
         onVerify={() => go("verify-id")}
@@ -1477,36 +1505,26 @@ function ModeSwitch({
       </div>
       <div className="velio-gold-upsell">
         <div className="velio-gold-upsell-left" aria-hidden="true">
-          <div className="velio-gold-preview-back" />
-          <div className="velio-gold-preview">
-            <div className="velio-gold-preview-person">
-              <span className="velio-gold-preview-avatar font-serif">
-                {avatar ? <img src={avatar} alt="" className="size-full object-cover" /> : (publicDisplayName(name) || name || "V").slice(0, 1)}
-              </span>
-              <span className="velio-gold-preview-name font-serif">{publicDisplayName(name) || name}</span>
-            </div>
-            <GoldBadge compact />
-          </div>
+          <span className="velio-gold-preview-avatar font-serif">
+            {avatar ? <img src={avatar} alt="" className="size-full object-cover" /> : (publicDisplayName(name) || name || "V").slice(0, 1)}
+          </span>
+          <span className="velio-gold-preview-name font-serif">{publicDisplayName(name) || name}</span>
+          <GoldBadge compact />
         </div>
         <svg className="velio-gold-upsell-divider" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-          <polygon points="52.5,0 53.5,0 42.5,100 41.5,100" fill="#FFFDF6" />
-          <line x1="52.5" y1="0" x2="41.5" y2="100" stroke="#C6A354" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-          <line x1="53.5" y1="0" x2="42.5" y2="100" stroke="#E6D3A6" strokeWidth="0.75" vectorEffect="non-scaling-stroke" />
+          <line x1="45" y1="0" x2="40" y2="100" stroke="#C7A450" strokeWidth="1" vectorEffect="non-scaling-stroke" />
         </svg>
         <div className="velio-gold-upsell-right">
-          <div>
-            <h3 className="velio-gold-upsell-title font-serif">
-              {activeGold ? "Din Guldram är aktiv" : <>Stå ut med <span>Guldram</span></>}
-            </h3>
-            <p className="velio-gold-upsell-subtitle">Syns först med en guldig ram</p>
-          </div>
+          <h3 className="velio-gold-upsell-title font-serif">
+            {activeGold ? "Din Guldram är aktiv" : <>Stå ut med <span>Guldram</span></>}
+          </h3>
           {!activeGold ? (
             <button
               type="button"
               onClick={() => setGoldOpen(true)}
               className="velio-tap velio-gold-upsell-button"
             >
-              <Sparkles className="size-4 shrink-0 text-[#E8C86A]" aria-hidden />
+              <Sparkles className="size-3.5 shrink-0 text-[#E8C86A]" aria-hidden />
               <span>Köp Guldram</span>
             </button>
           ) : null}

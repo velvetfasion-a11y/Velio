@@ -1,3 +1,4 @@
+import { resolveProfileContacts } from "@/lib/velio/profile-contacts";
 import type { User } from "firebase/auth";
 import {
   addDoc,
@@ -8,6 +9,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -20,7 +22,8 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { firebaseAuth, firebaseDb } from "@/lib/firebase/client";
-import { errorCode, takeSignupName } from "@/lib/firebase/auth";
+import { errorCode, takeSignupName, hasSignupAdultConfirmation } from "@/lib/firebase/auth";
+import { ageBandOf } from "@/lib/velio/adult-only";
 import { ensureIdentities, forgetIdentities, syncPublicIdentity, watchOwnIdentity } from "@/lib/firebase/identity-cloud";
 import { watchRatings } from "@/lib/firebase/ratings-cloud";
 import { useRatings } from "@/lib/velio/ratings";
@@ -221,7 +224,7 @@ export function describeWorker(input: {
       return `${offer.name}: från ${offer.price} ${unit}${offer.hours ? ` (${offer.hours})` : ""}`;
     })
     .join("\n");
-  return [input.desc.trim(), prices ? `Priser\n${prices}` : ""].filter(Boolean).join("\n\n").slice(0, 4000);
+  return [input.desc.trim(), prices ? `Priser\n${prices}` : ""].filter(Boolean).join("\n\n").slice(0, 12000);
 }
 
 function companyFormOf(value: unknown): CompanyFormId | undefined {
@@ -245,7 +248,8 @@ function businessToProvider(id: string, data: DocumentData): Provider {
     .filter((item): item is ServiceId => Boolean(item));
   const description = asString(data.description);
   const offers = parseOffers(description);
-  const serviceArea = asString(data.serviceArea);
+  const rawServiceArea = asString(data.serviceArea);
+  const serviceArea = rawServiceArea ? publicServiceArea(rawServiceArea, typeof data.radiusKm === "number" ? data.radiusKm : undefined) : "";
   const place = serviceArea.split("·")[0]?.trim() || serviceArea;
   const sellerKind: Provider["sellerKind"] = /privatperson/i.test(description) ? "private" : "company";
   const companyName = (sellerKind === "company" ? asString(data.companyName) : unshout(asString(data.companyName))) || "VELIO";
@@ -475,6 +479,8 @@ function jobFromDoc(id: string, data: DocumentData): PostedJob {
     ...(normalized.estHours ? { estHours: normalized.estHours } : {}),
     ownerId: asString(data.ownerId),
     status: asString(data.status) || "open",
+    ...(data.paymentStatus ? { paymentStatus: asString(data.paymentStatus) } : {}),
+    ...(data.assignedWorkerId ? { assignedWorkerId: asString(data.assignedWorkerId) } : {}),
     ...(jobPriceIsLocked(data) ? { priceLocked: true } : {}),
     ...(asString(schedule.directWorkerId) ? { directWorkerId: asString(schedule.directWorkerId) } : {}),
     ...(data.problemReported === true || asString(data.problemReportStatus) === "open" ? { problemReported: true } : {}),
@@ -484,6 +490,7 @@ function jobFromDoc(id: string, data: DocumentData): PostedJob {
     ...(millisOf(data.workerCompletedAt) ? { workerCompletedAt: millisOf(data.workerCompletedAt) } : {}),
     ...(millisOf(data.completedAt) ? { completedAt: millisOf(data.completedAt) } : {}),
     ...(millisOf(data.updatedAt) ? { updatedAt: millisOf(data.updatedAt) } : {}),
+    ...(millisOf(data.lastActiveAt) ? { lastActiveAt: millisOf(data.lastActiveAt) } : {}),
     ...(typeof data.fuzzLat === "number" && typeof data.fuzzLng === "number"
       ? { lat: data.fuzzLat, lng: data.fuzzLng }
       : typeof data.lat === "number" && typeof data.lng === "number"
@@ -617,7 +624,7 @@ function scheduleJobCoords(id: string) {
 
 function emitJobs() {
   if (!openJobsReady || !ownJobsReady) return;
-  useVelio.setState({ posted: [...jobBuffer.values()].filter((job) => !job.ownerId || !blockedPeers.has(job.ownerId)) });
+  useVelio.setState({ posted: [...jobBuffer.values()].filter((job) => !job.ownerId || !blockedPeers.has(job.ownerId)).sort((a, b) => Math.max(b.updatedAt || 0, b.lastActiveAt || 0) - Math.max(a.updatedAt || 0, a.lastActiveAt || 0)) });
   void ensureIdentities([...jobBuffer.values()].map((job) => job.ownerId ?? ""));
 }
 
@@ -697,9 +704,22 @@ export async function ensureAccount(user: User) {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
+      if (hasSignupAdultConfirmation()) {
+        payload.adultConfirmed = true;
+        payload.adultConfirmedAt = serverTimestamp();
+      } else {
+        payload.ageConfirmationRequired = true;
+      }
       if (first) payload.firstName = first;
       if (email) payload.email = email;
       tx.set(userRef, payload);
+    } else if (stored?.ageConfirmationRequired === true && stored.adultConfirmed !== true && hasSignupAdultConfirmation()) {
+      tx.update(userRef, {
+        adultConfirmed: true,
+        adultConfirmedAt: serverTimestamp(),
+        ...(!storedFirst && typedFirst ? { firstName: typedFirst, displayName: typedFirst } : {}),
+        updatedAt: serverTimestamp(),
+      });
     } else if (!storedFirst && typedFirst) {
       tx.update(userRef, { firstName: typedFirst, displayName: typedFirst, updatedAt: serverTimestamp() });
     }
@@ -807,11 +827,19 @@ export function startCloudSession(uid: string) {
       ownOrgNumber = asString(data.orgNumber);
       ownCompanyForm = companyFormOf(data.companyForm) || "";
       const state = useVelio.getState();
+      const currentUser = firebaseAuth().currentUser;
+      const ownAuth = currentUser?.uid === uid ? currentUser : null;
+      const sameAccount = state.accountId === uid;
+      const contacts = resolveProfileContacts({
+        users: data,
+        auth: ownAuth,
+        previousEmail: sameAccount ? state.profile.email : "",
+      });
       useVelio.setState({
         profile: {
           name: cleanName(asString(data.displayName), state.profile.name || "VELIO"),
-          email: asString(data.email) || state.profile.email,
-          phone: asString(data.phone),
+          email: contacts.email,
+          phone: contacts.phone,
           avatar: state.profile.avatar,
         },
         idVerified: data.idVerified === true,
@@ -819,16 +847,36 @@ export function startCloudSession(uid: string) {
         idStatus: asString(data.idStatus) || null,
         verifiedName: asString(data.verifiedName) || null,
         firstName: firstNameOf(asString(data.firstName)) || null,
-        ageBand: ["adult", "youth_16_17", "minor_13_15", "under_13"].includes(asString(data.ageBand))
-          ? (asString(data.ageBand) as "adult" | "youth_16_17" | "minor_13_15" | "under_13")
-          : null,
-        helperDob: /^\d{4}-\d{2}-\d{2}$/.test(asString(data.dob)) ? asString(data.dob) : null,
-        youthApproval: youthApprovalOf(data.youthApproval),
+        ageBand: data.adultVerified === false ? "under_18" : ageBandOf(data.ageBand),
+        needsAdultConfirmation: data.ageConfirmationRequired === true && data.adultConfirmed !== true,
       });
     }),
   );
 
   unsubs.push(watchOwnIdentity(uid));
+  unsubs.push(
+    onSnapshot(
+      query(collection(database, "users", uid, "notifications"), orderBy("createdAt", "desc"), limit(50)),
+      (snap) => {
+        if (firebaseAuth().currentUser?.uid !== uid) return;
+        const incoming = snap.docs.map((item) => {
+          const n = item.data();
+          return {
+            id: item.id,
+            kind: "info" as const,
+            title: asString(n.title),
+            body: asString(n.body),
+            ...(asString(n.jobId) ? { jobId: asString(n.jobId) } : {}),
+            createdAt: asString(n.createdAt),
+            read: n.read === true,
+          };
+        });
+        const current = useVelio.getState().appNotifications.filter((n) => !(n.id.startsWith("job-reminder-") || n.id.startsWith("mission-stale-")));
+        useVelio.setState({ appNotifications: [...incoming, ...current].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) });
+      },
+      () => undefined,
+    ),
+  );
 
   const businesses = new Map<string, Provider>();
   const emitBusinesses = () => emitDirectory([...businesses.values()]);
@@ -1087,21 +1135,22 @@ export function startCloudSession(uid: string) {
   unsubs.push(watchInvoices("workerId"));
 }
 
-export async function saveAccountProfile(input: { name: string; email: string; phone: string }) {
+export async function saveAccountProfile(input: { name: string; email: string; phone: string; changed?: "name" | "phone" | "email" }) {
   const uid = uidOrThrow();
   // The name field is the first name. Once the ID check is done the public name comes from the verified name instead.
   const firstName = firstNameOf(input.name);
   const email = input.email.trim();
   const phone = input.phone.trim().slice(0, 32);
   const userPatch: Record<string, unknown> = {
-    phone,
     updatedAt: serverTimestamp(),
   };
+  // Saving one setting must not erase or overwrite another contact that has not loaded yet.
+  if (!input.changed || input.changed === "phone") userPatch.phone = phone;
   if (firstName) {
     userPatch.firstName = firstName;
     userPatch.displayName = firstName;
   }
-  userPatch.email = email && EMAIL.test(email) ? email : deleteField();
+  if (!input.changed || input.changed === "email") userPatch.email = email && EMAIL.test(email) ? email : deleteField();
   await updateDoc(doc(db(), "users", uid), userPatch);
   const identity = await syncPublicIdentity();
   if (identity) await ensureProfileDoc(uid, identity.publicName);
@@ -1147,13 +1196,6 @@ export async function savePrivateIdentity(input: {
   }
 }
 
-/** users/{uid}.youthApproval.status (server only) -> the app's status. */
-function youthApprovalOf(value: unknown): "none" | "pending" | "approved" | "declined" | "revoked" | null {
-  if (!value || typeof value !== "object") return null;
-  const status = asString((value as Record<string, unknown>).status);
-  return status === "pending" || status === "approved" || status === "declined" || status === "revoked" ? status : "none";
-}
-
 export async function publishWorkerProfile(input: {
   displayName: string;
   companyName: string;
@@ -1172,7 +1214,7 @@ export async function publishWorkerProfile(input: {
   languages?: string[];
   selfEmployed?: boolean;
   hiringCompany?: boolean;
-  /** false = saved but hidden (a 16-17-year-old waiting for guardian approval). Default true. */
+  /** Default true. */
   published?: boolean;
 }) {
   const uid = uidOrThrow();
@@ -1192,8 +1234,8 @@ export async function publishWorkerProfile(input: {
   if (!identity.verified) throw new Error("Gör ID-kontrollen först så att alla vet att du är den du säger.");
   const displayName = identity.publicName;
   const companyName = identity.publicName;
-  const description = input.description.trim().slice(0, 4000);
-  const serviceNames = input.services.map((item) => item.trim()).filter(Boolean).slice(0, 30);
+  const description = input.description.trim().slice(0, 12000);
+  const serviceNames = input.services.map((item) => item.trim()).filter(Boolean);
   // Public and world-readable: district/city + radius only, never the street or house number.
   const serviceArea = input.serviceArea.trim() ? publicServiceArea(input.serviceArea, input.radiusKm) : "";
   const city = (publicAreaLabel(input.city) || cityLabel(input.city)).replace(/\d+/g, "").trim().slice(0, 80);
@@ -1206,7 +1248,6 @@ export async function publishWorkerProfile(input: {
     published,
     profileVisibility: input.profileVisibility === "private" ? "private" : "public",
     lastActiveAt: serverTimestamp(),
-    selfEmployed: input.selfEmployed === true,
     hiringCompany: input.hiringCompany === true || input.sellerKind === "company",
     ...(cleanLangs.length ? { languages: cleanLangs } : businessSnap.exists() ? { languages: deleteField() } : {}),
     updatedAt: serverTimestamp(),
@@ -1224,7 +1265,7 @@ export async function publishWorkerProfile(input: {
     updatedAt: serverTimestamp(),
   };
   if (description) profilePatch.bio = description.slice(0, 2000);
-  if (serviceNames.length) profilePatch.categories = serviceNames.slice(0, 20);
+  if (serviceNames.length) profilePatch.categories = serviceNames;
   if (city) profilePatch.city = city;
   const profileSnap = await getDoc(profileRef);
   if (!profileSnap.exists()) {
@@ -1461,6 +1502,39 @@ export type CloudJobEdit = {
 };
 
 /** Owner edits a posted job. Writes only fields the job create form sets (allowed by isValidJob). */
+/** One-tap refresh of an open mission, or republish of an archived one. */
+export async function refreshCloudJob(jobId: string) {
+  const uid = uidOrThrow();
+  const ref = doc(db(), "jobs", jobId);
+  const archived = await runTransaction(db(), async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error("Uppdraget kan inte uppdateras längre.");
+    const data = snap.data();
+    const archived = data.status === "archived";
+    if (data.ownerId !== uid || (!archived && data.status !== "open") || data.workerId || data.assignedWorkerId || jobPriceIsLocked(data)) {
+      throw new Error("Uppdraget kan inte uppdateras längre.");
+    }
+    tx.update(ref, {
+      updatedAt: serverTimestamp(),
+      lastActiveAt: serverTimestamp(),
+      noticeSentAt: null,
+      ...(archived ? {
+        status: "open",
+        reopenedAt: serverTimestamp(),
+        archivedAt: deleteField(),
+        renotifiedAt: deleteField(),
+        renotifyCount: 0,
+      } : {}),
+    });
+    return archived;
+  });
+  useVelio.setState((state) => ({
+    posted: state.posted.map((job) => job.id === jobId
+      ? { ...job, status: archived ? "open" : job.status, updatedAt: Date.now(), lastActiveAt: Date.now() }
+      : job).sort((a, b) => Math.max(b.updatedAt || 0, b.lastActiveAt || 0) - Math.max(a.updatedAt || 0, a.lastActiveAt || 0)),
+  }));
+}
+
 export async function updateCloudJob(jobId: string, input: CloudJobEdit) {
   const uid = uidOrThrow();
   const ref = doc(db(), "jobs", jobId);
@@ -1486,6 +1560,7 @@ export async function updateCloudJob(jobId: string, input: CloudJobEdit) {
     description: input.text.trim().slice(0, 8000),
     schedule,
     updatedAt: serverTimestamp(),
+    lastActiveAt: serverTimestamp(),
   };
   if (!priceLocked) {
     patch.priceType = input.priceType;

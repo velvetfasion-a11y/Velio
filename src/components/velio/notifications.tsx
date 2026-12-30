@@ -4,6 +4,7 @@ import { openJobAlertSettings } from "@/lib/velio/job-alert-prefs";
 import { PlaceLink } from "@/components/velio/header";
 import { cn } from "@/lib/cn";
 import { Btn } from "@/components/velio/ui";
+import { StaleMissionNotificationAction } from "@/components/velio/refresh-mission";
 
 function iconFor(kind: AppNotification["kind"]) {
   if (kind === "booking_accepted") return CheckCircle2;
@@ -94,6 +95,9 @@ export function NotificationsScreen() {
                     </div>
                     <p className="mt-1 text-[1rem] leading-relaxed text-muted">{note.body}</p>
                     <p className="mt-1.5 text-[0.8125rem] text-muted">{timeLabel(note.createdAt)}</p>
+                    {note.id.startsWith("mission-stale-") && note.jobId ? (
+                      <StaleMissionNotificationAction jobId={note.jobId} onDone={() => markNotificationRead(note.id)} />
+                    ) : null}
                     {note.bookingId ? (
                       <Btn
                         className="mt-3 py-2.5 text-[1rem]"

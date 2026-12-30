@@ -108,7 +108,7 @@ test("form validation: required fields, date, postal code, phone and terms", () 
   assert.equal(ok.person.postalCode, "114 32");
   assert.throws(() => validateHiddenForm({ ...FORM, givenName: " " }, NOW), /förnamn/);
   assert.throws(() => validateHiddenForm({ ...FORM, dob: "2001-02-30" }, NOW), /finns inte/);
-  assert.throws(() => validateHiddenForm({ ...FORM, dob: "2020-01-01" }, NOW), /födelsedatumet/i);
+  assert.throws(() => validateHiddenForm({ ...FORM, dob: "2099-01-01" }, NOW), /födelsedatumet/i);
   assert.throws(() => validateHiddenForm({ ...FORM, postalCode: "1143" }, NOW), /fem siffror/);
   assert.throws(() => validateHiddenForm({ ...FORM, phone: "12" }, NOW), /mobilnummer/);
   assert.throws(() => validateHiddenForm({ ...FORM, acceptTerms: false }, NOW), /godkänna villkoren/);

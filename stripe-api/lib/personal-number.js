@@ -104,15 +104,13 @@ export function ageOn(birth, now = new Date()) {
   return age;
 }
 
-/** adult (18+) | youth_16_17 | minor_13_15 | under_13. Null when the number cannot be read. */
+/** adult (18+) | under_18. Null when the number cannot be read. */
 export function ageBandFor(birth, now = new Date()) {
   if (!birth) return null;
   const age = ageOn(birth, now);
   if (age < 0 || age > 130) return null;
   if (age >= 18) return "adult";
-  if (age >= 16) return "youth_16_17";
-  if (age >= 13) return "minor_13_15";
-  return "under_13";
+  return "under_18";
 }
 
 /** Luhn check digit over the 10-digit form (YYMMDDNNN + check digit). */

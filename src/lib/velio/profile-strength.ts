@@ -6,7 +6,6 @@ export type ProfileStrengthInput = {
   languagesCount: number;
   serviceArea?: string;
   hasCv: boolean;
-  selfEmployed?: boolean;
   isGold: boolean;
 };
 

@@ -30,7 +30,7 @@ import { formatListingFromPrice } from "@/lib/velio/price";
 import { useVelio } from "@/lib/velio/store";
 import { excludeOwnProviders } from "@/lib/velio/helper-avatar-privacy";
 import { AppHeader } from "@/components/velio/header";
-import { ActiveMark, GOLD_CARD_CLASS, GoldBadge, HIRING_COMPANY_CARD_CLASS, HiringCompanyBadge, RatingOrNew, SelfEmployedBadge, SellerBadge } from "@/components/velio/ui";
+import { ActiveMark, GOLD_CARD_CLASS, GoldBadge, HIRING_COMPANY_CARD_CLASS, HiringCompanyBadge, RatingOrNew, SellerBadge } from "@/components/velio/ui";
 import { activityLabel, compareProviderPriority, isDemotedByInactivity, isGoldActive, isHiringCompany, isVisibleInDiscovery, pickRandomHelper } from "@/lib/velio/activity";
 import { cn } from "@/lib/cn";
 import { CityMap } from "@/components/velio/osm-map";
@@ -523,7 +523,6 @@ export function ServiceScreen() {
                           )}
                           {gold ? <GoldBadge compact /> : null}
                           {company ? <HiringCompanyBadge compact /> : <SellerBadge sellerKind={person.sellerKind} />}
-                          {person.selfEmployed && !company ? <SelfEmployedBadge compact /> : null}
                         </span>
                       </button>
                       <button

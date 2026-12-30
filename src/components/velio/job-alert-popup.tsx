@@ -3,11 +3,11 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Bell, Clock, MapPin } from "lucide-react";
 import { ownBusiness, useVelio, type ChatMsg, type PostedJob } from "@/lib/velio/store";
+import { isJobOpenToWorkers } from "@/lib/velio/job-availability";
 import { serviceById } from "@/lib/velio/data";
 import { jobPriceCard } from "@/lib/velio/price";
 import { parseBookingMessage } from "@/lib/velio/booking-message";
 import { isDirectBookingKey } from "@/lib/velio/threads";
-import { helperAge, youthJobBlockReason } from "@/lib/velio/youth";
 import {
   JOB_ALERT_OFF_NOTICE,
   JOB_ALERT_OPTIONS,
@@ -77,23 +77,15 @@ function directCandidates(
   return out;
 }
 
-function openCandidates(posted: PostedJob[], youth: boolean, youthInput: { dob?: string | null; ageBand?: "adult" | "youth_16_17" | "minor_13_15" | "under_13" | null }): JobAlertCandidate[] {
+function openCandidates(posted: PostedJob[]): JobAlertCandidate[] {
   return posted.map((job) => {
-    const blocked =
-      youth &&
-      youthJobBlockReason({
-        serviceId: job.serviceId,
-        subcategoryId: job.subcategoryId,
-        when: job.when,
-        estHours: job.estHours,
-      });
     const category = serviceById(job.serviceId)?.name ?? "Uppdrag";
     return {
       id: job.id,
       kind: "open" as const,
       serviceId: job.serviceId,
       ownerId: job.ownerId,
-      status: blocked ? "blocked" : job.status || "open",
+      status: isJobOpenToWorkers(job) ? "open" : (job.status && job.status !== "open" ? job.status : "assigned"),
       title: job.title || job.text || category,
       category,
       place: job.address,
@@ -102,7 +94,6 @@ function openCandidates(posted: PostedJob[], youth: boolean, youthInput: { dob?:
       at: job.updatedAt ?? 0,
     };
   });
-  void youthInput;
 }
 
 export function JobAlertHost() {
@@ -115,8 +106,7 @@ export function JobAlertHost() {
   const peers = useVelio((state) => state.peers);
   const blockedIds = useVelio((state) => state.blockedIds);
   const jobOffers = useVelio((state) => state.jobOffers);
-  const helperDob = useVelio((state) => state.helperDob);
-  const ageBand = useVelio((state) => state.ageBand);
+  const underage = useVelio((state) => state.ageBand === "under_18");
   const sheet = useVelio((state) => state.sheet);
   const loginOpen = useVelio((state) => state.loginOpen);
   const checkoutOpen = useVelio((state) => state.checkoutOpen);
@@ -162,16 +152,15 @@ export function JobAlertHost() {
 
   const picked = useMemo(() => {
     if (!ready || !hasHelperAccount || !accountId) return null;
-    const youth = helperAge({ dob: helperDob, ageBand }) === "youth";
     const jobs = [
       ...directCandidates(chats, peers, accountId),
-      ...openCandidates(posted, youth, { dob: helperDob, ageBand }),
+      ...openCandidates(posted),
     ];
     return pickJobAlert(jobs, helper, pref, dismissed);
-  }, [ready, hasHelperAccount, accountId, chats, peers, posted, helper, pref, dismissed, helperDob, ageBand]);
+  }, [ready, hasHelperAccount, accountId, chats, peers, posted, helper, pref, dismissed]);
 
   const blockedOverlay = Boolean(sheet) || Boolean(loginOpen) || checkoutOpen;
-  const showPopup = Boolean(picked) && !settingsOpen && !blockedOverlay && hasHelperAccount;
+  const showPopup = !underage && Boolean(picked) && !settingsOpen && !blockedOverlay && hasHelperAccount;
 
   const answer = (accepted: boolean) => {
     if (!picked || !accountId) return;

@@ -345,19 +345,6 @@ export function HiringCompanyBadge({ label = "Företag", compact = false }: { la
   );
 }
 
-export function SelfEmployedBadge({ compact = false }: { compact?: boolean }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E5E7EB] bg-[#F8FAFC] font-medium text-[#334155]",
-        compact ? "px-2 py-0.5 text-[0.6875rem]" : "px-2.5 py-0.5 text-[0.75rem]",
-      )}
-    >
-      <span>Jag jobbar för mig själv</span>
-    </span>
-  );
-}
-
 export function ActiveMark({ label, recent = true }: { label: string | null; recent?: boolean }) {
   if (!label) return null;
   return (

@@ -32,7 +32,7 @@ export default function AboutPage() {
         <ul>
           <li><strong>Trygghet:</strong> identitetsverifiering, betyg efter varje uppdrag och betalning som hanteras av Stripe.</li>
           <li><strong>Integritet:</strong> hjälpare visas med ett ungefärligt område, inte med exakt adress, och vi delar bara de uppgifter som behövs för ett uppdrag.</li>
-          <li><strong>Ansvar för unga:</strong> hjälpare under 18 år behöver godkännande av vårdnadshavare och får bara ta lätta uppdrag.</li>
+          <li><strong>Ålder:</strong> alla som använder VELIO ska ha fyllt 18 år.</li>
         </ul>
 
         <h2>Tjänster</h2>

@@ -1,4 +1,5 @@
 "use client";
+import { ageBandOf } from "@/lib/velio/adult-only";
 
 import { friendlyFailure } from "@/lib/velio/error-dialog";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -53,10 +54,7 @@ async function postStripe<T>(path: string): Promise<T> {
   return data;
 }
 
-function ageBandOf(value: string | undefined) {
-  if (value === "adult" || value === "youth_16_17" || value === "minor_13_15" || value === "under_13") return value;
-  return null;
-}
+
 
 function sleep(ms: number, current: () => boolean) {
   return new Promise<void>((resolve) => {

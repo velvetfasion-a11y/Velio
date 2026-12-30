@@ -3,6 +3,7 @@ import { upsertAlert } from "./alerts.js";
 import { breakdownFromSek, workerPartOfRefundOre } from "./money.js";
 import { requireVerifiedIdentity } from "./public-identity.js";
 import { attachCustomerToReusableIntent, ensureCustomerAndSession } from "./customer.js";
+import { assertAdult } from "./adult-only.js";
 
 /**
  * Tilläggsbelopp: when a booked job grows, the assigned worker adds an extra amount
@@ -230,6 +231,7 @@ export async function transferPaidExtras(stripe, db, jobId, job, destinationHint
     if (!claimed) continue;
     const extraId = doc.id;
     try {
+      await assertAdult(db, claimed.workerId || job.workerId || job.assignedWorkerId);
       if (!destination) throw Object.assign(new Error("Utföraren saknar utbetalningskonto"), { reason: "missing_account" });
       const workOre = Number(claimed.workOre);
       if (!Number.isInteger(workOre) || workOre <= 0) throw Object.assign(new Error("Tillägget saknar belopp"), { reason: "missing_work_amount" });

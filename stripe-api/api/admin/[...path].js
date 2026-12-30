@@ -318,6 +318,8 @@ export default async function handler(req, res) {
 }
 
 async function refundPayment(db, actorUid, paymentIntentId, body) {
+  const { isSaldoPayment } = await import("../../lib/saldo-pay.js");
+  const saldo = isSaldoPayment(paymentIntentId);
   const reason = String(body.reason || "").trim().slice(0, 500);
   if (!reason) {
     const error = new Error("Skriv en anledning");
@@ -325,7 +327,14 @@ async function refundPayment(db, actorUid, paymentIntentId, body) {
     throw error;
   }
   const stripe = stripeClient();
-  const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
+  let intent;
+  if (saldo) {
+    const charge = await stripe.charges.retrieve(paymentIntentId);
+    if (charge.metadata?.type !== "saldo") throw Object.assign(new Error("Betalningen finns inte"), { status: 404 });
+    intent = { id: charge.id, amount: charge.amount, amount_received: charge.amount, metadata: charge.metadata, latest_charge: charge.id };
+  } else {
+    intent = await stripe.paymentIntents.retrieve(paymentIntentId);
+  }
   if (intent.metadata?.type === "tip") {
     // A tip is refunded on its own; the charge.refunded webhook reverses the helper's tip transfer. The job is untouched.
     const chargeId = typeof intent.latest_charge === "string" ? intent.latest_charge : intent.latest_charge?.id;
@@ -372,7 +381,12 @@ async function refundPayment(db, actorUid, paymentIntentId, body) {
       await stripe.transfers.createReversal(job.transferId, { amount: reverse, metadata: { jobId, reason: "refund" } });
     }
   }
-  const refund = await stripe.refunds.create({ payment_intent: paymentIntentId, amount });
+  const refund = saldo
+    ? await stripe.transfers.create(
+        { amount, currency: "sek", destination: String(intent.metadata && (await db.collection("saldoPayments").doc(intent.metadata.jobId).get()).data()?.accountId || ""),
+          metadata: { type: "saldo_refund", refundJobId: intent.metadata.jobId } },
+        { idempotencyKey: "saldo-refund:" + paymentIntentId + ":" + already + ":" + amount })
+    : await stripe.refunds.create({ payment_intent: paymentIntentId, amount });
   const refundedOre = already + amount;
   await ref.set(
     {
@@ -382,6 +396,16 @@ async function refundPayment(db, actorUid, paymentIntentId, body) {
     },
     { merge: true },
   );
+  if (saldo) {
+    const full = refundedOre >= captured;
+    await ref.set({
+      ...(full ? { payoutStatus: job.transferId ? "reversed" : "canceled" } : {}),
+      refundedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    if (job.offerId) await db.collection("offers").doc(job.offerId).set({
+      refundedOre, paymentStatus: full ? "refunded" : "partially_refunded", updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+  }
   await writeAudit(db, actorUid, "payment.refund", "payment", paymentIntentId, { jobId, amountOre: amount, refundId: refund.id });
   return { ok: true, refundId: refund.id, refundedOre };
 }

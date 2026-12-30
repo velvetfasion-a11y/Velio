@@ -73,14 +73,13 @@ export function OnboardSheet() {
   }, []);
   const [serviceIds, setServiceIds] = useState<ServiceId[]>(() => {
     const ids = [...initialServices];
-    if (savedOther && !ids.includes("annat") && ids.length < 3) ids.push("annat");
+    if (savedOther && !ids.includes("annat")) ids.push("annat");
     return ids;
   });
   const [otherTrade, setOtherTrade] = useState(savedOther);
   const otherOn = serviceIds.includes("annat");
   const [title, setTitle] = useState(savedTitle);
   const [desc, setDesc] = useState(savedDesc.startsWith("\n") ? savedDesc.trim() : savedDesc);
-  const [selfEmployed, setSelfEmployed] = useState<boolean>(Boolean(listing?.selfEmployed ?? saved?.selfEmployed));
   const [languages, setLanguages] = useState<string[]>(listing?.languages ?? saved?.languages ?? ["Svenska"]);
   const [level, setLevel] = useState(saved?.level || listing?.experience || "");
   const [certs, setCerts] = useState<string[]>(saved?.certs ?? listing?.qualifications ?? []);
@@ -127,10 +126,6 @@ export function OnboardSheet() {
   const toggleService = (id: ServiceId) => {
     setServiceIds((current) => {
       if (current.includes(id)) return current.filter((item) => item !== id);
-      if (current.length >= 3) {
-        showToast("Du kan välja högst tre yrken");
-        return current;
-      }
       return [...current, id];
     });
   };
@@ -219,7 +214,7 @@ export function OnboardSheet() {
       price: minimum,
       experience: level,
       photos,
-      offers: active.slice(0, 10).map(({ name, hours, price, priceType }) => ({
+      offers: active.map(({ name, hours, price, priceType }) => ({
         name,
         hours,
         price,
@@ -233,7 +228,6 @@ export function OnboardSheet() {
       orgNumber: orgDigits ? `${orgDigits.slice(0, 6)}-${orgDigits.slice(6)}` : undefined,
       companyForm: companyForm || undefined,
       fTax,
-      selfEmployed,
       languages,
     });
   };
@@ -279,8 +273,6 @@ export function OnboardSheet() {
           {step === 1 ? (
             <div className="mt-4 space-y-3">
               <ProfileExtrasFields
-                selfEmployed={selfEmployed}
-                onSelfEmployed={setSelfEmployed}
                 languages={languages}
                 onLanguages={setLanguages}
               />
@@ -307,7 +299,6 @@ export function OnboardSheet() {
               onAdding={setAdding}
               onDraft={setDraftOffer}
               onCreate={() => {
-                if (offers.length >= 10) return showToast("Du kan lägga till högst tio tjänster");
                 const price = Number(draftOffer.price);
                 if (draftOffer.name.trim().length < 2 || !Number.isFinite(price) || price <= 0) return showToast("Fyll i namn och pris");
                 setOffers([...offers, { id: crypto.randomUUID(), name: draftOffer.name.trim(), hours: draftOffer.hours.trim() || "Efter överenskommelse", price, on: true, priceType: "fixed" }]);
@@ -506,7 +497,7 @@ function StepInfo(props: {
     <div className="space-y-4">
       <div>
         <Label icon={Briefcase}>Dina yrken *</Label>
-        <p className="mb-2 text-[1rem] text-muted">Välj upp till tre.</p>
+        <p className="mb-2 text-[1rem] text-muted">Välj alla som passar.</p>
         <div className="flex flex-wrap gap-1.5">
           {services.map((service) => {
             const active = props.serviceIds.includes(service.id);
@@ -672,8 +663,6 @@ function StepServices(props: {
             <input value={props.draft.price} inputMode="numeric" onChange={(event) => props.onDraft({ ...props.draft, price: event.target.value })} placeholder="Pris i kr" className="w-full rounded-2xl border border-line px-3 py-2 text-[1rem] outline-none" />
             <button type="button" onClick={props.onCreate} className="rounded-full bg-brown px-4 py-2 text-[1rem] text-white">Spara tjänst</button>
           </div>
-        ) : props.offers.length >= 10 ? (
-          <p className="mt-3 text-[1rem] text-muted">Du har lagt till tio tjänster.</p>
         ) : (
           <button type="button" onClick={() => props.onAdding(true)} className="mt-3 w-full rounded-full border border-line py-3 text-[1rem] font-semibold">+ Lägg till tjänst</button>
         )}

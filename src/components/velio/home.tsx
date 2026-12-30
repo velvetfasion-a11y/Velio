@@ -44,7 +44,7 @@ import { jobPriceDetail, listingPriceUnit } from "@/lib/velio/price";
 import { AppHeader } from "@/components/velio/header";
 import { markThreadRead, unreadCount } from "@/components/velio/chat-chrome";
 import { cn } from "@/lib/cn";
-import { ActiveMark, BottomSheet, Btn, GOLD_CARD_CLASS, GoldBadge, HIRING_COMPANY_CARD_CLASS, HiringCompanyBadge, RatingOrNew, SelfEmployedBadge, SellerBadge, StepProgress, TrustNote } from "@/components/velio/ui";
+import { ActiveMark, BottomSheet, Btn, GOLD_CARD_CLASS, GoldBadge, HIRING_COMPANY_CARD_CLASS, HiringCompanyBadge, RatingOrNew, SellerBadge, StepProgress, TrustNote } from "@/components/velio/ui";
 import { activityLabel, compareProviderPriority, isDemotedByInactivity, isGoldActive, isHiringCompany, isVisibleInDiscovery } from "@/lib/velio/activity";
 import { HelperAvatar } from "@/components/velio/helper-avatar";
 import { asset } from "@/lib/velio/asset";
@@ -617,7 +617,6 @@ function ProviderCard({
             <span className="truncate text-[0.8125rem] text-[#6B7280]">{name}</span>
             {gold ? <GoldBadge compact /> : null}
             {company ? <HiringCompanyBadge compact /> : <SellerBadge sellerKind={sellerKind} />}
-            {provider.selfEmployed && !company ? <SelfEmployedBadge compact /> : null}
           </span>
           <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] font-medium text-[#374151]">
             <RatingOrNew rating={rating} reviews={reviews} />

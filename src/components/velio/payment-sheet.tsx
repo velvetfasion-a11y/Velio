@@ -7,6 +7,7 @@ import { loadStripe } from "@stripe/stripe-js/pure";
 import type { Appearance, StripeElementsOptions } from "@stripe/stripe-js";
 import { Check, ChevronRight, X } from "lucide-react";
 import { createPaymentIntent, payExtraCharge, payTip } from "@/lib/stripe/api";
+import { SaldoPayment } from "@/components/velio/saldo-payment";
 import {
   checkNativeApplePay,
   hasNativeStripePay,
@@ -31,7 +32,7 @@ import { useVelio } from "@/lib/velio/store";
 import { isHelperPayoutPendingMessage } from "@/lib/velio/payout-cta";
 import { PayoutSetupNotice } from "@/components/velio/payout-setup-notice";
 
-type Method = "apple" | "google" | "card" | "klarna";
+type Method = "apple" | "google" | "card" | "klarna" | "saldo";
 type Phase = "form" | "processing" | "failed" | "success";
 
 const appearance: Appearance = {
@@ -57,6 +58,7 @@ const methodLabel: Record<Method, string> = {
   google: "Google Pay",
   card: "Kort",
   klarna: "Klarna",
+  saldo: "VELIO Saldo",
 };
 
 export function PaymentSheet({
@@ -88,6 +90,7 @@ export function PaymentSheet({
   const [customerSessionClientSecret, setCustomerSessionClientSecret] = useState("");
   const [paymentIntentId, setPaymentIntentId] = useState("");
   const [chargedOre, setChargedOre] = useState(0);
+  const [checkoutRetry, setCheckoutRetry] = useState(0);
   const dragOrigin = useRef<number | null>(null);
   const checkout = useVelio((state) => state.checkout);
   const jobOffers = useVelio((state) => state.jobOffers);
@@ -134,7 +137,7 @@ export function PaymentSheet({
     return () => {
       cancelled = true;
     };
-  }, [open, live, order.offerId, order.jobId, order.extraChargeId, order.tipRequestId, order.priceSek]);
+  }, [open, live, order.offerId, order.jobId, order.extraChargeId, order.tipRequestId, order.priceSek, checkoutRetry]);
 
   useEffect(() => {
     if (!open) return;
@@ -336,6 +339,20 @@ export function PaymentSheet({
               </>
             )}
 
+            {live && !order.extraChargeId && !order.tipRequestId ? (
+              <SaldoPayment
+                key={order.offerId}
+                offerId={order.offerId}
+                ready={Boolean(clientSecret)}
+                onPaid={(id, amount) => {
+                  setPaymentIntentId(id);
+                  setChargedOre(amount);
+                  setMethod("saldo");
+                  succeed();
+                }}
+                onChanged={() => setCheckoutRetry((v) => v + 1)}
+              />
+            ) : null}
             {live ? (
               clientSecret ? (
                 <div className="mt-5">

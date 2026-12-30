@@ -1,4 +1,4 @@
-import type { YouthApprovalStatus } from "@/lib/velio/youth";
+import { ADULT_ONLY_MESSAGE, type AgeBand } from "@/lib/velio/adult-only";
 import { routeToast } from "@/lib/velio/error-dialog";
 import { bootAccountMode, readBootContext, shouldResumePlace } from "@/lib/velio/startup-nav";
 import { create } from "zustand";
@@ -98,6 +98,7 @@ export type AppNotification = {
   title: string;
   body: string;
   bookingId?: string;
+  jobId?: string;
   createdAt: string;
   read: boolean;
 };
@@ -120,7 +121,6 @@ export type Sheet =
   | "request"
   | "pay"
   | "rate"
-  | "youth"
   | null;
 
 export type ChatCard =
@@ -341,12 +341,15 @@ export type PostedJob = {
   payoutStatus?: string;
   /** The worker who took the job (jobs.workerId), when one has. Used by the "Utförda uppdrag" diagram. */
   workerId?: string;
+  assignedWorkerId?: string;
+  paymentStatus?: string;
   /** ms since epoch when the worker marked the job done. */
   workerCompletedAt?: number;
   /** ms since epoch when the job was completed. */
   completedAt?: number;
   /** ms since epoch of the last change. */
   updatedAt?: number;
+  lastActiveAt?: number;
 };
 
 export type PostedJobEdit = {
@@ -594,12 +597,10 @@ type VelioState = {
   myIdentity: PublicIdentity | null;
   identities: Record<string, PublicIdentity>;
   bookingParties: Record<string, BookingParties>;
-  /** Server-derived from BankID (users/{uid}.ageBand). Never set by the client. */
-  ageBand: "adult" | "youth_16_17" | "minor_13_15" | "under_13" | null;
-  /** Server-set birth date (users/{uid}.dob, ID check or self-declared). Never set by the client. */
-  helperDob: string | null;
-  /** Guardian approval for a 16-17-year-old helper (users/{uid}.youthApproval.status, server only). */
-  youthApproval: YouthApprovalStatus | null;
+  /** Server-derived from the ID check. Never set by the client. */
+  ageBand: AgeBand;
+  /** A newly created account must confirm that the person is at least 18. */
+  needsAdultConfirmation: boolean;
   /** Open BankID right after the person signs in. Never persisted. */
   bankIdAfterLogin: boolean;
   /** BankID sheet shown over a pending booking or post (see runWithBankId). Never persisted. */
@@ -668,7 +669,7 @@ type VelioState = {
     phone: string;
     accountMode?: "customer" | "business";
   }) => Promise<boolean>;
-  saveProfile: (profile?: Profile) => Promise<boolean>;
+  saveProfile: (profile?: Profile, changed?: "name" | "phone" | "email") => Promise<boolean>;
   refreshSync: () => Promise<void>;
   login: () => void;
   logout: () => void;
@@ -893,8 +894,7 @@ export const useVelio = create<VelioState>()(
       identities: {},
       bookingParties: {},
       ageBand: null,
-      helperDob: null,
-      youthApproval: null,
+      needsAdultConfirmation: false,
       bankIdAfterLogin: false,
       bankIdGate: false,
       kycPending: null,
@@ -1087,6 +1087,7 @@ export const useVelio = create<VelioState>()(
                   if (!user) {
                     stopCloudSession();
                     setProviders([]);
+                    set({ ageBand: null, needsAdultConfirmation: false });
                     const missedRedirect = takeRedirectMiss();
                     set({
                       loggedIn: false,
@@ -1130,7 +1131,7 @@ export const useVelio = create<VelioState>()(
                     authProvider: user.providerData[0]?.providerId ?? "password",
                     profile: {
                       name: name || get().profile.name,
-                      email: contactEmail(user.email) || get().profile.email,
+                      email: contactEmail(user.email) || user.providerData.map((p) => contactEmail(p.email)).find(Boolean) || get().profile.email,
                       phone: get().profile.phone,
                       avatar: get().profile.avatar,
                     },
@@ -1284,13 +1285,13 @@ export const useVelio = create<VelioState>()(
         }
         await get().loginWithAccountId(provider, accounts[0].id);
       },
-      saveProfile: async (nextProfile) => {
+      saveProfile: async (nextProfile, changed) => {
         const profile = nextProfile ?? get().profile;
         set({ profile: { ...profile, avatar: profile.avatar ?? get().profile.avatar } });
         if (isCloudActive()) {
           try {
             const { saveAccountProfile } = await import("@/lib/firebase/cloud");
-            await saveAccountProfile({ name: profile.name, email: profile.email, phone: profile.phone });
+            await saveAccountProfile({ name: profile.name, email: profile.email, phone: profile.phone, changed });
           } catch (error) {
             const { cloudErrorSv } = await import("@/lib/firebase/cloud");
             get().showToast(cloudErrorSv(error));
@@ -1401,8 +1402,7 @@ export const useVelio = create<VelioState>()(
           accountMode: "customer",
           idVerified: false,
           ageBand: null,
-          helperDob: null,
-          youthApproval: null,
+          needsAdultConfirmation: false,
           idMethod: null,
         });
       },
@@ -1469,8 +1469,7 @@ export const useVelio = create<VelioState>()(
           accountMode: "customer",
           idVerified: false,
           ageBand: null,
-          helperDob: null,
-          youthApproval: null,
+          needsAdultConfirmation: false,
           idMethod: null,
           profile: { name: "", phone: "", email: "" },
           favorites: [],
@@ -1557,6 +1556,12 @@ export const useVelio = create<VelioState>()(
         set({ appNotifications: [note, ...get().appNotifications] });
       },
       markNotificationRead: (id) => {
+        const owner = get().accountId;
+        if (owner && (id.startsWith("job-reminder-") || id.startsWith("mission-stale-"))) {
+          void Promise.all([import("@/lib/firebase/client"), import("firebase/firestore")])
+            .then(([{ firebaseDb }, { doc, updateDoc }]) => updateDoc(doc(firebaseDb(), "users", owner, "notifications", id), { read: true }))
+            .catch(() => undefined);
+        }
         set({
           appNotifications: get().appNotifications.map((item) => (item.id === id ? { ...item, read: true } : item)),
         });
@@ -2020,15 +2025,8 @@ export const useVelio = create<VelioState>()(
                 get().showToast("Skriv ditt pris i kronor först");
                 return false;
               }
-              // Youth helpers (16-17): guardian approval, light daytime tasks, max 8 h. The rules and checkout enforce it too.
-              const { helperOfferBlock, CONSENT_NEEDED_MESSAGE } = await import("@/lib/velio/youth");
-              const youthBlock = helperOfferBlock(
-                { dob: get().helperDob, ageBand: get().ageBand, youthApproval: get().youthApproval },
-                { serviceId: job.serviceId, subcategoryId: job.subcategoryId, when: job.when, estHours: job.estHours },
-              );
-              if (youthBlock) {
-                get().showToast(youthBlock);
-                if (youthBlock === CONSENT_NEEDED_MESSAGE) set({ sheet: "youth" });
+              if (get().ageBand === "under_18") {
+                get().showToast(ADULT_ONLY_MESSAGE);
                 return false;
               }
               // Someone else may have got the job while this one was on screen: stop before anything is sent.
@@ -2381,20 +2379,10 @@ export const useVelio = create<VelioState>()(
         // The public badge itself is written server-side (businesses/{uid}.idVerified) after BankID or Stripe Identity.
         const verified = hasLiveIdentity(get().idVerified, get().idMethod);
         return (async () => {
-          // Youth helpers: under 16 never; 16-17 save the profile hidden until a guardian approves (firestore.rules agree).
-          const { helperAge, TOO_YOUNG_MESSAGE } = await import("@/lib/velio/youth");
-          const age = helperAge({ dob: get().helperDob, ageBand: get().ageBand });
-          if (verified && age === "too_young") {
-            get().showToast(TOO_YOUNG_MESSAGE);
+          if (get().ageBand === "under_18") {
+            get().showToast(ADULT_ONLY_MESSAGE);
             return false;
           }
-          if (verified && age === "unknown") {
-            // The ID check gave no birth date (e.g. a foreign passport): ask for it once before publishing.
-            set({ sheet: "youth" });
-            get().showToast("Ange ditt födelsedatum först.");
-            return false;
-          }
-          const heldForGuardian = verified && age === "youth" && get().youthApproval !== "approved";
           try {
             const { describeWorker, publishWorkerProfile } = await import("@/lib/firebase/cloud");
             const serviceIds = listing.serviceIds ?? (listing.serviceId ? [listing.serviceId] : []);
@@ -2427,9 +2415,8 @@ export const useVelio = create<VelioState>()(
               radiusKm: listing.radiusKm,
               profileVisibility: listing.profileVisibility === "private" ? "private" : "public",
               languages: listing.languages,
-              selfEmployed: listing.selfEmployed === true,
               hiringCompany: listing.hiringCompany === true || listing.sellerKind === "company",
-              published: !heldForGuardian,
+              published: true,
             });
             if (verified) {
               const { syncBankIdBadge } = await import("@/lib/velio/bankid-gate");
@@ -2481,15 +2468,13 @@ export const useVelio = create<VelioState>()(
               accountMode: "business",
               idVerified: verified,
               idMethod: verified ? get().idMethod : "demo",
-              sheet: heldForGuardian ? "youth" : "provider",
+              sheet: "provider",
               screen: "business",
               providerId: id,
               wallet: emptyWallet(),
             });
             get().showToast(
-              heldForGuardian
-                ? "Profilen är sparad. Den syns när din vårdnadshavare har godkänt."
-                : verified
+              verified
                   ? liveIdentityPublishToast(get().idMethod)
                   : "Profilen är publicerad.",
             );

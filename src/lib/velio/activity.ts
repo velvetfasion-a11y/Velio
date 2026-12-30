@@ -1,5 +1,9 @@
 import { isDiscoverable, type Provider } from "./data";
 
+/** Days without activity before the customer is asked about an open mission. Keep in sync with stripe-api/lib/mission-activity.js. */
+export const MISSION_STALE_DAYS = 14;
+/** Days after that notice before the mission is quietly archived. */
+export const MISSION_GRACE_DAYS = 3;
 /** Days without activity before a helper is excluded from Slumpa and ranked lower. */
 export const INACTIVE_DEMOTE_DAYS = 30;
 /** Days without activity before a helper is hidden from search and lists until they open the app again. */

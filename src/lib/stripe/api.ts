@@ -43,6 +43,16 @@ export function createPaymentIntent(offerId: string) {
   });
 }
 
+export function getSaldoQuote(offerId: string) {
+  return post<import("@/components/velio/saldo-payment").SaldoQuote>("/api/create-payment-intent", { action: "saldo_quote", offerId });
+}
+
+export function payWithSaldo(offerId: string, expectedOre: number) {
+  return post<{ paid: boolean; paymentIntentId: string; amount: number; currency: string }>("/api/create-payment-intent", {
+    action: "saldo_pay", offerId, expectedOre, consent: true,
+  });
+}
+
 /** Customer approves a Tilläggsbelopp: returns the PaymentIntent for it (same endpoint, action "extra_pay"). */
 export function payExtraCharge(jobId: string, extraId: string) {
   return post<PaymentIntentResponse>("/api/create-payment-intent", {

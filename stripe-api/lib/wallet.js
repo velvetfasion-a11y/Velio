@@ -12,6 +12,8 @@ import { FieldValue } from "firebase-admin/firestore";
 import { refreshConnectStatus } from "./connect-account.js";
 import { upsertAlert } from "./alerts.js";
 import { releaseDuePayoutsForWorker, creditedPendingForWorker, WITHDRAW_LOCK_MESSAGE } from "./payouts.js";
+import { assertAdult } from "./adult-only.js";
+import { randomUUID } from "node:crypto";
 
 // Direkt fee: 15 kr + 1,5 % of the withdrawal, rounded-up to whole kr. Covers Stripe's cost for an
 // instant payout to a connected account (0,25 % + 5 kr per payout + 1 % Instant Payouts = 1,25 % + 5 kr).
@@ -155,7 +157,23 @@ export async function manageLink({ db, stripe, uid }) {
   return { url: link.url };
 }
 
-export async function createWithdrawal({ db, stripe, uid, amountSek, method, requestId, now = Date.now() }) {
+export async function createWithdrawal(args) {
+  const { db, uid } = args;
+  // Same lock as paying with Saldo, so one balance cannot be spent twice.
+  const { saldoPayEnabled, acquireWalletLock, releaseWalletLock } = await import("./saldo-pay.js");
+  const lock = await db.collection("walletLocks").doc(uid).get();
+  if (!saldoPayEnabled() && !(lock.exists && lock.data().token)) return createWithdrawalUnlocked(args);
+  const token = "withdraw:" + randomUUID();
+  await acquireWalletLock(db, uid, token, "withdrawal");
+  try {
+    return await createWithdrawalUnlocked(args);
+  } finally {
+    await releaseWalletLock(db, uid, token);
+  }
+}
+
+async function createWithdrawalUnlocked({ db, stripe, uid, amountSek, method, requestId, now = Date.now() }) {
+  await assertAdult(db, uid);
   const plan = planWithdrawal({ amountSek, method });
   const key = String(requestId || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 60);
   if (!key) throw httpError("requestId saknas");

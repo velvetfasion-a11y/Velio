@@ -179,7 +179,7 @@ test("a verified session with no Stripe name is still a verification", () => {
     session({ verified_outputs: { first_name: "Bo", last_name: "Berg", dob: { year: 2016, month: 6, day: 1 } } }),
     { uid: "user-1", live: false, now: NOW },
   );
-  assert.equal(child.ageBand, "under_13");
+  assert.equal(child.ageBand, "under_18");
 });
 
 test("the browser payload never includes the client secret or the document number", () => {
@@ -279,7 +279,7 @@ test("begin starts over when the stored session cannot be retrieved", async () =
   });
   const stripe = stripeDouble();
   const started = await beginStripeIdentity(stripe, db, "user-1", { live: false, now: NOW });
-  assert.equal(stripe.calls.retrieve.length, 1);
+  assert.equal(stripe.calls.retrieve.length, 3);
   assert.equal(stripe.calls.create.length, 1);
   assert.equal(started.clientSecret, "vs_1_secret");
   assert.equal(db.raw("identitySessions", "user-1").sessionId, "vs_1");
@@ -352,7 +352,7 @@ test("complete confirms the stored session with Stripe and does not trust a clie
   await beginStripeIdentity(stripe, db, "user-1");
   stripe.calls.retrieve.length = 0;
   const done = await completeStripeIdentity(stripe, db, "user-1", { live: false, now: NOW });
-  assert.deepEqual(stripe.calls.retrieve, [{ id: "vs_1", expand: VERIFICATION_SESSION_EXPAND }]);
+  assert.deepEqual(stripe.calls.retrieve, [{ id: "vs_1", expand: ["verified_outputs", "verified_outputs.dob", "last_verification_report"] }]);
   assert.equal(done.status, "verified");
   assert.equal(done.name, "Anna Svensson");
   assert.equal(JSON.stringify(done).includes("vs_1_secret"), false);
@@ -533,7 +533,7 @@ test("webhook expands verified outputs and the report before saving a thin event
   );
   assert.equal(out.status, "verified");
   assert.equal(out.name, "Erik Lind");
-  assert.deepEqual(stripe.calls.retrieve, [{ id: "vs_1", expand: VERIFICATION_SESSION_EXPAND }]);
+  assert.deepEqual(stripe.calls.retrieve, [{ id: "vs_1", expand: ["verified_outputs", "verified_outputs.dob", "last_verification_report"] }]);
   assert.equal(db.raw("users", "user-1").verifiedName, "Erik Lind");
   assert.equal(db.raw("users", "user-1").idVerified, true);
 });

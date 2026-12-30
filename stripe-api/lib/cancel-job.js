@@ -30,6 +30,9 @@ export async function cancelJobForUser(db, uid, jobId, reason, options = {}) {
   if (CAPTURED.has(job.paymentStatus)) fail(409, "Betalningen är redan genomförd");
 
   let released = false;
+  if (job.paymentMethod === "saldo") {
+    fail(409, job.paymentStatus === "succeeded" ? "Betalningen är redan genomförd" : "Betalningen med Saldo behandlas");
+  }
   if (job.paymentIntentId) {
     const stripe = stripeClient();
     const intent = await stripe.paymentIntents.retrieve(job.paymentIntentId);
@@ -41,7 +44,9 @@ export async function cancelJobForUser(db, uid, jobId, reason, options = {}) {
   }
 
   const note = String(reason || "").trim().slice(0, 500);
-  const reopen = isCustomer && keepOpen;
+  // A helper withdrawing from a booking puts the mission back into open listings.
+  // If the customer cancels, the customer's keep-or-delete choice decides.
+  const reopen = isCustomer ? keepOpen : Boolean(isWorker && (job.status === "assigned" || job.workerId || anyAccepted));
   const other = isCustomer
     ? job.workerId || anyAccepted?.data()?.ownerId || offersSnap.docs.find((doc) => doc.data().status === "pending")?.data()?.ownerId
     : job.ownerId;
@@ -53,12 +58,17 @@ export async function cancelJobForUser(db, uid, jobId, reason, options = {}) {
       {
         status: "open",
         workerId: FieldValue.delete(),
+        assignedWorkerId: FieldValue.delete(),
         offerId: FieldValue.delete(),
+        paymentStatus: "canceled",
+        reopenedAt: FieldValue.serverTimestamp(),
+        noticeSentAt: FieldValue.delete(),
+        renotifiedAt: FieldValue.delete(),
+        renotifyCount: FieldValue.delete(),
         cancelledBy: FieldValue.delete(),
         cancelReason: FieldValue.delete(),
         cancelledAt: FieldValue.delete(),
         updatedAt: FieldValue.serverTimestamp(),
-        ...(released ? { paymentStatus: "canceled" } : {}),
       },
       { merge: true },
     );
@@ -97,7 +107,7 @@ export async function cancelJobForUser(db, uid, jobId, reason, options = {}) {
     await chatRef.collection("messages").add({
       senderId: uid,
       type: "cancelled",
-      text: reopen ? "Kunden har avbokat bokningen och lagt upp uppdraget igen." : "Uppdraget är avbokat.",
+      text: reopen ? (isCustomer ? "Kunden har avbokat bokningen och lagt upp uppdraget igen." : "Utföraren har avbokat bokningen. Uppdraget är öppet igen.") : "Uppdraget är avbokat.",
       jobId,
       createdAt: FieldValue.serverTimestamp(),
     });

@@ -34,7 +34,7 @@ export function fakeDb(seed = {}) {
     async get() {
       const docs = [];
       for (const [id, value] of coll(col)) {
-        if (filters.every(([f, , v]) => value[f] === v)) {
+        if (filters.every(([f, op, v]) => op === "array-contains" ? Array.isArray(value[f]) && value[f].includes(v) : value[f] === v)) {
           const ref = docRef(col, id);
           docs.push({ id, exists: true, ref, data: () => ({ ...value }) });
         }

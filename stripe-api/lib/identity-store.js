@@ -76,6 +76,8 @@ export async function saveVerifiedIdentity(uid, claims) {
         idStatus: "verified",
         ...(name ? { verifiedName: name, verifiedNameSource: "document" } : {}),
         ageBand,
+        adultVerified: ageBand === "adult",
+        dob: FieldValue.delete(),
         idVerifiedAt: FieldValue.serverTimestamp(),
         nationalId: FieldValue.delete(),
         personnummerHash: FieldValue.delete(),

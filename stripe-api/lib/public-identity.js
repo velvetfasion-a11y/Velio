@@ -1,6 +1,7 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { isLegalEntityOrgNumber } from "./company-form.js";
 import { formatPublicName } from "./person-name.js";
+import { assertAdult } from "./adult-only.js";
 
 /**
  * The one place that decides what other people may see of an account.
@@ -270,6 +271,7 @@ export async function requireVerifiedIdentity(db, uid) {
     error.code = "identity_required";
     throw error;
   }
+  await assertAdult(db, uid);
 }
 
 /** Written when a booking is paid: both sides may now see each other's full name. Readable by the two parties only. */

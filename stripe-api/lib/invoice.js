@@ -98,6 +98,7 @@ export function buildInvoice({ intent, job, buyer, workerUser, business, buyerFu
 }
 
 export async function paymentMethodLabel(stripe, intent) {
+  if (intent?.metadata?.type === "saldo") return "VELIO Saldo";
   const chargeId = typeof intent.latest_charge === "string" ? intent.latest_charge : "";
   if (!stripe || !chargeId) return "Kort";
   try {

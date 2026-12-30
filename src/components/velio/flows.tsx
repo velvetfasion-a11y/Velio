@@ -3,10 +3,11 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { DEMO_TIP_PICKERS } from "@/lib/velio/flags";
 import { FileText, Star, Bell, Heart, BadgeCheck, Shield, Calendar, MessageCircle, Clock, ChevronDown, ChevronRight, MapPin, Camera, Wrench, Navigation, ClipboardCheck, Car, Check, Coins, CreditCard, Send, Briefcase, Pencil, Ban, ClipboardList, Headphones, X, ShieldCheck, Receipt, UserX, type LucideIcon } from "lucide-react";
 import { formatPublicName, shownName } from "@/lib/velio/person-name";
-import { ActiveMark, GoldBadge, HiringCompanyBadge, SelfEmployedBadge } from "@/components/velio/ui";
+import { ActiveMark, GoldBadge, HiringCompanyBadge } from "@/components/velio/ui";
 import { activityLabel, isDemotedByInactivity, isGoldActive, isHiringCompany } from "@/lib/velio/activity";
 import { HelperAvatar, SilhouetteAvatar, useCanShowHelperPhoto } from "@/components/velio/helper-avatar";
-import { kr, providerById, providerDescription, providerTradeNames, ratingLabel, serviceById, sortLabels, whenOptions, type SortKey } from "@/lib/velio/data";
+import { isCompanyHelper } from "@/lib/velio/helper-avatar-privacy";
+import { kr, publicServiceArea, radiusFromText, providerById, type Provider, providerDescription, providerTradeNames, ratingLabel, serviceById, sortLabels, whenOptions, type SortKey } from "@/lib/velio/data";
 import { ownBusiness, useVelio, bookingStatusLabel, type Booking, type ChatCard, type ChatMsg, type PostedJob } from "@/lib/velio/store";
 import { priceOrQuote, normalizeJobPrice, jobPriceCard, formatListingFromPrice, formatPriceWithUnit, formatServiceOfferPrice } from "@/lib/velio/price";
 import { displayMessage } from "@/lib/velio/chat-codec";
@@ -425,8 +426,8 @@ async function cancelThread(peerId: string, reason: string, keepOpen = false) {
   if (jobId && isCloudActive()) {
     try {
       const { cancelCloudJob } = await import("@/lib/stripe/api");
-      await cancelCloudJob(jobId, reason, keepOpen);
-      useVelio.getState().showToast(keepOpen ? "Bokningen avbokad — uppdraget ligger kvar på sidan." : "Uppdraget är borttaget.");
+      const cancelled = await cancelCloudJob(jobId, reason, keepOpen);
+      useVelio.getState().showToast(keepOpen || cancelled?.reopened ? "Bokningen avbokad — uppdraget ligger kvar på sidan." : "Uppdraget är borttaget.");
       return;
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
@@ -468,7 +469,7 @@ const tagIcon: Record<string, LucideIcon> = {
   Installation: Wrench,
 };
 
-export function ProviderSheet() {
+export function ProviderSheet({ preview }: { preview?: Provider } = {}) {
   const providerId = useVelio((state) => state.providerId);
   const closeSheet = useVelio((state) => state.closeSheet);
   const openChat = useVelio((state) => state.openChat);
@@ -479,25 +480,29 @@ export function ProviderSheet() {
   const setAccountMode = useVelio((state) => state.setAccountMode);
   const favorites = useVelio((state) => state.favorites);
   const toggleFavorite = useVelio((state) => state.toggleFavorite);
-  const provider = providerById(providerId);
+  const [showAllServices, setShowAllServices] = useState(false);
+  const provider = preview ?? providerById(providerId);
   const saved = provider ? favorites.includes(provider.id) : false;
   if (!provider) return null;
   const own = ownBusiness({ accountId, directory, loggedIn });
-  const mine = own?.id === provider.id;
+  const mine = !preview && own?.id === provider.id;
   const service = serviceById(provider.serviceId);
   const available = provider.etaMin > 0 && provider.etaMin <= 20;
   const tags = provider.tags ?? [];
 
   return (
-    <div className="sheet-in absolute inset-0 z-30 flex flex-col bg-cream">
-      <div className="shrink-0 bg-cream">
-        <AppHeader onBack={closeSheet} />
-      </div>
+    <div className={preview ? cn("relative flex flex-col overflow-hidden rounded-[1.4rem] border border-line bg-cream", isGoldActive(provider) && "ring-2 ring-[#C7A450]") : "sheet-in absolute inset-0 z-30 flex flex-col bg-cream"}>
+      {!preview ? (
+        <div className="shrink-0 bg-cream">
+          <AppHeader onBack={closeSheet} />
+        </div>
+      ) : null}
 
-      <div className="min-h-0 flex-1 overflow-y-auto pb-28">
-        <div className="relative">
-          <ProviderHero provider={provider} />
+      <div className={preview ? "" : "min-h-0 flex-1 overflow-y-auto pb-28"}>
+        <div className={cn("relative", isGoldActive(provider) && "border-b-2 border-[#C7A450]")}>
+          <ProviderHero provider={provider} preview={Boolean(preview)} />
           <button
+            disabled={Boolean(preview)}
             type="button"
             aria-label={saved ? `Ta bort ${provider.name}` : `Spara ${provider.name}`}
             onClick={() => toggleFavorite(provider.id)}
@@ -507,43 +512,43 @@ export function ProviderSheet() {
           </button>
         </div>
 
-        <div className="px-5 pt-4">
-        <div className="flex items-start justify-between gap-3">
+        <div className="px-5 pt-5 pb-5">
+        <div className="flex flex-col gap-3">
           <div className="min-w-0">
             <h2 className="ios-title flex items-center gap-2 text-[1.85rem]">
-              {provider.name}
+              <span className="min-w-0 break-words">{provider.name}</span>
               {provider.demo ? null : (
                 <BadgeCheck className="size-6 shrink-0 fill-gold text-paper" aria-label="Verifierad profil" />
               )}
             </h2>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
               {isGoldActive(provider) ? <GoldBadge /> : null}
               {isHiringCompany(provider) ? <HiringCompanyBadge label="Företag" /> : <SellerBadge sellerKind={provider.sellerKind} />}
-              {provider.selfEmployed && !isHiringCompany(provider) ? <SelfEmployedBadge /> : null}
             </div>
-            {activityLabel(provider.lastActiveAt) ? (
-              <div className="mt-1.5">
-                <ActiveMark label={activityLabel(provider.lastActiveAt)} recent={!isDemotedByInactivity(provider)} />
-              </div>
-            ) : null}
-            {provider.title || provider.experience ? (
-              <p className="mt-2 text-[1rem] font-medium">
-                {[provider.title, provider.experience].filter(Boolean).join(" · ")}
+            {(provider.title && provider.title !== "Privatperson") || provider.experience ? (
+              <p className="mt-3 text-[1rem] font-medium">
+                {[provider.title === "Privatperson" ? "" : provider.title, provider.experience].filter(Boolean).join(" · ")}
               </p>
             ) : null}
-            <p className="mt-1 text-[1rem] text-muted">
-              {providerTradeNames(provider).join(" · ") || service?.name}
-              {provider.place || provider.area ? ` · ${provider.place ?? provider.area}` : ""}
-            </p>
+            {provider.place || provider.area ? (
+              <p className="mt-1.5 flex items-center gap-1.5 text-[1rem] text-muted">
+                <MapPin className="size-4 shrink-0" aria-hidden />
+                {publicServiceArea(provider.place || provider.area, provider.radiusKm ?? radiusFromText(provider.place || provider.area))}
+              </p>
+            ) : null}
           </div>
-          <div className="flex shrink-0 items-start gap-3">
-            <span className="mt-1 h-10 w-px bg-line" />
-            <div className="text-right">
-              <div className="text-lg font-semibold">{formatListingFromPrice(provider.price, provider.offers)}</div>
-              <p className="text-[0.8125rem] text-muted">Minsta summa</p>
-              <div className="mt-1 flex items-center justify-end gap-1.5 text-[1rem] font-medium text-ok">
+          <div className="flex items-center justify-between gap-3 border-y border-line py-3">
+            <div>
+              <span className="block text-[0.8125rem] text-muted">Från</span>
+              <span className="block text-[1.25rem] font-semibold text-ink">{formatPriceWithUnit(provider.price, provider.offers)}</span>
+            </div>
+            <div className="flex flex-col items-end gap-1 text-[0.875rem]">
+              {activityLabel(provider.lastActiveAt) ? (
+                <ActiveMark label={activityLabel(provider.lastActiveAt)} recent={!isDemotedByInactivity(provider)} />
+              ) : null}
+              <div className="flex items-center justify-end gap-1.5 font-medium text-ok">
                 <span className="size-2 rounded-full bg-ok" />
-                {provider.etaMin <= 0 ? "Tid i chatten" : available ? "Tillgänglig nu" : `Om ${provider.etaMin} min`}
+                {provider.etaMin <= 0 ? "Tid i chatten" : available ? "Tillgänglig nu" : "Om " + provider.etaMin + " min"}
               </div>
             </div>
           </div>
@@ -567,7 +572,7 @@ export function ProviderSheet() {
           )}
         </div>
 
-        <div className="mt-4 border-t border-line pt-4">
+        <div className="mt-5 border-t border-line pt-5">
           <h3 className="text-lg font-semibold">Om</h3>
           {providerDescription(provider) ? (
             <p className="mt-1 text-left text-[1rem] leading-relaxed whitespace-pre-line">{providerDescription(provider)}</p>
@@ -595,31 +600,56 @@ export function ProviderSheet() {
           ) : null}
         </div>
 
-        {provider.offers?.length ? (
-          <div className="mt-4 border-t border-line pt-4">
-            <h3 className="text-lg font-semibold">Boka en tjänst</h3>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              {provider.offers.slice(0, 8).map((offer) => (
-                <button
-                  key={`${offer.name}-${offer.price}`}
-                  type="button"
-                  onClick={() => {
-                    useVelio.getState().setBookOffer({ name: offer.name, price: offer.price, priceType: offer.priceType });
-                  }}
-                  className="rounded-2xl border border-line bg-paper px-3 py-3 text-left"
-                >
-                  <span className="block font-semibold leading-tight">{offer.name}</span>
-                  <span className="mt-1 block text-[1rem] text-muted">{formatServiceOfferPrice(offer.price, offer.priceType)}</span>
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => useVelio.getState().setBookOffer(null)}
-              className="mt-2 h-11 w-full rounded-full border border-line text-[1rem] font-semibold"
-            >
-              Beskriv ditt jobb
-            </button>
+        {(provider.offers?.length || providerTradeNames(provider).length) ? (
+          <div className="mt-5 border-t border-line pt-5">
+            <h3 className="text-lg font-semibold">Tjänster</h3>
+            {provider.offers?.length ? (
+              <>
+                <div className="mt-3 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-paper">
+                  {(showAllServices ? provider.offers : provider.offers.slice(0, 5)).map((offer, index) => {
+                    const row = (
+                      <>
+                        <span className="min-w-0 font-medium leading-snug">{offer.name}</span>
+                        <span className="shrink-0 text-right text-[0.9375rem] text-ink">{formatServiceOfferPrice(offer.price, offer.priceType)}</span>
+                      </>
+                    );
+                    return preview ? (
+                      <div key={offer.name + "-" + index} className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left">{row}</div>
+                    ) : (
+                      <button
+                        key={offer.name + "-" + index}
+                        type="button"
+                        onClick={() => useVelio.getState().setBookOffer({ name: offer.name, price: offer.price, priceType: offer.priceType })}
+                        className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left"
+                      >
+                        {row}
+                      </button>
+                    );
+                  })}
+                </div>
+                {provider.offers.length > 5 ? (
+                  <button type="button" aria-expanded={showAllServices} onClick={() => setShowAllServices((v) => !v)} className="mt-2 min-h-11 w-full text-[1rem] font-semibold text-ink underline">
+                    {showAllServices ? "Visa färre" : "Visa alla (" + provider.offers.length + ")"}
+                  </button>
+                ) : null}
+                {!preview ? (
+                  <button
+                    type="button"
+                    onClick={() => useVelio.getState().setBookOffer(null)}
+                    className="mt-2 h-11 w-full rounded-full border border-line text-[1rem] font-semibold"
+                  >
+                    Beskriv ditt jobb
+                  </button>
+                ) : (
+                  <div aria-disabled="true" className="mt-2 grid h-11 w-full place-items-center rounded-full border border-line text-[1rem] font-semibold">
+                    Beskriv ditt jobb
+                  </div>
+                )}
+              </>
+            ) : null}
+            {providerTradeNames(provider).length ? (
+              <p className="mt-3 text-[0.9375rem] leading-relaxed text-muted">{providerTradeNames(provider).join(" · ") || service?.name}</p>
+            ) : null}
             {provider.qualifications?.length ? (
               <div className="mt-3 flex flex-wrap gap-2">
                 {provider.qualifications.map((item) => (
@@ -671,8 +701,16 @@ export function ProviderSheet() {
         />
         </div>
       </div>
-      <div className="absolute inset-x-0 bottom-0 z-10 border-t border-line bg-cream/90 px-4 py-3 backdrop-blur-xl">
-        {mine ? (
+      <div className={preview ? "border-t border-line bg-cream/90 px-4 py-3" : "absolute inset-x-0 bottom-0 z-10 border-t border-line bg-cream/90 px-4 py-3 backdrop-blur-xl"}>
+        {preview ? (
+          <div aria-disabled="true" className="flex gap-2">
+            <div className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full border border-line bg-paper text-[1rem] font-semibold">
+              <MessageCircle className="size-5" />
+              Meddelande
+            </div>
+            <div className="grid h-12 flex-[1.4] place-items-center rounded-full bg-brown text-[1.0625rem] font-semibold text-paper">Boka</div>
+          </div>
+        ) : mine ? (
           <button
             type="button"
             onClick={() => {
@@ -3549,8 +3587,9 @@ export function BankIdGateSheet() {
 }
 
 
-function ProviderHero({ provider }: { provider: NonNullable<ReturnType<typeof providerById>> }) {
-  const showPhoto = useCanShowHelperPhoto(provider);
+function ProviderHero({ provider, preview = false }: { provider: NonNullable<ReturnType<typeof providerById>>; preview?: boolean }) {
+  const canShow = useCanShowHelperPhoto(provider);
+  const showPhoto = preview ? isCompanyHelper(provider) : canShow;
   if (showPhoto && provider.photo) {
     return <img src={provider.photo} alt="" className="h-56 w-full object-cover object-[center_20%]" />;
   }

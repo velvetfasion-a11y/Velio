@@ -41,7 +41,7 @@ test("terms and privacy cover payments, ID check, push, processors, transfers, I
   const terms = read("app/terms/page.tsx");
   const privacy = read("app/privacy/page.tsx");
   assert.match(terms, /stripe\.com\/se\/legal\/connect-account/);
-  assert.match(terms, /minst 16 år/);
+  assert.match(terms, /18 år/);
   assert.match(terms, /SUPPORT_EMAIL/);
   assert.match(privacy, /Stripe Identity/);
   assert.match(privacy, /personuppgiftsbiträde/);
@@ -51,7 +51,7 @@ test("terms and privacy cover payments, ID check, push, processors, transfers, I
   assert.match(privacy, /standardavtalsklausuler \(SCC\)/);
   assert.match(privacy, /Data Privacy Framework/);
   assert.match(privacy, /Integritetsskyddsmyndigheten \(IMY\)/);
-  assert.match(privacy, /minst 16 år/);
+  assert.match(privacy, /18 år/);
   assert.match(privacy, /companyLine\(\)/);
   assert.match(privacy, /LEGAL_UPDATED/);
 });

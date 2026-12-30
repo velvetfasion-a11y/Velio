@@ -17,6 +17,7 @@ const NOT_READY = "ID-kontroll aktiveras när Stripe-nyckeln är inlagd.";
 
 /** Secret-key fields. verified_outputs holds the name; the report is the fallback when it is redacted. */
 export const VERIFICATION_SESSION_EXPAND = ["verified_outputs", "last_verification_report"];
+const SENSITIVE_DOB_EXPAND = ["verified_outputs", "verified_outputs.dob", "last_verification_report"];
 
 const REASONS = {
   consent_declined: "Du avbröt ID-kontrollen.",
@@ -110,6 +111,130 @@ function readDob(dob) {
 
 function dobFromSession(session) {
   return readDob(session?.verified_outputs?.dob) || readDob(reportDocument(session)?.dob);
+}
+
+/** Read sensitive identity results with the restricted key when one is configured. */
+async function identityReadClient(stripe) {
+  const key = String(process.env.STRIPE_IDENTITY_RESTRICTED_KEY || "").trim();
+  if (!key) return stripe;
+  try {
+    const { stripeIsLive } = await import("./stripe.js");
+    const live = stripeIsLive();
+    if ((live && !key.startsWith("rk_live_")) || (!live && !key.startsWith("rk_test_"))) return stripe;
+    const { default: Stripe } = await import("stripe");
+    return new Stripe(key, { apiVersion: "2024-12-18.acacia" });
+  } catch {
+    return stripe;
+  }
+}
+
+/** Retrieve verified results, falling back only to the restricted-permission-free representation. */
+export async function retrieveIdentitySession(stripe, sessionId, { attempts = 3, delayMs = 250 } = {}) {
+  const client = await identityReadClient(stripe);
+  let session = null;
+  let lastError = null;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      try {
+        session = await client.identity.verificationSessions.retrieve(sessionId, { expand: SENSITIVE_DOB_EXPAND });
+      } catch (error) {
+        const status = Number(error?.statusCode || error?.status || error?.raw?.statusCode || 0);
+        // Stripe only exposes date of birth to restricted keys with Identity sensitive-data access.
+        if (status === 403 || status === 400) {
+          session = await stripe.identity.verificationSessions.retrieve(sessionId, { expand: VERIFICATION_SESSION_EXPAND });
+        } else {
+          throw error;
+        }
+      }
+      if (session?.status !== "verified" || sessionBirth(session)) return session;
+
+      let report = session.last_verification_report;
+      const reportClient = client.identity?.verificationReports ? client : stripe;
+      if (typeof report === "string" && reportClient.identity?.verificationReports?.retrieve) {
+        try {
+          report = await reportClient.identity.verificationReports.retrieve(report);
+          session = { ...session, last_verification_report: report };
+        } catch {
+          /* The next retrieval attempt may succeed. */
+        }
+      }
+      if (sessionBirth(session)) return session;
+    } catch (error) {
+      lastError = error;
+      if (session && String(error?.statusCode || "") === "403") break;
+    }
+    if (attempt + 1 < attempts && delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs * (attempt + 1)));
+  }
+  if (session) return session;
+  throw lastError || fail(502, "stripe_identity_read_failed", "Vi kunde inte hämta ID-kontrollen just nu. Försök igen.");
+}
+
+function sessionBirth(session) {
+  return dobFromSession(session) || birthRecordFromPersonalNumber(
+    swedishPersonalNumberOrNull(session?.verified_outputs?.id_number || reportDocument(session)?.number),
+  );
+}
+
+/** Fill in a missing verified birth date without changing the user's identity verification. */
+export async function refreshVerifiedDob(stripe, db, uid, { live, now = new Date(), attempts = 3, delayMs = 250 } = {}) {
+  const userRef = db.collection("users").doc(uid);
+  const privateRef = db.collection("identityPrivate").doc(uid);
+  const [userSnap, privateSnap, createdSnap] = await Promise.all([
+    userRef.get(), privateRef.get(), db.collection("identitySessions").doc(uid).get(),
+  ]);
+  const user = userSnap.exists ? userSnap.data() || {} : {};
+  const priv = privateSnap.exists ? privateSnap.data() || {} : {};
+  if (user.idVerified !== true) return { ok: false, reason: "not_verified" };
+
+  const existing = parseStoredDob(priv.dob) || (!priv.dobDeclared ? parseStoredDob(user.dob) : null);
+  if (existing) {
+    const ageBand = ageBandFor(existing, now);
+    await db.runTransaction(async (tx) => {
+      const current = await tx.get(userRef);
+      if (!current.exists || current.data()?.idVerified !== true) return;
+      tx.set(privateRef, { uid, dob: existing.iso }, { merge: true });
+      tx.set(userRef, { dob: FieldValue.delete(), ageBand, adultVerified: ageBand === "adult" }, { merge: true });
+    });
+    return { ok: true, ageBand, source: "stored" };
+  }
+
+  if (!stripe) return { ok: false, reason: "stripe_unavailable" };
+  const sessionId = priv.verificationSessionId || user.stripeVerificationSessionId || createdSnap.data()?.sessionId;
+  if (!sessionId) return { ok: false, reason: "missing_session" };
+
+  let session;
+  try {
+    session = await retrieveIdentitySession(stripe, sessionId, { attempts, delayMs });
+  } catch {
+    return { ok: false, reason: "stripe_read_failed" };
+  }
+  if (
+    !session || session.id !== sessionId || session.status !== "verified" ||
+    String(session.metadata?.velioUid || "") !== String(uid) ||
+    (typeof session.livemode === "boolean" && typeof live === "boolean" && session.livemode !== live)
+  ) return { ok: false, reason: "invalid_session" };
+
+  const birth = sessionBirth(session);
+  const ageBand = birth ? ageBandFor(birth, now) : null;
+  if (!birth || !ageBand) return { ok: false, reason: "dob_unavailable" };
+
+  let saved = false;
+  await db.runTransaction(async (tx) => {
+    const current = await tx.get(userRef);
+    if (!current.exists) return;
+    const data = current.data() || {};
+    if (data.idVerified !== true) return;
+    if (data.stripeVerificationSessionId && data.stripeVerificationSessionId !== sessionId) return;
+    tx.set(privateRef, { uid, dob: birth.iso, ageBand, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    tx.set(userRef, { dob: FieldValue.delete(), ageBand, adultVerified: ageBand === "adult", updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    saved = true;
+  });
+  return saved ? { ok: true, ageBand, source: "stripe" } : { ok: false, reason: "account_changed" };
+}
+
+function parseStoredDob(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ""));
+  return m ? readDob({ year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) }) : null;
 }
 
 /** birthDateFromPersonalNumber returns { year, month, day, iso }, or a Date in older shapes. */
@@ -246,9 +371,7 @@ export async function beginStripeIdentity(stripe, db, uid, { live, now = new Dat
   if (created?.sessionId) {
     let existing = null;
     try {
-      existing = await stripe.identity.verificationSessions.retrieve(created.sessionId, {
-        expand: VERIFICATION_SESSION_EXPAND,
-      });
+      existing = await retrieveIdentitySession(stripe, created.sessionId);
     } catch {
       existing = null;
     }
@@ -308,6 +431,8 @@ async function writeVerifiedDocument(db, uid, session, assessed) {
     if (otherUid && otherUid !== uid) {
       throw fail(409, "identity_in_use", "Den här identiteten är redan kopplad till ett annat VELIO-konto.");
     }
+    const profileRef = db.collection("profiles").doc(uid);
+    const profileSnap = assessed.ageBand === "under_18" ? await tx.get(profileRef) : null;
     const privatePatch = {
       uid,
       method: "stripe_identity",
@@ -326,7 +451,10 @@ async function writeVerifiedDocument(db, uid, session, assessed) {
     }
     tx.set(privateRef, privatePatch, { merge: true });
     if (lookupRef && !lookupSnap?.exists) tx.set(lookupRef, { uid, createdAt: FieldValue.serverTimestamp() });
-    if (businessSnap.exists) tx.set(businessRef, { idVerified: true }, { merge: true });
+    if (profileSnap?.exists) tx.set(profileRef, { published: false }, { merge: true });
+    if (assessed.ageBand === "under_18") {
+      if (businessSnap.exists) tx.set(businessRef, { idVerified: true, published: false }, { merge: true });
+    } else if (businessSnap.exists) tx.set(businessRef, { idVerified: true }, { merge: true });
     tx.set(
       userRef,
       {
@@ -335,7 +463,8 @@ async function writeVerifiedDocument(db, uid, session, assessed) {
         idMethod: "stripe_identity",
         idStatus: "verified",
         ...(assessed.name ? { verifiedName: assessed.name, verifiedNameSource: assessed.nameFromDocument ? "document" : "profile" } : {}),
-        ...(assessed.ageBand ? { ageBand: assessed.ageBand } : {}),
+        ...(assessed.birth?.iso ? { dob: FieldValue.delete() } : {}),
+        ...(assessed.ageBand ? { ageBand: assessed.ageBand, adultVerified: assessed.ageBand === "adult" } : {}),
         stripeVerificationSessionId: assessed.sessionId,
         idVerifiedAt: FieldValue.serverTimestamp(),
         nationalId: FieldValue.delete(),
@@ -357,7 +486,22 @@ export async function saveStripeDocumentIdentity(uid, session, { db, live, creat
   assessed.nameFromDocument = Boolean(assessed.name);
   if (!assessed.name) assessed.name = await fallbackProfileName(db, uid, current);
   if (current.idVerified === true && current.idMethod === "stripe_identity" && current.stripeVerificationSessionId === assessed.sessionId) {
-    return { name: current.verifiedName || assessed.name, ageBand: current.ageBand || assessed.ageBand || null, already: true };
+    if (assessed.birth?.iso) {
+      const privateRef = db.collection("identityPrivate").doc(uid);
+      const privateSnap = await privateRef.get();
+      if (!privateSnap.exists || privateSnap.data()?.dob !== assessed.birth.iso || current.dob || current.ageBand !== assessed.ageBand || current.adultVerified !== (assessed.ageBand === "adult")) {
+        await db.runTransaction(async (tx) => {
+          tx.set(privateRef, { uid, dob: assessed.birth.iso, ageBand: assessed.ageBand, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+          tx.set(db.collection("users").doc(uid), {
+            dob: FieldValue.delete(),
+            ageBand: assessed.ageBand,
+            adultVerified: assessed.ageBand === "adult",
+            updatedAt: FieldValue.serverTimestamp(),
+          }, { merge: true });
+        });
+      }
+    }
+    return { name: current.verifiedName || assessed.name, ageBand: assessed.ageBand || current.ageBand || null, already: true };
   }
   return writeVerifiedDocument(db, uid, session, assessed);
 }
@@ -365,9 +509,7 @@ export async function saveStripeDocumentIdentity(uid, session, { db, live, creat
 export async function completeStripeIdentity(stripe, db, uid, { live, now = new Date() } = {}) {
   const created = await readStripeCreation(db, uid);
   if (!created?.sessionId) throw fail(400, "missing_session", "Ingen ID-kontroll är startad. Försök igen.");
-  const session = await stripe.identity.verificationSessions.retrieve(created.sessionId, {
-    expand: VERIFICATION_SESSION_EXPAND,
-  });
+  const session = await retrieveIdentitySession(stripe, created.sessionId);
   if (session?.status !== "verified") {
     if (["processing", "requires_input", "canceled"].includes(session?.status)) {
       const userRef = db.collection("users").doc(uid);
@@ -415,7 +557,7 @@ export async function applyStripeIdentityEvent(db, event, { live, now = new Date
     let full = session;
     if (stripe?.identity?.verificationSessions?.retrieve && session.id) {
       try {
-        full = await stripe.identity.verificationSessions.retrieve(session.id, { expand: VERIFICATION_SESSION_EXPAND });
+        full = await retrieveIdentitySession(stripe, session.id);
       } catch {
         full = session;
       }

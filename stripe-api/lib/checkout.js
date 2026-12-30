@@ -4,8 +4,9 @@ import { refreshConnectStatus } from "./connect-account.js";
 import { syncPayoutReady } from "./payout-ready.js";
 import { breakdownFromSek } from "./money.js";
 import { requireVerifiedIdentity } from "./public-identity.js";
-import { assertHelperMayTakeJob } from "./youth.js";
+import { assertHelperMayTakeJob } from "./adult-only.js";
 import { attachCustomerToReusableIntent, ensureCustomerAndSession } from "./customer.js";
+
 
 const CANCELABLE = new Set(["requires_payment_method", "requires_confirmation", "requires_action", "requires_capture"]);
 
@@ -52,7 +53,37 @@ function reply(intent, feeOre, workOre, customerSessionClientSecret = "", custom
  * - Reuses a stored intent only if its amount still equals the server-computed total;
  *   otherwise the stale intent is cancelled and a fresh one is created.
  */
-export async function preparePaymentIntent({ db, stripe, uid, offerId, platform = "web" }) {
+export async function preparePaymentIntent(args) {
+  const result = await prepareCardPaymentIntent(args);
+  const { db, stripe, offerId } = args;
+  // A Saldo payment may have started while this card payment was being prepared.
+  const offer = (await db.collection("offers").doc(offerId).get()).data();
+  if (offer?.jobId) {
+    const saldo = (await db.collection("saldoPayments").doc(offer.jobId).get());
+    if (saldo.exists && saldo.data().status !== "failed") {
+      const intent = await stripe.paymentIntents.retrieve(result.paymentIntentId);
+      if (CANCELABLE.has(intent.status)) await stripe.paymentIntents.cancel(intent.id, { cancellation_reason: "abandoned" });
+      await db.runTransaction(async (tx) => {
+        const jobRef = db.collection("jobs").doc(offer.jobId);
+        const latestSaldo = await tx.get(db.collection("saldoPayments").doc(offer.jobId));
+        const latest = latestSaldo.data();
+        if (!latest || latest.status === "failed") return;
+        const done = Boolean(latest.chargeId && ["debited", "succeeded"].includes(latest.status));
+        tx.set(jobRef, {
+          paymentStatus: done ? "succeeded" : "processing",
+          paymentMethod: "saldo",
+          workerId: latest.workerId,
+          offerId: latest.offerId,
+          ...(done ? { paymentIntentId: latest.chargeId, amountOre: latest.totalOre, workOre: latest.workOre, feeOre: latest.feeOre } : {}),
+        }, { merge: true });
+      });
+      fail(409, "Uppdraget är redan betalt eller behandlas", { code: "already_paid" });
+    }
+  }
+  return result;
+}
+
+async function prepareCardPaymentIntent({ db, stripe, uid, offerId, platform = "web" }) {
   if (!offerId) fail(400, "offerId saknas");
   // Booking and paying need a finished ID check (Stripe Identity, or BankID when it is on).
   await requireVerifiedIdentity(db, uid);
@@ -67,6 +98,7 @@ export async function preparePaymentIntent({ db, stripe, uid, offerId, platform 
   // One job, one worker: refuse an offer on a job that somebody else already got, or that is over.
   const jobSnap = await db.collection("jobs").doc(offer.jobId).get();
   const job = jobSnap.exists ? jobSnap.data() : null;
+  if (job?.status === "archived") fail(409, "Uppdraget är arkiverat. Publicera det igen innan du betalar.", { code: "job_archived" });
   if (job && ["succeeded", "processing", "partially_refunded", "disputed"].includes(job.paymentStatus)) {
     fail(409, "Uppdraget är redan betalt eller behandlas", { code: "already_paid" });
   }
@@ -75,7 +107,7 @@ export async function preparePaymentIntent({ db, stripe, uid, offerId, platform 
   }
 
   const workerSnap = offer.ownerId ? await db.collection("users").doc(offer.ownerId).get() : null;
-  // Youth helpers (lib/youth.js): under 16 never, 16-17 only with guardian approval, light daytime tasks and hour caps.
+  // VELIO is for adults only.
   await assertHelperMayTakeJob({ db, workerUser: workerSnap?.exists ? workerSnap.data() : null, workerId: offer.ownerId, job, jobId: offer.jobId });
   let reason = workerNotPayableReason(workerSnap?.exists ? workerSnap.data() : null);
   if ((reason === "onboarding_incomplete" || reason === "account_restricted") && stripe.accounts?.retrieve) {
@@ -94,6 +126,12 @@ export async function preparePaymentIntent({ db, stripe, uid, offerId, platform 
 
   if (job?.paymentIntentId && job.offerId && job.offerId !== offerId && ["requires_payment", "processing"].includes(job.paymentStatus)) {
     fail(409, "En annan offert på uppdraget betalas redan", { code: "other_offer" });
+  }
+
+  const saldoSnap = await db.collection("saldoPayments").doc(offer.jobId).get();
+  const saldoAttempt = saldoSnap.exists;
+  if (saldoAttempt && saldoSnap.data().status !== "failed") {
+    fail(409, "Uppdraget är redan betalt eller behandlas", { code: "already_paid" });
   }
 
   const { customerId, customerSessionClientSecret } = await ensureCustomerAndSession({ db, stripe, uid, platform });
@@ -131,7 +169,7 @@ export async function preparePaymentIntent({ db, stripe, uid, offerId, platform 
         feeOre: String(feeOre),
       },
     },
-    { idempotencyKey: `pi:${offerId}:${totalOre}` },
+    { idempotencyKey: "pi:" + offerId + ":" + totalOre + (offer.paymentIntentId && saldoAttempt ? ":after-saldo:" + offer.paymentIntentId : "") },
   );
   await db.collection("jobs").doc(offer.jobId).set(
     {

@@ -15,11 +15,11 @@ import { isGoldActive } from "@/lib/velio/activity";
 import { getHelperCvStatus } from "@/lib/velio/cv-api";
 import { isCloudActive } from "@/lib/firebase/session";
 import { cn } from "@/lib/cn";
-import { helperAge, youthJobBlockReason } from "@/lib/velio/youth";
 import { asset } from "@/lib/velio/asset";
 import { customerRatingLabel } from "@/lib/velio/identity";
 import { badgeFor, bizPrice } from "@/lib/velio/category-badge";
 import { JobMap } from "@/components/velio/osm-map";
+import { isJobOpenToWorkers } from "@/lib/velio/job-availability";
 import { bucketTotal, completedWorkTimes, jobsWord, monthBuckets, weekBuckets } from "@/lib/velio/completed-jobs";
 
 const catalogIndex = (id: string) => {
@@ -224,10 +224,6 @@ export function BusinessHome() {
     if (prev == null || !(next > prev)) return;
     setSaldoPulse((n) => n + 1);
   }, [wallet.available, wallet.pending, wallet.credited]);
-  const helperDob = useVelio((state) => state.helperDob);
-  const ageBand = useVelio((state) => state.ageBand);
-  const youthApproval = useVelio((state) => state.youthApproval);
-  const isYouth = helperAge({ dob: helperDob, ageBand }) === "youth";
   const [editing, setEditing] = useState(false);
   const [offersOpen, setOffersOpen] = useState(false);
   const [feedScope, setFeedScope] = useState<"category" | "all">("category");
@@ -326,18 +322,13 @@ export function BusinessHome() {
       <span className="truncate">{headerAreaLabel}</span>
     </button>
   ) : null;
-  const ownOpen = posted.filter((job) => {
-    if (!accountId || job.ownerId !== accountId) return false;
-    return job.status !== "cancelled" && job.status !== "completed" && job.status !== "worker_completed";
-  });
+  // Own missions belong only to Mina uppdrag.
   const openJobs = posted.filter((job) => {
     // Only jobs nobody has taken. Jobs assigned to me (or anyone) are not up for grabs, they are in my own list.
-    if (job.status && job.status !== "open") return false;
+    if (!isJobOpenToWorkers(job)) return false;
     if (job.directWorkerId && job.directWorkerId !== accountId) return false;
     if (skipped.includes(job.id) || job.ownerId === accountId) return false;
     if (feedScope === "category" && !tradeIds.includes(job.serviceId)) return false;
-    // 16-17: only light daytime tasks are listed (the rules and checkout refuse the rest anyway).
-    if (isYouth && youthJobBlockReason({ serviceId: job.serviceId, subcategoryId: job.subcategoryId, when: job.when, estHours: job.estHours })) return false;
     if (!workerPoint) return true;
     const point = jobPoint({ id: job.id, place: job.address, lat: job.lat, lng: job.lng });
     return distanceKm(workerPoint, point) <= radiusKm + 0.5;
@@ -360,7 +351,6 @@ export function BusinessHome() {
     languagesCount: listing?.languages?.length ?? ownProvider?.languages?.length ?? 0,
     serviceArea: listing?.areas?.[0] ?? ownProvider?.place ?? ownProvider?.area,
     hasCv,
-    selfEmployed: listing?.selfEmployed ?? ownProvider?.selfEmployed,
     isGold,
   });
 
@@ -382,7 +372,7 @@ export function BusinessHome() {
                 (job) =>
                   job.id === confirmFocus &&
                   job.ownerId !== accountId &&
-                  (!job.status || job.status === "open") &&
+                  isJobOpenToWorkers(job) &&
                   !skipped.includes(job.id),
               ),
             ]
@@ -422,7 +412,7 @@ export function BusinessHome() {
             showToast("Uppdraget finns inte längre. Någon annan har redan tagit det.");
             return false;
           }
-          if (job.status && job.status !== "open") {
+          if (!isJobOpenToWorkers(job)) {
             showToast("Uppdraget har redan tagits av någon annan.");
             return false;
           }
@@ -438,23 +428,7 @@ export function BusinessHome() {
           else setSkipped([...skipped, id]);
           showToast("Uppdraget är dolt för dig");
         }}
-        ownPosted={ownOpen.map((job) => ({
-          id: job.id,
-          title: job.text,
-          place: job.address,
-          when: job.when,
-          tag: "Ditt uppdrag",
-          price: jobPriceCard(job),
-          priceDetail: jobPriceDetail(job),
-          category: serviceById(job.serviceId)?.name ?? "Uppdrag",
-          image: jobImage(job.serviceId),
-          serviceId: job.serviceId,
-          status: "new" as const,
-          ownerId: job.ownerId,
-          lat: job.lat,
-          lng: job.lng,
-          own: true,
-        }))}
+        ownPosted={[]}
         initialPicked={mapFocus}
         initialConfirm={confirmFocus}
         onDeleteOwn={(id) => {
@@ -513,28 +487,6 @@ export function BusinessHome() {
         >
           <ArrowLeftRight className="size-5" /> Byt till kundläge
         </button>
-        {isYouth ? (
-          <button
-            type="button"
-            onClick={() => setSheet("youth")}
-            className={cn(
-              "velio-tap mt-4 flex w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left",
-              youthApproval === "approved" ? "border-[#BBE5CB] bg-[#F0FAF4]" : "border-[#F2D98A] bg-[#FFF8E1]",
-            )}
-          >
-            <span className="min-w-0 flex-1">
-              <span className="block text-[1rem] font-bold text-[#111111]">Ung hjälpare</span>
-              <span className="block text-[0.9375rem] text-[#4B5563]">
-                {youthApproval === "approved"
-                  ? "Godkänd av vårdnadshavare · lätta uppdrag 06–22"
-                  : youthApproval === "pending"
-                    ? "Väntar på godkännande från vårdnadshavare"
-                    : "Din vårdnadshavare behöver godkänna innan du kan ta uppdrag"}
-              </span>
-            </span>
-            <ChevronRight className="size-5 shrink-0 text-[#6B7280]" />
-          </button>
-        ) : null}
         {tradeNames.length ? (
           <div className="biz-scroll -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 sm:-mx-6 sm:px-6">
             {tradeIds.map((id, index) => (
@@ -672,11 +624,11 @@ export function BusinessHome() {
             </button>
 
             {/* Neighbourhood job map preview */}
-            {listedJobs.length || ownOpen.length ? (
+            {listedJobs.length ? (
               <section style={{ ["--stagger" as string]: 6 }} className="velio-card-in -mx-4 mt-6 sm:mx-0">
                 <div className="relative h-56 overflow-hidden sm:rounded-[1.5rem]">
                   <JobMap
-                    pins={[...ownOpen, ...listedJobs].map((job) => ({
+                    pins={listedJobs.map((job) => ({
                       id: job.id,
                       serviceId: job.serviceId,
                       own: job.ownerId === accountId,
@@ -689,7 +641,7 @@ export function BusinessHome() {
                   />
                   <div className="pointer-events-none absolute inset-x-0 top-0 z-[500] flex items-center justify-between gap-2 p-3">
                     <span className="pointer-events-auto inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-3.5 text-[0.8125rem] font-bold text-[#111111] shadow-[0_4px_12px_rgba(0,0,0,0.12)]">
-                      <span className="velio-live text-[#0052FF]" /> {listedJobs.length + ownOpen.length} uppdrag {canFilterDistance ? "nära dig" : "i dina kategorier"}
+                      <span className="velio-live text-[#0052FF]" /> {listedJobs.length} uppdrag {canFilterDistance ? "nära dig" : "i dina kategorier"}
                     </span>
                   </div>
                   <button
@@ -950,12 +902,7 @@ function OffersPage({
     if (filter === "idag") return /idag|snart|asap|nu/i.test(job.when);
     return job.serviceId === filter;
   });
-  const ownVisible = ownPosted.filter((job) => {
-    if (tab !== "new") return false;
-    if (filter === "alla") return true;
-    if (filter === "idag") return /idag|snart|asap|nu/i.test(job.when);
-    return job.serviceId === filter;
-  });
+  const ownVisible = useMemo<typeof ownPosted>(() => [], []);
   const pins = useMemo(
     () => [...ownVisible, ...list].map((job) => ({ id: job.id, serviceId: job.serviceId, own: job.own, ...jobPoint(job) })),
     [ownVisible, list],

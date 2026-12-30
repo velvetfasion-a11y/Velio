@@ -1,3 +1,4 @@
+import { isJobOpenToWorkers } from "@/lib/velio/job-availability";
 import { useVelio } from "@/lib/velio/store";
 import { chatRoleForPeer, chatVisibleInMode } from "@/lib/velio/chat-roles";
 import { unreadCount } from "@/components/velio/chat-chrome";
@@ -14,7 +15,7 @@ export function useHelperNotificationCount() {
     loggedIn && listing
       ? posted.filter(
           (job) =>
-            (!job.status || job.status === "open") &&
+            isJobOpenToWorkers(job) &&
             job.ownerId !== accountId &&
             (!job.directWorkerId || job.directWorkerId === accountId) &&
             (helperTradeIds.length === 0 || helperTradeIds.includes(job.serviceId)),

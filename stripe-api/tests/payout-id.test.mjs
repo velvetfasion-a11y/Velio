@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   HIDDEN_FLAG,
-  YOUTH_PAYOUTS_FLAG,
   assertPayoutAge,
   decodeDocumentImage,
   friendlyHiddenError,
@@ -12,7 +11,6 @@ import {
   submitHiddenOnboarding,
   validateHiddenForm,
   verificationSummary,
-  youthPayoutAllowed,
 } from "../lib/hidden-onboarding.js";
 import { luhnValid, parseSwedishPersonalNumber } from "../lib/personal-number.js";
 import { fakeDb } from "./fakes.mjs";
@@ -129,25 +127,18 @@ test("account body sends the personnummer as se_pin and never the middle name", 
   assert.equal(body.dashboard, "none");
 });
 
-test("age: 18+ ok, 16-17 only with the youth flag and guardian approval, under 16 never", async () => {
+test("age: payouts are available only from 18", () => {
   const seventeen = parseSwedishPersonalNumber(pnFor("20090601"), NOW).birth;
   const fifteen = parseSwedishPersonalNumber(pnFor("20110601"), NOW).birth;
   const adult = parseSwedishPersonalNumber(pnFor("20081217"), NOW).birth; // 18 today
-  await withEnv({ [YOUTH_PAYOUTS_FLAG]: undefined }, () => {
-    assert.equal(assertPayoutAge(adult, {}, NOW), "adult");
-    assert.throws(() => assertPayoutAge(seventeen, { guardianApproval: { status: "approved" } }, NOW), { status: 403, message: /vårdnadshavare/ });
-    assert.throws(() => assertPayoutAge(fifteen, {}, NOW), { status: 403, message: /minst 16/ });
-  });
-  await withEnv({ [YOUTH_PAYOUTS_FLAG]: "on" }, () => {
-    assert.throws(() => assertPayoutAge(seventeen, {}, NOW), { status: 403 });
-    assert.equal(assertPayoutAge(seventeen, { guardianApproval: { status: "approved" } }, NOW), "youth_16_17");
-    assert.equal(youthPayoutAllowed({ guardianApprovedAt: 123 }), true);
-    assert.throws(() => assertPayoutAge(fifteen, { guardianApproval: { status: "approved" } }, NOW), { status: 403 });
-  });
+  assert.equal(assertPayoutAge(adult, {}, NOW), "adult");
+  for (const minor of [seventeen, fifteen]) {
+    assert.throws(() => assertPayoutAge(minor, {}, NOW), { status: 403, message: "Du behöver vara 18 år för att använda VELIO" });
+  }
 });
 
 test("submit: under-18 is stopped before any Stripe call; adults store only idNumberProvided", async () => {
-  await withEnv({ [HIDDEN_FLAG]: "on", [YOUTH_PAYOUTS_FLAG]: undefined }, async () => {
+  await withEnv({ [HIDDEN_FLAG]: "on" }, async () => {
     const db = fakeDb({ users: { y1: { uid: "y1", email: "y@example.com" }, h1: { uid: "h1", email: "a@example.com" } } });
     const { stripe, stripeV2, v2calls } = fakeStripe();
     await assert.rejects(

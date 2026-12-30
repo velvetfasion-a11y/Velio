@@ -7,13 +7,9 @@ import { cn } from "@/lib/cn";
 const COMMON_LANGUAGES = ["Svenska", "Engelska", "Arabiska", "Polska", "Spanska", "Finska"];
 
 export function ProfileExtrasFields({
-  selfEmployed,
-  onSelfEmployed,
   languages,
   onLanguages,
 }: {
-  selfEmployed: boolean;
-  onSelfEmployed: (next: boolean) => void;
   languages: string[];
   onLanguages: (next: string[]) => void;
 }) {
@@ -36,23 +32,6 @@ export function ProfileExtrasFields({
 
   return (
     <div className="space-y-3">
-      <div className="rounded-2xl border border-[#ECEEF1] bg-white p-4">
-        <label className="flex cursor-pointer items-center justify-between gap-3">
-          <span className="min-w-0">
-            <span className="block text-[0.9375rem] font-bold text-[#111111]">Jag jobbar för mig själv</span>
-            <span className="mt-0.5 block text-[0.8125rem] text-[#6B7280]">
-              Visa på din profil att du är din egen chef.
-            </span>
-          </span>
-          <input
-            type="checkbox"
-            checked={selfEmployed}
-            onChange={(e) => onSelfEmployed(e.target.checked)}
-            className="size-5 shrink-0 rounded accent-[#111111]"
-          />
-        </label>
-      </div>
-
       <div className="rounded-2xl border border-[#ECEEF1] bg-white p-4">
         <p className="text-[0.9375rem] font-bold text-[#111111]">Språk du talar</p>
         <div className="mt-2.5 flex flex-wrap gap-1.5">

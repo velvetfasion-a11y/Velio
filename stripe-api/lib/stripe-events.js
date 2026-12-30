@@ -89,6 +89,8 @@ const SETTLED_PAYMENT = new Set(["succeeded", "partially_refunded", "refunded", 
 
 /** A later or older PaymentIntent must not overwrite a payment that already settled. */
 export function shouldApplyPaymentUpdate(current, intentId, nextStatus) {
+  // Card events never overwrite a payment made with VELIO Saldo.
+  if (current?.paymentMethod === "saldo" && current.paymentIntentId !== intentId) return false;
   if (!current?.paymentIntentId) return true;
   if (current.paymentIntentId === intentId) {
     if (nextStatus === "failed" && SETTLED_PAYMENT.has(current.paymentStatus)) return false;

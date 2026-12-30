@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Building2, Check, Shield, UserRound, type LucideIcon } from "lucide-react";
-import { publicAreaLabel, services, type ServiceId } from "@/lib/velio/data";
+import { initialsOf, publicAreaLabel, publicServiceArea, services, type Provider, type ServiceId } from "@/lib/velio/data";
 import {
   COMPANY_FORMS,
   companyFormLabel,
@@ -19,13 +19,13 @@ import { useVelio, type Listing } from "@/lib/velio/store";
 import dynamic from "next/dynamic";
 import { IdentityChoice } from "@/components/velio/identity-choice";
 import { StripeIdentityVerify } from "@/components/velio/stripe-identity-verify";
-import { liveIdentityLabel } from "@/lib/velio/identity-label";
+import { hasLiveIdentity, liveIdentityLabel } from "@/lib/velio/identity-label";
 import { runWithBankId } from "@/lib/velio/bankid-gate";
 import { ProfilePhoto } from "@/components/velio/ui";
 import { ProfileExtrasFields } from "@/components/velio/profile-extras-fields";
 import { CvUploadCard } from "@/components/velio/cv-upload";
 import { badgeFor } from "@/lib/velio/category-badge";
-import { formatListingFromPrice, formatServiceOfferPrice, servicePriceType, servicePriceUnit, type ServicePriceType } from "@/lib/velio/price";
+import { servicePriceType, servicePriceUnit, type ServicePriceType } from "@/lib/velio/price";
 import { PriceModelToggle } from "@/components/velio/price-model-toggle";
 
 const RadiusMap = dynamic(() => import("@/components/velio/radius-map").then((mod) => mod.RadiusMap), {
@@ -33,6 +33,8 @@ const RadiusMap = dynamic(() => import("@/components/velio/radius-map").then((mo
   loading: () => <div className="h-52 rounded-[1.3rem] bg-sand" />,
 });
 import { cn } from "@/lib/cn";
+import { formatPublicName } from "@/lib/velio/person-name";
+const ProviderPreview = dynamic(() => import("@/components/velio/flows").then((mod) => mod.ProviderSheet), { ssr: false });
 import { ProfileVisibilityChoice, type ProfileVisibility } from "@/components/velio/profile-visibility";
 
 function presetPrice(min?: number, max?: number) {
@@ -55,8 +57,8 @@ type Offer = { name: string; hours: string; price: number; on: boolean; priceTyp
 type Step = "welcome" | "identity" | "doc" | "org" | "person" | "company" | "trades" | "price" | "area" | "photo" | "work" | "preview";
 type Seller = "company" | "private" | null;
 
-function stepsFor(seller: Seller): Step[] {
-  const middle: Step[] = seller === "private" ? ["person"] : [];
+function stepsFor(seller: Seller, idVerified: boolean): Step[] {
+  const middle: Step[] = seller === "private" && !idVerified ? ["person"] : [];
   return ["identity", "org", ...middle, "trades", "price", "area", "photo", "work", "preview"];
 }
 
@@ -131,10 +133,36 @@ export function BusinessSetup() {
   const [km, setKm] = useState(15);
   const [photos, setPhotos] = useState<string[]>([]);
   const [visibility, setVisibility] = useState<ProfileVisibility>("public");
-  const [selfEmployed, setSelfEmployed] = useState<boolean>(false);
   const [languages, setLanguages] = useState<string[]>(["Svenska"]);
 
-  const flow = stepsFor(seller);
+  const accountId = useVelio((state) => state.accountId);
+  const directory = useVelio((state) => state.directory);
+  const myIdentity = useVelio((state) => state.myIdentity);
+  const flow = stepsFor(seller, idVerified);
+  const [stepCheck, setStepCheck] = useState(0);
+  useEffect(() => {
+    if (!stepCheck) return;
+    const timer = window.setTimeout(() => setStepCheck(0), 520);
+    return () => window.clearTimeout(timer);
+  }, [stepCheck]);
+
+  const confirmNext = () => {
+    setStepCheck((n) => n + 1);
+    try {
+      const cap = (window as Window & {
+        Capacitor?: { Plugins?: { Haptics?: { impact?: (options: { style: string }) => Promise<void> } } };
+      }).Capacitor;
+      const haptics = cap?.Plugins?.Haptics;
+      if (haptics?.impact) void haptics.impact({ style: "LIGHT" }).catch(() => undefined);
+    } catch {
+      /* Haptics are optional. */
+    }
+  };
+
+  // A saved draft or a newly completed ID check must not leave the user on the removed step.
+  useEffect(() => {
+    if (step === "person" && idVerified) setStep("trades");
+  }, [step, idVerified]);
   const index = flow.indexOf(step);
 
   const back = () => {
@@ -147,7 +175,7 @@ export function BusinessSetup() {
   const openPrivate = () => {
     setSeller("private");
     setCompany(null);
-    setStep("person");
+    setStep(idVerified ? "trades" : "person");
   };
 
   const seededArea = useRef(false);
@@ -197,7 +225,7 @@ export function BusinessSetup() {
   const resumeSetup = () => {
     const draft = setupDraft;
     if (!draft) return;
-    if (typeof draft.step === "string") setStep(draft.step === "company" ? "org" : (draft.step as Step));
+    if (typeof draft.step === "string") setStep(draft.step === "company" ? "org" : draft.step === "person" && idVerified ? "trades" : (draft.step as Step));
     if (draft.identityVia === "bankid" || draft.identityVia === "document") setIdentityVia(draft.identityVia);
     if (draft.seller === "company" || draft.seller === "private") setSeller(draft.seller);
     if (typeof draft.companyForm === "string" && isCompanyFormId(draft.companyForm)) setCompanyForm(draft.companyForm);
@@ -226,10 +254,6 @@ export function BusinessSetup() {
   const toggleTrade = (id: ServiceId) => {
     setTrades((current) => {
       if (current.includes(id)) return current.filter((item) => item !== id);
-      if (current.length >= 3) {
-        showToast("Välj högst tre tjänster");
-        return current;
-      }
       return [...current, id];
     });
   };
@@ -276,14 +300,12 @@ export function BusinessSetup() {
     setStep("price");
   };
 
-  const publish = () => {
+  const buildListing = (): Listing => {
     const active = offers.filter((offer) => offer.on);
-    if (!active.length) return showToast("Välj minst ett pris");
-    if (!area) return showToast("Välj en adress i listan");
     const names = trades.map((id) => services.find((item) => item.id === id)?.name).filter(Boolean);
     // Public listing text and serviceArea: district/city only, never the street or house number.
-    const rawWhere = publicAreaLabel(area.label, area.detail);
-    const where = rawWhere && !/din plats/i.test(rawWhere) ? rawWhere : publicAreaLabel(area.detail || "", "") || "ditt område";
+    const rawWhere = area ? publicAreaLabel(area.label, area.detail) : "";
+    const where = rawWhere && !/din plats/i.test(rawWhere) ? rawWhere : publicAreaLabel(area?.detail || "", "") || "ditt område";
     const lookedUp = company?.source === "bolagsverket" && company.name ? company.name : "";
     const companyLabel = lookedUp || profile.name || "Företaget";
     const listing: Listing = {
@@ -308,7 +330,6 @@ export function BusinessSetup() {
       radiusKm: km,
       ...(typeof area?.lat === "number" && typeof area?.lng === "number" ? { lat: area.lat, lng: area.lng } : {}),
       profileVisibility: visibility,
-      selfEmployed,
       languages,
       sellerKind: seller === "private" ? "private" : "company",
       demo: !idVerified,
@@ -321,11 +342,60 @@ export function BusinessSetup() {
             ...(fTax ? { fTax } : {}),
           }),
     };
+    return listing;
+  };
+
+  const publish = () => {
+    if (!offers.some((offer) => offer.on)) return showToast("Välj minst ett pris");
+    if (!area) return showToast("Välj en adress i listan");
+    const listing = buildListing();
     // The draft is cleared only after the profile is really saved (publishDemoBusiness resolves true).
     void publishDemoBusiness(listing).then((ok) => {
       if (ok) saveSetupDraft(null);
     });
   };
+
+  const previewProvider = ((): Provider => {
+    const listing = buildListing();
+    const existing = directory.find((item) => item.id === accountId);
+    const privateSeller = seller === "private";
+    const name = myIdentity?.publicName || (privateSeller ? formatPublicName(profile.name) || profile.name : existing?.name || listing.companyName || profile.name) || "Privatperson";
+    const location = publicServiceArea(listing.areas?.[0] || "Sverige", km);
+    const where = location.split("·")[0].trim();
+    return {
+      ...(existing ?? {}),
+      id: accountId || "preview",
+      name,
+      initials: initialsOf(name),
+      serviceId: trades[0] ?? "annat",
+      serviceIds: trades,
+      title: privateSeller ? "Privatperson" : name,
+      about: listing.desc,
+      quote: "",
+      reviewer: "",
+      reviewAgo: "",
+      slots: [],
+      rating: existing?.rating ?? 0,
+      reviews: existing?.reviews ?? 0,
+      etaMin: 0,
+      price: Number.isFinite(listing.price) ? listing.price : 0,
+      offers: listing.offers,
+      area: where,
+      place: where,
+      areas: [location],
+      radiusKm: km,
+      photo: profile.avatar || existing?.photo,
+      photos: photos.filter((src) => src.startsWith("data:")),
+      languages,
+      sellerKind: privateSeller ? "private" : "company",
+      companyName: privateSeller ? undefined : name,
+      companyForm: privateSeller ? undefined : companyForm || undefined,
+      hiringCompany: !privateSeller,
+      demo: !hasLiveIdentity(idVerified, idMethod),
+      lastActiveAt: existing?.lastActiveAt ?? Date.now(),
+      profileVisibility: visibility === "private" ? "private" : "public",
+    };
+  })();
 
   if (step === "welcome") {
     return (
@@ -371,13 +441,18 @@ export function BusinessSetup() {
     );
   }
 
+  const advance = (next: Step) => {
+    setStep(next);
+    confirmNext();
+  };
+
   const title =
     step === "identity"
       ? "ID-kontroll"
         : step === "org"
         ? "Hur vill du ta uppdrag?"
         : step === "person"
-          ? "Ditt personnummer"
+          ? "ID-kontroll"
           : step === "trades"
             ? "Vad erbjuder du?"
             : step === "price"
@@ -396,13 +471,9 @@ export function BusinessSetup() {
         : step === "org"
         ? "De flesta på VELIO hjälper som privatperson. Välj Företag om du har bolag."
         : step === "person"
-          ? idVerified
-            ? idMethod === "stripe_identity"
-              ? "Identiteten är verifierad."
-              : "Identiteten är verifierad med BankID."
-            : "Gör ID-kontrollen (legitimation och selfie)."
+          ? "Gör ID-kontrollen (legitimation och selfie)."
           : step === "trades"
-            ? "Välj upp till tre."
+            ? "Välj alla som passar."
             : step === "price"
               ? "Ändra priset om det behövs."
               : step === "area"
@@ -424,12 +495,21 @@ export function BusinessSetup() {
           <button type="button" onClick={back} className="text-[1rem] font-semibold text-brown">
             Tillbaka
           </button>
-          <span>
+          <span className="flex items-center gap-2">
+            <span className="grid size-5 place-items-center" aria-hidden="true">
+              {stepCheck > 0 ? (
+                <span key={stepCheck} className="velio-step-check grid size-5 place-items-center rounded-full bg-[#111111] text-white">
+                  <svg viewBox="0 0 20 20" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4.5 10.3 8.2 14 15.5 6.3" pathLength="1" />
+                  </svg>
+                </span>
+              ) : null}
+            </span>
             Steg {Math.max(index, 0) + 1} av {flow.length}
           </span>
         </div>
         <div className="mt-3 h-1 overflow-hidden rounded-full bg-sand">
-          <div className="h-full rounded-full bg-brown" style={{ width: `${((Math.max(index, 0) + 1) / flow.length) * 100}%` }} />
+          <div className={cn("velio-onboarding-progress h-full rounded-full bg-brown")} data-check={stepCheck > 0 ? "1" : undefined} style={{ width: `${((Math.max(index, 0) + 1) / flow.length) * 100}%` }} />
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-4">
@@ -465,31 +545,15 @@ export function BusinessSetup() {
             </div>
           ) : null}
 
-          {step === "person" && idVerified ? (
-            <div className="space-y-3">
-              <p className="rounded-2xl bg-sand px-3 py-3 text-[1rem] leading-relaxed">
-                {idMethod === "stripe_identity"
-                  ? "Identiteten är verifierad."
-                  : "Verifierad med BankID."}
-              </p>
-            </div>
-          ) : null}
-
           {step === "person" && !idVerified ? (
-            <div className="space-y-3">
-              <p className="rounded-2xl bg-sand px-3 py-3 text-[1rem] leading-relaxed">
-                Skriv inte personnumret här.
-              </p>
-              <IdentityChoice
-                onStripeVerified={() => setIdentityVia("document")}
-                onBankIdVerified={() => setIdentityVia("bankid")}
-              />
-            </div>
+            <IdentityChoice
+              onStripeVerified={() => setIdentityVia("document")}
+              onBankIdVerified={() => setIdentityVia("bankid")}
+            />
           ) : null}
 
           {step === "trades" ? (
             <div className="space-y-2">
-            <p className="text-[1rem] text-muted">Välj högst tre tjänster.</p>
             <div className="grid grid-cols-2 gap-2">
               {services.map((service) => {
                 const on = trades.includes(service.id);
@@ -607,8 +671,6 @@ export function BusinessSetup() {
               </div>
               <div className="mt-4 space-y-3">
                 <ProfileExtrasFields
-                  selfEmployed={selfEmployed}
-                  onSelfEmployed={setSelfEmployed}
                   languages={languages}
                   onLanguages={setLanguages}
                 />
@@ -618,89 +680,53 @@ export function BusinessSetup() {
           ) : null}
 
           {step === "preview" && seller ? (
-            <div className="overflow-hidden rounded-[1.4rem] border border-line bg-paper">
-              <div className="bg-sand px-4 py-3">
-                {idVerified ? (
-                  <span className="rounded-full bg-[#111111] px-2.5 py-1 text-[0.8125rem] font-semibold text-white">{liveIdentityLabel(idMethod)}</span>
-                ) : (
-                  <span className="rounded-full bg-[#F3F4F6] px-2.5 py-1 text-[0.8125rem] font-medium text-[#6B7280]">Ej verifierad</span>
-                )}
-              </div>
-              <div className="px-4 py-4">
-                <div className="flex items-center gap-3">
-                  <ProfilePhoto />
-                  <div>
-                    <p className="font-serif text-2xl leading-none">{profile.name || company?.name || formatOrg(org)}</p>
-                    <p className="mt-1 text-[1rem] text-muted">{seller === "private" ? "Privatperson" : company?.name || formatOrg(org) || profile.name}</p>
-                  </div>
-                </div>
-                <p className="mt-3 text-[1rem]">{formatListingFromPrice(Math.min(...offers.filter((offer) => offer.on).map((offer) => offer.price)), offers.filter((offer) => offer.on))}</p>
-                <p className="mt-1 text-[1rem] text-muted">
-                  {trades.map((id) => services.find((item) => item.id === id)?.name).filter(Boolean).join(" · ")} · {area?.label ?? "Ingen adress"} · {km} km
-                </p>
-                <ul className="mt-3 space-y-1 text-[1rem]">
-                  {offers.filter((offer) => offer.on).map((offer) => (
-                    <li key={offer.name} className="flex justify-between">
-                      <span>{offer.name}</span>
-                      <span>{formatServiceOfferPrice(offer.price, offer.priceType)}</span>
-                    </li>
-                  ))}
-                </ul>
-                {seller !== "private" ? (
-                  <>
-                    <p className="mt-3 text-[1rem] font-semibold">{companyFormLabel(companyForm) || "Företag"}</p>
-                    {isPersonnummerShaped(org) ? (
-                      <p className="mt-1 text-[1rem] text-muted">Visas inte på profilen.</p>
-                    ) : (
-                      <p className="mt-1 text-[1rem] text-muted">Org.nr {formatOrg(orgDigits(company?.orgNumber || org))}</p>
-                    )}
-                  </>
-                ) : null}
-                <div className="mt-4">
-                  <ProfileVisibilityChoice value={visibility} onChange={setVisibility} />
-                </div>
-                <p className="mt-4 flex gap-2 rounded-2xl bg-sand px-3 py-3 text-[1rem] leading-snug">
-                  <Shield className="mt-0.5 size-4 shrink-0" />
+            <section aria-label="Så ser kunder din profil" className="space-y-5">
+              <p className="text-[0.875rem] font-medium text-muted">Så ser kunder din profil</p>
+              <ProviderPreview preview={previewProvider} />
+              <div className="space-y-3 rounded-2xl border border-line bg-paper p-4">
+                <ProfileVisibilityChoice value={visibility} onChange={setVisibility} />
+                <p className="flex items-start gap-2 border-t border-line pt-3 text-[0.9375rem] leading-snug text-muted">
+                  <Shield className="mt-0.5 size-4 shrink-0" aria-hidden />
                   Du tar ut dina pengar under Saldo.
                 </p>
               </div>
-            </div>
+            </section>
           ) : null}
         </div>
       </div>
-      <div className="px-5 pt-2 pb-4">
+      <div className={cn("px-5 pt-2 pb-4", step === "preview" && "border-t border-line bg-cream pt-3")}>
         {(step === "org" && !seller) ? null : (
           <button
             type="button"
             onClick={() => {
               if (step === "identity") {
                 if (idVerified) setIdentityVia(idMethod === "stripe_identity" ? "document" : "bankid");
-                setStep("org");
+                advance("org");
                 return;
               }
               if (step === "org") {
-                if (seller === "private") openPrivate();
+                if (seller === "private") { openPrivate(); confirmNext(); }
                 else {
                   if (!companyForm) return showToast("Välj bolagsform: aktiebolag, enskild firma eller annan form");
                   if (!validOrg(org)) {
                     return showToast(companyForm === "enskild_firma" ? "Enskild firma använder personnummer som 10 siffror." : "Kontrollera organisationsnumret");
                   }
                   if (!fTax) return showToast("Välj F-skatt: ja, nej eller vet inte");
-                  setStep("trades");
+                  advance("trades");
                 }
                 return;
               }
-              else if (step === "person") setStep("trades");
-              else if (step === "trades") goPrice();
+              else if (step === "person") advance("trades");
+              else if (step === "trades") { goPrice(); if (trades.length) confirmNext(); }
               else if (step === "price") {
                 if (!offers.some((offer) => offer.on)) return showToast("Behåll minst ett pris");
-                setStep("area");
+                advance("area");
               } else if (step === "area") {
                 if (!area?.label) return showToast("Välj adressen du utgår från");
-                setStep("photo");
+                advance("photo");
               }
-              else if (step === "photo") setStep("work");
-              else if (step === "work") setStep("preview");
+              else if (step === "photo") advance("work");
+              else if (step === "work") advance("preview");
               else if (step === "preview") runWithBankId(publish);
             }}
             className="h-14 w-full rounded-full bg-brown text-[1.0625rem] font-semibold text-paper disabled:opacity-50"

@@ -21,6 +21,14 @@ export default async function handler(req, res) {
       const ready = await offerPayoutReadiness({ db, stripe: stripeClient(), uid: user.uid, offerIds: req.body?.offerIds });
       return res.status(200).json(ready);
     }
+    if (req.body?.action === "saldo_quote" || req.body?.action === "saldo_pay") {
+      const { saldoQuote, payWithSaldo } = await import("../lib/saldo-pay.js");
+      const args = { db, stripe: stripeClient(), uid: user.uid, offerId: String(req.body?.offerId || "") };
+      const result = req.body.action === "saldo_quote"
+        ? await saldoQuote(args)
+        : await payWithSaldo({ ...args, consent: req.body?.consent === true, expectedOre: req.body?.expectedOre });
+      return res.status(200).json(result);
+    }
     const platform = req.body?.platform === "ios" ? "ios" : "web";
     // action "extra_pay": the customer approves a Tilläggsbelopp and pays it (same endpoint, 12-function limit).
     if (req.body?.action === "extra_pay") {

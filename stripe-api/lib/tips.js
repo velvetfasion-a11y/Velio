@@ -1,6 +1,7 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { upsertAlert } from "./alerts.js";
 import { attachCustomerToReusableIntent, ensureCustomerAndSession } from "./customer.js";
+import { assertAdult } from "./adult-only.js";
 
 /**
  * Dricks (tips). After a job is finished and accepted (status "completed": the customer approved it,
@@ -251,6 +252,7 @@ export async function transferTip(db, stripe, { jobId, tipId, ref, tip }) {
   });
   if (!claimed) return { payoutStatus: "skipped" };
   try {
+    await assertAdult(db, claimed.helperId);
     const helper = await db.collection("users").doc(claimed.helperId).get();
     const destination = helper.data()?.stripeAccountId || "";
     if (!destination) throw Object.assign(new Error("Utföraren saknar utbetalningskonto"), { reason: "missing_account" });
@@ -456,6 +458,7 @@ export async function handleTipDispute(db, stripe, event, found) {
   if (won && tip.transferId && Number(tip.disputeReversedOre) > 0 && !tip.disputeRepayTransferId) {
     // VELIO won: the bank returned the money, so the helper gets back what was taken for the dispute.
     try {
+      await assertAdult(db, tip.helperId);
       const helper = await db.collection("users").doc(tip.helperId).get();
       const destination = helper.data()?.stripeAccountId || "";
       if (destination) {

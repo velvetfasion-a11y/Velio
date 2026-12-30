@@ -4,7 +4,7 @@ import { ensureConnectAccount, onboardingLink, refreshConnectStatus } from "../.
 import { stripeClient, stripeIsLive, stripeV2 } from "../../lib/stripe.js";
 import { createWithdrawal, manageLink, walletBalance } from "../../lib/wallet.js";
 import { clientError } from "../../lib/api-errors.js";
-import { assertPayoutOnboardingAllowed } from "../../lib/youth.js";
+import { assertPayoutOnboardingAllowed } from "../../lib/adult-only.js";
 import {
   hiddenAvailableFor,
   hiddenOnboardingEnabled,
@@ -67,9 +67,9 @@ export default async function handler(req, res) {
       if (!hiddenOn) return res.status(404).json({ error: "Finns inte" });
       if (action === "hidden_requirements") {
         // Test mode only: used for the six-month requirements review (README.md).
-        return res.status(200).json(await hiddenRequirementsReport({ db, stripe, stripeV2, user, probe: String(req.body?.probe || "") === "1", probeMinor: String(req.body?.probeMinor || "") === "1", livemode }));
+        return res.status(200).json(await hiddenRequirementsReport({ db, stripe, stripeV2, user, probe: String(req.body?.probe || "") === "1", livemode }));
       }
-      // Youth helpers (lib/youth.js): under 16 never; 16-17 only with the guardian's approval and YOUTH_PAYOUTS_ENABLED.
+      // VELIO is for adults only.
       // submitHiddenOnboarding also checks the age from the personnummer (assertPayoutAge).
       if (action === "hidden_prefill" || action === "hidden_submit") await assertPayoutOnboardingAllowed(db, user.uid);
       if (action === "hidden_prefill") return res.status(200).json(await hiddenPrefill({ db, user }));
@@ -108,7 +108,7 @@ export default async function handler(req, res) {
       });
       return res.status(200).json(result);
     }
-    // Youth helpers (lib/youth.js): under 16 never; 16-17 only after guardian approval (and YOUTH_PAYOUTS_ENABLED).
+    // VELIO is for adults only.
     if (action === "" || action === "link") await assertPayoutOnboardingAllowed(db, user.uid);
     if (hiddenOn && (action === "" || action === "link")) {
       const profileSnap = await db.collection("users").doc(user.uid).get();
@@ -144,7 +144,7 @@ export default async function handler(req, res) {
   } catch (error) {
     const failure = clientError(error, "Kontot kunde inte skapas. Försök igen.", { where: "connect/account" });
     await logPlatformContext();
-    return res.status(failure.status).json({ error: failure.message, ...(failure.status < 500 && typeof error?.code === "string" && /^(helper_too_young|guardian_consent_required|youth_[a-z_]+)$/.test(error.code) ? { code: error.code } : {}) });
+    return res.status(failure.status).json({ error: failure.message, ...(failure.status < 500 && typeof error?.code === "string" && /^adult_only$/.test(error.code) ? { code: error.code } : {}) });
   }
 }
 

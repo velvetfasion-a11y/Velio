@@ -1,7 +1,7 @@
 import { friendlyFailure } from "@/lib/velio/error-dialog";
 import { useState, type ReactNode } from "react";
 import { ArrowLeft, X } from "lucide-react";
-import { authErrorSv, sendReset, signInWithEmail, signInWithGoogle, signUpWithEmail } from "@/lib/firebase/auth";
+import { authErrorSv, sendReset, signInWithEmail, signInWithGoogle, signUpWithEmail, rememberSignupAdultConfirmation } from "@/lib/firebase/auth";
 import { useVelio } from "@/lib/velio/store";
 import { firstNameOf } from "@/lib/velio/identity";
 import { isProductionHost, useBankIdConfigured } from "@/lib/velio/bankid-gate";
@@ -25,6 +25,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [adultConfirmed, setAdultConfirmed] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
 
@@ -38,6 +39,11 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
     if (busy) return;
     setLocalError(null);
     setAuthError(null);
+    if (step === "signup" && !adultConfirmed) {
+      setLocalError("Bekräfta att du har fyllt 18 år.");
+      return;
+    }
+    rememberSignupAdultConfirmation(step === "signup" && adultConfirmed);
     // Popup must start before any await. Safari otherwise sends the person
     // through a full-page redirect and drops them back on this screen.
     const pending = signInWithGoogle();
@@ -65,6 +71,15 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
       if (mode === "up" && !firstNameOf(name)) {
         setLocalError("Skriv ditt förnamn.");
         return;
+      }
+      if (mode === "up") {
+        if (!adultConfirmed) {
+          setLocalError("Bekräfta att du har fyllt 18 år.");
+          return;
+        }
+        rememberSignupAdultConfirmation(true);
+      } else if (mode === "in") {
+        rememberSignupAdultConfirmation(false);
       }
       // Keep this as one if/else on one line each: scripts/patch-google-auth.mjs in the iOS wrapper matches the bundled shape.
       if (mode === "up") await signUpWithEmail(chosen, password, name);
@@ -116,6 +131,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
                     onClick={() => {
                       setLocalError(null);
                       setAuthError(null);
+                      rememberSignupAdultConfirmation(false);
                       if (bankIdConfigured === true) {
                         // Standalone BankID login: straight to QR / Öppna BankID, no Google/e-post first.
                         useVelio.setState({ bankIdAfterLogin: false });
@@ -180,13 +196,27 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
               Det är gratis.
             </p>
             <div className="mt-5 space-y-3">
-              <Method label="Skapa konto med Google" onClick={() => void onGoogle()} icon={<GoogleMark />} disabled={busy} />
+              <label className="flex min-h-11 items-center gap-3 text-[1rem] text-ink">
+                <input
+                  type="checkbox"
+                  required
+                  checked={adultConfirmed}
+                  onChange={(event) => {
+                    setAdultConfirmed(event.target.checked);
+                    rememberSignupAdultConfirmation(event.target.checked);
+                    setLocalError(null);
+                  }}
+                  className="size-5 shrink-0 accent-[#111111]"
+                />
+                <span>Jag har fyllt 18 år</span>
+              </label>
+              <Method label="Skapa konto med Google" onClick={() => void onGoogle()} icon={<GoogleMark />} disabled={busy || !adultConfirmed} />
               <p className="text-center text-[1rem] text-[#4A4038]">eller med e-post</p>
               <Field label="Förnamn" value={name} onChange={setName} placeholder="Ditt förnamn" autoComplete="given-name" />
               <Field label="E-post" value={email} onChange={setEmail} placeholder="namn@exempel.se" type="email" autoComplete="email" />
               <Field label="Välj ett lösenord" value={password} onChange={setPassword} placeholder="Minst 6 tecken" type="password" autoComplete="new-password" />
             </div>
-            <button type="button" disabled={busy} onClick={() => void onEmail("up")} className="mt-5 h-12 w-full rounded-full bg-brown text-[1rem] font-semibold text-white disabled:opacity-60">
+            <button type="button" disabled={busy || !adultConfirmed} onClick={() => void onEmail("up")} className="mt-5 h-12 w-full rounded-full bg-brown text-[1rem] font-semibold text-white disabled:opacity-60">
               {busy ? "Vänta…" : "Skapa konto"}
             </button>
             <Consent />

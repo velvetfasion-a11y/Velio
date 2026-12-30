@@ -269,14 +269,19 @@ export function fuzzCircle(point: { lat: number; lng: number }) {
  * District or city only, safe for public documents: "Götgatan 12, 118 46 Stockholm" -> "Stockholm",
  * detail "Södermalm · Stockholms län · Sverige" -> "Södermalm". Never returns a street or house number.
  */
+function looksLikeStreet(value: string) {
+  return /(?:gatan|vägen|gränd|gränden|allén|stigen)$/i.test(value.trim());
+}
+
 export function publicAreaLabel(address: string | null | undefined, detail?: string | null) {
   const district = (detail ?? "").split("·")[0]?.trim() ?? "";
-  if (district && !/\d/.test(district) && !/^sverige$/i.test(district) && !/län$/i.test(district)) return district.slice(0, 80);
+  if (district && !/\d/.test(district) && !district.includes(",") && !looksLikeStreet(district) && !/^sverige$/i.test(district) && !/län$/i.test(district)) return district.slice(0, 80);
   const head = (address ?? "").split("·")[0]?.trim() ?? "";
   const parts = head.split(",").map((part) => part.trim()).filter(Boolean);
   const rest = parts.length > 1 ? parts.slice(1) : parts;
   for (let index = rest.length - 1; index >= 0; index -= 1) {
     const cleaned = rest[index].replace(/\d{3}\s?\d{2}/g, "").trim();
+    if (looksLikeStreet(cleaned)) continue;
     if (cleaned && !/\d/.test(cleaned) && !/^sverige$/i.test(cleaned) && !/län$/i.test(cleaned)) return cleaned.slice(0, 80);
   }
   return "";

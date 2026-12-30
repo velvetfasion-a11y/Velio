@@ -41,7 +41,32 @@ export function takeSignupName() {
   return name;
 }
 
+const ADULT_CONFIRMATION = "velio_signup_adult_confirmed";
+let adultConfirmed = false;
+
+/** One-time declaration entered at signup, including across a Google redirect. */
+export function rememberSignupAdultConfirmation(confirmed: boolean) {
+  adultConfirmed = confirmed;
+  try {
+    if (confirmed) sessionStorage.setItem(ADULT_CONFIRMATION, String(Date.now()));
+    else sessionStorage.removeItem(ADULT_CONFIRMATION);
+  } catch {
+    /* In-memory confirmation still works. */
+  }
+}
+
+export function hasSignupAdultConfirmation() {
+  if (adultConfirmed) return true;
+  try {
+    const at = Number(sessionStorage.getItem(ADULT_CONFIRMATION) || 0);
+    return at > 0 && Date.now() - at < 30 * 60 * 1000;
+  } catch {
+    return false;
+  }
+}
+
 export async function signUpWithEmail(email: string, password: string, name: string) {
+  if (!hasSignupAdultConfirmation()) throw new Error("Bekräfta att du har fyllt 18 år.");
   rememberSignupName(name);
   await authReady();
   const cred = await createUserWithEmailAndPassword(firebaseAuth(), email.trim(), password);

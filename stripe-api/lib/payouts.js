@@ -6,6 +6,7 @@ import { PayoutAmountError, payoutAmountOre, workerPartOfRefundOre } from "./mon
 import { transferPaidExtras } from "./extra-charges.js";
 import { safeRefresh } from "./public-identity.js";
 import { notifyJobStatus, safePush } from "./push.js";
+import { ADULT_ONLY_MESSAGE, accountAdultStatus } from "./adult-only.js";
 
 /** Funds become withdrawable 30 minutes after payment is received (no separate customer approval gate). */
 export const RELEASE_HOLD_MS = 30 * 60 * 1000;
@@ -294,6 +295,7 @@ const HOLD_TEXT = {
   dispute_lost: "Tvisten förlorades. Ingen utbetalning ska göras.",
   refunded: "Betalningen är återbetald. Ingen utbetalning ska göras.",
   cancelled: "Uppdraget är avbokat.",
+  adult_only: ADULT_ONLY_MESSAGE,
 };
 
 async function holdPayout(db, ref, jobId, job, reason) {
@@ -369,16 +371,28 @@ export async function transferJob(stripe, db, jobId) {
     const worker = await db.collection("users").doc(workerId).get();
     destination = worker.data()?.stripeAccountId || "";
   }
+  let recipient = workerId;
   if (!destination && offerId) {
     const offer = await db.collection("offers").doc(offerId).get();
     const owner = offer.data()?.ownerId;
     if (owner) {
+      recipient = owner;
       const worker = await db.collection("users").doc(owner).get();
       destination = worker.data()?.stripeAccountId || "";
     }
   }
+  if (recipient && await accountAdultStatus(db, recipient) === "underage") {
+    return holdPayout(db, ref, jobId, job, "adult_only");
+  }
   if (!destination) return failPayout(db, ref, jobId, job, "missing_account");
-  const intent = await stripe.paymentIntents.retrieve(job.paymentIntentId, { expand: ["latest_charge"] });
+  const saldo = job.paymentMethod === "saldo";
+  let intent;
+  if (saldo) {
+    const debit = await stripe.charges.retrieve(job.paymentIntentId);
+    intent = { status: debit.status, amount: debit.amount, amount_received: debit.amount, latest_charge: debit.id };
+  } else {
+    intent = await stripe.paymentIntents.retrieve(job.paymentIntentId, { expand: ["latest_charge"] });
+  }
   const charge = intent.latest_charge;
   const chargeId = typeof charge === "string" ? charge : charge?.id;
   if (!chargeId || intent.status !== "succeeded") return failPayout(db, ref, jobId, job, "charge_not_ready");
@@ -399,7 +413,8 @@ export async function transferJob(stripe, db, jobId) {
         amount,
         currency: "sek",
         destination,
-        source_transaction: chargeId,
+        // Account debits fund the platform balance; the helper is paid from that balance.
+        ...(saldo ? {} : { source_transaction: chargeId }),
         transfer_group: jobId,
         metadata: {
           jobId,

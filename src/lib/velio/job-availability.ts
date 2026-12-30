@@ -15,6 +15,7 @@ export type JobFields = {
   status?: unknown;
   ownerId?: unknown;
   workerId?: unknown;
+  assignedWorkerId?: unknown;
   paymentStatus?: unknown;
 };
 
@@ -26,7 +27,12 @@ function text(value: unknown) {
 export function isJobOpenToWorkers(job: JobFields) {
   const status = text(job.status) || "open";
   if (status !== "open") return false;
-  return !PAYMENT_LOCKED.has(text(job.paymentStatus));
+  if (PAYMENT_LOCKED.has(text(job.paymentStatus))) return false;
+  if (text(job.workerId) || text(job.assignedWorkerId)) {
+    // Opening the payment sheet only reserves the checkout; it is not an accepted booking yet.
+    return ["requires_payment", "failed", "canceled"].includes(text(job.paymentStatus));
+  }
+  return true;
 }
 
 /** Customer, assigned worker, or everyone while the job is open. Mirrors the jobs read rule. */
