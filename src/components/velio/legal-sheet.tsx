@@ -14,16 +14,16 @@ function sections(kind: LegalKind): Section[] {
     return [
       { title: "VELIO", text: "VELIO förmedlar kontakt mellan kunder och utförare. Uppdraget avtalas direkt mellan dem. VELIO är inte arbetsgivare." },
       { title: "Ålder", text: "Kunder och hjälpare ska ha fyllt 18 år." },
-      { title: "Bokning och betalning", text: "Ett uppdrag gäller den tid och det pris som båda har bekräftat. Betalning sker i appen via Stripe. Utförare godkänner också Stripes villkor för anslutna konton, stripe.com/se/legal/connect-account. En avgift för kortbetalningen dras från dricksen innan den betalas ut till hjälparen. Bestrider kunden en betalning efter utbetalningen står VELIO för förlusten, utom vid bedrägeri eller brott mot villkoren från utföraren." },
+      { title: "Bokning och betalning", text: "Ett uppdrag gäller den tid och det pris som båda har bekräftat. Betalning sker i appen via Stripe (kort, Apple Pay eller Klarna). Hjälparens belopp syns i saldot direkt och kan tas ut efter 30 minuter av säkerhetsskäl. Direktutbetalning kostar 15 kr + 1,5 %. Utförare godkänner också Stripes villkor för anslutna konton, stripe.com/se/legal/connect-account. En avgift för kortbetalningen dras från dricksen innan den betalas ut till hjälparen. Bestrider kunden en betalning efter utbetalningen står VELIO för förlusten, utom vid bedrägeri eller brott mot villkoren från utföraren." },
       { title: "Avbokning", text: "Avbokning görs från uppdraget. Redan betalt? Mejla " + SUPPORT_EMAIL + "." },
-      { title: "Uppförande", text: "Falska uppgifter, trakasserier och betalning vid sidan av appen är inte tillåtet. Du kan blockera och rapportera användare i chatten." },
+      { title: "Uppförande", text: "Falska uppgifter, trakasserier och betalning vid sidan av appen är inte tillåtet. Du kan blockera användare och rapportera problem (vilket kontaktar VELIO) i chatten." },
       { title: "Utförarens ansvar", text: "Utföraren ansvarar för arbetet, tillstånd, försäkring och sin egen skatt, F-skatt och moms." },
       { title: "Kontakt", text: "Hjälp & support under Profil, eller " + SUPPORT_EMAIL + "." },
     ];
   }
   return [
     { title: "Ansvarig", text: companyLine() + " driver VELIO (velio.nu) och är personuppgiftsansvarig." },
-    { title: "Uppgifter", text: "Namn, e-post, telefon, profil, uppdrag, meddelanden och plats när du själv delar den." },
+    { title: "Uppgifter", text: "Namn, e-post, telefon, profil, uppdrag, meddelanden, plats när du själv delar den, samt eventuellt uppladdat CV (aldrig publikt, används enbart för matchning och kan raderas när som helst)." },
     { title: "ID-kontroll", text: "Du verifierar dig med ID-handling och selfie via Stripe Identity. Bilderna lagras hos Stripe. VELIO sparar bara det verifierade namnet." },
     { title: "Betalning", text: "Stripe hanterar betalningar och utbetalningar. VELIO sparar aldrig ditt kortnummer." },
     { title: "Aviseringar", text: "Vi skickar push-aviseringar om meddelanden och uppdrag. Du kan stänga av dem i telefonens inställningar." },

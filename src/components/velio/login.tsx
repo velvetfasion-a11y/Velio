@@ -1,7 +1,7 @@
 import { friendlyFailure } from "@/lib/velio/error-dialog";
 import { useState, type ReactNode } from "react";
 import { ArrowLeft, X } from "lucide-react";
-import { authErrorSv, sendReset, signInWithEmail, signInWithGoogle, signUpWithEmail, rememberSignupAdultConfirmation } from "@/lib/firebase/auth";
+import { authErrorSv, sendReset, signInWithApple, signInWithEmail, signInWithGoogle, signUpWithEmail, rememberSignupAdultConfirmation } from "@/lib/firebase/auth";
 import { useVelio } from "@/lib/velio/store";
 import { firstNameOf } from "@/lib/velio/identity";
 import { isProductionHost, useBankIdConfigured } from "@/lib/velio/bankid-gate";
@@ -33,6 +33,23 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
     setLocalError(null);
     setHint(null);
     setStep("methods");
+  };
+
+
+  const onApple = () => {
+    if (busy) return;
+    setLocalError(null);
+    setAuthError(null);
+    if (step === "signup" && !adultConfirmed) {
+      setLocalError("Bekräfta att du har fyllt 18 år.");
+      return;
+    }
+    rememberSignupAdultConfirmation(step === "signup" && adultConfirmed);
+    const pending = signInWithApple();
+    setBusy(true);
+    void pending
+      .catch((error: unknown) => setLocalError(loginError(error)))
+      .finally(() => setBusy(false));
   };
 
   const onGoogle = () => {
@@ -115,7 +132,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
           <>
             <h1 className="mt-8 text-center font-serif text-[2.7rem] leading-none font-medium text-ink">Logga in</h1>
             <p className="mx-auto mt-3 max-w-[19rem] text-center text-[1rem] leading-snug text-[#4A4038]">
-              {showBankId ? "Har du redan ett konto? Logga in." : "Har du redan ett konto? Logga in med Google eller e-post."}
+              {showBankId ? "Har du redan ett konto? Logga in." : "Har du redan ett konto? Logga in med Apple, Google eller e-post."}
             </p>
             {bankIdAfterLogin && bankIdConfigured !== true ? (
               <p className="mx-auto mt-3 max-w-[19rem] rounded-2xl bg-sand px-3 py-2.5 text-center text-[1rem] leading-snug">
@@ -147,6 +164,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
                     {bankIdSandbox ? <span className="rounded-full bg-white/20 px-2 py-0.5 text-[0.8125rem] font-semibold">Sandbox</span> : null}
                   </button>
                 ) : null}
+                <AppleButton label="Fortsätt med Apple" onClick={() => void onApple()} disabled={busy} />
                 <Method label="Fortsätt med Google" onClick={() => void onGoogle()} icon={<GoogleMark />} disabled={busy} />
                 <Method label="Logga in med e-post" onClick={() => { setLocalError(null); setStep("email"); }} icon={<MailMark />} disabled={busy} />
               </div>
@@ -210,6 +228,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
                 />
                 <span>Jag har fyllt 18 år</span>
               </label>
+              <AppleButton label="Fortsätt med Apple" onClick={() => void onApple()} disabled={busy || !adultConfirmed} />
               <Method label="Skapa konto med Google" onClick={() => void onGoogle()} icon={<GoogleMark />} disabled={busy || !adultConfirmed} />
               <p className="text-center text-[1rem] text-[#4A4038]">eller med e-post</p>
               <Field label="Förnamn" value={name} onChange={setName} placeholder="Ditt förnamn" autoComplete="given-name" />
@@ -344,4 +363,21 @@ function MailMark() {
 /** Login problems the user can fix stay inline; unexpected failures open the friendly popup. */
 function loginError(error: unknown) {
   return friendlyFailure(error, authErrorSv(error), { source: "login" });
+}
+
+
+function AppleButton({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className="flex h-12 w-full items-center justify-center gap-2.5 rounded-full bg-[#000000] px-4 text-[1rem] font-semibold text-white active:scale-[0.99] disabled:opacity-50"
+    >
+      <svg viewBox="0 0 18 22" className="h-[17px] w-auto fill-current" aria-hidden="true">
+        <path d="M14.7 11.6c0-2.1 1.7-3.2 1.8-3.3-1-1.5-2.5-1.7-3.1-1.7-1.3-.1-2.6.8-3.2.8-.7 0-1.7-.8-2.8-.8-1.4 0-2.8.8-3.5 2.1-1.5 2.6-.4 6.5 1.1 8.6.7 1 1.6 2.2 2.7 2.1 1.1 0 1.5-.7 2.8-.7 1.3 0 1.7.7 2.8.7 1.2 0 1.9-1 2.6-2.1.8-1.2 1.2-2.3 1.2-2.4-.1 0-2.4-.9-2.4-3.3zM12.5 5.1c.6-.7 1-1.7.9-2.7-.9 0-1.9.6-2.5 1.3-.5.6-1 1.6-.9 2.6 1 .1 1.9-.5 2.5-1.2z" />
+      </svg>
+      <span>{label}</span>
+    </button>
+  );
 }

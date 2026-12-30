@@ -39,6 +39,8 @@ import { GivenNameChoice } from "@/components/velio/given-name-choice";
 import { VerifyIdScreen } from "@/components/velio/verify-id";
 import { GetPaidCard } from "@/components/velio/get-paid";
 import { openSupportSheet } from "@/components/velio/support-sheet";
+import { firebaseAuth } from "@/lib/firebase/client";
+import { paymentsApiBase } from "@/lib/stripe/config";
 import { ProblemContact } from "@/components/velio/problem-contact";
 import { LegalDoc } from "@/components/velio/legal-sheet";
 import { ownBusiness, useVelio, type Booking, type SavedAddress } from "@/lib/velio/store";
@@ -476,6 +478,18 @@ export function ProfileScreens() {
   const peerNames = useVelio((state) => state.peers);
   const [confirm, setConfirm] = useState<"business" | "account" | null>(null);
   const [deleteWord, setDeleteWord] = useState("");
+  const [isAdminUser, setIsAdminUser] = useState(false);
+  useEffect(() => {
+    if (screen !== "settings") return;
+    let alive = true;
+    const base = paymentsApiBase();
+    const user = firebaseAuth().currentUser;
+    if (!base || !user) { setIsAdminUser(false); return; }
+    void user.getIdToken().then((token) => fetch(base + "/api/admin/alerts?status=open", { headers: { Authorization: "Bearer " + token } }))
+      .then((res) => { if (alive) setIsAdminUser(res.ok); })
+      .catch(() => { if (alive) setIsAdminUser(false); });
+    return () => { alive = false; };
+  }, [screen]);
   const [noticeAsk, setNoticeAsk] = useState(false);
   const [noticeFailed, setNoticeFailed] = useState(false);
   const [noticeBusy, setNoticeBusy] = useState(false);
@@ -1164,6 +1178,19 @@ export function ProfileScreens() {
                         <span className="block text-[1rem] text-red-800">Radera VELIO Business</span>
                         <span className="mt-0.5 block text-[0.8125rem] text-muted">Företagskontot tas bort. Kundkontot är kvar.</span>
                       </span>
+                    </button>
+                  ) : null}
+                  {isAdminUser ? (
+                    <button
+                      type="button"
+                      onClick={() => { window.location.href = "/admin"; }}
+                      className="flex w-full items-center border-t border-line px-4 py-3.5 text-left"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[1rem] font-medium text-ink">Admin</span>
+                        <span className="mt-0.5 block text-[0.8125rem] text-muted">Öppna VELIO Admin</span>
+                      </span>
+                      <ChevronRight className="size-4 text-muted" />
                     </button>
                   ) : null}
                   <button

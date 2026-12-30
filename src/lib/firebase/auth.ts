@@ -1,5 +1,7 @@
 import {
   GoogleAuthProvider,
+  OAuthProvider,
+  signInWithCredential,
   browserLocalPersistence,
   createUserWithEmailAndPassword,
   deleteUser,
@@ -117,6 +119,83 @@ export function signInWithGoogle() {
 }
 
 /** True when a redirect came back without a signed-in user. Clears the flag. */
+
+type NativeAppleAuthResult = {
+  idToken: string;
+  rawNonce: string;
+  fullName?: string;
+  givenName?: string;
+  familyName?: string;
+  email?: string;
+};
+
+type NativeAppleAuthPlugin = {
+  signIn: () => Promise<NativeAppleAuthResult>;
+};
+
+function nativeApplePlugin(): NativeAppleAuthPlugin | null {
+  if (typeof window === "undefined") return null;
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean; Plugins?: Record<string, unknown> } }).Capacitor;
+  if (!cap?.isNativePlatform?.()) return null;
+  const plugin = cap.Plugins?.VelioAppleAuth as NativeAppleAuthPlugin | undefined;
+  return plugin && typeof plugin.signIn === "function" ? plugin : null;
+}
+
+/**
+ * Sign in with Apple:
+ * - Native iOS app: calls VelioAppleAuth (ASAuthorizationController) and exchanges idToken + rawNonce via signInWithCredential.
+ * - Web: uses Firebase OAuthProvider("apple.com") popup with redirect fallback.
+ * Handles Hide My Email relay addresses and name-only-on-first-login.
+ */
+export function signInWithApple() {
+  const auth = firebaseAuth();
+  const native = nativeApplePlugin();
+  if (native) {
+    return native
+      .signIn()
+      .catch((error: unknown) => {
+        const code = (error as { code?: string })?.code;
+        if (code === "CANCELLED") {
+          const cancelled = new Error("Inloggningen avbröts");
+          (cancelled as { code?: string }).code = "auth/popup-closed-by-user";
+          throw cancelled;
+        }
+        throw error;
+      })
+      .then(async (res) => {
+        const first = (res.givenName || res.fullName || "").trim();
+        if (first) rememberSignupName(first);
+        const provider = new OAuthProvider("apple.com");
+        const credential = provider.credential({ idToken: res.idToken, rawNonce: res.rawNonce });
+        const cred = await signInWithCredential(auth, credential);
+        const display = (res.fullName || res.givenName || "").trim();
+        if (display && !cred.user.displayName) {
+          await updateProfile(cred.user, { displayName: display }).catch(() => undefined);
+        }
+        return cred.user;
+      });
+  }
+  const provider = new OAuthProvider("apple.com");
+  provider.addScope("email");
+  provider.addScope("name");
+  return signInWithPopup(auth, provider).then(
+    (cred) => cred.user,
+    async (error: unknown) => {
+      const code = errorCode(error);
+      if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
+        try {
+          sessionStorage.setItem(REDIRECT_FLAG, "1");
+        } catch {
+          /* ignore */
+        }
+        await signInWithRedirect(auth, provider);
+        return null;
+      }
+      throw error;
+    },
+  );
+}
+
 export const redirectMissMessage =
   "Google-inloggningen kom tillbaka utan att du blev inloggad. Tryck på Fortsätt med Google igen, så öppnas ett fönster ovanpå sidan.";
 

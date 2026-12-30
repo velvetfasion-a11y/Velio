@@ -36,11 +36,12 @@ export default function TermsPage() {
           <li>Kunden beskriver uppdraget. Hjälpare kan svara med ett erbjudande med pris.</li>
           <li>En bokning är bindande när kunden har godkänt ett erbjudande och betalningen är genomförd eller reserverad. Uppdraget gäller den tid och det pris som båda har bekräftat.</li>
           <li>Priser som visas på velio.nu innan ett erbjudande är uppskattningar och inte offerter.</li>
+          <li>Öppna uppdrag utan aktivitet i 14 dagar får en påminnelse om att uppdatera uppdraget. Uppdateras det inte inom 3 dagar arkiveras det tyst (raderas inte) och kan publiceras igen under Mina uppdrag.</li>
         </ul>
 
         <h2>4. Betalning</h2>
         <ul>
-          <li>Betalning sker i appen via vår betalpartner Stripe. Kunden ser totalbeloppet, inklusive Velios serviceavgift, innan betalningen.</li>
+          <li>Betalning sker i appen via vår betalpartner Stripe (kort, Apple Pay eller Klarna). Kunden ser totalbeloppet, inklusive serviceavgift, innan betalningen.</li>
           <li>Hjälparens belopp läggs till i hjälparens saldo när kunden betalar. Av säkerhetsskäl kan beloppet tas ut efter 30 minuter. Hjälpare som tar emot utbetalningar måste lämna de uppgifter Stripe och svensk lag kräver och godkänna <a href="https://stripe.com/se/legal/connect-account">Stripes avtal för anslutna konton (Connected Account Agreement)</a>. Väljer hjälparen direktutbetalning dras en avgift på 15 kr + 1,5 % av beloppet från utbetalningen.</li>
           <li>Identitetskontrollen görs av Stripe (Stripe Identity). Se integritetspolicyn för vad som behandlas.</li>
           <li>Betalning för uppdrag som förmedlats via Velio ska ske genom Velio och inte vid sidan av tjänsten.</li>
@@ -73,7 +74,7 @@ export default function TermsPage() {
           Var schysst och ärlig. Det är inte tillåtet att lämna falska uppgifter eller omdömen, trakassera andra användare, använda tjänsten för olagliga uppdrag eller försöka kringgå betalningen. Velio kan pausa eller stänga konton som bryter mot villkoren.
         </p>
         <p>
-          Du kan blockera en användare och rapportera problem direkt i chatten. En blockerad användare kan inte skriva till dig eller skicka offerter på dina uppdrag.
+          Du kan blockera en användare och rapportera problem direkt i chatten. Att rapportera ett problem innebär att du kontaktar VELIO. En blockerad användare kan inte skriva till dig eller skicka offerter på dina uppdrag.
         </p>
 
         <h2>9. Ansvarsbegränsning</h2>
