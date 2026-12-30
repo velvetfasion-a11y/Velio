@@ -548,3 +548,179 @@ html[data-velio-native] {
 [data-chat-keyboard="open"] .velio-chat-composer-form {
   padding-bottom: 0.5rem;
 }
+
+
+/* Guldram upsell: half of the profile preview is cut by a diagonal gold slit. */
+.velio-gold-upsell {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  margin-top: 1.25rem;
+  overflow: hidden;
+  border: 1px solid #e3cd9c;
+  border-radius: 1.35rem;
+  background: linear-gradient(135deg, #fffefb 0%, #fffaf0 55%, #faf0d8 100%);
+  box-shadow: 0 8px 24px -14px rgba(117, 88, 32, 0.35);
+}
+.velio-gold-upsell-left {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  clip-path: polygon(0 0, 52.5% 0, 41.5% 100%, 0 100%);
+  background:
+    radial-gradient(ellipse at 15% 0%, rgba(255, 255, 255, 0.75), transparent 60%),
+    linear-gradient(145deg, #f8eccc 0%, #efdca9 52%, #dfc385 100%);
+}
+.velio-gold-preview,
+.velio-gold-preview-back {
+  position: absolute;
+  top: 50%;
+  left: 0.85rem;
+  width: calc(88% - 1.7rem);
+  border-radius: 1rem;
+}
+.velio-gold-preview-back {
+  height: calc(100% - 2.6rem);
+  background: rgba(255, 250, 235, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  transform: translateY(-50%) translate(0.15rem, -0.45rem) rotate(3deg);
+}
+.velio-gold-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.75rem;
+  min-height: calc(100% - 2.6rem);
+  padding: 0.85rem 0.8rem;
+  border: 2px solid #c9a347;
+  background: linear-gradient(145deg, #ffffff 0%, #fffdf7 100%);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.35), 5px 8px 20px rgba(105, 76, 23, 0.2);
+  transform: translateY(-50%) rotate(-5deg);
+}
+.velio-gold-preview-person {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+}
+.velio-gold-preview-avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #111111;
+  color: #ffffff;
+  font-size: 1.25rem;
+  box-shadow: 0 0 0 1.5px #fffdf7, 0 0 0 3px #d4af37;
+}
+.velio-gold-preview-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #171511;
+  font-size: 1.4rem;
+  font-weight: 600;
+  line-height: 1;
+}
+.velio-gold-upsell-divider {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.velio-gold-upsell-right {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1rem;
+  margin-left: 43%;
+  min-height: 11.75rem;
+  padding: 1.1rem 0.7rem 1.1rem 0;
+}
+.velio-gold-upsell-right > div {
+  /* Clear the upper part of the diagonal, which leans towards the right. */
+  padding-left: calc(19% + 0.35rem);
+  padding-left: calc(9.3cqw + 0.5rem);
+}
+.velio-gold-upsell-title {
+  color: #171511;
+  font-size: 1.65rem;
+  font-weight: 600;
+  line-height: 1.02;
+  letter-spacing: -0.015em;
+  overflow-wrap: break-word;
+}
+.velio-gold-upsell-title > span {
+  display: block;
+  color: #8a641b;
+}
+.velio-gold-upsell-subtitle {
+  margin-top: 0.4rem;
+  color: #685b43;
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+.velio-gold-upsell-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2.75rem;
+  margin-left: calc(4cqw + 0.45rem);
+  padding: 0.5rem 0.6rem;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(145deg, #242220, #0b0b0c);
+  color: #fff;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  box-shadow: 0 4px 10px -4px rgba(0, 0, 0, 0.4);
+}
+
+@container (max-width: 320px) {
+  .velio-gold-preview {
+    left: 0.6rem;
+    padding: 0.75rem 0.65rem;
+  }
+  .velio-gold-preview-back {
+    left: 0.6rem;
+  }
+  .velio-gold-preview-person {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.35rem;
+  }
+  .velio-gold-preview {
+    gap: 0.45rem;
+  }
+  .velio-gold-preview-avatar {
+    width: 2.65rem;
+    height: 2.65rem;
+  }
+  .velio-gold-preview-name {
+    max-width: 100%;
+    font-size: 1.3rem;
+  }
+  .velio-gold-upsell-right {
+    padding-right: 0.5rem;
+  }
+  .velio-gold-upsell-title {
+    font-size: 1.45rem;
+  }
+  .velio-gold-upsell-button {
+    gap: 0.25rem;
+    padding-inline: 0.3rem;
+    font-size: 0.8125rem;
+  }
+  .velio-gold-upsell-button svg {
+    display: none;
+  }
+}

@@ -2,7 +2,7 @@ import { Sparkles } from "lucide-react";
 import { createPortal } from "react-dom";
 import { GoldUpgradeSheet } from "@/components/velio/gold-upgrade-sheet";
 import { GoldBadge } from "@/components/velio/ui";
-import { GOLD_PRICE_WEEK_KR, isGoldActive } from "@/lib/velio/activity";
+import { isGoldActive } from "@/lib/velio/activity";
 import { useHelperNotificationCount } from "@/components/velio/helper-notification-count";
 import { useEffect, useRef, useState } from "react";
 import { Bell } from "lucide-react";
@@ -1268,41 +1268,43 @@ export function ProfileScreens() {
   return (
     <div className="bg-cream px-4 pt-5 pb-8 sm:px-6">
       {own || listing || accountMode === "business" ? (
-        <div className="relative mb-4 grid grid-cols-2 rounded-full bg-[#F3F4F6] p-1" role="group" aria-label="Byt mellan kund och hjälpare">
-          <span
-            aria-hidden
-            className={cn(
-              "absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-[#111111] shadow-sm transition-transform duration-300 [transition-timing-function:var(--ease-spring)]",
-              accountMode === "business" ? "translate-x-full" : "translate-x-0",
-            )}
-          />
-          <button
-            type="button"
-            aria-pressed={accountMode === "customer"}
-            onClick={() => {
-              setAccountMode("customer");
-              go("home");
-            }}
-            className={cn("velio-tap relative z-10 h-11 rounded-full text-[1rem] font-semibold transition-colors duration-300", accountMode === "customer" ? "font-bold text-white" : "text-[#0B0B0C]")}
-          >
-            Kund
-          </button>
-          <button
-            type="button"
-            aria-pressed={accountMode === "business"}
-            onClick={() => {
-              if (!own) {
-                go("business");
-                return;
-              }
-              setAccountMode("business");
-              go("home");
-            }}
-            className={cn("velio-tap relative z-10 h-11 rounded-full text-[1rem] font-semibold transition-colors duration-300", accountMode === "business" ? "font-bold text-white" : "text-[#0B0B0C]")}
-          >
-            Hjälpare
-            <HelperNotificationBadge />
-          </button>
+        <div className="sticky top-0 z-20 -mx-4 -mt-5 mb-2 bg-cream px-4 pt-5 pb-2 sm:-mx-6 sm:px-6">
+          <div className="relative grid grid-cols-2 rounded-full bg-[#F3F4F6] p-1" role="group" aria-label="Byt mellan kund och hjälpare">
+            <span
+              aria-hidden
+              className={cn(
+                "absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-[#111111] shadow-sm transition-transform duration-300 [transition-timing-function:var(--ease-spring)]",
+                accountMode === "business" ? "translate-x-full" : "translate-x-0",
+              )}
+            />
+            <button
+              type="button"
+              aria-pressed={accountMode === "customer"}
+              onClick={() => {
+                setAccountMode("customer");
+                go("home");
+              }}
+              className={cn("velio-tap relative z-10 h-11 rounded-full text-[1rem] font-semibold transition-colors duration-300", accountMode === "customer" ? "font-bold text-white" : "text-[#0B0B0C]")}
+            >
+              Kund
+            </button>
+            <button
+              type="button"
+              aria-pressed={accountMode === "business"}
+              onClick={() => {
+                if (!own) {
+                  go("business");
+                  return;
+                }
+                setAccountMode("business");
+                go("home");
+              }}
+              className={cn("velio-tap relative z-10 h-11 rounded-full text-[1rem] font-semibold transition-colors duration-300", accountMode === "business" ? "font-bold text-white" : "text-[#0B0B0C]")}
+            >
+              Hjälpare
+              <HelperNotificationBadge />
+            </button>
+          </div>
         </div>
       ) : null}
       {listing || own ? (
@@ -1473,32 +1475,39 @@ function ModeSwitch({
           </span>
         </div>
       </div>
-      <div className="relative mt-5 overflow-hidden rounded-[1.35rem] border border-[#E5CC8A] bg-gradient-to-br from-[#FFFDF5] via-[#FFF8E3] to-[#F7E8BE] p-4">
-        <div className="pointer-events-none absolute -top-12 -right-10 size-40 rounded-full bg-[#F5D77E]/30 blur-2xl" aria-hidden />
-        <div className="relative rounded-2xl border-2 border-[#D4AF37] bg-white p-3 shadow-[0_4px_16px_rgba(164,121,35,0.15)]">
-          <div className="flex items-center gap-3">
-            <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-full bg-[#111111] font-serif text-lg text-white ring-2 ring-[#D4AF37] ring-offset-2">
-              {avatar ? <img src={avatar} alt="" className="size-full object-cover" /> : (publicDisplayName(name) || name || "V").slice(0, 1)}
-            </span>
-            <span className="min-w-0 flex-1 truncate text-[1rem] font-bold text-[#111111]">{publicDisplayName(name) || name}</span>
+      <div className="velio-gold-upsell">
+        <div className="velio-gold-upsell-left" aria-hidden="true">
+          <div className="velio-gold-preview-back" />
+          <div className="velio-gold-preview">
+            <div className="velio-gold-preview-person">
+              <span className="velio-gold-preview-avatar font-serif">
+                {avatar ? <img src={avatar} alt="" className="size-full object-cover" /> : (publicDisplayName(name) || name || "V").slice(0, 1)}
+              </span>
+              <span className="velio-gold-preview-name font-serif">{publicDisplayName(name) || name}</span>
+            </div>
             <GoldBadge compact />
           </div>
         </div>
-        <div className="relative mt-4">
-          <h3 className="text-[1.3rem] leading-tight font-extrabold tracking-[-0.02em] text-[#111111]">
-            {activeGold ? "Din Guldram är aktiv" : "Stå ut med Guldram"}
-          </h3>
-          <p className="mt-1 text-[0.9375rem] leading-snug text-[#4B4030]">
-            Syns först med en guldig ram · {GOLD_PRICE_WEEK_KR} kr/vecka
-          </p>
+        <svg className="velio-gold-upsell-divider" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+          <polygon points="52.5,0 53.5,0 42.5,100 41.5,100" fill="#FFFDF6" />
+          <line x1="52.5" y1="0" x2="41.5" y2="100" stroke="#C6A354" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+          <line x1="53.5" y1="0" x2="42.5" y2="100" stroke="#E6D3A6" strokeWidth="0.75" vectorEffect="non-scaling-stroke" />
+        </svg>
+        <div className="velio-gold-upsell-right">
+          <div>
+            <h3 className="velio-gold-upsell-title font-serif">
+              {activeGold ? "Din Guldram är aktiv" : <>Stå ut med <span>Guldram</span></>}
+            </h3>
+            <p className="velio-gold-upsell-subtitle">Syns först med en guldig ram</p>
+          </div>
           {!activeGold ? (
             <button
               type="button"
               onClick={() => setGoldOpen(true)}
-              className="velio-tap mt-3.5 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#111111] px-4 text-[1rem] font-bold text-white"
+              className="velio-tap velio-gold-upsell-button"
             >
-              <Sparkles className="size-4 text-[#E8C86A]" aria-hidden />
-              Se Guldram
+              <Sparkles className="size-4 shrink-0 text-[#E8C86A]" aria-hidden />
+              <span>Köp Guldram</span>
             </button>
           ) : null}
         </div>

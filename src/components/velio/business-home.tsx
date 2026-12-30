@@ -725,7 +725,7 @@ export function BusinessHome() {
                       onClick={() => setGoldOpen(true)}
                       className="velio-tap shrink-0 rounded-full bg-gradient-to-r from-[#9A6B13] via-[#D4AF37] to-[#9A6B13] px-3 py-1.5 text-[0.75rem] font-bold text-white shadow-xs"
                     >
-                      Guldram · 79 kr/v
+                      Köp Guldram
                     </button>
                   ) : null}
                 </div>

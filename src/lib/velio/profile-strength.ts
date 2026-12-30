@@ -42,7 +42,7 @@ export function computeProfileStrength(input: ProfileStrengthInput): { percent: 
   else tips.push({ id: "cv", label: "Ladda upp ditt CV (privat) för bättre matchning", action: "cv" });
 
   if (!input.isGold) {
-    tips.push({ id: "gold", label: "Syns först i listan med Guldram (79 kr/vecka)", action: "gold" });
+    tips.push({ id: "gold", label: "Syns först i listan med Guldram", action: "gold" });
   }
 
   return { percent: Math.min(100, score), tips: tips.slice(0, 3) };
