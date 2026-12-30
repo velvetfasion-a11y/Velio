@@ -45,7 +45,7 @@ export default function TermsPage() {
           <li>Hjälparens belopp läggs till i hjälparens saldo när kunden betalar. Av säkerhetsskäl kan beloppet tas ut efter 30 minuter. Hjälpare som tar emot utbetalningar måste lämna de uppgifter Stripe och svensk lag kräver och godkänna <a href="https://stripe.com/se/legal/connect-account">Stripes avtal för anslutna konton (Connected Account Agreement)</a>. Väljer hjälparen direktutbetalning dras en avgift på 15 kr + 1,5 % av beloppet från utbetalningen.</li>
           <li>Identitetskontrollen görs av Stripe (Stripe Identity). Se integritetspolicyn för vad som behandlas.</li>
           <li>Betalning för uppdrag som förmedlats via Velio ska ske genom Velio och inte vid sidan av tjänsten.</li>
-          <li>Dricks är frivillig och betalas separat när uppdraget är godkänt. En avgift för kortbetalningen dras från dricksen innan den betalas ut till hjälparen. Om dricksen återbetalas eller bestrids dras den tillbaka från hjälparen.</li>
+          <li>Dricks är frivillig och betalas separat när uppdraget är avslutat. En avgift för kortbetalningen dras från dricksen innan den betalas ut till hjälparen. Om dricksen återbetalas eller bestrids dras den tillbaka från hjälparen.</li>
           <li>Om en kund bestrider eller återkräver en betalning (chargeback) efter att hjälparen har fått betalt, står Velio för förlusten. Har hjälparen orsakat det genom bedrägeri eller brott mot villkoren får Velio dra beloppet från hjälparens kommande utbetalningar.</li>
         </ul>
 

@@ -98,7 +98,7 @@ export async function HomePage() {
           items={[
             { title: "Beskriv jobbet", body: "Välj tjänst och tid." },
             { title: "Få erbjudanden", body: "Hjälpare nära dig svarar med pris." },
-            { title: "Boka och betala", body: "Du betalar i appen. Du godkänner när jobbet är klart." },
+            { title: "Boka och betala", body: "Du betalar i appen. Pengarna går automatiskt till hjälparen." },
           ]}
         />
       </Section>
