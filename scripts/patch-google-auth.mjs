@@ -37,7 +37,7 @@ export function patchGoogleAuth(wwwDir) {
   const RX_GOOGLE = /let (\w)=new (\w+)\.HF;\1\.setCustomParameters\(\{prompt:"select_account"\}\);let (\w)=\(0,(\w+)\.firebaseAuth\)\(\);return\(0,\2\.df\)\(\3,\1\)\.then\(/g;
 
   // 4. getAuth(): initializeAuth(app, {popupRedirectResolver, persistence:[indexedDB, local, session]}).
-  const RX_GETAUTH = /\(e,\{popupRedirectResolver:(\w+),persistence:\[(\w+),(\w+),(\w+)\]\}\)/;
+  const RX_GETAUTH = /\(e,\{popupRedirectResolver:([\w$]+),persistence:\[([\w$]+),([\w$]+),([\w$]+)\]\}\)/;
   // 5. consumeRedirect(): getRedirectResult needs the resolver; there is never a redirect result in the app.
   const RX_REDIRECT = /let (\w)=await \(0,(\w+)\.Q4\)\(\(0,(\w+)\.firebaseAuth\)\(\)\);/g;
   const NATIVE = "(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())";
