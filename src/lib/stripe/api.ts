@@ -3,7 +3,7 @@ import { paymentsApiBase } from "@/lib/stripe/config";
 import { safeError } from "@/lib/velio/safe-error";
 import { hasNativeStripePay } from "@/lib/stripe/native-pay";
 
-async function post<T>(path: string, body: Record<string, string | number>) {
+async function post<T>(path: string, body: Record<string, string | number | boolean>) {
   const base = paymentsApiBase();
   if (!base) throw new Error("Betaltjänsten är inte kopplad ännu");
   const token = await firebaseAuth().currentUser?.getIdToken();
@@ -206,8 +206,8 @@ export function reportJobProblem(input: { jobId: string; reason: string; note?: 
   });
 }
 
-export function cancelCloudJob(jobId: string, reason: string) {
-  return post<{ ok: boolean; released: boolean }>(`/api/support/jobs/${jobId}/cancel`, { reason });
+export function cancelCloudJob(jobId: string, reason: string, keepOpen = false) {
+  return post<{ ok: boolean; released: boolean; reopened?: boolean }>(`/api/support/jobs/${jobId}/cancel`, { reason, keepOpen });
 }
 
 export function acceptCloudBookingChange(jobId: string, messageId: string) {

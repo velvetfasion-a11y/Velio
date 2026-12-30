@@ -2,6 +2,8 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { DEMO_TIP_PICKERS } from "@/lib/velio/flags";
 import { FileText, Star, Bell, Heart, BadgeCheck, Shield, Calendar, MessageCircle, Clock, ChevronDown, ChevronRight, MapPin, Camera, Wrench, Navigation, ClipboardCheck, Car, Check, Coins, CreditCard, Send, Briefcase, Pencil, Ban, ClipboardList, Headphones, X, ShieldCheck, Receipt, UserX, type LucideIcon } from "lucide-react";
 import { formatPublicName, shownName } from "@/lib/velio/person-name";
+import { ActiveMark, GoldBadge, HiringCompanyBadge, SelfEmployedBadge } from "@/components/velio/ui";
+import { activityLabel, isDemotedByInactivity, isGoldActive, isHiringCompany } from "@/lib/velio/activity";
 import { HelperAvatar, SilhouetteAvatar, useCanShowHelperPhoto } from "@/components/velio/helper-avatar";
 import { kr, providerById, providerDescription, providerTradeNames, ratingLabel, serviceById, sortLabels, whenOptions, type SortKey } from "@/lib/velio/data";
 import { ownBusiness, useVelio, bookingStatusLabel, type Booking, type ChatCard, type ChatMsg, type PostedJob } from "@/lib/velio/store";
@@ -416,14 +418,14 @@ async function answerBookingChange(peerId: string, message: ChatMsg, status: "ac
   useVelio.getState().showToast("Ny tid är bekräftad");
 }
 
-async function cancelThread(peerId: string, reason: string) {
+async function cancelThread(peerId: string, reason: string, keepOpen = false) {
   const key = threadJobKey(peerId);
   const jobId = await linkedJobId(peerId);
   if (jobId && isCloudActive()) {
     try {
       const { cancelCloudJob } = await import("@/lib/stripe/api");
-      await cancelCloudJob(jobId, reason);
-      useVelio.getState().showToast("Uppdraget är avbokat");
+      await cancelCloudJob(jobId, reason, keepOpen);
+      useVelio.getState().showToast(keepOpen ? "Bokningen avbokad — uppdraget ligger kvar på sidan." : "Uppdraget är borttaget.");
       return;
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
@@ -513,9 +515,16 @@ export function ProviderSheet() {
                 <BadgeCheck className="size-6 shrink-0 fill-gold text-paper" aria-label="Verifierad profil" />
               )}
             </h2>
-            <div className="mt-1.5">
-              <SellerBadge sellerKind={provider.sellerKind} />
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {isGoldActive(provider) ? <GoldBadge /> : null}
+              {isHiringCompany(provider) ? <HiringCompanyBadge label="Företag" /> : <SellerBadge sellerKind={provider.sellerKind} />}
+              {provider.selfEmployed && !isHiringCompany(provider) ? <SelfEmployedBadge /> : null}
             </div>
+            {activityLabel(provider.lastActiveAt) ? (
+              <div className="mt-1.5">
+                <ActiveMark label={activityLabel(provider.lastActiveAt)} recent={!isDemotedByInactivity(provider)} />
+              </div>
+            ) : null}
             {provider.title || provider.experience ? (
               <p className="mt-2 text-[1rem] font-medium">
                 {[provider.title, provider.experience].filter(Boolean).join(" · ")}
@@ -569,6 +578,18 @@ export function ProviderSheet() {
               {provider.photos.filter((src) => src.startsWith("data:")).map((src) => (
                 <img key={src.slice(0, 48)} src={src} alt="" className="h-28 w-36 shrink-0 rounded-2xl object-cover" />
               ))}
+            </div>
+          ) : null}
+          {provider.languages?.length ? (
+            <div className="mt-3">
+              <p className="text-[0.8125rem] font-semibold text-muted">Språk</p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {provider.languages.map((lang) => (
+                  <span key={lang} className="rounded-full border border-line bg-paper px-3 py-1 text-[0.8125rem] font-medium text-ink">
+                    {lang}
+                  </span>
+                ))}
+              </div>
             </div>
           ) : null}
         </div>
@@ -1147,11 +1168,12 @@ export function ChatSheet() {
             {help === "cancel" ? (
               <CancelJobSheet
                 locked={paid || finished}
+                isCustomer={Boolean(postedJob && postedJob.ownerId === useVelio.getState().accountId)}
                 reason={cancelReason}
                 onReason={setCancelReason}
                 onClose={() => setHelp(null)}
-                onConfirm={() => {
-                  void cancelThread(provider.id, cancelReason.trim());
+                onConfirm={(keepOpen) => {
+                  void cancelThread(provider.id, cancelReason.trim(), keepOpen);
                   setHelp(null);
                 }}
               />
@@ -2437,23 +2459,27 @@ function BookingChangeForm({
 
 function CancelJobSheet({
   locked,
+  isCustomer = false,
   reason,
   onReason,
   onClose,
   onConfirm,
 }: {
   locked: boolean;
+  isCustomer?: boolean;
   reason: string;
   onReason: (value: string) => void;
   onClose: () => void;
-  onConfirm: () => void;
+  onConfirm: (keepOpen: boolean) => void;
 }) {
   return (
     <div>
       <p className="text-[1rem] leading-relaxed text-muted">
         {locked
           ? `Betalda uppdrag avbokas via ${SUPPORT_EMAIL}.`
-          : "Den andra parten får ett meddelande."}
+          : isCustomer
+            ? "Vill du ta bort uppdraget helt, eller låta det ligga kvar på sidan för andra hjälpare? Den tilldelade hjälparen meddelas."
+            : "Den andra parten får ett meddelande."}
       </p>
       {locked ? null : (
         <textarea
@@ -2464,16 +2490,34 @@ function CancelJobSheet({
           className="mt-3 w-full rounded-2xl border border-line bg-white px-3 py-2 text-[1rem] outline-none"
         />
       )}
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        <button type="button" onClick={onClose} className="rounded-full border border-line bg-white py-3 font-semibold">
-          Avbryt
-        </button>
-        {locked ? null : (
-          <button type="button" onClick={onConfirm} className="rounded-full bg-red-800 py-3 font-semibold text-white">
+      {locked ? (
+        <div className="mt-4">
+          <button type="button" onClick={onClose} className="w-full rounded-full border border-line bg-white py-3 font-semibold">
+            Stäng
+          </button>
+        </div>
+      ) : isCustomer ? (
+        <div className="mt-4 space-y-2">
+          <button type="button" onClick={() => onConfirm(true)} className="w-full rounded-full bg-[#111111] py-3 font-semibold text-white">
+            Behåll uppdraget på sidan
+          </button>
+          <button type="button" onClick={() => onConfirm(false)} className="w-full rounded-full bg-red-800 py-3 font-semibold text-white">
+            Ta bort uppdraget
+          </button>
+          <button type="button" onClick={onClose} className="w-full rounded-full border border-line bg-white py-3 font-semibold">
+            Avbryt
+          </button>
+        </div>
+      ) : (
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <button type="button" onClick={onClose} className="rounded-full border border-line bg-white py-3 font-semibold">
+            Avbryt
+          </button>
+          <button type="button" onClick={() => onConfirm(false)} className="rounded-full bg-red-800 py-3 font-semibold text-white">
             Avboka uppdrag
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -2670,11 +2714,7 @@ function ChatCardView({
           <p className="flex justify-between border-t border-[#ECEEF1] pt-1.5 text-[1rem] font-bold text-[#0B0B0C]"><span>Pris</span><span>{priceOrQuote(card.price)}</span></p>
         </div>
       ) : null}
-      {takePending && message.from === "them" && onAnswerTake ? (
-        <CardActions secondary={{ label: "Avböj", onClick: () => onAnswerTake("declined") }} primary={{ label: "Godkänn", onClick: () => onAnswerTake("accepted") }} />
-      ) : takeDone ? null : takePending && message.from === "me" ? (
-        <p className="mt-2 text-[0.8125rem] text-[#6B7280]">Väntar på att kunden svarar</p>
-      ) : (
+      {takeDone ? null : (
         <button
           type="button"
           onClick={action.onClick}

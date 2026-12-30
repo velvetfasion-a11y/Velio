@@ -266,6 +266,9 @@ export type Listing = {
   radiusKm?: number;
   /** Missing means public. Private hides the worker from customer search and the map. */
   profileVisibility?: "public" | "private";
+  languages?: string[];
+  selfEmployed?: boolean;
+  hiringCompany?: boolean;
 };
 
 export type BusinessForm = {
@@ -287,6 +290,8 @@ export type BusinessForm = {
   days: number[];
   from: string;
   to: string;
+  languages?: string[];
+  selfEmployed?: boolean;
   offs: string[];
   notice: string;
   payout: boolean;
@@ -2039,7 +2044,7 @@ export const useVelio = create<VelioState>()(
                   [ownerId]: { id: ownerId, name: formatPublicName(get().identities[ownerId]?.publicName || job.ownerName || "") || "Kund", providerId: null },
                 },
               });
-              get().showToast("Offerten är skickad. Du får ett meddelande när kunden godkänt jobbet.");
+              get().showToast("Uppdraget accepterat. Kunden kan nu betala direkt.");
               return true;
             } catch (error) {
               const { cloudErrorSv } = await import("@/lib/firebase/cloud");
@@ -2063,7 +2068,7 @@ export const useVelio = create<VelioState>()(
             place: job.address,
             price: job.price || 0,
             intent: "take",
-            status: "pending",
+            status: "accepted",
             about: job.text,
           };
           const { sendMessageRemote } = await import("@/lib/velio/auth-api");
@@ -2093,7 +2098,7 @@ export const useVelio = create<VelioState>()(
               [threadKey]: mapped,
             },
           });
-          get().showToast("Förfrågan skickad till kunden");
+          get().showToast("Uppdraget är bokat");
           return true;
         })();
       },
@@ -2421,6 +2426,9 @@ export const useVelio = create<VelioState>()(
               lng: listing.lng,
               radiusKm: listing.radiusKm,
               profileVisibility: listing.profileVisibility === "private" ? "private" : "public",
+              languages: listing.languages,
+              selfEmployed: listing.selfEmployed === true,
+              hiringCompany: listing.hiringCompany === true || listing.sellerKind === "company",
               published: !heldForGuardian,
             });
             if (verified) {

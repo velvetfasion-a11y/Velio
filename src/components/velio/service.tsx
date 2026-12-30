@@ -10,6 +10,7 @@ import {
   Heart,
   List,
   MapPin,
+  Shuffle,
   MessageCircle,
   SlidersHorizontal,
 } from "lucide-react";
@@ -28,7 +29,8 @@ import { formatListingFromPrice } from "@/lib/velio/price";
 import { useVelio } from "@/lib/velio/store";
 import { excludeOwnProviders } from "@/lib/velio/helper-avatar-privacy";
 import { AppHeader } from "@/components/velio/header";
-import { RatingOrNew, SellerBadge } from "@/components/velio/ui";
+import { ActiveMark, GOLD_CARD_CLASS, GoldBadge, HIRING_COMPANY_CARD_CLASS, HiringCompanyBadge, RatingOrNew, SelfEmployedBadge, SellerBadge } from "@/components/velio/ui";
+import { activityLabel, compareProviderPriority, isDemotedByInactivity, isGoldActive, isHiringCompany, isVisibleInDiscovery, pickRandomHelper } from "@/lib/velio/activity";
 import { cn } from "@/lib/cn";
 import { CityMap } from "@/components/velio/osm-map";
 
@@ -99,8 +101,8 @@ export function ServiceScreen() {
     setMenu(null);
   };
   // Own helper profile stays out of customer browse lists, map pins and map preview cards.
-  const people = filterProviders({ serviceId, time, sort, area, list: excludeOwnProviders(directory, { accountId, loggedIn }) }).filter((person) =>
-    isOpenAt(person, chosenDate, hour),
+  const people = filterProviders({ serviceId, time, sort, area, list: excludeOwnProviders(directory, { accountId, loggedIn }) }).filter(
+    (person) => isVisibleInDiscovery(person) && isOpenAt(person, chosenDate, hour),
   );
   // Real radius matching: the requester's saved address or shared location, against each helper's area.
   const activeAddress = addresses.find((item) => item.id === activeAddressId) ?? null;
@@ -116,7 +118,16 @@ export function ServiceScreen() {
   }
   const bySeller = sellerFilter === "all" ? nearby : nearby.filter((person) => (sellerFilter === "company" ? person.sellerKind === "company" : person.sellerKind !== "company"));
   const visible = tag ? bySeller.filter((person) => tagsOf(person).includes(tag)) : bySeller;
-  const ordered = visible;
+  const ordered = [...visible].sort((a, b) => compareProviderPriority(a, b));
+  const handleRandomPick = () => {
+    const pickedHelper = pickRandomHelper(ordered);
+    if (!pickedHelper) {
+      showToast("Inga aktiva hjälpare att slumpa bland just nu.");
+      return;
+    }
+    showToast(`Slumpade fram ${pickedHelper.name}`);
+    openProvider(pickedHelper.id);
+  };
   const live = bookings.find(
     (item) => item.serviceId === serviceId && (item.status === "accepted" || item.status === "enroute" || item.status === "scheduled"),
   );
@@ -215,10 +226,22 @@ export function ServiceScreen() {
               </button>
             </div>
             {!mapMode ? (
-              <button type="button" onClick={() => setSheet("sort")} className="ml-auto flex items-center gap-1 text-[1rem] font-medium text-ink">
-                {sortLabels[sort]}
-                <ChevronDown className="size-4" />
-              </button>
+              <div className="ml-auto flex items-center gap-2">
+                {ordered.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={handleRandomPick}
+                    className="velio-tap inline-flex h-9 items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-white px-3 text-[0.875rem] font-semibold text-[#111111] shadow-xs"
+                  >
+                    <Shuffle className="size-3.5" />
+                    <span>Slumpa</span>
+                  </button>
+                ) : null}
+                <button type="button" onClick={() => setSheet("sort")} className="flex items-center gap-1 text-[1rem] font-medium text-ink">
+                  {sortLabels[sort]}
+                  <ChevronDown className="size-4" />
+                </button>
+              </div>
             ) : null}
         </div>
         <div className="mt-4 flex items-center gap-2">
@@ -464,8 +487,20 @@ export function ServiceScreen() {
               )}
             </div>
           ) : (
-            ordered.map((person, index) => (
-              <article key={person.id} style={{ ["--stagger" as string]: Math.min(index, 8) }} className="velio-card-in velio-lift rounded-[1.35rem] border border-line bg-paper p-3 shadow-soft">
+            ordered.map((person, index) => {
+              const gold = isGoldActive(person);
+              const company = isHiringCompany(person);
+              const activeText = activityLabel(person.lastActiveAt);
+              const recent = !isDemotedByInactivity(person);
+              return (
+              <article
+                key={person.id}
+                style={{ ["--stagger" as string]: Math.min(index, 8) }}
+                className={cn(
+                  "velio-card-in velio-lift rounded-[1.35rem] border bg-paper p-3 shadow-soft",
+                  gold ? GOLD_CARD_CLASS : company ? HIRING_COMPANY_CARD_CLASS : "border-line",
+                )}
+              >
                 <div className="flex gap-3">
                   <button type="button" onClick={() => openProvider(person.id)} className="shrink-0">
                     <HelperAvatar
@@ -489,7 +524,9 @@ export function ServiceScreen() {
                           {person.demo ? null : (
                             <BadgeCheck className="size-4 shrink-0 fill-gold text-paper" aria-label="Verifierad" />
                           )}
-                          <SellerBadge sellerKind={person.sellerKind} />
+                          {gold ? <GoldBadge compact /> : null}
+                          {company ? <HiringCompanyBadge compact /> : <SellerBadge sellerKind={person.sellerKind} />}
+                          {person.selfEmployed && !company ? <SelfEmployedBadge compact /> : null}
                         </span>
                       </button>
                       <button
@@ -509,6 +546,7 @@ export function ServiceScreen() {
                           <MapPin className="size-3.5" />
                           {person.place ?? person.area}
                         </span>
+                        {activeText ? <span className="mt-1 block"><ActiveMark label={activeText} recent={recent} /></span> : null}
                       </button>
                       <span className="shrink-0 text-[1rem] font-semibold whitespace-nowrap">{formatListingFromPrice(person.price, person.offers)}</span>
                     </div>
@@ -531,7 +569,8 @@ export function ServiceScreen() {
                   </div>
                 </div>
               </article>
-            ))
+              );
+            })
           )}
         </div>
       )}

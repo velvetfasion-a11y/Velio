@@ -575,7 +575,7 @@ service cloud.firestore {
     function isValidBusiness(data) {
       return hasRequiredFields(['uid', 'companyName', 'published', 'createdAt', 'updatedAt']) &&
         carriesPublicName(data.companyName) && mayPublish(data) &&
-        hasOnlyAllowedFields(['uid', 'companyName', 'companyForm', 'description', 'services', 'serviceArea', 'photoURL', 'published', 'profileVisibility', 'online', 'createdAt', 'updatedAt', 'lat', 'lng', 'radiusKm', 'idVerified']) &&
+        hasOnlyAllowedFields(['uid', 'companyName', 'companyForm', 'description', 'services', 'serviceArea', 'photoURL', 'published', 'profileVisibility', 'online', 'createdAt', 'updatedAt', 'lat', 'lng', 'radiusKm', 'idVerified', 'goldUntil', 'lastActiveAt', 'languages', 'selfEmployed', 'hiringCompany']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         data.companyName is string &&
@@ -592,6 +592,11 @@ service cloud.firestore {
         isValidOptionalUrl(data, 'photoURL') &&
         (!('services' in data) || isStringList(data.services, 30, 80)) &&
         (!('idVerified' in data) || data.idVerified is bool) &&
+        (!('goldUntil' in data) || isValidTimestamp(data.goldUntil)) &&
+        (!('lastActiveAt' in data) || isValidTimestamp(data.lastActiveAt)) &&
+        (!('languages' in data) || isStringList(data.languages, 10, 40)) &&
+        (!('selfEmployed' in data) || data.selfEmployed is bool) &&
+        (!('hiringCompany' in data) || data.hiringCompany is bool) &&
         isValidPublicGeo(data);
     }
 
@@ -642,7 +647,7 @@ service cloud.firestore {
     function isValidBusinessUpdate(data) {
       return isValidBusiness(data) &&
         // idVerified is the public BankID badge, written only by the BankID API (Admin SDK).
-        areImmutableFieldsUnchanged(['uid', 'createdAt', 'idVerified']);
+        areImmutableFieldsUnchanged(['uid', 'createdAt', 'idVerified', 'goldUntil']);
     }
 
     function isValidJob(data) {
@@ -1081,7 +1086,8 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
         request.resource.data.uid == userId &&
         isValidBusiness(request.resource.data) &&
-        !('idVerified' in request.resource.data);
+        !('idVerified' in request.resource.data) &&
+        !('goldUntil' in request.resource.data);
       allow update: if isOwner(userId) &&
         isValidBusinessUpdate(request.resource.data);
       allow delete: if isOwner(userId);
@@ -1574,6 +1580,19 @@ service cloud.firestore {
 
     match /payouts/{payoutId} {
       allow read: if (isAuthenticated() && request.auth.uid == resource.data.ownerId) || isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Private helper CV PDF & AI-ready non-PII qualifications summary.
+    // Written and read only by velio-api (Admin SDK). Never readable or writable by any client.
+    match /helperCvs/{userId} {
+      allow read, write: if false;
+    }
+
+    // Safe CV metadata (filename, uploadedAt, analysisStatus) so the owner can see status and delete their CV.
+    // Written only by velio-api (Admin SDK). Readable only by the owner or admin.
+    match /helperCvMeta/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
       allow create, update, delete: if false;
     }
   }

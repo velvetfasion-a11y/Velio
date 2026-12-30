@@ -252,6 +252,7 @@ export function VelioApp() {
 
   useEffect(() => {
     if (!loggedIn) return;
+    void import("@/lib/firebase/cloud").then((m) => m.touchLastActive()).catch(() => undefined);
     const timer = window.setInterval(() => {
       void refreshSync();
     }, 4000);

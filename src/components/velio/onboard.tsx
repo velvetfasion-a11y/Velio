@@ -28,6 +28,8 @@ import { COMPANY_FORMS, isCompanyFormId, orgDigits as toOrgDigits, validOrg, typ
 import { saveWeekTemplate } from "@/lib/velio/schedule";
 import { useVelio, type BusinessForm } from "@/lib/velio/store";
 import { AppHeader } from "@/components/velio/header";
+import { ProfileExtrasFields } from "@/components/velio/profile-extras-fields";
+import { CvUploadCard } from "@/components/velio/cv-upload";
 import { ProfilePhoto } from "@/components/velio/ui";
 import { cn } from "@/lib/cn";
 import { asset } from "@/lib/velio/asset";
@@ -78,6 +80,8 @@ export function OnboardSheet() {
   const otherOn = serviceIds.includes("annat");
   const [title, setTitle] = useState(savedTitle);
   const [desc, setDesc] = useState(savedDesc.startsWith("\n") ? savedDesc.trim() : savedDesc);
+  const [selfEmployed, setSelfEmployed] = useState<boolean>(Boolean(listing?.selfEmployed ?? saved?.selfEmployed));
+  const [languages, setLanguages] = useState<string[]>(listing?.languages ?? saved?.languages ?? ["Svenska"]);
   const [level, setLevel] = useState(saved?.level || listing?.experience || "");
   const [certs, setCerts] = useState<string[]>(saved?.certs ?? listing?.qualifications ?? []);
   const [certDraft, setCertDraft] = useState("");
@@ -229,6 +233,8 @@ export function OnboardSheet() {
       orgNumber: orgDigits ? `${orgDigits.slice(0, 6)}-${orgDigits.slice(6)}` : undefined,
       companyForm: companyForm || undefined,
       fTax,
+      selfEmployed,
+      languages,
     });
   };
 
@@ -269,6 +275,17 @@ export function OnboardSheet() {
               onAddPhotos={(files) => void addPhotos(files)}
               onRemovePhoto={(src) => setPhotos(photos.filter((item) => item !== src))}
             />
+          ) : null}
+          {step === 1 ? (
+            <div className="mt-4 space-y-3">
+              <ProfileExtrasFields
+                selfEmployed={selfEmployed}
+                onSelfEmployed={setSelfEmployed}
+                languages={languages}
+                onLanguages={setLanguages}
+              />
+              <CvUploadCard />
+            </div>
           ) : null}
           {step === 2 ? (
             <StepServices

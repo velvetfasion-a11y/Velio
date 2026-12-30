@@ -11,13 +11,15 @@ function fail(status, message) {
   throw error;
 }
 
-export async function cancelJobForUser(db, uid, jobId, reason) {
+export async function cancelJobForUser(db, uid, jobId, reason, options = {}) {
+  const keepOpen = Boolean(options?.keepOpen);
   const ref = db.collection("jobs").doc(jobId);
   const snap = await ref.get();
   if (!snap.exists) fail(404, "Uppdraget finns inte");
   const job = snap.data();
-  const offers = await db.collection("offers").where("jobId", "==", jobId).where("status", "==", "accepted").limit(5).get();
-  const accepted = offers.docs.find((doc) => doc.data().ownerId === uid);
+  const offersSnap = await db.collection("offers").where("jobId", "==", jobId).limit(20).get();
+  const accepted = offersSnap.docs.find((doc) => doc.data().status === "accepted" && doc.data().ownerId === uid);
+  const anyAccepted = offersSnap.docs.find((doc) => doc.data().status === "accepted");
   const isCustomer = job.ownerId === uid;
   const isWorker = job.workerId === uid || Boolean(accepted);
   if (!isCustomer && !isWorker) fail(403, "Bara kunden eller utföraren kan avboka");
@@ -39,19 +41,48 @@ export async function cancelJobForUser(db, uid, jobId, reason) {
   }
 
   const note = String(reason || "").trim().slice(0, 500);
-  await ref.set(
-    {
-      status: "cancelled",
-      cancelledBy: uid,
-      cancelReason: note,
-      cancelledAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
-      ...(released ? { paymentStatus: "canceled" } : {}),
-    },
-    { merge: true },
-  );
+  const reopen = isCustomer && keepOpen;
+  const other = isCustomer
+    ? job.workerId || anyAccepted?.data()?.ownerId || offersSnap.docs.find((doc) => doc.data().status === "pending")?.data()?.ownerId
+    : job.ownerId;
 
-  const other = isCustomer ? job.workerId || accepted?.data()?.ownerId || offers.docs[0]?.data()?.ownerId : job.ownerId;
+  if (reopen) {
+    const batch = db.batch();
+    batch.set(
+      ref,
+      {
+        status: "open",
+        workerId: FieldValue.delete(),
+        offerId: FieldValue.delete(),
+        cancelledBy: FieldValue.delete(),
+        cancelReason: FieldValue.delete(),
+        cancelledAt: FieldValue.delete(),
+        updatedAt: FieldValue.serverTimestamp(),
+        ...(released ? { paymentStatus: "canceled" } : {}),
+      },
+      { merge: true },
+    );
+    for (const offerDoc of offersSnap.docs) {
+      const st = offerDoc.data().status;
+      if (st === "accepted" || st === "pending") {
+        batch.set(offerDoc.ref, { status: "declined", updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      }
+    }
+    await batch.commit();
+  } else {
+    await ref.set(
+      {
+        status: "cancelled",
+        cancelledBy: uid,
+        cancelReason: note,
+        cancelledAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+        ...(released ? { paymentStatus: "canceled" } : {}),
+      },
+      { merge: true },
+    );
+  }
+
   if (other && other !== uid) {
     const chats = await db.collection("chats").where("participantIds", "array-contains", uid).limit(30).get();
     const found = chats.docs.find((doc) => (doc.data().participantIds || []).includes(other));
@@ -66,7 +97,7 @@ export async function cancelJobForUser(db, uid, jobId, reason) {
     await chatRef.collection("messages").add({
       senderId: uid,
       type: "cancelled",
-      text: "Uppdraget är avbokat.",
+      text: reopen ? "Kunden har avbokat bokningen och lagt upp uppdraget igen." : "Uppdraget är avbokat.",
       jobId,
       createdAt: FieldValue.serverTimestamp(),
     });
@@ -74,5 +105,5 @@ export async function cancelJobForUser(db, uid, jobId, reason) {
   }
 
   await safePush(() => notifyJobStatus(db, jobId, uid));
-  return { ok: true, released };
+  return { ok: true, released, reopened: reopen };
 }

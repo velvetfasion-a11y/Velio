@@ -229,6 +229,15 @@ function companyFormOf(value: unknown): CompanyFormId | undefined {
   return isCompanyFormId(form) ? form : undefined;
 }
 
+function timestampMs(value: unknown): number | undefined {
+  if (!value) return undefined;
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "object" && value !== null && "toMillis" in value && typeof (value as { toMillis: unknown }).toMillis === "function") {
+    return (value as { toMillis: () => number }).toMillis();
+  }
+  return undefined;
+}
+
 function businessToProvider(id: string, data: DocumentData): Provider {
   const names = stringList(data.services);
   const serviceIds = names
@@ -272,6 +281,11 @@ function businessToProvider(id: string, data: DocumentData): Provider {
     demo: data.idVerified !== true,
     profileVisibility: data.profileVisibility === "private" ? "private" : "public",
     online: data.online === true,
+    goldUntil: timestampMs(data.goldUntil),
+    lastActiveAt: timestampMs(data.lastActiveAt) ?? timestampMs(data.updatedAt),
+    languages: stringList(data.languages),
+    selfEmployed: data.selfEmployed === true,
+    hiringCompany: data.hiringCompany === true || sellerKind === "company",
     ...geoOf(data, serviceArea),
   };
 }
@@ -1155,6 +1169,9 @@ export async function publishWorkerProfile(input: {
   lng?: number;
   radiusKm?: number;
   profileVisibility?: "public" | "private";
+  languages?: string[];
+  selfEmployed?: boolean;
+  hiringCompany?: boolean;
   /** false = saved but hidden (a 16-17-year-old waiting for guardian approval). Default true. */
   published?: boolean;
 }) {
@@ -1183,10 +1200,15 @@ export async function publishWorkerProfile(input: {
   const businessRef = doc(db(), "businesses", uid);
   const profileRef = doc(db(), "profiles", uid);
   const businessSnap = await getDoc(businessRef);
+  const cleanLangs = (input.languages ?? []).map((item) => item.trim()).filter(Boolean).slice(0, 10);
   const businessPatch: Record<string, unknown> = {
     companyName,
     published,
     profileVisibility: input.profileVisibility === "private" ? "private" : "public",
+    lastActiveAt: serverTimestamp(),
+    selfEmployed: input.selfEmployed === true,
+    hiringCompany: input.hiringCompany === true || input.sellerKind === "company",
+    ...(cleanLangs.length ? { languages: cleanLangs } : businessSnap.exists() ? { languages: deleteField() } : {}),
     updatedAt: serverTimestamp(),
   };
   if (description) businessPatch.description = description;
@@ -1239,8 +1261,29 @@ export async function setWorkerVisibility(visibility: "public" | "private") {
   const uid = uidOrThrow();
   await updateDoc(doc(db(), "businesses", uid), {
     profileVisibility: visibility,
+    lastActiveAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+}
+
+const LAST_ACTIVE_STORAGE_KEY = "velio_last_active_ping";
+
+/** Throttled activity ping on app open/login so active helpers stay marked as active and inactive ones age out cleanly. */
+export async function touchLastActive(throttleMs = 6 * 60 * 60 * 1000) {
+  const uid = firebaseAuth().currentUser?.uid;
+  if (!uid) return;
+  try {
+    const key = `${LAST_ACTIVE_STORAGE_KEY}:${uid}`;
+    const prev = typeof localStorage !== "undefined" ? Number(localStorage.getItem(key) || "0") : 0;
+    if (prev && Date.now() - prev < throttleMs) return;
+    const ref = doc(db(), "businesses", uid);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    await updateDoc(ref, { lastActiveAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    if (typeof localStorage !== "undefined") localStorage.setItem(key, String(Date.now()));
+  } catch {
+    // Non-critical background ping
+  }
 }
 
 export async function setWorkerOnline(online: boolean) {

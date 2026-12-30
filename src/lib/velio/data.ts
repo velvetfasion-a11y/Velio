@@ -163,6 +163,16 @@ export type Provider = {
   profileVisibility?: "public" | "private";
   /** Legacy online flag. No longer used for visibility. */
   online?: boolean;
+  /** Epoch ms until which Guldram (golden outline) is active. Server/admin-only in Firestore. */
+  goldUntil?: number;
+  /** Epoch ms when the helper was last active or updated their profile. */
+  lastActiveAt?: number;
+  /** Spoken languages shown on the helper profile. */
+  languages?: string[];
+  /** Self-employed ("Jag jobbar för mig själv") label option. */
+  selfEmployed?: boolean;
+  /** Company / hiring company accent flag. */
+  hiringCompany?: boolean;
 };
 
 /** Customers can find and book this worker when the helper chose public (the default). Online/offline no longer matters. */

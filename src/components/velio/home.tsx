@@ -5,6 +5,7 @@ import { chatListPreview } from "@/lib/velio/chat-preview";
 import {
   ArrowLeft,
   BadgeCheck,
+  Bell,
   Calculator,
   Calendar,
   Check,
@@ -44,7 +45,8 @@ import { jobPriceDetail, listingPriceUnit } from "@/lib/velio/price";
 import { AppHeader } from "@/components/velio/header";
 import { markThreadRead, unreadCount } from "@/components/velio/chat-chrome";
 import { cn } from "@/lib/cn";
-import { BottomSheet, Btn, RatingOrNew, SellerBadge, StepProgress, TrustNote } from "@/components/velio/ui";
+import { ActiveMark, BottomSheet, Btn, GOLD_CARD_CLASS, GoldBadge, HIRING_COMPANY_CARD_CLASS, HiringCompanyBadge, RatingOrNew, SelfEmployedBadge, SellerBadge, StepProgress, TrustNote } from "@/components/velio/ui";
+import { activityLabel, compareProviderPriority, isDemotedByInactivity, isGoldActive, isHiringCompany, isVisibleInDiscovery } from "@/lib/velio/activity";
 import { HelperAvatar } from "@/components/velio/helper-avatar";
 import { asset } from "@/lib/velio/asset";
 import { badgeFor } from "@/lib/velio/category-badge";
@@ -132,6 +134,10 @@ export function Home() {
   const userLocation = useVelio((state) => state.userLocation);
   const favorites = useVelio((state) => state.favorites);
   const toggleFavorite = useVelio((state) => state.toggleFavorite);
+  const listing = useVelio((state) => state.listing);
+  const posted = useVelio((state) => state.posted);
+  const bookings = useVelio((state) => state.bookings);
+  const chats = useVelio((state) => state.chats);
   const firstName = greetingName(profile.name);
   const loggedIn = useVelio((state) => state.loggedIn);
   const accountId = useVelio((state) => state.accountId);
@@ -148,11 +154,11 @@ export function Home() {
       : userLocation
         ? { lat: userLocation.lat, lng: userLocation.lng }
         : null;
-  // Customer discovery never lists the signed-in person's own helper profile.
+  // Customer discovery never lists the signed-in person's own helper profile, private helpers, or >90d inactive helpers.
   const people = excludeOwnProviders(directory, { accountId, loggedIn })
     .filter(
       (person) =>
-        isDiscoverable(person) &&
+        isVisibleInDiscovery(person) &&
         (!query ||
           person.name.toLowerCase().includes(query) ||
           person.area.toLowerCase().includes(query) ||
@@ -161,11 +167,56 @@ export function Home() {
           person.otherTrade?.toLowerCase().includes(query)),
     )
     .sort((a, b) => {
+      const prio = compareProviderPriority(a, b);
+      if (prio !== 0) return prio;
       if (!origin) return 0;
       const left = distanceKm(origin, providerCoords(a));
       const right = distanceKm(origin, providerCoords(b));
       return left - right;
     });
+
+  // Helper notification count shown on Home for users who have a helper profile.
+  const helperTradeIds = listing ? (listing.serviceIds?.length ? listing.serviceIds : listing.serviceId ? [listing.serviceId] : []) : [];
+  const helperOpenMissionsCount =
+    loggedIn && listing
+      ? posted.filter(
+          (job) =>
+            (!job.status || job.status === "open") &&
+            job.ownerId !== accountId &&
+            
+            (!job.directWorkerId || job.directWorkerId === accountId) &&
+            (helperTradeIds.length === 0 || helperTradeIds.includes(job.serviceId)),
+        ).length
+      : 0;
+  const helperUnreadChats =
+    loggedIn && listing
+      ? Object.entries(chats).reduce((sum, [peerId, msgs]) => {
+          const role = chatRoleForPeer(peerId, accountId ?? "", { jobs: posted });
+          if (!chatVisibleInMode(role, "business")) return sum;
+          return sum + unreadCount(peerId, msgs);
+        }, 0)
+      : 0;
+  const helperNotifCount = helperOpenMissionsCount + helperUnreadChats;
+
+  // Recently hired helpers shown at the bottom of Home ("Senast anlitade").
+  const recentHiredIds: string[] = [];
+  const seenHired = new Set<string>();
+  for (const job of posted) {
+    if (accountId && job.ownerId === accountId && job.workerId && job.status !== "cancelled" && !seenHired.has(job.workerId)) {
+      seenHired.add(job.workerId);
+      recentHiredIds.push(job.workerId);
+    }
+  }
+  for (const b of bookings) {
+    if (b.providerId && b.status !== "declined" && !seenHired.has(b.providerId)) {
+      seenHired.add(b.providerId);
+      recentHiredIds.push(b.providerId);
+    }
+  }
+  const recentHired = recentHiredIds
+    .map((id) => directory.find((p) => p.id === id) ?? providerById(id))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p && p.id !== accountId))
+    .slice(0, 6);
 
   return (
     <div className="bg-cream">
@@ -226,6 +277,33 @@ export function Home() {
           >
             Skapa uppdrag <span aria-hidden className="velio-nudge inline-block">→</span>
           </button>
+          {loggedIn && listing ? (
+            <button
+              type="button"
+              onClick={() => go("business")}
+              className="velio-tap mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-[#ECEEF1] bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(17,17,17,0.04)]"
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <span className="relative grid size-9 shrink-0 place-items-center rounded-full bg-[#111111] text-white">
+                  <Bell className="size-4" />
+                  {helperNotifCount > 0 ? (
+                    <span className="absolute -top-1 -right-1 grid min-w-5 place-items-center rounded-full bg-[#EF4444] px-1 text-[0.6875rem] font-bold text-white">
+                      {helperNotifCount > 99 ? "99+" : helperNotifCount}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-[0.9375rem] font-bold text-[#111111]">Din hjälparprofil</span>
+                  <span className="block truncate text-[0.8125rem] text-[#6B7280]">
+                    {helperNotifCount > 0
+                      ? `${helperNotifCount} ${helperNotifCount === 1 ? "ny notis" : "nya notiser"}`
+                      : "Inga nya notiser just nu"}
+                  </span>
+                </span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-[#6B7280]" />
+            </button>
+          ) : null}
           {!loggedIn ? (
             <div className="biz-scroll -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6">
               <button type="button" onClick={() => openAddressSheet()} className="velio-tap flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#111111] px-4 text-[0.8125rem] font-semibold text-white">
@@ -306,14 +384,30 @@ export function Home() {
         <button
           type="button"
           onClick={() => setSheet("job")}
-          className="velio-card-in velio-tap velio-lift flex w-full items-center gap-3.5 rounded-[1.4rem] border border-[#ECEEF1] bg-white p-4 text-left shadow-[0_1px_2px_rgba(17,17,17,0.04)]"
+          className="velio-card-in velio-tap velio-lift relative block w-full overflow-hidden rounded-[1.6rem] bg-gradient-to-br from-[#111111] via-[#1C1917] to-[#292524] p-5 text-left text-white shadow-[0_10px_28px_rgba(17,17,17,0.18)]"
         >
-          <img src={asset("/velio/notebook.jpg")} alt="" className="size-16 shrink-0 rounded-2xl object-cover" />
-          <span className="min-w-0">
-            <span className="ios-section block text-[1.05rem]">Behöver du hjälp redan idag?</span>
-            <span className="mt-1 block text-[0.8125rem] leading-snug text-muted">
-              Lägg upp ditt uppdrag och få svar direkt.
-            </span>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-2.5 py-1 text-[0.75rem] font-semibold text-white/90">
+                <Sparkles className="size-3.5 text-[#FACC15]" /> Snabbt & enkelt
+              </span>
+              <span className="mt-2.5 block text-[1.35rem] leading-tight font-extrabold tracking-[-0.02em]">
+                Skapa ett uppdrag
+              </span>
+              <span className="mt-1 block max-w-[16rem] text-[0.875rem] leading-snug text-white/75">
+                Beskriv vad du behöver hjälp med och få svar från tillgängliga hjälpare.
+              </span>
+            </div>
+            <div className="flex shrink-0 -space-x-2 pt-1" aria-hidden>
+              {["stad", "trad", "flytt"].map((id) => (
+                <span key={id} className="grid size-9 place-items-center rounded-full text-base ring-2 ring-[#1C1917]" style={{ background: badgeFor(id).bg }}>
+                  {badgeFor(id).emoji}
+                </span>
+              ))}
+            </div>
+          </div>
+          <span className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-full bg-white px-4 text-[0.875rem] font-bold text-[#111111]">
+            Skapa uppdrag <span aria-hidden>→</span>
           </span>
         </button>
       </section>
@@ -384,6 +478,50 @@ export function Home() {
           </>
         )}
       </section>
+
+      {recentHired.length > 0 ? (
+        <section className="px-4 pb-10 sm:px-6" aria-label="Senast anlitade">
+          <div className="mb-3 flex items-baseline justify-between gap-2">
+            <h2 className="ios-section text-[1.2rem]">Senast anlitade</h2>
+            <span className="text-[0.8125rem] text-[#6B7280]">Boka igen</span>
+          </div>
+          <div className="biz-scroll -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6">
+            {recentHired.map((provider) => {
+              const gold = isGoldActive(provider);
+              const company = isHiringCompany(provider);
+              return (
+                <button
+                  key={provider.id}
+                  type="button"
+                  onClick={() => useVelio.getState().openProvider(provider.id)}
+                  className={cn(
+                    "velio-tap flex w-56 shrink-0 items-center gap-3 rounded-[1.3rem] border bg-white p-3 text-left shadow-[0_1px_2px_rgba(17,17,17,0.04)]",
+                    gold ? GOLD_CARD_CLASS : company ? HIRING_COMPANY_CARD_CLASS : "border-[#ECEEF1]",
+                  )}
+                >
+                  <HelperAvatar
+                    provider={provider}
+                    photo={provider.photo ?? ""}
+                    className="size-12 shrink-0 rounded-xl"
+                    imgClassName="size-12 rounded-xl object-cover"
+                    fallback={<span className="grid size-12 place-items-center rounded-xl bg-[#F3F4F6] text-base font-bold text-[#111111]">{provider.name.slice(0, 1)}</span>}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1">
+                      <span className="truncate text-[0.9375rem] font-bold text-[#111111]">{provider.name}</span>
+                      {gold ? <GoldBadge compact /> : null}
+                    </span>
+                    <span className="block truncate text-[0.75rem] text-[#6B7280]">
+                      {providerTradeNames(provider)[0] ?? serviceById(provider.serviceId)?.name ?? "Hjälpare"}
+                    </span>
+                    <span className="mt-0.5 block text-[0.75rem] font-semibold text-[#111111]">Visa profil →</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -486,7 +624,7 @@ function ProviderCard({
   rating: number;
   reviews: number;
   photo: string;
-  provider: { id: string; sellerKind?: "company" | "private"; companyForm?: string; title?: string; about?: string; name?: string };
+  provider: { id: string; sellerKind?: "company" | "private"; companyForm?: string; title?: string; about?: string; name?: string; goldUntil?: number; lastActiveAt?: number; selfEmployed?: boolean; hiringCompany?: boolean };
   serviceId: string;
   sellerKind?: "company" | "private";
   trade: string;
@@ -499,10 +637,17 @@ function ProviderCard({
   onOpen: () => void;
 }) {
   const badge = badgeFor(serviceId);
+  const gold = isGoldActive(provider);
+  const company = isHiringCompany(provider);
+  const activeText = activityLabel(provider.lastActiveAt);
+  const recent = !isDemotedByInactivity(provider);
   return (
     <div
       style={{ ["--stagger" as string]: Math.min(index + 1, 8) }}
-      className="velio-card-in velio-lift relative overflow-hidden rounded-[1.4rem] border border-[#ECEEF1] bg-white shadow-[0_1px_2px_rgba(17,17,17,0.04)]"
+      className={cn(
+        "velio-card-in velio-lift relative overflow-hidden rounded-[1.4rem] border bg-white shadow-[0_1px_2px_rgba(17,17,17,0.04)]",
+        gold ? GOLD_CARD_CLASS : company ? HIRING_COMPANY_CARD_CLASS : "border-[#ECEEF1]",
+      )}
     >
       <button type="button" onClick={onOpen} className="velio-tap group flex w-full items-center gap-3.5 p-3.5 pr-12 text-left">
         <span className="relative shrink-0">
@@ -521,9 +666,11 @@ function ProviderCard({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[1rem] font-bold text-[#111111]">{trade}</span>
-          <span className="mt-0.5 flex items-center gap-1.5">
+          <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
             <span className="truncate text-[0.8125rem] text-[#6B7280]">{name}</span>
-            <SellerBadge sellerKind={sellerKind} />
+            {gold ? <GoldBadge compact /> : null}
+            {company ? <HiringCompanyBadge compact /> : <SellerBadge sellerKind={sellerKind} />}
+            {provider.selfEmployed && !company ? <SelfEmployedBadge compact /> : null}
           </span>
           <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] font-medium text-[#374151]">
             <RatingOrNew rating={rating} reviews={reviews} />
@@ -532,6 +679,11 @@ function ProviderCard({
               <span className="truncate">{distance || place}</span>
             </span>
           </span>
+          {activeText ? (
+            <span className="mt-1 block">
+              <ActiveMark label={activeText} recent={recent} />
+            </span>
+          ) : null}
         </span>
         <span className="absolute top-[3.35rem] right-3.5 text-right text-[1rem] font-extrabold text-[#111111] tabular-nums whitespace-nowrap">
           <span className="block text-[0.8125rem] font-medium leading-tight text-[#6B7280]">från</span>

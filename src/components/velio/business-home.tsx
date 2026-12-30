@@ -8,7 +8,12 @@ import { jobOfferAmount, jobPriceCard, jobPriceDetail } from "@/lib/velio/price"
 import { defaultSchedule, hoursOn, loadSchedule, sameLocalDay, saveSchedule, weekDates, withDateHours, type DayHours, type WorkSchedule } from "@/lib/velio/schedule";
 import { ownBusiness, useVelio, type PostedJob } from "@/lib/velio/store";
 import { AppHeader } from "@/components/velio/header";
-import { ProfilePhoto } from "@/components/velio/ui";
+import { GoldBadge, HIRING_COMPANY_CARD_CLASS, HiringCompanyBadge, ProfilePhoto } from "@/components/velio/ui";
+import { GoldUpgradeSheet } from "@/components/velio/gold-upgrade-sheet";
+import { computeProfileStrength } from "@/lib/velio/profile-strength";
+import { isGoldActive } from "@/lib/velio/activity";
+import { getHelperCvStatus } from "@/lib/velio/cv-api";
+import { isCloudActive } from "@/lib/firebase/session";
 import { cn } from "@/lib/cn";
 import { helperAge, youthJobBlockReason } from "@/lib/velio/youth";
 import { asset } from "@/lib/velio/asset";
@@ -225,6 +230,9 @@ export function BusinessHome() {
   const isYouth = helperAge({ dob: helperDob, ageBand }) === "youth";
   const [editing, setEditing] = useState(false);
   const [offersOpen, setOffersOpen] = useState(false);
+  const [feedScope, setFeedScope] = useState<"category" | "all">("category");
+  const [goldOpen, setGoldOpen] = useState(false);
+  const [hasCv, setHasCv] = useState(false);
   const [mapFocus, setMapFocus] = useState<string | null>(null);
   const [confirmFocus, setConfirmFocus] = useState<string | null>(null);
   useEffect(() => {
@@ -326,7 +334,8 @@ export function BusinessHome() {
     // Only jobs nobody has taken. Jobs assigned to me (or anyone) are not up for grabs, they are in my own list.
     if (job.status && job.status !== "open") return false;
     if (job.directWorkerId && job.directWorkerId !== accountId) return false;
-    if (skipped.includes(job.id) || job.ownerId === accountId || !tradeIds.includes(job.serviceId)) return false;
+    if (skipped.includes(job.id) || job.ownerId === accountId) return false;
+    if (feedScope === "category" && !tradeIds.includes(job.serviceId)) return false;
     // 16-17: only light daytime tasks are listed (the rules and checkout refuse the rest anyway).
     if (isYouth && youthJobBlockReason({ serviceId: job.serviceId, subcategoryId: job.subcategoryId, when: job.when, estHours: job.estHours })) return false;
     if (!workerPoint) return true;
@@ -334,6 +343,27 @@ export function BusinessHome() {
     return distanceKm(workerPoint, point) <= radiusKm + 0.5;
   });
   const listedJobs = openJobs;
+  useEffect(() => {
+    if (!isCloudActive() || !accountId) return;
+    void getHelperCvStatus()
+      .then((res) => setHasCv(Boolean(res.hasCv)))
+      .catch(() => undefined);
+  }, [accountId]);
+
+  const ownProvider = useVelio((state) => state.directory).find((item) => item.id === accountId);
+  const isGold = isGoldActive(ownProvider);
+  const strength = computeProfileStrength({
+    about: listing?.desc ?? ownProvider?.about,
+    serviceOffersCount: listing?.offers?.length ?? ownProvider?.offers?.length ?? 0,
+    photoCount: listing?.photos?.length ?? ownProvider?.photos?.length ?? 0,
+    hasAvatar: Boolean(profile.avatar || ownProvider?.photo),
+    languagesCount: listing?.languages?.length ?? ownProvider?.languages?.length ?? 0,
+    serviceArea: listing?.areas?.[0] ?? ownProvider?.place ?? ownProvider?.area,
+    hasCv,
+    selfEmployed: listing?.selfEmployed ?? ownProvider?.selfEmployed,
+    isGold,
+  });
+
   const first = greetingName(profile.name);
 
   const newCount = offers.filter((offer) => offer.status === "new").length + listedJobs.length;
@@ -525,6 +555,7 @@ export function BusinessHome() {
           />
         ) : null}
         {areaSheet}
+      <GoldUpgradeSheet open={goldOpen} onClose={() => setGoldOpen(false)} />
 
         <div className="mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] lg:gap-8">
           <div>
@@ -675,11 +706,60 @@ export function BusinessHome() {
               </section>
             ) : null}
 
+            {/* Profile strength & Guldram upsell */}
+            {listing ? (
+              <section className="mt-5 rounded-[1.4rem] border border-[#ECEEF1] bg-white p-4 shadow-[0_1px_2px_rgba(17,17,17,0.04)]">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-[1rem] font-extrabold text-[#111111]">Profilstyrka · {strength.percent}%</h2>
+                      {isGold ? <GoldBadge compact /> : null}
+                    </div>
+                    <p className="mt-0.5 text-[0.8125rem] text-[#6B7280]">
+                      {strength.percent >= 90 ? "Stark profil som lockar fler kunder." : "Fyll i fler detaljer för fler bokningar."}
+                    </p>
+                  </div>
+                  {!isGold ? (
+                    <button
+                      type="button"
+                      onClick={() => setGoldOpen(true)}
+                      className="velio-tap shrink-0 rounded-full bg-gradient-to-r from-[#9A6B13] via-[#D4AF37] to-[#9A6B13] px-3 py-1.5 text-[0.75rem] font-bold text-white shadow-xs"
+                    >
+                      Guldram · 79 kr/v
+                    </button>
+                  ) : null}
+                </div>
+                <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[#F3F4F6]">
+                  <div
+                    className="h-full rounded-full bg-[#111111] transition-all duration-300"
+                    style={{ width: `${strength.percent}%` }}
+                  />
+                </div>
+                {strength.tips.length > 0 ? (
+                  <div className="mt-3 space-y-1.5">
+                    {strength.tips.map((tip) => (
+                      <button
+                        key={tip.id}
+                        type="button"
+                        onClick={() => (tip.action === "gold" ? setGoldOpen(true) : setSheet("onboard"))}
+                        className="flex w-full items-center justify-between gap-2 rounded-xl bg-[#F8FAFC] px-3 py-2 text-left text-[0.8125rem] font-medium text-[#111111] active:bg-[#F1F5F9]"
+                      >
+                        <span className="truncate">{tip.label}</span>
+                        <span className="shrink-0 font-bold text-[#6B7280]">→</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
+
             {/* Live job feed */}
             <section className="mt-7">
-              <div className="mb-4 flex items-end justify-between gap-3">
+              <div className="mb-3 flex items-end justify-between gap-3">
                 <div className="min-w-0">
-                  <h2 className="text-[1.125rem] font-extrabold tracking-[-0.02em]">{tradeNames.length === 1 ? `Uppdrag inom ${tradeNames[0]}` : "Uppdrag för dig"}</h2>
+                  <h2 className="text-[1.125rem] font-extrabold tracking-[-0.02em]">
+                    {feedScope === "all" ? "Alla uppdrag i ditt område" : tradeNames.length === 1 ? `Uppdrag inom ${tradeNames[0]}` : "Uppdrag för dig"}
+                  </h2>
                   <p className="mt-0.5 flex items-center gap-1.5 text-[0.8125rem] font-medium text-[#6B7280]">
                     <span className="velio-live text-[#15803D]" />
                     Live · uppdateras automatiskt
@@ -691,7 +771,33 @@ export function BusinessHome() {
                   </button>
                 ) : null}
               </div>
-              {tradeNames.length === 0 || openJobs.length === 0 ? (
+              <div className="mb-4 inline-flex rounded-full bg-[#F3F4F6] p-1" role="tablist" aria-label="Filtrera uppdrag">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={feedScope === "category"}
+                  onClick={() => setFeedScope("category")}
+                  className={cn(
+                    "velio-tap rounded-full px-3.5 py-1.5 text-[0.8125rem] font-bold transition-colors",
+                    feedScope === "category" ? "bg-[#111111] text-white" : "text-[#6B7280]",
+                  )}
+                >
+                  Min kategori
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={feedScope === "all"}
+                  onClick={() => setFeedScope("all")}
+                  className={cn(
+                    "velio-tap rounded-full px-3.5 py-1.5 text-[0.8125rem] font-bold transition-colors",
+                    feedScope === "all" ? "bg-[#111111] text-white" : "text-[#6B7280]",
+                  )}
+                >
+                  Alla
+                </button>
+              </div>
+              {(feedScope === "category" && tradeNames.length === 0) || openJobs.length === 0 ? (
                 <div className="velio-card-in rounded-[1.5rem] bg-[#F7F8FA] px-5 py-7 text-center" style={{ ["--stagger" as string]: 6 }}>
                   <div className="mx-auto mb-4 flex w-fit gap-1.5" aria-hidden>
                     {emojiChips.map((id, index) => (
@@ -739,12 +845,17 @@ export function BusinessHome() {
 }
 
 function JobFeedCard({ job, index, onOpen }: { job: PostedJob; index: number; onOpen: () => void }) {
+  const identities = useVelio((state) => state.identities);
+  const isCompanyPoster = identities[job.ownerId ?? ""]?.kind === "company";
   const trade = serviceById(job.serviceId)?.name ?? "Uppdrag";
   const badge = badgeFor(job.serviceId);
   return (
     <article
       style={{ ["--stagger" as string]: Math.min(index + 6, 12) }}
-      className="velio-card-in velio-lift overflow-hidden rounded-[1.4rem] border border-[#ECEEF1] bg-white shadow-[0_1px_2px_rgba(17,17,17,0.04)]"
+      className={cn(
+        "velio-card-in velio-lift overflow-hidden rounded-[1.4rem] border shadow-[0_1px_2px_rgba(17,17,17,0.04)]",
+        isCompanyPoster ? HIRING_COMPANY_CARD_CLASS : "border-[#ECEEF1] bg-white",
+      )}
     >
       <button type="button" onClick={onOpen} className="velio-tap group relative block h-40 w-full overflow-hidden text-left">
         <img src={jobImage(job.serviceId)} alt="" className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" />
@@ -757,6 +868,11 @@ function JobFeedCard({ job, index, onOpen }: { job: PostedJob; index: number; on
         </span>
       </button>
       <div className="p-4 sm:p-5">
+        {isCompanyPoster ? (
+          <div className="mb-2">
+            <HiringCompanyBadge label="Anlitande företag" compact />
+          </div>
+        ) : null}
         <div className="flex items-start justify-between gap-3">
           <p className="min-w-0 text-[1.0625rem] leading-snug font-bold text-[#111111]">{job.text}</p>
           <span className="shrink-0 text-[1.0625rem] font-extrabold text-[#0052FF] tabular-nums">{bizPrice(jobPriceCard(job))}</span>

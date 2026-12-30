@@ -22,6 +22,8 @@ import { StripeIdentityVerify } from "@/components/velio/stripe-identity-verify"
 import { liveIdentityLabel } from "@/lib/velio/identity-label";
 import { runWithBankId } from "@/lib/velio/bankid-gate";
 import { ProfilePhoto } from "@/components/velio/ui";
+import { ProfileExtrasFields } from "@/components/velio/profile-extras-fields";
+import { CvUploadCard } from "@/components/velio/cv-upload";
 import { badgeFor } from "@/lib/velio/category-badge";
 import { formatListingFromPrice, formatServiceOfferPrice, servicePriceType, servicePriceUnit, type ServicePriceType } from "@/lib/velio/price";
 import { PriceModelToggle } from "@/components/velio/price-model-toggle";
@@ -129,6 +131,8 @@ export function BusinessSetup() {
   const [km, setKm] = useState(15);
   const [photos, setPhotos] = useState<string[]>([]);
   const [visibility, setVisibility] = useState<ProfileVisibility>("public");
+  const [selfEmployed, setSelfEmployed] = useState<boolean>(false);
+  const [languages, setLanguages] = useState<string[]>(["Svenska"]);
 
   const flow = stepsFor(seller);
   const index = flow.indexOf(step);
@@ -304,6 +308,8 @@ export function BusinessSetup() {
       radiusKm: km,
       ...(typeof area?.lat === "number" && typeof area?.lng === "number" ? { lat: area.lat, lng: area.lng } : {}),
       profileVisibility: visibility,
+      selfEmployed,
+      languages,
       sellerKind: seller === "private" ? "private" : "company",
       demo: !idVerified,
       ...(seller === "private"
@@ -598,6 +604,15 @@ export function BusinessSetup() {
                     />
                   </label>
                 ) : null}
+              </div>
+              <div className="mt-4 space-y-3">
+                <ProfileExtrasFields
+                  selfEmployed={selfEmployed}
+                  onSelfEmployed={setSelfEmployed}
+                  languages={languages}
+                  onLanguages={setLanguages}
+                />
+                <CvUploadCard />
               </div>
             </div>
           ) : null}

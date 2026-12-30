@@ -310,3 +310,63 @@ export function RatingOrNew({ rating, reviews, className, showCount = true }: { 
     </span>
   );
 }
+
+
+export const GOLD_CARD_CLASS =
+  "ring-2 ring-[#D4AF37] shadow-[0_0_0_1px_rgba(212,175,55,0.22),0_4px_14px_rgba(212,175,55,0.18)]";
+
+export const HIRING_COMPANY_CARD_CLASS =
+  "border-[#FACC15] bg-[#FEFCE8]";
+
+export function GoldBadge({ compact = false }: { compact?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 rounded-full bg-gradient-to-r from-[#9A6B13] via-[#D4AF37] to-[#9A6B13] font-bold text-white shadow-xs",
+        compact ? "px-2 py-0.5 text-[0.6875rem]" : "px-2.5 py-0.5 text-[0.75rem]",
+      )}
+    >
+      <span aria-hidden="true">★</span>
+      <span>Guldram</span>
+    </span>
+  );
+}
+
+export function HiringCompanyBadge({ label = "Företag", compact = false }: { label?: string; compact?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 rounded-full border border-[#FACC15] bg-[#FEF08A] font-semibold text-[#713F12]",
+        compact ? "px-2 py-0.5 text-[0.6875rem]" : "px-2.5 py-0.5 text-[0.75rem]",
+      )}
+    >
+      <span>{label}</span>
+    </span>
+  );
+}
+
+export function SelfEmployedBadge({ compact = false }: { compact?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E5E7EB] bg-[#F8FAFC] font-medium text-[#334155]",
+        compact ? "px-2 py-0.5 text-[0.6875rem]" : "px-2.5 py-0.5 text-[0.75rem]",
+      )}
+    >
+      <span>Jag jobbar för mig själv</span>
+    </span>
+  );
+}
+
+export function ActiveMark({ label, recent = true }: { label: string | null; recent?: boolean }) {
+  if (!label) return null;
+  return (
+    <span className="inline-flex items-center gap-1.5 text-[0.75rem] font-medium text-[#4B5563]">
+      <span
+        className={cn("size-2 shrink-0 rounded-full", recent ? "bg-emerald-500" : "bg-neutral-300")}
+        aria-hidden="true"
+      />
+      <span>{label}</span>
+    </span>
+  );
+}

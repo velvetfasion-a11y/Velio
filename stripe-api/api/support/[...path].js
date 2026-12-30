@@ -3,6 +3,7 @@ import { applyCors } from "../../lib/cors.js";
 import { adminDb, userFromRequest } from "../../lib/firebase.js";
 import { upsertAlert } from "../../lib/alerts.js";
 import { cancelJobForUser } from "../../lib/cancel-job.js";
+import { deleteCvForUser, getCvStatusForUser, uploadCvForUser } from "../../lib/cv.js";
 import { applyBookingChangeForUser } from "../../lib/booking-change.js";
 import { notifyForUser, registerDevice, unregisterDevice } from "../../lib/push.js";
 import { syncIdentityForUser } from "../../lib/public-identity.js";
@@ -44,9 +45,13 @@ export default async function handler(req, res) {
     const user = await userFromRequest(req);
     const db = adminDb();
     if (req.method === "POST" && root === "jobs" && id && action === "cancel") {
-      const result = await cancelJobForUser(db, user.uid, id, req.body?.reason);
+      const result = await cancelJobForUser(db, user.uid, id, req.body?.reason, { keepOpen: Boolean(req.body?.keepOpen) });
       return res.status(200).json(result);
     }
+    // Private helper CV PDF upload, status & delete (lib/cv.js).
+    if (root === "cv" && id === "upload") return res.status(200).json(await uploadCvForUser(db, user.uid, req.body || {}));
+    if (root === "cv" && id === "status") return res.status(200).json(await getCvStatusForUser(db, user.uid));
+    if (root === "cv" && id === "delete") return res.status(200).json(await deleteCvForUser(db, user.uid));
     if (req.method === "POST" && root === "jobs" && id && action === "change") {
       const result = await applyBookingChangeForUser(db, user.uid, id, req.body?.messageId);
       return res.status(200).json(result);
