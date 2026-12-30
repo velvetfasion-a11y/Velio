@@ -3,7 +3,7 @@ import { useVelio } from "@/lib/velio/store";
 import { chatRoleForPeer, chatVisibleInMode } from "@/lib/velio/chat-roles";
 import { unreadCount } from "@/components/velio/chat-chrome";
 
-export function useHelperNotificationCount() {
+export function useHelperNotificationCounts() {
   const listing = useVelio((state) => state.listing);
   const posted = useVelio((state) => state.posted);
   const chats = useVelio((state) => state.chats);
@@ -30,5 +30,13 @@ export function useHelperNotificationCount() {
         }, 0)
       : 0;
   const helperNotifCount = helperOpenMissionsCount + helperUnreadChats;
-  return loggedIn && listing ? helperNotifCount : 0;
+  return {
+    missions: loggedIn && listing ? helperOpenMissionsCount : 0,
+    chats: loggedIn && listing ? helperUnreadChats : 0,
+    total: loggedIn && listing ? helperNotifCount : 0,
+  };
+}
+
+export function useHelperNotificationCount() {
+  return useHelperNotificationCounts().total;
 }

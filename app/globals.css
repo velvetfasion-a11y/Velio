@@ -550,141 +550,83 @@ html[data-velio-native] {
 }
 
 
-/* Guldram upsell: one compact gold-framed profile card with a diagonal slit. */
+/* Guldram upsell: one slim row. */
 .velio-gold-upsell {
-  position: relative;
-  isolation: isolate;
-  container-type: inline-size;
-  margin-top: 1.25rem;
-  overflow: hidden;
-  border: 2px solid transparent;
-  border-radius: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 1rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid transparent;
+  border-radius: 0.9rem;
   background:
     linear-gradient(135deg, #fffef9 0%, #fff9eb 60%, #fcf2da 100%) padding-box,
     linear-gradient(120deg, #b8923c 0%, #ecd69e 28%, #c5a150 52%, #f0dda9 76%, #b8923c 100%) border-box;
   box-shadow: 0 3px 12px -8px rgba(117, 88, 32, 0.35);
 }
-.velio-gold-upsell-left {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template-columns: 2.5rem minmax(0, 1fr);
-  align-content: center;
-  justify-items: start;
-  column-gap: 0.5rem;
-  row-gap: 0.3rem;
-  padding: 0.625rem 0 0.625rem 0.75rem;
-  overflow: hidden;
-  clip-path: polygon(0 0, 45% 0, 40% 100%, 0 100%);
-}
 .velio-gold-preview-avatar {
-  grid-column: 1;
-  grid-row: 1 / span 2;
-  align-self: center;
+  flex: none;
   display: grid;
   place-items: center;
   width: 2.5rem;
   height: 2.5rem;
   overflow: hidden;
+  border: 2px solid #c6a24f;
   border-radius: 999px;
   background: #111111;
   color: #ffffff;
   font-size: 1.1rem;
 }
-.velio-gold-preview-name {
-  grid-column: 2;
-  grid-row: 1;
-  white-space: nowrap;
-  color: #171511;
-  font-size: 1.3rem;
-  font-weight: 600;
-  line-height: 1;
-}
-.velio-gold-upsell-left > span:last-child {
-  grid-column: 2;
-  grid-row: 2;
-  gap: 0.15rem;
-  padding: 0.1rem 0.35rem;
-  font-size: 0.625rem;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-.velio-gold-upsell-divider {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-.velio-gold-upsell-right {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.5rem;
-  min-height: calc(102px - 4px);
-  align-items: center;
-  text-align: center;
-  padding: 0.65rem 0.75rem 0.65rem calc(42.5% + 0.75rem);
+.velio-gold-upsell-copy {
+  flex: 1;
+  min-width: 0;
 }
 .velio-gold-upsell-title {
   color: #171511;
   font-size: 1.2rem;
-  font-size: min(1.4rem, 5.6cqw);
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: -0.01em;
-  white-space: nowrap;
 }
 .velio-gold-upsell-title > span {
   color: #8a641b;
 }
+.velio-gold-upsell-sub {
+  margin-top: 0.15rem;
+  color: #665a43;
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
 .velio-gold-upsell-button {
-  display: flex;
+  display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  gap: 0.3rem;
-  width: 100%;
-  min-height: 44px;
-  padding: 0.35rem 0.75rem;
+  min-height: 2.25rem;
+  padding: 0.4rem 0.8rem;
   border: 0;
   border-radius: 999px;
   background: linear-gradient(145deg, #242220, #0b0b0c);
   color: #fff;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   font-weight: 650;
   line-height: 1.15;
   white-space: nowrap;
 }
-@container (max-width: 320px) {
-  .velio-gold-upsell-left {
-    grid-template-columns: 2rem minmax(0, 1fr);
-    column-gap: 0.4rem;
-    row-gap: 0.35rem;
-    padding-left: 0.6rem;
+@media (max-width: 350px) {
+  .velio-gold-upsell {
+    gap: 0.45rem;
+    padding: 0.55rem;
   }
   .velio-gold-preview-avatar {
-    grid-row: 1;
     width: 2rem;
     height: 2rem;
   }
-  .velio-gold-preview-name {
-    align-self: center;
-    font-size: 1.2rem;
-  }
-  .velio-gold-upsell-left > span:last-child {
-    grid-column: 1 / span 2;
-  }
-  .velio-gold-upsell-right {
-    padding-right: 0.5rem;
-    padding-left: calc(42.5% + 0.5rem);
-  }
   .velio-gold-upsell-title {
-    font-size: 5.1cqw;
+    font-size: 1.05rem;
   }
   .velio-gold-upsell-button {
-    padding-inline: 0.4rem;
-    font-size: 0.75rem;
+    padding-inline: 0.55rem;
   }
 }
 

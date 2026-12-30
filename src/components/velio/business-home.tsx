@@ -20,6 +20,7 @@ import { customerRatingLabel } from "@/lib/velio/identity";
 import { badgeFor, bizPrice } from "@/lib/velio/category-badge";
 import { JobMap } from "@/components/velio/osm-map";
 import { isJobOpenToWorkers } from "@/lib/velio/job-availability";
+import { clearNotificationTarget, useNotificationNav } from "@/lib/velio/notification-nav";
 import { bucketTotal, completedWorkTimes, jobsWord, monthBuckets, weekBuckets } from "@/lib/velio/completed-jobs";
 
 const catalogIndex = (id: string) => {
@@ -255,6 +256,21 @@ export function BusinessHome() {
     }
     return () => window.removeEventListener("velio-open-job-from-alert", onAlert);
   }, []);
+  const notificationTarget = useNotificationNav((state) => state.target);
+  const notificationSeq = notificationTarget && notificationTarget.uid === accountId &&
+    (notificationTarget.stage === "helper" || notificationTarget.stage === "helper-home") ? notificationTarget.seq : 0;
+  const notificationJob = notificationSeq && notificationTarget?.stage === "helper" ? notificationTarget.jobId : "";
+  useEffect(() => {
+    if (!notificationSeq) return;
+    setEditing(false);
+    setAreaOpen(false);
+    setGoldOpen(false);
+    setMapFocus(null);
+    if (notificationJob) setSkipped((current) => current.filter((id) => id !== notificationJob));
+    else setFeedScope("all");
+    setConfirmFocus(notificationJob || null);
+    setOffersOpen(true);
+  }, [notificationSeq, notificationJob]);
   const [offers, setOffers] = useState<Offer[]>(seedOffers);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [schedule, setSchedule] = useState<WorkSchedule>(defaultSchedule());
@@ -363,6 +379,7 @@ export function BusinessHome() {
       <>
       {areaSheet}
       <OffersPage
+        key={notificationSeq || "offers"}
         areaChip={areaChip}
         offers={offers}
         posted={(confirmFocus && !listedJobs.some((job) => job.id === confirmFocus)
@@ -400,7 +417,10 @@ export function BusinessHome() {
           lng: job.lng,
           amount: jobOfferAmount(job),
         }))}
-        onBack={() => setOffersOpen(false)}
+        onBack={() => {
+          setOffersOpen(false);
+          if (notificationSeq) clearNotificationTarget();
+        }}
         onTake={async (id, amount) => {
           if (offers.some((offer) => offer.id === id)) {
             setOffers(offers.map((offer) => (offer.id === id ? { ...offer, status: "active" } : offer)));
@@ -418,6 +438,7 @@ export function BusinessHome() {
           }
           const ok = await takePostedJob(job, amount);
           if (ok) {
+            if (useNotificationNav.getState().target?.jobId === id) clearNotificationTarget();
             setSkipped((current) => [...current, id]);
             setOffersOpen(false);
           }

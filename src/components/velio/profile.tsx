@@ -1,10 +1,10 @@
+import { notificationJobAccess } from "@/lib/velio/notification-access";
+import { openNotification, useNotificationNav } from "@/lib/velio/notification-nav";
 import { RefreshMission } from "@/components/velio/refresh-mission";
-import { Sparkles } from "lucide-react";
 import { createPortal } from "react-dom";
 import { GoldUpgradeSheet } from "@/components/velio/gold-upgrade-sheet";
-import { GoldBadge } from "@/components/velio/ui";
 import { isGoldActive } from "@/lib/velio/activity";
-import { useHelperNotificationCount } from "@/components/velio/helper-notification-count";
+import { useHelperNotificationCount, useHelperNotificationCounts } from "@/components/velio/helper-notification-count";
 import { useProfileContacts } from "@/components/velio/profile-contacts-hook";
 import { useEffect, useRef, useState } from "react";
 import { Bell } from "lucide-react";
@@ -433,6 +433,8 @@ export function ProfileScreens() {
   const removePosted = useVelio((state) => state.removePosted);
   const setProfileVisibility = useVelio((state) => state.setProfileVisibility);
   const [openJobId, setOpenJobId] = useState<string | null>(null);
+  const notificationTarget = useNotificationNav((state) => state.target);
+  const helperCounts = useHelperNotificationCounts();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [reportJobId, setReportJobId] = useState<string | null>(null);
   const [editJobId, setEditJobId] = useState<string | null>(null);
@@ -479,6 +481,15 @@ export function ProfileScreens() {
   const [confirm, setConfirm] = useState<"business" | "account" | null>(null);
   const [deleteWord, setDeleteWord] = useState("");
   const [isAdminUser, setIsAdminUser] = useState(false);
+  const targetSeq = notificationTarget?.seq;
+  const targetStage = notificationTarget?.stage;
+  const targetJobId = notificationTarget?.jobId;
+  useEffect(() => {
+    if (!targetSeq) return;
+    setOpenJobId(targetStage === "owner" && targetJobId ? targetJobId : null);
+    setConfirmDeleteId(null);
+    setEditJobId(null);
+  }, [targetSeq, targetStage, targetJobId]);
   useEffect(() => {
     if (screen !== "settings") return;
     let alive = true;
@@ -610,17 +621,47 @@ export function ProfileScreens() {
   }
 
   if (screen === "posted") {
-    const mine = posted.filter((job) => !accountId || job.ownerId === accountId);
+    const target = notificationTarget && notificationTarget.uid === accountId && notificationTarget.kind === "mission" ? notificationTarget : null;
+    const targetJob = target ? posted.find((job) => job.id === target.jobId) : undefined;
+    const targetAccess = target && targetJob && accountId ? notificationJobAccess(targetJob, accountId, target.view, blockedIds) : null;
+    if (target) {
+      if (targetAccess === "assigned" && targetJob) {
+        return (
+          <div className="px-4 pt-4">
+            <ScreenHeader title="Uppdraget" />
+            <article data-mission-id={targetJob.id} className="rounded-[1.3rem] border border-line bg-paper p-4">
+              <h3 className="font-semibold">{targetJob.title || serviceById(targetJob.serviceId)?.name || "Uppdrag"}</h3>
+              <p className="mt-2 whitespace-pre-wrap">{targetJob.text}</p>
+              {targetJob.when ? <p className="mt-2 text-muted">{targetJob.when}</p> : null}
+              {targetJob.address ? <p className="mt-1 text-muted">{targetJob.address}</p> : null}
+              {targetJob.ownerId ? (
+                <Btn className="mt-4 w-full" onClick={() => useVelio.getState().openThread(targetJob.ownerId!)}>Meddelanden</Btn>
+              ) : null}
+            </article>
+          </div>
+        );
+      }
+      if (targetAccess !== "owner") {
+        const unavailable = target.stage === "unavailable" || targetAccess !== null && targetAccess !== "helper";
+        return (
+          <div className="px-4 pt-4">
+            <ScreenHeader title="Uppdraget" />
+            <p className="text-muted" role="status">{unavailable ? "Uppdraget är inte längre tillgängligt." : "Laddar…"}</p>
+          </div>
+        );
+      }
+    }
+    const mine = posted.filter((job) => (!accountId || job.ownerId === accountId) && (!target || job.id === target.jobId));
     return (
       <div className="px-4 pt-4">
-        <ScreenHeader title="Mina uppdrag" />
+        <ScreenHeader title={target ? "Uppdraget" : "Mina uppdrag"} />
         {mine.length ? (
           <div className="space-y-3">
             {mine.map((job) => {
               const service = serviceById(job.serviceId);
               const open = openJobId === job.id;
               return (
-                <article key={job.id} className="rounded-[1.3rem] border border-line bg-paper/80 backdrop-blur-xl p-3">
+                <article key={job.id} data-mission-id={job.id} className="rounded-[1.3rem] border border-line bg-paper/80 backdrop-blur-xl p-3">
                   <button type="button" onClick={() => { setOpenJobId(open ? null : job.id); setConfirmDeleteId(null); }} className="flex w-full gap-3 text-left">
                   <img src={service?.imageThumb ?? asset("/velio/categories/stad-thumb.webp")} alt="" className="size-16 rounded-xl object-cover" />
                   <div className="min-w-0 flex-1">
@@ -1353,8 +1394,12 @@ export function ProfileScreens() {
                   go("business");
                   return;
                 }
+                if (helperCounts.missions > 0 && accountId) {
+                  openNotification(accountId, { route: "helper-home" });
+                  return;
+                }
                 setAccountMode("business");
-                go("home");
+                go(helperCounts.chats > 0 ? "inbox" : "home");
               }}
               className={cn("velio-tap relative z-10 h-11 rounded-full text-[1rem] font-semibold transition-colors duration-300", accountMode === "business" ? "font-bold text-white" : "text-[#0B0B0C]")}
             >
@@ -1531,31 +1576,24 @@ function ModeSwitch({
         </div>
       </div>
       <div className="velio-gold-upsell">
-        <div className="velio-gold-upsell-left" aria-hidden="true">
-          <span className="velio-gold-preview-avatar font-serif">
-            {avatar ? <img src={avatar} alt="" className="size-full object-cover" /> : (publicDisplayName(name) || name || "V").slice(0, 1)}
-          </span>
-          <span className="velio-gold-preview-name font-serif">{publicDisplayName(name) || name}</span>
-          <GoldBadge compact />
-        </div>
-        <svg className="velio-gold-upsell-divider" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-          <line x1="45" y1="0" x2="40" y2="100" stroke="#C7A450" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-        </svg>
-        <div className="velio-gold-upsell-right">
+        <span className="velio-gold-preview-avatar font-serif" aria-hidden="true">
+          {avatar ? <img src={avatar} alt="" className="size-full object-cover" /> : (publicDisplayName(name) || name || "V").slice(0, 1)}
+        </span>
+        <div className="velio-gold-upsell-copy">
           <h3 className="velio-gold-upsell-title font-serif">
             {activeGold ? "Din Guldram är aktiv" : <>Stå ut med <span>Guldram</span></>}
           </h3>
-          {!activeGold ? (
-            <button
-              type="button"
-              onClick={() => setGoldOpen(true)}
-              className="velio-tap velio-gold-upsell-button"
-            >
-              <Sparkles className="size-3.5 shrink-0 text-[#E8C86A]" aria-hidden />
-              <span>Köp Guldram</span>
-            </button>
-          ) : null}
+          {!activeGold ? <p className="velio-gold-upsell-sub">Syns först med en guldig ram</p> : null}
         </div>
+        {!activeGold ? (
+          <button
+            type="button"
+            onClick={() => setGoldOpen(true)}
+            className="velio-tap velio-gold-upsell-button"
+          >
+            Köp Guldram
+          </button>
+        ) : null}
       </div>
       {goldOpen ? createPortal(<GoldUpgradeSheet open={goldOpen} onClose={() => setGoldOpen(false)} />, document.body) : null}
     </div>

@@ -99,6 +99,7 @@ export type AppNotification = {
   body: string;
   bookingId?: string;
   jobId?: string;
+  route?: string;
   createdAt: string;
   read: boolean;
 };
@@ -1116,10 +1117,9 @@ export const useVelio = create<VelioState>()(
                   const displayName = await ensureAccount(user);
                   startCloudSession(user.uid);
                   // iOS app: push permission, device registration, and taps that open the right chat.
-                  void import("@/lib/velio/push").then(({ startNativePush }) =>
-                    startNativePush(user.uid, (data) => {
-                      if (data.peer && get().accountId === user.uid) get().openThread(data.peer);
-                    }),
+                  void Promise.all([import("@/lib/velio/push"), import("@/lib/velio/notification-nav")]).then(
+                    ([{ startNativePush }, { openNotification }]) =>
+                      startNativePush(user.uid, (data) => openNotification(user.uid, data)),
                   );
                   // Never the Google name or the mailbox prefix: the name comes from the first name the person gave.
                   const name = firstNameOf(displayName);

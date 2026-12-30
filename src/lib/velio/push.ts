@@ -12,7 +12,7 @@ export type PushEvent =
   | { kind: "offer"; offerId: string }
   | { kind: "job"; jobId: string };
 
-export type PushTap = { kind?: string; peer?: string; chatId?: string; jobId?: string };
+export type PushTap = { kind?: string; peer?: string; chatId?: string; jobId?: string; route?: string };
 
 type Listener = { remove: () => Promise<void> | void };
 type NativePush = {
@@ -66,7 +66,7 @@ export async function startNativePush(uid: string, onOpen: (data: PushTap) => vo
       });
     }
     const pending = await plugin.getPendingTap().catch(() => null);
-    if (pending?.data && (pending.data.peer || pending.data.jobId)) onOpen(pending.data);
+    if (pending?.data && (pending.data.peer || pending.data.jobId || pending.data.route)) onOpen(pending.data);
     const result = await plugin.register();
     if (!result?.token || activeUid !== uid) return;
     deviceToken = result.token;

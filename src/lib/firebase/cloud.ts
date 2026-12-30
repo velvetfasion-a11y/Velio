@@ -867,6 +867,7 @@ export function startCloudSession(uid: string) {
             title: asString(n.title),
             body: asString(n.body),
             ...(asString(n.jobId) ? { jobId: asString(n.jobId) } : {}),
+            ...(asString(n.route) ? { route: asString(n.route) } : {}),
             createdAt: asString(n.createdAt),
             read: n.read === true,
           };

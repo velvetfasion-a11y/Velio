@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Bell, Clock, MapPin } from "lucide-react";
 import { ownBusiness, useVelio, type ChatMsg, type PostedJob } from "@/lib/velio/store";
 import { isJobOpenToWorkers } from "@/lib/velio/job-availability";
+import { useNotificationNav } from "@/lib/velio/notification-nav";
 import { serviceById } from "@/lib/velio/data";
 import { jobPriceCard } from "@/lib/velio/price";
 import { parseBookingMessage } from "@/lib/velio/booking-message";
@@ -159,7 +160,8 @@ export function JobAlertHost() {
     return pickJobAlert(jobs, helper, pref, dismissed);
   }, [ready, hasHelperAccount, accountId, chats, peers, posted, helper, pref, dismissed]);
 
-  const blockedOverlay = Boolean(sheet) || Boolean(loginOpen) || checkoutOpen;
+  const notificationTarget = useNotificationNav((state) => state.target);
+  const blockedOverlay = Boolean(sheet) || Boolean(loginOpen) || checkoutOpen || Boolean(notificationTarget);
   const showPopup = !underage && Boolean(picked) && !settingsOpen && !blockedOverlay && hasHelperAccount;
 
   const answer = (accepted: boolean) => {
