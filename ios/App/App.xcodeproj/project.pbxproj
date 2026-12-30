@@ -183,6 +183,7 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */,
 				9575E84B30268401004C1ED7 /* VelioGoogleAuth.swift in Sources */,
+				9575E85B30268401004C1ED7 /* VelioAppleAuth.swift in Sources */,
 				9575E84D30268403004C1ED7 /* VelioImagePicker.swift in Sources */,
 				9575E84F30268405004C1ED7 /* VelioPush.swift in Sources */,
 				9575E85230268408004C1ED7 /* VelioStripePay.swift in Sources */,
