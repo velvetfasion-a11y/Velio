@@ -1,3 +1,4 @@
+import { useHelperNotificationCount } from "@/components/velio/helper-notification-count";
 import { useEffect, useRef, useState } from "react";
 import { Bell } from "lucide-react";
 import { openJobAlertSettings } from "@/lib/velio/job-alert-prefs";
@@ -369,6 +370,19 @@ function AddressScreen({
       )}
       <RecentAddressList activeLine={activeId ? null : locationOn ? userLocation?.label : null} />
     </div>
+  );
+}
+
+function HelperNotificationBadge() {
+  const helperNotifCount = useHelperNotificationCount();
+  if (helperNotifCount <= 0) return null;
+  return (
+    <span
+      aria-label={`${helperNotifCount} ${helperNotifCount === 1 ? "ny notis" : "nya notiser"}`}
+      className="pointer-events-none absolute -top-1.5 -right-1.5 z-20 grid h-5 min-w-5 place-items-center rounded-full bg-[#0052FF] px-1 text-[0.75rem] leading-none font-bold text-white tabular-nums"
+    >
+      {helperNotifCount > 9 ? "9+" : helperNotifCount}
+    </span>
   );
 }
 
@@ -1281,6 +1295,7 @@ export function ProfileScreens() {
             className={cn("velio-tap relative z-10 h-11 rounded-full text-[1rem] font-semibold transition-colors duration-300", accountMode === "business" ? "font-bold text-white" : "text-[#0B0B0C]")}
           >
             Hjälpare
+            <HelperNotificationBadge />
           </button>
         </div>
       ) : null}

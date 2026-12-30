@@ -1,3 +1,4 @@
+import { useHelperNotificationCount } from "@/components/velio/helper-notification-count";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Home, MessageCircle, User } from "lucide-react";
 import { YouthSheet } from "@/components/velio/youth-sheet";
@@ -168,6 +169,22 @@ const guestScreens: Screen[] = ["home", "search", "service"];
 const guestSheets = ["provider", "sort", "location", "menu", "filters", "notes"];
 
 const profileScreens: Screen[] = ["profile", "edit", "payments", "bookings", "posted", "business", "verify-id", "settings", "help", "favorites", "addresses", "wallet"];
+
+function ProfileTabNotificationBadge() {
+  const count = useHelperNotificationCount();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  if (!mounted || count <= 0) return null;
+  return (
+    <span
+      role="img"
+      aria-label={`${count} ${count === 1 ? "ny notis" : "nya notiser"}`}
+      className="absolute -top-1.5 -right-3 grid h-5 min-w-5 place-items-center rounded-full bg-[#0052FF] px-1 text-[0.6875rem] leading-none font-bold text-white tabular-nums ring-2 ring-white"
+    >
+      {count > 9 ? "9+" : count}
+    </span>
+  );
+}
 
 export function VelioApp() {
   const screen = useVelio((state) => state.screen);
@@ -398,6 +415,7 @@ export function VelioApp() {
                           <span className="size-2 rounded-full bg-[#0052FF]" />
                         </span>
                       ) : null}
+                      {item.id === "profile" ? <ProfileTabNotificationBadge /> : null}
                     </span>
                     {item.label}
                   </button>

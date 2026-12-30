@@ -5,7 +5,6 @@ import { chatListPreview } from "@/lib/velio/chat-preview";
 import {
   ArrowLeft,
   BadgeCheck,
-  Bell,
   Calculator,
   Calendar,
   Check,
@@ -134,10 +133,8 @@ export function Home() {
   const userLocation = useVelio((state) => state.userLocation);
   const favorites = useVelio((state) => state.favorites);
   const toggleFavorite = useVelio((state) => state.toggleFavorite);
-  const listing = useVelio((state) => state.listing);
   const posted = useVelio((state) => state.posted);
   const bookings = useVelio((state) => state.bookings);
-  const chats = useVelio((state) => state.chats);
   const firstName = greetingName(profile.name);
   const loggedIn = useVelio((state) => state.loggedIn);
   const accountId = useVelio((state) => state.accountId);
@@ -174,29 +171,6 @@ export function Home() {
       const right = distanceKm(origin, providerCoords(b));
       return left - right;
     });
-
-  // Helper notification count shown on Home for users who have a helper profile.
-  const helperTradeIds = listing ? (listing.serviceIds?.length ? listing.serviceIds : listing.serviceId ? [listing.serviceId] : []) : [];
-  const helperOpenMissionsCount =
-    loggedIn && listing
-      ? posted.filter(
-          (job) =>
-            (!job.status || job.status === "open") &&
-            job.ownerId !== accountId &&
-            
-            (!job.directWorkerId || job.directWorkerId === accountId) &&
-            (helperTradeIds.length === 0 || helperTradeIds.includes(job.serviceId)),
-        ).length
-      : 0;
-  const helperUnreadChats =
-    loggedIn && listing
-      ? Object.entries(chats).reduce((sum, [peerId, msgs]) => {
-          const role = chatRoleForPeer(peerId, accountId ?? "", { jobs: posted });
-          if (!chatVisibleInMode(role, "business")) return sum;
-          return sum + unreadCount(peerId, msgs);
-        }, 0)
-      : 0;
-  const helperNotifCount = helperOpenMissionsCount + helperUnreadChats;
 
   // Recently hired helpers shown at the bottom of Home ("Senast anlitade").
   const recentHiredIds: string[] = [];
@@ -277,33 +251,6 @@ export function Home() {
           >
             Skapa uppdrag <span aria-hidden className="velio-nudge inline-block">→</span>
           </button>
-          {loggedIn && listing ? (
-            <button
-              type="button"
-              onClick={() => go("business")}
-              className="velio-tap mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-[#ECEEF1] bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(17,17,17,0.04)]"
-            >
-              <span className="flex min-w-0 items-center gap-2.5">
-                <span className="relative grid size-9 shrink-0 place-items-center rounded-full bg-[#111111] text-white">
-                  <Bell className="size-4" />
-                  {helperNotifCount > 0 ? (
-                    <span className="absolute -top-1 -right-1 grid min-w-5 place-items-center rounded-full bg-[#EF4444] px-1 text-[0.6875rem] font-bold text-white">
-                      {helperNotifCount > 99 ? "99+" : helperNotifCount}
-                    </span>
-                  ) : null}
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate text-[0.9375rem] font-bold text-[#111111]">Din hjälparprofil</span>
-                  <span className="block truncate text-[0.8125rem] text-[#6B7280]">
-                    {helperNotifCount > 0
-                      ? `${helperNotifCount} ${helperNotifCount === 1 ? "ny notis" : "nya notiser"}`
-                      : "Inga nya notiser just nu"}
-                  </span>
-                </span>
-              </span>
-              <ChevronRight className="size-4 shrink-0 text-[#6B7280]" />
-            </button>
-          ) : null}
           {!loggedIn ? (
             <div className="biz-scroll -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6">
               <button type="button" onClick={() => openAddressSheet()} className="velio-tap flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#111111] px-4 text-[0.8125rem] font-semibold text-white">
