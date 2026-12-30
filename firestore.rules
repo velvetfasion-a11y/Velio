@@ -1061,8 +1061,8 @@ service cloud.firestore {
     }
 
     function canCancelJob() {
-      return resource.data.status in ['open', 'assigned'] &&
-        request.resource.data.status == 'cancelled' &&
+      return request.resource.data.status == 'cancelled' &&
+        resource.data.status in ['open', 'assigned'] &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledBy', 'cancelReason', 'cancelledAt', 'updatedAt']) &&
         request.resource.data.cancelledBy == request.auth.uid &&
         request.resource.data.cancelReason is string &&
@@ -1093,8 +1093,8 @@ service cloud.firestore {
     }
 
     function canApplyBookingChange() {
-      return jobIsOpenForChange() &&
-        request.resource.data.status == resource.data.status &&
+      return request.resource.data.status == resource.data.status &&
+        jobIsOpenForChange() &&
         (request.auth.uid == resource.data.ownerId || (('workerId' in resource.data) && resource.data.workerId == request.auth.uid)) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['schedule', 'locationLabel', 'areaLabel', 'fuzzLat', 'fuzzLng', 'fuzzRadiusM', 'description', 'updatedAt']) &&
         addsNoPrivateJobFields() &&
@@ -1214,17 +1214,17 @@ service cloud.firestore {
 
     // One-tap refresh or republish by the customer. Only freshness fields change.
     function canRefreshMission() {
-      return resource.data.ownerId == request.auth.uid &&
-        accountIsOpen() && isNotUnderage(request.auth.uid) &&
+      return request.resource.data.status == 'open' &&
         resource.data.status in ['open', 'archived'] &&
-        request.resource.data.status == 'open' &&
-        resource.data.get('workerId', '') == '' &&
-        resource.data.get('assignedWorkerId', '') == '' &&
-        !(resource.data.get('paymentStatus', '') in ['processing', 'succeeded', 'partially_refunded', 'refunded', 'disputed', 'dispute_lost']) &&
+        resource.data.ownerId == request.auth.uid &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(
           resource.data.status == 'archived'
             ? ['status', 'updatedAt', 'lastActiveAt', 'noticeSentAt', 'archivedAt', 'reopenedAt', 'renotifiedAt', 'renotifyCount']
             : ['updatedAt', 'lastActiveAt', 'noticeSentAt']) &&
+        accountIsOpen() && isNotUnderage(request.auth.uid) &&
+        resource.data.get('workerId', '') == '' &&
+        resource.data.get('assignedWorkerId', '') == '' &&
+        !(resource.data.get('paymentStatus', '') in ['processing', 'succeeded', 'partially_refunded', 'refunded', 'disputed', 'dispute_lost']) &&
         request.resource.data.updatedAt == request.time &&
         request.resource.data.get('lastActiveAt', null) == request.time &&
         request.resource.data.get('noticeSentAt', false) == null &&
