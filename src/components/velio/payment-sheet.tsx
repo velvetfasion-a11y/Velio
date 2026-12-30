@@ -5,9 +5,9 @@ import { FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Elements, ExpressCheckoutElement, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { loadStripe } from "@stripe/stripe-js/pure";
 import type { Appearance, StripeElementsOptions } from "@stripe/stripe-js";
-import { Check, ChevronRight, X } from "lucide-react";
-import { createPaymentIntent, payExtraCharge, payTip } from "@/lib/stripe/api";
-import { SaldoPayment } from "@/components/velio/saldo-payment";
+import { Check, ChevronRight, Wallet, X } from "lucide-react";
+import { createPaymentIntent, getSaldoQuote, payExtraCharge, payTip, payWithSaldo } from "@/lib/stripe/api";
+import type { SaldoQuote } from "@/components/velio/saldo-payment";
 import {
   checkNativeApplePay,
   hasNativeStripePay,
@@ -80,7 +80,13 @@ export function PaymentSheet({
   const panelRef = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<Phase>(initialPhase);
   const [method, setMethod] = useState<Method>("card");
-  const [picker, setPicker] = useState(false);
+  const [chooserOpen, setChooserOpen] = useState(false);
+  const [webMethod, setWebMethod] = useState<"card" | "klarna" | null>(null);
+  const [saldoQuote, setSaldoQuote] = useState<SaldoQuote | null>(null);
+  const [saldoBusy, setSaldoBusy] = useState(false);
+  const saldoLock = useRef(false);
+  const [applePayReady, setApplePayReady] = useState(false);
+  const [nativeBusy, setNativeBusy] = useState<"" | "apple" | "sheet">("");
   const [howOpen, setHowOpen] = useState(false);
   const [error, setError] = useState("");
   const [pdfNote, setPdfNote] = useState("");
@@ -107,7 +113,9 @@ export function PaymentSheet({
   useEffect(() => {
     if (!open) return;
     setPhase(initialPhase);
-    setPicker(false);
+    setChooserOpen(false);
+    setWebMethod(null);
+    setSaldoQuote(null);
     setError("");
     setDrag(0);
   }, [open, initialPhase, order.offerId]);
@@ -142,6 +150,32 @@ export function PaymentSheet({
   }, [open, live, order.offerId, order.jobId, order.extraChargeId, order.tipRequestId, order.priceSek, checkoutRetry]);
 
   useEffect(() => {
+    if (!open || !live || !hasNativeStripePay()) return;
+    let active = true;
+    void checkNativeApplePay().then((res) => {
+      if (active) setApplePayReady(Boolean(res.supported));
+    });
+    return () => {
+      active = false;
+    };
+  }, [open, live]);
+
+  useEffect(() => {
+    if (!open || !live || !clientSecret || order.extraChargeId || order.tipRequestId) return;
+    let cancelled = false;
+    void getSaldoQuote(order.offerId)
+      .then((q) => {
+        if (!cancelled) setSaldoQuote(q);
+      })
+      .catch(() => {
+        if (!cancelled) setSaldoQuote(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, live, clientSecret, order.offerId, order.extraChargeId, order.tipRequestId, checkoutRetry]);
+
+  useEffect(() => {
     if (!open) return;
     const previous = document.activeElement as HTMLElement | null;
     const body = document.body;
@@ -155,7 +189,8 @@ export function PaymentSheet({
     focusable()[0]?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        if (picker) setPicker(false);
+        if (webMethod) { setWebMethod(null); setChooserOpen(true); }
+        else if (chooserOpen) setChooserOpen(false);
         else onClose();
         return;
       }
@@ -178,7 +213,7 @@ export function PaymentSheet({
       document.removeEventListener("keydown", onKey);
       previous?.focus();
     };
-  }, [open, picker, onClose]);
+  }, [open, chooserOpen, webMethod, onClose]);
 
   const onPaidRef = useRef(onPaid);
   const onCloseRef = useRef(onClose);
@@ -226,6 +261,76 @@ export function PaymentSheet({
     setError(inline || "Betalningen gick inte igenom. Försök igen.");
     setPhase("failed");
   };
+
+  const amountOre = chargedOre > 0 ? chargedOre : Math.round(totalSek * 100);
+  const publishableKey = stripePublishableKey();
+
+  const handleNativeApplePay = async () => {
+    if (nativeBusy || !publishableKey || !clientSecret) return;
+    setMethod("apple");
+    setNativeBusy("apple");
+    setError("");
+    try {
+      const res = await payWithNativeApplePay({
+        publishableKey,
+        clientSecret,
+        amountOre,
+        label: "VELIO",
+      });
+      if (res.status === "succeeded") succeed();
+      else if (res.status === "failed") handleConfirmFail(safeError(res.message, "Betalningen gick inte igenom"));
+    } catch (reason) {
+      handleConfirmFail(safeError(reason, "Betalningen gick inte igenom"));
+    } finally {
+      setNativeBusy("");
+    }
+  };
+
+  const handleNativePaymentSheet = async (picked: "card" | "klarna") => {
+    if (nativeBusy || !publishableKey || !clientSecret) return;
+    setMethod(picked);
+    setNativeBusy("sheet");
+    setError("");
+    try {
+      const res = await presentNativePaymentSheet({
+        publishableKey,
+        clientSecret,
+        customerId,
+        customerSessionClientSecret,
+        applePay: applePayReady,
+      });
+      if (res.status === "succeeded") succeed();
+      else if (res.status === "failed") handleConfirmFail(safeError(res.message, "Betalningen gick inte igenom"));
+    } catch (reason) {
+      handleConfirmFail(safeError(reason, "Betalningen gick inte igenom"));
+    } finally {
+      setNativeBusy("");
+    }
+  };
+
+  const handleSaldoPay = async () => {
+    if (saldoLock.current || !saldoQuote?.available || !saldoQuote.totalOre) return;
+    saldoLock.current = true;
+    setSaldoBusy(true);
+    setError("");
+    try {
+      const result = await payWithSaldo(order.offerId, saldoQuote.totalOre);
+      setPaymentIntentId(result.paymentIntentId);
+      setChargedOre(result.amount);
+      setMethod("saldo");
+      succeed();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Betalningen med Saldo gick inte igenom. Försök igen.");
+      setCheckoutRetry((v) => v + 1);
+    } finally {
+      saldoLock.current = false;
+      setSaldoBusy(false);
+    }
+  };
+
+  const formatKr = (ore: number) => (ore / 100).toLocaleString("sv-SE", { maximumFractionDigits: 2 }) + " kr";
+  const showApplePayOption = !live || (hasNativeStripePay() && applePayReady);
+  const showSaldoOption = live && Boolean(saldoQuote?.available && saldoQuote.totalOre);
 
   return (
     <div className={`${contained ? "absolute" : "fixed"} inset-0 z-[80] flex items-end justify-center md:items-center md:p-8`}>
@@ -309,18 +414,148 @@ export function PaymentSheet({
 
             <button type="button" onClick={onClose} className="mt-6 h-12 rounded-full bg-[#111111] px-6 text-[1rem] font-semibold text-white">Stäng</button>
           </div>
-        ) : !live && picker ? (
-          <DemoMethodPicker
-            payLabel={payLabel}
-            method={method}
-            total={totalSek}
-            onSelect={(next) => {
-              setMethod(next);
-              if (next === "apple") setPicker(false);
-            }}
-            onBack={() => setPicker(false)}
-            onPaid={succeed}
-          />
+        ) : chooserOpen ? (
+          <div className="px-6 pt-2 pb-2">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setChooserOpen(false)}
+                className="h-11 px-1 text-[1rem] font-semibold text-[#111111]"
+              >
+                Tillbaka
+              </button>
+              <p className="text-[1rem] font-semibold text-[#1A1A1A]">Välj betalsätt</p>
+              <span className="w-16" />
+            </div>
+            <div className="mt-4 overflow-hidden rounded-[16px] border border-[#EFEBE6]">
+              {showApplePayOption ? (
+                <button
+                  type="button"
+                  disabled={nativeBusy !== "" || saldoBusy}
+                  onClick={() => {
+                    if (!live) {
+                      setMethod("apple");
+                      setChooserOpen(false);
+                      payDemo();
+                      return;
+                    }
+                    void handleNativeApplePay();
+                  }}
+                  className="flex min-h-[56px] w-full items-center gap-3 border-t border-[#EFEBE6] px-3.5 py-3.5 text-left first:border-t-0 active:bg-[#F6F3EF] disabled:opacity-50"
+                >
+                  <MethodMark method="apple" />
+                  <span className="flex-1 text-[1rem] font-medium text-[#1A1A1A]">
+                    {nativeBusy === "apple" ? "Behandlar…" : "Apple Pay"}
+                  </span>
+                  <ChevronRight className="size-4 text-[#6E6560]" />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                disabled={nativeBusy !== "" || saldoBusy}
+                onClick={() => {
+                  if (!live) {
+                    setMethod("card");
+                    setChooserOpen(false);
+                    payDemo();
+                    return;
+                  }
+                  if (hasNativeStripePay()) {
+                    void handleNativePaymentSheet("card");
+                  } else {
+                    setMethod("card");
+                    setChooserOpen(false);
+                    setWebMethod("card");
+                  }
+                }}
+                className="flex min-h-[56px] w-full items-center gap-3 border-t border-[#EFEBE6] px-3.5 py-3.5 text-left first:border-t-0 active:bg-[#F6F3EF] disabled:opacity-50"
+              >
+                <MethodMark method="card" />
+                <span className="flex-1 text-[1rem] font-medium text-[#1A1A1A]">
+                  {nativeBusy === "sheet" && method === "card" ? "Öppnar…" : "Kort"}
+                </span>
+                <ChevronRight className="size-4 text-[#6E6560]" />
+              </button>
+              <button
+                type="button"
+                disabled={nativeBusy !== "" || saldoBusy}
+                onClick={() => {
+                  if (!live) {
+                    setMethod("klarna");
+                    setChooserOpen(false);
+                    payDemo();
+                    return;
+                  }
+                  if (hasNativeStripePay()) {
+                    void handleNativePaymentSheet("klarna");
+                  } else {
+                    setMethod("klarna");
+                    setChooserOpen(false);
+                    setWebMethod("klarna");
+                  }
+                }}
+                className="flex min-h-[56px] w-full items-center gap-3 border-t border-[#EFEBE6] px-3.5 py-3.5 text-left first:border-t-0 active:bg-[#F6F3EF] disabled:opacity-50"
+              >
+                <MethodMark method="klarna" />
+                <span className="flex-1 text-[1rem] font-medium text-[#1A1A1A]">
+                  {nativeBusy === "sheet" && method === "klarna" ? "Öppnar…" : "Klarna"}
+                </span>
+                <ChevronRight className="size-4 text-[#6E6560]" />
+              </button>
+              {showSaldoOption && saldoQuote ? (
+                <button
+                  type="button"
+                  disabled={nativeBusy !== "" || saldoBusy}
+                  onClick={() => void handleSaldoPay()}
+                  className="flex min-h-[56px] w-full items-center gap-3 border-t border-[#EFEBE6] px-3.5 py-3.5 text-left first:border-t-0 active:bg-[#F6F3EF] disabled:opacity-50"
+                >
+                  <span className="grid h-7 w-10 place-items-center rounded-md bg-[#111111] text-white">
+                    <Wallet className="size-4" aria-hidden />
+                  </span>
+                  <span className="flex-1 text-[1rem] font-medium text-[#1A1A1A]">
+                    {saldoBusy ? "Betalningen behandlas…" : "VELIO Saldo (" + formatKr(saldoQuote.availableOre ?? 0) + ")"}
+                  </span>
+                  <ChevronRight className="size-4 text-[#6E6560]" />
+                </button>
+              ) : null}
+            </div>
+            {payoutBlocked ? (
+              <PayoutSetupNotice workerId={checkoutWorkerId} helperName={order.workerName} />
+            ) : phase === "failed" || error ? (
+              <p role="alert" className="mt-3 text-[1rem] font-medium text-[#9B2C2C]">{error || "Betalningen gick inte igenom. Försök igen."}</p>
+            ) : null}
+          </div>
+        ) : live && webMethod && clientSecret ? (
+          <div className="px-6 pt-2 pb-2">
+            <div className="mb-4 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => {
+                  setWebMethod(null);
+                  setChooserOpen(true);
+                }}
+                className="h-11 px-1 text-[1rem] font-semibold text-[#111111]"
+              >
+                Tillbaka
+              </button>
+              <p className="text-[1rem] font-semibold text-[#1A1A1A]">{sek(totalSek)}</p>
+              <span className="w-16" />
+            </div>
+            <LiveCheckout
+              payLabel={payLabel}
+              preferredMethod={webMethod}
+              clientSecret={clientSecret}
+              customerSessionClientSecret={customerSessionClientSecret}
+              total={totalSek}
+              onMethodChange={setMethod}
+              onPaid={succeed}
+              onFail={handleConfirmFail}
+              onProcessing={() => setPhase("processing")}
+            />
+            {phase === "failed" || error ? (
+              <p role="alert" className="mt-3 text-[1rem] font-medium text-[#9B2C2C]">{error || "Betalningen gick inte igenom. Försök igen."}</p>
+            ) : null}
+          </div>
         ) : (
           <div className="px-6 pt-3 pb-2">
             <p className="text-[1rem] font-semibold text-[#4A4038]">Att betala</p>
@@ -337,85 +572,25 @@ export function PaymentSheet({
               <p className="flex justify-between border-t border-[#EFEBE6] pt-1 font-semibold text-[#1A1A1A]"><span>Totalt</span><span>{sek(totalSek)}</span></p>
             </div>
 
-            {live && !order.extraChargeId && !order.tipRequestId ? (
-              <SaldoPayment
-                key={order.offerId}
-                offerId={order.offerId}
-                ready={Boolean(clientSecret)}
-                onPaid={(id, amount) => {
-                  setPaymentIntentId(id);
-                  setChargedOre(amount);
-                  setMethod("saldo");
-                  succeed();
-                }}
-                onChanged={() => setCheckoutRetry((v) => v + 1)}
-              />
-            ) : null}
-            {live ? (
-              clientSecret ? (
-                <div className="mt-5">
-                  {hasNativeStripePay() ? (
-                    <NativeIosCheckout
-                      payLabel={payLabel}
-                      clientSecret={clientSecret}
-                      customerId={customerId}
-                      customerSessionClientSecret={customerSessionClientSecret}
-                      amountOre={chargedOre > 0 ? chargedOre : Math.round(totalSek * 100)}
-                      onMethodChange={setMethod}
-                      onPaid={succeed}
-                      onFail={handleConfirmFail}
-                    />
-                  ) : (
-                    <LiveCheckout
-                      payLabel={payLabel}
-                      clientSecret={clientSecret}
-                      customerSessionClientSecret={customerSessionClientSecret}
-                      total={totalSek}
-                      onMethodChange={setMethod}
-                      onPaid={succeed}
-                      onFail={handleConfirmFail}
-                      onProcessing={() => setPhase("processing")}
-                    />
-                  )}
-                </div>
-              ) : !error ? (
-                <div className="mt-5 space-y-3" aria-busy="true">
-                  <div className="h-[52px] w-full animate-pulse rounded-[14px] bg-[#F3EFEA]" />
-                  <div className="h-[112px] w-full animate-pulse rounded-[14px] bg-[#F6F3EF]" />
-                </div>
-              ) : null
-            ) : (
-              <>
-                <div className="mt-5 grid grid-cols-1 gap-2.5">
-                  <WalletButton brand="apple" onClick={() => { setMethod("apple"); payDemo(); }} />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPicker(true)}
-                  className="mt-4 flex w-full items-center gap-3 border-t border-[#EFEBE6] py-4 text-left active:scale-[0.99]"
-                >
-                  <MethodMark method={method} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[1rem] text-[#5C534C]">Byt betalningssätt</span>
-                    <span className="block text-[1rem] text-[#1A1A1A]">{methodLabel[method]}</span>
-                  </span>
-                  <ChevronRight className="size-4 text-[#6E6560]" />
-                </button>
-                {method === "card" || method === "klarna" ? (
-                  <button
-                    type="button"
-                    onClick={payDemo}
-                    className="h-14 w-full rounded-full bg-brown text-[1.0625rem] font-semibold text-paper disabled:opacity-50"
-                  >
-                    {payLabel}
-                  </button>
-                ) : null}
-              </>
-            )}
-
             {payoutBlocked ? (
               <PayoutSetupNotice workerId={checkoutWorkerId} helperName={order.workerName} />
-            ) : phase === "failed" || error ? <p role="alert" className="mt-3 text-[1rem] font-medium text-[#9B2C2C]">{error || "Betalningen gick inte igenom. Försök igen."}</p> : null}
+            ) : (
+              <button
+                type="button"
+                disabled={live && !clientSecret && !error}
+                onClick={() => {
+                  setError("");
+                  setChooserOpen(true);
+                }}
+                className="mt-5 h-14 w-full rounded-full bg-brown text-[1.0625rem] font-semibold text-paper disabled:opacity-50"
+              >
+                {live && !clientSecret && !error ? "Förbereder…" : payLabel}
+              </button>
+            )}
+
+            {!payoutBlocked && (phase === "failed" || error) ? (
+              <p role="alert" className="mt-3 text-[1rem] font-medium text-[#9B2C2C]">{error || "Betalningen gick inte igenom. Försök igen."}</p>
+            ) : null}
             {isTip ? null : (
               <div className="mt-2 px-2 text-center text-[12px] leading-snug font-normal text-[#777777]">
                 <button type="button" onClick={() => setHowOpen((open) => !open)} aria-expanded={howOpen} className="min-h-8 font-normal text-[#777777]">Så funkar betalningen</button>
@@ -566,6 +741,7 @@ function NativeIosCheckout({
  */
 function LiveCheckout({
   payLabel,
+  preferredMethod = "card",
   clientSecret,
   customerSessionClientSecret,
   total,
@@ -575,6 +751,7 @@ function LiveCheckout({
   onFail,
 }: {
   payLabel: string;
+  preferredMethod?: "card" | "klarna";
   clientSecret: string;
   customerSessionClientSecret?: string;
   total: number;
@@ -597,6 +774,7 @@ function LiveCheckout({
     <Elements key={`${clientSecret}:${customerSessionClientSecret || ""}`} stripe={stripePromise} options={options}>
       <LiveCheckoutForm
         payLabel={payLabel}
+        preferredMethod={preferredMethod}
         total={total}
         onMethodChange={onMethodChange}
         onPaid={onPaid}
@@ -609,6 +787,7 @@ function LiveCheckout({
 
 function LiveCheckoutForm({
   payLabel,
+  preferredMethod = "card",
   total,
   onMethodChange,
   onPaid,
@@ -616,6 +795,7 @@ function LiveCheckoutForm({
   onFail,
 }: {
   payLabel: string;
+  preferredMethod?: "card" | "klarna";
   total: number;
   onMethodChange: (method: Method) => void;
   onPaid: () => void;
@@ -686,7 +866,7 @@ function LiveCheckoutForm({
           }}
           options={{
             layout: { type: "accordion", defaultCollapsed: false, spacedAccordionItems: true },
-            paymentMethodOrder: ["card", "klarna"],
+            paymentMethodOrder: preferredMethod === "klarna" ? ["klarna", "card"] : ["card", "klarna"],
             wallets: { applePay: "never", googlePay: "never", link: "never" },
             defaultValues: { billingDetails: { address: { country: "SE" } } },
           }}
