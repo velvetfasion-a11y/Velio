@@ -8,9 +8,14 @@ import { stripeClient } from "../../lib/stripe.js";
 import { clientError } from "../../lib/api-errors.js";
 
 function parts(req) {
-  const value = req.query.path;
-  if (Array.isArray(value)) return value;
-  return String(value || "").split("/").filter(Boolean);
+  const value = req.query.path ?? req.query["...path"] ?? req.query.p;
+  if (Array.isArray(value) && value.length) return value;
+  if (typeof value === "string" && value.trim()) return value.split("/").filter(Boolean);
+  const urlPath = String(req.url || "").split("?")[0];
+  const marker = "/api/admin/";
+  const at = urlPath.indexOf(marker);
+  if (at === -1) return [];
+  return urlPath.slice(at + marker.length).split("/").filter(Boolean).map((part) => decodeURIComponent(part));
 }
 
 function stamp(value) {
