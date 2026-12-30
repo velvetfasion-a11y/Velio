@@ -752,7 +752,7 @@ export function startGuestSession() {
           businesses.clear();
           for (const item of snap.docs) {
             const d = item.data();
-            if (d.profileVisibility === "private" || d.online !== true) continue;
+            if (d.profileVisibility === "private") continue;
             businesses.set(item.id, businessToProvider(item.id, d));
           }
           emitDirectory([...businesses.values()]);
@@ -825,7 +825,7 @@ export function startCloudSession(uid: string) {
       }
       for (const item of snap.docs) {
         const d = item.data();
-        if ((d.profileVisibility === "private" || d.online !== true) && item.id !== uid) continue;
+        if (d.profileVisibility === "private" && item.id !== uid) continue;
         businesses.set(item.id, businessToProvider(item.id, d));
       }
       emitBusinesses();
@@ -1187,7 +1187,6 @@ export async function publishWorkerProfile(input: {
     companyName,
     published,
     profileVisibility: input.profileVisibility === "private" ? "private" : "public",
-    ...(!businessSnap.exists() ? { online: false } : {}),
     updatedAt: serverTimestamp(),
   };
   if (description) businessPatch.description = description;

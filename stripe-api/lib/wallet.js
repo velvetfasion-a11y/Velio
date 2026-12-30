@@ -11,7 +11,7 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { refreshConnectStatus } from "./connect-account.js";
 import { upsertAlert } from "./alerts.js";
-import { releaseDuePayoutsForWorker } from "./payouts.js";
+import { releaseDuePayoutsForWorker, creditedPendingForWorker, WITHDRAW_LOCK_MESSAGE } from "./payouts.js";
 
 // Direkt fee: 15 kr + 1,5 % of the withdrawal, rounded-up to whole kr. Covers Stripe's cost for an
 // instant payout to a connected account (0,25 % + 5 kr per payout + 1 % Instant Payouts = 1,25 % + 5 kr).
@@ -101,8 +101,17 @@ export async function walletBalance({ db, stripe, uid, now = Date.now() }) {
     last4: "",
     accountKind: "",
     bankName: "",
+    credited: 0,
+    balance: 0,
+    locked: 0,
+    lockedUntil: null,
   };
-  if (status.missing || status.stripeOnboardingStatus !== "complete") return base;
+  if (status.missing || status.stripeOnboardingStatus !== "complete") {
+    // Not connected yet: paid jobs still show in Saldo (they transfer once the account is ready and 30 minutes have passed).
+    const credit = await creditedPendingForWorker(db, uid, now).catch(() => ({ creditedOre: 0, lockedOre: 0, nextUnlockAt: null }));
+    const credited = Math.floor(credit.creditedOre / 100);
+    return { ...base, credited, balance: credited, locked: Math.floor(credit.lockedOre / 100), lockedUntil: credit.nextUnlockAt };
+  }
   // Release any of this worker's paid jobs whose 30-minute hold has elapsed before reading their balance.
   await releaseDuePayoutsForWorker(uid, now, { db, stripe }).catch(() => []);
   const opts = { stripeAccount: status.accountId };
@@ -118,11 +127,20 @@ export async function walletBalance({ db, stripe, uid, now = Date.now() }) {
       .catch(() => undefined);
   }
   const payoutAccount = pickPayoutAccount(externals?.data?.length ? externals.data : account?.external_accounts?.data);
+  // Paid jobs not transferred yet count toward Saldo immediately; withdrawal stays locked for 30 minutes after each payment.
+  const credit = await creditedPendingForWorker(db, uid, now).catch(() => ({ creditedOre: 0, lockedOre: 0, nextUnlockAt: null }));
+  const availableKr = Math.floor(sumSek(balance.available) / 100);
+  const pendingKr = Math.floor(sumSek(balance.pending) / 100);
+  const creditedKr = Math.floor(credit.creditedOre / 100);
   return {
     ...base,
     connected: true,
-    available: Math.floor(sumSek(balance.available) / 100),
-    pending: Math.floor(sumSek(balance.pending) / 100),
+    available: availableKr,
+    pending: pendingKr,
+    credited: creditedKr,
+    balance: availableKr + pendingKr + creditedKr,
+    locked: Math.floor(credit.lockedOre / 100),
+    lockedUntil: credit.nextUnlockAt,
     last4: payoutAccount.last4,
     accountKind: payoutAccount.kind,
     bankName: payoutAccount.bankName,
@@ -150,7 +168,12 @@ export async function createWithdrawal({ db, stripe, uid, amountSek, method, req
   const opts = { stripeAccount: status.accountId };
   const balance = await stripe.balance.retrieve(opts);
   const availableOre = sumSek(balance.available);
-  if (plan.grossOre > availableOre) throw httpError("Beloppet är högre än det du kan ta ut", 409);
+  if (plan.grossOre > availableOre) {
+    // Still inside a payment's 30 minutes: the amount is in Saldo but cannot go to the bank yet.
+    const credit = await creditedPendingForWorker(db, uid, now).catch(() => ({ creditedOre: 0, lockedOre: 0 }));
+    if (credit.lockedOre > 0 && plan.grossOre <= availableOre + credit.creditedOre) throw httpError(WITHDRAW_LOCK_MESSAGE, 409);
+    throw httpError("Beloppet är högre än det du kan ta ut", 409);
+  }
   let payout;
   try {
     payout = await stripe.payouts.create(

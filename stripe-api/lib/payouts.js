@@ -119,6 +119,49 @@ export function payoutBlockedReason(job) {
   return "";
 }
 
+/** The only explanation a worker gets for the 30-minute withdrawal lock. */
+export const WITHDRAW_LOCK_MESSAGE = "Av säkerhetsskäl kan beloppet tas ut efter 30 minuter.";
+
+const NOT_CREDITED_PAYOUT_STATUS = new Set(["paid", "reversed", "canceled", "reversal_failed"]);
+
+/**
+ * Money the customer has paid that belongs to the worker but has not been transferred to the
+ * worker's connected account yet (it moves there 30 minutes after payment, as before).
+ * Shown in the worker's Saldo right away. Each job unlocks for withdrawal at its own releaseAt.
+ * Disputed, refunded and cancelled jobs are not credited. A problem report never matters here.
+ */
+export async function creditedPendingForWorker(db, workerId, now = Date.now()) {
+  const empty = { creditedOre: 0, lockedOre: 0, nextUnlockAt: null };
+  if (!workerId) return empty;
+  const [byWorker, byAssigned] = await Promise.all([
+    db.collection("jobs").where("workerId", "==", workerId).get(),
+    db.collection("jobs").where("assignedWorkerId", "==", workerId).get().catch(() => ({ docs: [] })),
+  ]);
+  const docs = new Map();
+  for (const doc of [...byWorker.docs, ...byAssigned.docs]) docs.set(doc.id, doc);
+  let creditedOre = 0;
+  let lockedOre = 0;
+  let nextUnlockAt = null;
+  for (const doc of docs.values()) {
+    const job = doc.data();
+    if (job.transferId || NOT_CREDITED_PAYOUT_STATUS.has(job.payoutStatus)) continue;
+    if (job.paymentStatus !== "succeeded" && job.paymentStatus !== "partially_refunded") continue;
+    if (!isLegacyProblemHold(job) && payoutBlockedReason(job)) continue;
+    const workOre = Number(job.workOre);
+    if (!Number.isInteger(workOre) || workOre <= 0) continue;
+    const amount = workOre - workerPartOfRefundOre(job.refundedOre, job);
+    if (amount <= 0) continue;
+    creditedOre += amount;
+    const hold = await db.collection("payoutHolds").doc(doc.id).get();
+    const dueAt = releaseAtMillis(job, hold.exists ? hold.data() : null);
+    if (dueAt != null && now < dueAt) {
+      lockedOre += amount;
+      if (nextUnlockAt == null || dueAt < nextUnlockAt) nextUnlockAt = dueAt;
+    }
+  }
+  return { creditedOre, lockedOre, nextUnlockAt };
+}
+
 /** Worker said done, customer never answered, 48h passed, nothing disputed. */
 export function isAutoReleaseDue(job, now = Date.now()) {
   if (job.status !== "worker_completed") return false;

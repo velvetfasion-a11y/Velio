@@ -124,7 +124,7 @@ export function PayoutConfirmation({ result, onDone, onUploadId }: { result: Hid
         ) : (
           "Ditt utbetalningskonto är sparat."
         )}
-        {ready ? " Pengarna kommer när kunden har godkänt jobbet." : needsInfo ? "" : " Det brukar gå snabbt. Du kan redan nu ta uppdrag."}
+        {ready ? " Beloppet syns i ditt saldo när kunden betalar." : needsInfo ? "" : " Det brukar gå snabbt. Du kan redan nu ta uppdrag."}
       </p>
       {messages.length ? (
         <ul className="mt-3 space-y-1 rounded-2xl bg-soft px-4 py-3 text-left text-[0.9375rem]">

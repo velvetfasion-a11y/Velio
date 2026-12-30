@@ -1,14 +1,14 @@
 /**
  * The legal entity behind VELIO, in ONE place. Used by the terms and privacy pages and the in-app legal text.
  * Rensé Advisory is an enskild firma, so the org number is the owner's personnummer-based number.
- * TODO(Julia): fill in ORG_NR and ADDRESS. Empty values are left out of the text, nothing else needs to change.
+ * TODO(Julia): fill in ORG_NR (never show it publicly if it is the personnummer). Empty values are left out of the text, nothing else needs to change.
  */
 export const COMPANY_NAME = "Rensé Advisory";
 export const COMPANY_FORM = "enskild firma";
 /** Organisationsnummer, for example "XXXXXX-XXXX". Leave empty until it is confirmed. */
 export const ORG_NR = "";
 /** Postal address, for example "Gatan 1, 123 45 Staden". Leave empty until it is confirmed. */
-export const ADDRESS = "";
+export const ADDRESS = "Brommagatan 8, 872 30 Kramfors";
 /** VELIO's own support address (Zoho mail on velio.nu). If emptied, no email is shown anywhere and the in-app Hjälp & support route is used. */
 export const SUPPORT_EMAIL = "contact@velio.nu";
 export const SUPPORT_IN_APP = "Hjälp & support i appen (Profil)";

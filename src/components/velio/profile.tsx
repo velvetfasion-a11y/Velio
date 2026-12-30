@@ -94,7 +94,7 @@ const faqs: { q: string; a: string; settings?: boolean }[] = [
   },
   {
     q: "Hur hittar jag uppdrag?",
-    a: "Publicera din hjälparprofil, öppna arbetsläget och tryck Gå online.",
+    a: "Publicera din hjälparprofil och öppna arbetsläget.",
   },
   {
     q: "Kan jag avboka?",
@@ -106,7 +106,7 @@ const faqs: { q: string; a: string; settings?: boolean }[] = [
   },
   {
     q: "Så funkar betalningen",
-    a: "Pengarna kommer automatiskt till ditt VELIO-konto.",
+    a: "Beloppet syns i ditt saldo när kunden betalar. Av säkerhetsskäl kan det tas ut efter 30 minuter.",
   },
   {
     q: "Hur fungerar RUT-avdrag?",
@@ -834,6 +834,19 @@ export function ProfileScreens() {
     return (
       <div className="px-5 pt-2 pb-8">
         <ScreenHeader title="Inställningar" />
+        {own ? (
+          <section className="mb-5 rounded-[1.4rem] border border-line bg-white px-4 py-4">
+            <ProfileVisibilityChoice
+              value={own.profileVisibility === "private" ? "private" : "public"}
+              disabled={visibilityBusy}
+              onChange={(next) => {
+                if (next === (own.profileVisibility === "private" ? "private" : "public")) return;
+                setVisibilityBusy(true);
+                void setProfileVisibility(next).finally(() => setVisibilityBusy(false));
+              }}
+            />
+          </section>
+        ) : null}
         {legal ? (
           <div className="rounded-[1.4rem] border border-line bg-white px-4 py-4">
             <button type="button" onClick={() => setLegal(null)} className="text-[1rem] font-semibold text-muted">

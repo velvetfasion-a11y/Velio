@@ -331,7 +331,7 @@ export function BusinessSetup() {
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-6 pb-4">
           <p className="text-[0.8125rem] font-semibold tracking-[0.22em] text-brown">BLI HJÄLPARE</p>
-          <h1 className="ios-title mt-3 text-[2.15rem] leading-none">Ta emot uppdrag. Få betalt när kunden godkänt jobbet.</h1>
+          <h1 className="ios-title mt-3 text-[2.15rem] leading-none">Ta emot uppdrag. Beloppet syns i ditt saldo när kunden betalar.</h1>
           <p className="mt-4 text-[1rem] leading-relaxed text-muted">
             Några korta steg.
           </p>

@@ -9,9 +9,9 @@ test("the company line names Rensé Advisory and shows only the parts that are f
   assert.equal(COMPANY_NAME, "Rensé Advisory");
   // Not confirmed yet: no made-up number or address, nothing ugly in the text.
   assert.equal(ORG_NR, "");
-  assert.equal(ADDRESS, "");
-  assert.equal(companyLine(), "Rensé Advisory (enskild firma)");
-  assert.doesNotMatch(companyLine(), /org\.nr|undefined|,/);
+  assert.equal(ADDRESS, "Brommagatan 8, 872 30 Kramfors");
+  assert.equal(companyLine(), "Rensé Advisory (enskild firma), Brommagatan 8, 872 30 Kramfors");
+  assert.doesNotMatch(companyLine(), /org\.nr|undefined/);
 });
 
 test("support contact: velio.nu address plus the in-app route", () => {

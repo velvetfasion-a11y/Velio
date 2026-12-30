@@ -691,7 +691,7 @@ function Success({
           <span>Betalsätt</span>
           <span>{method}</span>
         </div>
-        <p className="mt-3 text-[1rem] leading-snug text-[#1A1A1A]">{isTip ? "Dricks till " + first + "." : "Pengarna går till " + first + " när du godkänt jobbet."}</p>
+        <p className="mt-3 text-[1rem] leading-snug text-[#1A1A1A]">{isTip ? "Dricks till " + first + "." : "Pengarna går till " + first + " när du betalar."}</p>
       </div>
       <button type="button" onClick={onPdf} className="mt-4 h-[52px] w-full rounded-[14px] bg-[#1A1A1A] text-[1rem] font-semibold text-white active:scale-[0.98]">
         Ladda ner kvitto

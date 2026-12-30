@@ -157,6 +157,10 @@ export type WalletBalance = {
   accountState?: string;
   available: number;
   pending: number;
+  credited?: number;
+  balance?: number;
+  locked?: number;
+  lockedUntil?: number | null;
   last4: string;
   accountKind: "bank" | "card" | "";
   bankName: string;

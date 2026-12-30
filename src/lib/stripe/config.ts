@@ -59,11 +59,11 @@ export function quoteBreakdown(priceSek: number) {
 export function payNowSentence(totalSek: number, workerName?: string) {
   const who = (workerName || "").trim() || "hjälparen";
   void totalSek;
-  return `Pengarna går till ${who} när du godkänt jobbet.`;
+  return `Pengarna går till ${who} när du betalar.`;
 }
 
 /** Payout note shown to workers. */
-export const AUTO_RELEASE_NOTE = "Pengarna kommer automatiskt till ditt VELIO-konto.";
+export const AUTO_RELEASE_NOTE = "Beloppet syns i ditt saldo när kunden betalar. Av säkerhetsskäl kan det tas ut efter 30 minuter.";
 
 /** Shown before anything is paid: a booking request costs nothing. */
 export function nothingPaidYetSentence(workerName?: string) {

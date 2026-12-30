@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, Briefcase, Calendar, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock, Coffee, MapPin, MessageCircle } from "lucide-react";
 import { formatPublicName } from "@/lib/velio/person-name";
 import { approximateJobCoords, distanceKm, greetingName, publicAreaLabel, serviceById, SERVICE_IDS, type ServiceId } from "@/lib/velio/data";
+import { WITHDRAW_LOCK_NOTE, unlockInLabel, walletSaldo } from "@/lib/velio/wallet";
 import { OutsideAreaBanner, useOutsideWorkArea, WorkAreaChip, WorkAreaSheet } from "@/components/velio/work-area";
 import { jobOfferAmount, jobPriceCard, jobPriceDetail } from "@/lib/velio/price";
 import { defaultSchedule, hoursOn, loadSchedule, sameLocalDay, saveSchedule, weekDates, withDateHours, type DayHours, type WorkSchedule } from "@/lib/velio/schedule";
@@ -212,26 +213,16 @@ export function BusinessHome() {
   const prevSaldo = useRef<number | null>(null);
   const [saldoPulse, setSaldoPulse] = useState(0);
   useEffect(() => {
-    const next = wallet.available;
+    const next = walletSaldo(wallet);
     const prev = prevSaldo.current;
     prevSaldo.current = next;
     if (prev == null || !(next > prev)) return;
     setSaldoPulse((n) => n + 1);
-  }, [wallet.available]);
+  }, [wallet.available, wallet.pending, wallet.credited]);
   const helperDob = useVelio((state) => state.helperDob);
   const ageBand = useVelio((state) => state.ageBand);
   const youthApproval = useVelio((state) => state.youthApproval);
   const isYouth = helperAge({ dob: helperDob, ageBand }) === "youth";
-  const setWorkerOnline = useVelio((state) => state.setWorkerOnline);
-  const [localOpen, setLocalOpen] = useState(false);
-  const [onlineBusy, setOnlineBusy] = useState(false);
-  useEffect(() => {
-    try {
-      setLocalOpen(window.localStorage.getItem("velio-worker-online") === "1");
-    } catch {
-      /* private mode: stay offline */
-    }
-  }, []);
   const [editing, setEditing] = useState(false);
   const [offersOpen, setOffersOpen] = useState(false);
   const [mapFocus, setMapFocus] = useState<string | null>(null);
@@ -293,12 +284,6 @@ export function BusinessHome() {
     saveSchedule(next);
   };
   const own = ownBusiness({ accountId, directory, loggedIn });
-  const open = own ? own.online === true : localOpen;
-  const setOpen = (next: boolean) => {
-    if (!own) setLocalOpen(next);
-    setOnlineBusy(true);
-    void setWorkerOnline(next).finally(() => setOnlineBusy(false));
-  };
   const tradeIds: ServiceId[] = own?.serviceIds
     ? own.serviceIds
     : listing?.serviceIds
@@ -348,7 +333,7 @@ export function BusinessHome() {
     const point = jobPoint({ id: job.id, place: job.address, lat: job.lat, lng: job.lng });
     return distanceKm(workerPoint, point) <= radiusKm + 0.5;
   });
-  const listedJobs = open ? openJobs : [];
+  const listedJobs = openJobs;
   const first = greetingName(profile.name);
 
   const newCount = offers.filter((offer) => offer.status === "new").length + listedJobs.length;
@@ -490,28 +475,6 @@ export function BusinessHome() {
             <h1 className="truncate font-sans text-[1.6rem] leading-tight font-extrabold tracking-[-0.03em] text-[#111111]">{first ? `Hej ${first}` : "Hej"}</h1>
             <p className="text-[1rem] font-medium text-[#4B5563]">Du är i arbetsläget</p>
           </div>
-          <button
-            type="button"
-            aria-label="Tillgänglig för uppdrag"
-            aria-pressed={open}
-            disabled={onlineBusy}
-            onClick={() => setOpen(!open)}
-            className={cn(
-              "velio-tap flex h-11 shrink-0 items-center gap-2 rounded-full pr-1.5 pl-3.5 text-[1rem] font-bold",
-              open ? "bg-[#E8F8EE] text-[#15803D]" : "bg-[#F3F4F6] text-[#6B7280]",
-            )}
-          >
-            <span className={cn("velio-live", open ? "text-[#15803D]" : "text-[#6B7280] [&::after]:hidden")} />
-            {open ? "Online" : "Offline"}<span className="sr-only">{open ? " – du ser nya uppdrag" : " – du ser inga nya uppdrag"}</span>
-            <span className={cn("relative h-8 w-[3.25rem] rounded-full transition-colors duration-300", open ? "bg-[#16A34A]" : "bg-[#D1D5DB]")}>
-              <span
-                className={cn(
-                  "absolute top-1 left-1 size-6 rounded-full bg-white shadow-sm transition-transform duration-300 [transition-timing-function:var(--ease-pop)]",
-                  open ? "translate-x-5" : "translate-x-0",
-                )}
-              />
-            </span>
-          </button>
         </div>
         <button
           type="button"
@@ -580,11 +543,13 @@ export function BusinessHome() {
               </div>
               <p className="mt-1 font-sans text-[2.4rem] leading-none font-extrabold tracking-[-0.03em] tabular-nums">
                 <span key={saldoPulse} className={saldoPulse > 0 ? "velio-saldo-pop" : undefined}>
-                  {wallet.available.toLocaleString("sv-SE")} <span className="text-[1.4rem] font-bold opacity-80">kr</span>
+                  {walletSaldo(wallet).toLocaleString("sv-SE")} <span className="text-[1.4rem] font-bold opacity-80">kr</span>
                 </span>
               </p>
-              {wallet.pending > 0 ? (
-                <p className="mt-2 text-[0.8125rem] font-medium text-white/60 tabular-nums">{wallet.pending.toLocaleString("sv-SE")} kr väntar</p>
+              {wallet.locked > 0 ? (
+                <p className="mt-2 text-[0.8125rem] font-medium text-white/60 tabular-nums">
+                  {WITHDRAW_LOCK_NOTE}{unlockInLabel(wallet.lockedUntil) ? " · " + unlockInLabel(wallet.lockedUntil) : ""}
+                </p>
               ) : null}
             </button>
 
@@ -716,8 +681,8 @@ export function BusinessHome() {
                 <div className="min-w-0">
                   <h2 className="text-[1.125rem] font-extrabold tracking-[-0.02em]">{tradeNames.length === 1 ? `Uppdrag inom ${tradeNames[0]}` : "Uppdrag för dig"}</h2>
                   <p className="mt-0.5 flex items-center gap-1.5 text-[0.8125rem] font-medium text-[#6B7280]">
-                    <span className={cn("velio-live", open ? "text-[#15803D]" : "text-[#6B7280] [&::after]:hidden")} />
-                    {open ? "Live · uppdateras automatiskt" : "Du är offline"}
+                    <span className="velio-live text-[#15803D]" />
+                    Live · uppdateras automatiskt
                   </p>
                 </div>
                 {listedJobs.length ? (
@@ -726,15 +691,7 @@ export function BusinessHome() {
                   </button>
                 ) : null}
               </div>
-              {!open ? (
-                <div className="velio-card-in rounded-[1.5rem] bg-[#F7F8FA] px-5 py-7 text-center">
-                  <p className="text-[1.0625rem] font-extrabold">Du är offline</p>
-                  <p className="mx-auto mt-1 max-w-[18rem] text-[1rem] leading-relaxed text-[#4B5563]">Gå online för att se nya uppdrag.</p>
-                  <button type="button" disabled={onlineBusy} onClick={() => setOpen(true)} className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[1rem] font-bold text-white">
-                    Gå online
-                  </button>
-                </div>
-              ) : tradeNames.length === 0 || openJobs.length === 0 ? (
+              {tradeNames.length === 0 || openJobs.length === 0 ? (
                 <div className="velio-card-in rounded-[1.5rem] bg-[#F7F8FA] px-5 py-7 text-center" style={{ ["--stagger" as string]: 6 }}>
                   <div className="mx-auto mb-4 flex w-fit gap-1.5" aria-hidden>
                     {emojiChips.map((id, index) => (
@@ -754,7 +711,7 @@ export function BusinessHome() {
                   ) : (
                     <>
                       <p className="text-[1.0625rem] font-extrabold">Inga nya uppdrag just nu</p>
-                      <p className="mx-auto mt-1 max-w-[17rem] text-[1rem] leading-relaxed text-[#6B7280]">Håll dig online — nya jobb inom {tradeNames.join(", ")} syns här så fort de postas.</p>
+                      <p className="mx-auto mt-1 max-w-[17rem] text-[1rem] leading-relaxed text-[#6B7280]">Nya jobb inom {tradeNames.join(", ")} syns här så fort de postas.</p>
                       <button type="button" onClick={() => now && setEditing(true)} className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[1rem] font-bold text-white">
                         Ställ in jobbtider
                       </button>

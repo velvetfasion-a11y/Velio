@@ -8,14 +8,14 @@ import { SUPPORT_EMAIL } from "@/lib/velio/legal-entity";
 export const trustPoints = [
   { icon: <BadgeCheck className="size-6" aria-hidden="true" />, title: "ID-kontroll", body: "Alla gör en ID-kontroll innan de publicerar." },
   { icon: <CreditCard className="size-6" aria-hidden="true" />, title: "Säker betalning", body: "Du betalar med kort via Stripe." },
-  { icon: <BadgeCheck className="size-6" aria-hidden="true" />, title: "Du godkänner först", body: "Hjälparen får pengarna först när du godkänt jobbet." },
+  { icon: <BadgeCheck className="size-6" aria-hidden="true" />, title: "Betala säkert", body: "Du betalar i appen via Stripe." },
   { icon: <HomeIcon className="size-6" aria-hidden="true" />, title: "Din adress skyddas", body: "Exakt adress visas först efter betalning." },
 ];
 
 export const homeFaq = [
   { q: "Vad är VELIO?", a: "En app där du hittar hjälpare nära dig. Du kan också ta uppdrag själv och tjäna pengar." },
   { q: "Vad kostar det?", a: "Du ser en exakt summa innan du betalar. Den är hjälparens pris plus en serviceavgift." },
-  { q: "Är det säkert att betala?", a: "Ja. Betalningen går via Stripe. Hjälparen får pengarna först när du godkänt jobbet." },
+  { q: "Är det säkert att betala?", a: "Ja. Betalningen går via Stripe. Hjälparens belopp syns i hjälparens saldo när du betalar." },
   { q: "Hur vet jag att hjälparen är på riktigt?", a: "Hjälpare gör en ID-kontroll innan de publicerar sin profil. Du ser också betyg och omdömen." },
   { q: "Kan jag boka på webben?", a: "Ja, men appen är enklast. Där chattar du med hjälparen och får besked direkt." },
   { q: "Hur får jag hjälp om något går fel?", a: `Skriv till ${SUPPORT_EMAIL}. Vi svarar så snart vi kan.` },

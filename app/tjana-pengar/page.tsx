@@ -3,7 +3,7 @@ import { WorkerPage } from "@/components/marketing/audience";
 
 export const metadata: Metadata = {
   title: "Tjäna pengar med VELIO – bli hjälpare",
-  description: "Ta uppdrag när det passar dig och sätt ditt eget pris. Få betalt via Stripe när kunden godkänt jobbet. Ladda ner VELIO-appen.",
+  description: "Ta uppdrag när det passar dig och sätt ditt eget pris. Få betalt via Stripe när kunden betalar. Ladda ner VELIO-appen.",
   alternates: { canonical: "/tjana-pengar/" },
 };
 

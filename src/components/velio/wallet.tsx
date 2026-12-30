@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
-import { INSTANT_FEE_LABEL, normalizeWallet, payoutFee, type PayoutSpeed } from "@/lib/velio/wallet";
+import { INSTANT_FEE_LABEL, WITHDRAW_LOCK_NOTE, normalizeWallet, payoutFee, unlockInLabel, walletSaldo, type PayoutSpeed } from "@/lib/velio/wallet";
 import { refreshWalletBalance } from "@/lib/velio/wallet-sync";
 import { useVelio } from "@/lib/velio/store";
 import { PayoutAccountCard } from "@/components/velio/payout-account";
@@ -41,7 +41,8 @@ export function WalletScreen() {
   const tooHigh = numeric > wallet.available;
   const tooLow = speed === "instant" && numeric > 0 && numeric <= fee;
   const canConfirm = connected && !busy && numeric > 0 && !tooHigh && !tooLow;
-  const total = wallet.available + wallet.pending;
+  const total = walletSaldo(wallet);
+  const unlockIn = wallet.locked > 0 ? unlockInLabel(wallet.lockedUntil) : "";
 
   const confirm = async () => {
     if (!canConfirm) return;
@@ -77,7 +78,11 @@ export function WalletScreen() {
             <p className="mt-1 text-[2rem] leading-none font-extrabold tracking-[-0.03em] tabular-nums">{kr(wallet.available)}</p>
           </div>
         </div>
-        {wallet.pending > 0 ? <p className="mt-4 border-t border-white/15 pt-3 text-[0.8125rem] font-medium text-white/65 tabular-nums">{kr(wallet.pending)} väntar</p> : null}
+        {wallet.locked > 0 ? (
+          <p className="mt-4 border-t border-white/15 pt-3 text-[0.8125rem] font-medium text-white/65 tabular-nums">
+            {WITHDRAW_LOCK_NOTE}{unlockIn ? " · " + unlockIn : ""}
+          </p>
+        ) : null}
       </section>
 
       <PayoutAccountCard account={wallet.account} />

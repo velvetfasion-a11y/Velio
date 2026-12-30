@@ -6,26 +6,33 @@ import { INSTANT_FEE_BASE, INSTANT_FEE_LABEL, instantPayoutFee } from "../src/li
 
 const root = path.resolve(import.meta.dirname, "..");
 
-test("isDiscoverable & Firestore listeners hide offline and unset-online workers from customer discovery", () => {
+test("customer visibility depends only on the helper's public/private choice, never on online", () => {
   const dataSrc = fs.readFileSync(path.join(root, "src/lib/velio/data.ts"), "utf8");
   const match = dataSrc.match(/export function isDiscoverable\([^)]*\)\s*\{([\s\S]*?)\}/);
   assert.ok(match, "isDiscoverable exported in data.ts");
   const isDiscoverable = new Function("provider", match[1]);
   assert.equal(isDiscoverable({ profileVisibility: "public", online: true }), true);
-  assert.equal(isDiscoverable({ online: true }), true);
-  assert.equal(isDiscoverable({ profileVisibility: "public", online: false }), false);
-  assert.equal(isDiscoverable({ profileVisibility: "public" }), false);
-  assert.equal(isDiscoverable({}), false);
+  assert.equal(isDiscoverable({ profileVisibility: "public", online: false }), true);
+  assert.equal(isDiscoverable({ profileVisibility: "public" }), true);
+  assert.equal(isDiscoverable({}), true);
+  assert.equal(isDiscoverable({ online: false }), true);
   assert.equal(isDiscoverable({ profileVisibility: "private", online: true }), false);
-  assert.equal(isDiscoverable({ profileVisibility: "private", online: false }), false);
+  assert.equal(isDiscoverable({ profileVisibility: "private" }), false);
 
   const cloudSrc = fs.readFileSync(path.join(root, "src/lib/firebase/cloud.ts"), "utf8");
-  assert.ok(cloudSrc.includes("online: data.online === true"), "businessToProvider maps online strictly");
-  assert.ok(cloudSrc.includes("export async function setWorkerOnline(online: boolean)"), "cloud exports setWorkerOnline");
-  assert.ok(cloudSrc.includes("d.online !== true"), "Firestore snapshot skips offline/unset workers");
+  assert.ok(!cloudSrc.includes("d.online !== true"), "Firestore listeners no longer skip offline/unset workers");
+  assert.ok(!cloudSrc.includes("online: false"), "new business profiles are not created offline");
+
+  const bizHome = fs.readFileSync(path.join(root, "src/components/velio/business-home.tsx"), "utf8");
+  assert.ok(!bizHome.includes("setWorkerOnline"), "online/offline toggle removed from worker home");
+  assert.ok(!/>Online<|>Offline</.test(bizHome) && !bizHome.includes("Gå online"), "no Online/Offline labels on worker home");
+
+  const profile = fs.readFileSync(path.join(root, "src/components/velio/profile.tsx"), "utf8");
+  const settings = profile.slice(profile.indexOf('<ScreenHeader title="Inställningar" />'));
+  assert.ok(settings.includes("<ProfileVisibilityChoice"), "Offentlig/Privat choice is in Inställningar");
 
   const rulesSrc = fs.readFileSync(path.join(root, "firestore.rules"), "utf8");
-  assert.ok(rulesSrc.includes("'online'") && rulesSrc.includes("data.online is bool"), "firestore.rules allows boolean online on businesses");
+  assert.ok(rulesSrc.includes("'online'") && rulesSrc.includes("data.online is bool"), "firestore.rules still allows boolean online on businesses");
 });
 
 test("Direkt payout fee is 15 kr + 1,5 % rounded up to whole kr", () => {

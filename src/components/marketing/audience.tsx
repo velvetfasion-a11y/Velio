@@ -29,14 +29,14 @@ function AudienceHero({ eyebrow, title, lead, image, alt, variant, other }: { ey
 
 const customerFaq = [
   { q: "Vad kostar det?", a: "Du ser en exakt summa innan du betalar. Den är hjälparens pris plus en serviceavgift." },
-  { q: "När får hjälparen pengarna?", a: "Först när du godkänt jobbet. Du kan avboka så länge betalningen inte är genomförd." },
+  { q: "När får hjälparen pengarna?", a: "Beloppet syns i hjälparens saldo när du betalar. Du kan avboka så länge betalningen inte är genomförd." },
   { q: "Kan jag se vem som kommer?", a: "Ja. Du ser profil, betyg och omdömen innan du bokar. Du kan chatta i appen först." },
   { q: "Vem ser min adress?", a: "Hjälparen ser bara ditt område. Exakt adress visas först efter betalning." },
   { q: "Kan jag få RUT-avdrag?", a: "För vissa tjänster, ja. Läs mer på sidan för varje tjänst." },
 ];
 
 const workerFaq = [
-  { q: "Hur får jag betalt?", a: "Via Stripe, när kunden godkänt jobbet. Du kopplar ditt konto i appen." },
+  { q: "Hur får jag betalt?", a: "Via Stripe. Beloppet syns i ditt saldo när kunden betalar och kan tas ut efter 30 minuter. Du kopplar ditt konto i appen." },
   { q: "Vad kostar det för mig?", a: "Du sätter ditt pris. Kunden betalar ditt pris plus en serviceavgift." },
   { q: "Måste jag ha ett företag?", a: "Du ansvarar för din egen skatt. Företag ansvarar för F-skatt och moms. Läs villkoren för detaljer." },
   { q: "Är jag anställd av VELIO?", a: "Nej. VELIO är en marknadsplats. Du och kunden gör upp om jobbet." },
@@ -66,7 +66,7 @@ export async function CustomerPage() {
             { title: "Ladda ner appen", body: "Skapa ditt konto." },
             { title: "Beskriv jobbet", body: "Välj tjänst och tid. Gör ID-kontrollen när du publicerar." },
             { title: "Välj erbjudande", body: "Jämför pris och profiler. Chatta först om du vill." },
-            { title: "Betala och godkänn", body: "Du betalar i appen. Hjälparen får pengarna när du godkänt." },
+            { title: "Betala", body: "Du betalar i appen. Beloppet syns i hjälparens saldo när du betalar." },
           ]}
         />
       </Section>
@@ -109,7 +109,7 @@ export async function WorkerPage() {
           items={[
             { icon: <Clock className="size-6" aria-hidden="true" />, title: "När du jobbar", body: "Gå online när det passar. Gå offline när du vill vila." },
             { icon: <Coins className="size-6" aria-hidden="true" />, title: "Vad du tar betalt", body: "Skicka offert med ditt eget pris." },
-            { icon: <Wallet className="size-6" aria-hidden="true" />, title: "Betalt via Stripe", body: "Kunden har redan betalat. Du får pengarna när jobbet är godkänt." },
+            { icon: <Wallet className="size-6" aria-hidden="true" />, title: "Betalt via Stripe", body: "Kunden har redan betalat. Beloppet syns i ditt saldo." },
             { icon: <ShieldCheck className="size-6" aria-hidden="true" />, title: "Trygga kunder", body: "Du ser kundens område. Exakt adress får du efter betalning." },
           ]}
         />
@@ -121,7 +121,7 @@ export async function WorkerPage() {
             { title: "Ladda ner appen", body: "Skapa ditt konto." },
             { title: "Gör din profil", body: "Berätta vad du kan. Gör ID-kontrollen innan du publicerar." },
             { title: "Hitta jobb", body: "Se jobb nära dig. Skicka offert på de du vill ha." },
-            { title: "Få betalt", body: "Gör jobbet. Pengarna kommer när kunden godkänt." },
+            { title: "Få betalt", body: "Gör jobbet. Beloppet syns i ditt saldo när kunden betalar." },
           ]}
         />
       </Section>

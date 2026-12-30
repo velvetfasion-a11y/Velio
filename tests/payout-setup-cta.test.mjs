@@ -79,7 +79,7 @@ test("helper reminder in Få betalt is a one-tap link to payout setup", () => {
 });
 
 test("Så funkar betalningen uses Julia's exact sentence", () => {
-  const exact = "Pengarna kommer automatiskt till ditt VELIO-konto.";
+  const exact = "Beloppet syns i ditt saldo när kunden betalar. Av säkerhetsskäl kan det tas ut efter 30 minuter.";
   assert.ok(read("src/lib/stripe/config.ts").includes(`export const AUTO_RELEASE_NOTE = "${exact}";`));
   assert.ok(read("src/components/velio/profile.tsx").includes(`a: "${exact}",`));
   assert.doesNotMatch(read("src/components/velio/profile.tsx"), /Svarar du inte betalas de ut 48 timmar/);

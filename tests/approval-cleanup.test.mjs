@@ -26,5 +26,5 @@ test("both customer and helper get Betygsätt on a completed paid job in the cha
 
 test("legacy worker_completed reads as Klar, and the automatic payout sentence is unchanged", () => {
   assert.equal(jobStage({ jobStatus: "worker_completed" }).label, "Klar");
-  assert.ok(read("src/lib/stripe/config.ts").includes('AUTO_RELEASE_NOTE = "Pengarna kommer automatiskt till ditt VELIO-konto."'));
+  assert.ok(read("src/lib/stripe/config.ts").includes('AUTO_RELEASE_NOTE = "Beloppet syns i ditt saldo när kunden betalar. Av säkerhetsskäl kan det tas ut efter 30 minuter."'));
 });

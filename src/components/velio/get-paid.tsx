@@ -175,7 +175,7 @@ export function GetPaidCard() {
                 ? "Vi behöver lite mer innan vi kan betala ut till dig."
                 : status?.accountId
                   ? "Registreringen är inte klar. Fortsätt där du slutade."
-                  : "Du får betalt när kunden godkänt jobbet."}
+                  : "Beloppet syns i ditt saldo när kunden betalar."}
           </p>
           {status?.accountState === "rejected" ? (
             <p className="mt-2 text-[1rem] text-[#9B2C2C]">
