@@ -1,4 +1,5 @@
 import { FieldValue } from "firebase-admin/firestore";
+import { addOfferPrices, enrichAlerts, getJobDetail } from "../../lib/admin-details.js";
 import { applyCors } from "../../lib/cors.js";
 import { adminAuth, adminDb, requireAdmin } from "../../lib/firebase.js";
 import { writeAudit } from "../../lib/audit.js";
@@ -138,6 +139,14 @@ export default async function handler(req, res) {
       return res.status(200).json(result);
     }
 
+    if (req.method === "GET" && root === "alerts" && id && !action) {
+      const snap = await db.collection("alerts").doc(id).get();
+      if (!snap.exists) return res.status(404).json({ error: "Larmet finns inte" });
+      const [alert] = await enrichAlerts(db, [{ id: snap.id, ...snap.data() }], adminAuth, true);
+      await writeAudit(db, admin.uid, "alert.view", "alert", id, { jobId: alert.jobId || "", userId: alert.userId || "" });
+      return res.status(200).json({ alert });
+    }
+
     if (req.method === "GET" && root === "alerts") {
       const snap = await db.collection("alerts").limit(80).get();
       const status = String(req.query.status || "open");
@@ -145,7 +154,7 @@ export default async function handler(req, res) {
         .map((doc) => ({ id: doc.id, ...doc.data(), createdAt: stamp(doc.data().createdAt) }))
         .filter((item) => !status || item.status === status)
         .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
-      return res.status(200).json({ alerts });
+      return res.status(200).json({ alerts: await enrichAlerts(db, alerts) });
     }
 
     if (req.method === "POST" && root === "alerts" && id && action === "ack") {
@@ -252,8 +261,14 @@ export default async function handler(req, res) {
 
     if (req.method === "GET" && root === "jobs" && !id) {
       const docs = await listJobs(db);
-      const jobs = docs.map((doc) => ({ id: doc.id, ...doc.data(), createdAt: stamp(doc.data().createdAt), paidAt: stamp(doc.data().paidAt) }));
+      const jobs = await addOfferPrices(db, docs.map((doc) => ({ id: doc.id, ...doc.data(), createdAt: stamp(doc.data().createdAt), paidAt: stamp(doc.data().paidAt) })));
       return res.status(200).json({ jobs });
+    }
+
+    if (req.method === "GET" && root === "jobs" && id && action === "detail") {
+      const result = await getJobDetail(db, id, adminAuth);
+      await writeAudit(db, admin.uid, "job.detail_view", "job", id, { ownerId: result.job.ownerId || "" });
+      return res.status(200).json(result);
     }
 
     if (req.method === "GET" && root === "jobs" && id && action === "chat") {

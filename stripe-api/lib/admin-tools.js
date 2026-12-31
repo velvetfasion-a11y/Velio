@@ -161,8 +161,11 @@ export async function getOverview(db, now = Date.now()) {
       (j.status === "assigned" && now - (toMillis(j.updatedAt) || toMillis(j.createdAt)) > 7 * DAY),
   ).length;
 
+  const visible = [...openAlerts.filter((a) => a.severity === "critical"), ...openAlerts.filter((a) => a.severity !== "critical")];
+  const { enrichAlerts } = await import("./admin-details.js");
+  const enrichedAlerts = await enrichAlerts(db, visible.slice(0, 100));
   return {
-    alerts: openAlerts.slice(0, 30),
+    alerts: enrichedAlerts,
     counts: {
       alertsCritical: openAlerts.filter((a) => a.severity === "critical").length,
       alertsWarning: openAlerts.filter((a) => a.severity === "warning").length,
@@ -260,6 +263,12 @@ export async function globalSearch(db, rawQuery) {
         feeOre: Number(d.feeOre) || 0,
         workOre: Number(d.workOre) || 0,
         refundedOre: Number(d.refundedOre) || 0,
+        price: Number(d.price) || null,
+        budget: Number(d.budget) || null,
+        priceType: d.priceType || "",
+        priceFrom: Number(d.priceFrom) || null,
+        amount: Number(d.amount) || null,
+        estHours: Number(d.estHours) || null,
         paymentIntentId: d.paymentIntentId || "",
         ownerId: d.ownerId || "",
         workerId: d.workerId || "",
@@ -269,7 +278,8 @@ export async function globalSearch(db, rawQuery) {
     }
   }
 
-  return { users: users.slice(0, 40), jobs: jobs.slice(0, 40) };
+  const { addOfferPrices } = await import("./admin-details.js");
+  return { users: users.slice(0, 40), jobs: await addOfferPrices(db, jobs.slice(0, 40)) };
 }
 
 export async function getUserChats(db, uid) {
@@ -455,6 +465,16 @@ export async function getUserTimelineAndLinks(db, uid) {
       payoutStatus: d.data().payoutStatus || "",
       amountOre: Number(d.data().amountOre) || 0,
       refundedOre: Number(d.data().refundedOre) || 0,
+      ownerId: d.data().ownerId || "",
+      workerId: d.data().workerId || d.data().assignedWorkerId || "",
+      workOre: Number(d.data().workOre) || 0,
+      feeOre: Number(d.data().feeOre) || 0,
+      price: Number(d.data().price) || null,
+      budget: Number(d.data().budget) || null,
+      priceType: d.data().priceType || "",
+      priceFrom: Number(d.data().priceFrom) || null,
+      amount: Number(d.data().amount) || null,
+      estHours: Number(d.data().estHours) || null,
       paymentIntentId: d.data().paymentIntentId || "",
       createdAt: stamp(d.data().createdAt),
     })),
@@ -466,6 +486,16 @@ export async function getUserTimelineAndLinks(db, uid) {
       payoutStatus: d.data().payoutStatus || "",
       amountOre: Number(d.data().amountOre) || 0,
       refundedOre: Number(d.data().refundedOre) || 0,
+      ownerId: d.data().ownerId || "",
+      workerId: d.data().workerId || d.data().assignedWorkerId || "",
+      workOre: Number(d.data().workOre) || 0,
+      feeOre: Number(d.data().feeOre) || 0,
+      price: Number(d.data().price) || null,
+      budget: Number(d.data().budget) || null,
+      priceType: d.data().priceType || "",
+      priceFrom: Number(d.data().priceFrom) || null,
+      amount: Number(d.data().amount) || null,
+      estHours: Number(d.data().estHours) || null,
       paymentIntentId: d.data().paymentIntentId || "",
       createdAt: stamp(d.data().createdAt),
     })),
