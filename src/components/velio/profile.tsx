@@ -204,7 +204,7 @@ function ProfileCompleteness({
             <ChevronRight className="size-4 shrink-0 text-[#111111]" aria-hidden="true" />
           </button>
         )}
-        <span className={verified ? "rounded-full bg-[#E8F8EE] px-2 py-0.5 text-[0.8125rem] font-semibold text-[#15803D]" : "rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[0.8125rem] font-semibold text-[#92400E]"}>
+        <span className={verified ? "rounded-full bg-ok-soft px-2 py-0.5 text-[0.8125rem] font-semibold text-ok" : "rounded-full bg-soft px-2 py-0.5 text-[0.8125rem] font-semibold text-muted"}>
           {verified ? "Verifierad" : pending ? "Granskas" : "Inte verifierad"}
         </span>
       </div>
@@ -366,7 +366,7 @@ function AddressScreen({
                 </div>
                 <span className="flex shrink-0 gap-1">
                   {item.id === activeId ? <span className="rounded-full bg-brown px-2 py-0.5 text-[0.8125rem] text-paper">Aktiv</span> : null}
-                  {item.primary ? <span className="rounded-full bg-ok/15 px-2 py-0.5 text-[0.8125rem] text-ok">Standard</span> : null}
+                  {item.primary ? <span className="rounded-full bg-ok-soft px-2 py-0.5 text-[0.8125rem] text-ok">Standard</span> : null}
                 </span>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -669,7 +669,7 @@ export function ProfileScreens() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <p className="font-semibold">{job.title || service?.name}</p>
-                      <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[0.8125rem]", job.status === "archived" ? "bg-sand text-muted" : "bg-ok/15 text-ok")}>
+                      <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[0.8125rem]", job.status === "archived" ? "bg-sand text-muted" : "bg-ok-soft text-ok")}>
                         {job.status === "assigned" ? "Tilldelat" : job.status === "completed" || job.status === "worker_completed" ? "Klart" : job.status === "cancelled" ? "Avbrutet" : job.status === "archived" ? "Arkiverat" : "Publicerad"}
                       </span>
                     </div>
@@ -817,7 +817,7 @@ export function ProfileScreens() {
     const points = [
       { icon: ShieldCheck, title: verifyLabel, text: unverified ? "Gör ID-kontrollen innan du publicerar." : "Kunder ser att du är på riktigt.", emoji: "🛡️", bg: "#EDF2FF" },
       { icon: Layers, title: "Få uppdrag direkt", text: "Nya jobb i ditt område landar i appen.", emoji: "⚡", bg: "#FEF9C3" },
-      { icon: TrendingUp, title: "Privatperson eller företag", text: "Börja enkelt som privatperson — eller lägg till företag när du vill.", emoji: "📈", bg: "#E8F8EE" },
+      { icon: TrendingUp, title: "Privatperson eller företag", text: "Börja enkelt som privatperson — eller lägg till företag när du vill.", emoji: "📈", bg: "var(--color-ok-soft)" },
     ];
     return (
       <div className="px-4 pt-4 pb-6">
@@ -863,8 +863,8 @@ export function ProfileScreens() {
         {activeListing && listed ? (
           <div className="velio-card-in mt-4 rounded-[1.3rem] border border-[#ECEEF1] bg-white p-4" style={{ ["--stagger" as string]: 4 }}>
             <div className="flex flex-wrap items-center gap-2">
-              <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.8125rem] font-bold", own?.profileVisibility === "private" ? "bg-[#F3F4F6] text-[#374151]" : "bg-[#E8F8EE] text-[#15803D]")}>
-                <span className={cn("velio-live size-1.5", own?.profileVisibility === "private" ? "text-[#6B7280]" : "text-[#15803D]")} />
+              <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.8125rem] font-bold", own?.profileVisibility === "private" ? "bg-[#F3F4F6] text-[#374151]" : "bg-ok-soft text-ok")}>
+                <span className={cn("velio-live size-1.5", own?.profileVisibility === "private" ? "text-[#6B7280]" : "text-ok")} />
                 {own?.profileVisibility === "private" ? "PRIVAT" : "PUBLICERAD"}
               </span>
               {own ? <SellerBadge sellerKind={own.sellerKind} /> : null}
@@ -1571,7 +1571,7 @@ function ModeSwitch({
         <div className="min-w-0">
           <h3 className="font-serif text-[1.85rem] leading-tight">{name}</h3>
           <p className="mt-1 text-[1rem]">Medlem sedan nov 2026</p>
-          <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-ok/15 px-3 py-1 text-[1rem] text-ok">
+          <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-ok-soft px-3 py-1 text-[1rem] text-ok">
             <span className="grid size-4 place-items-center rounded-full bg-ok text-[0.8125rem] text-white">✓</span>
             {badge}
           </span>
@@ -1685,7 +1685,7 @@ function ContactRow({
 
 function SettingSwitch({ on }: { on: boolean }) {
   return (
-    <span className={cn("relative h-7 w-12 shrink-0 rounded-full transition", on ? "bg-[#2f7a3c]" : "bg-[#e7e0d8]")} aria-hidden>
+    <span className={cn("relative h-7 w-12 shrink-0 rounded-full transition", on ? "bg-ok" : "bg-[#e7e0d8]")} aria-hidden>
       <span className={cn("absolute top-0.5 size-6 rounded-full bg-white shadow-sm transition", on ? "left-5" : "left-0.5")} />
     </span>
   );

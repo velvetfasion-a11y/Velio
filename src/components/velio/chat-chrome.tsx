@@ -186,7 +186,7 @@ export function ChatHeader({
           ) : (
             <span className="grid size-10 place-items-center rounded-full bg-[#111111] text-[0.8125rem] font-semibold text-white">{initials}</span>
           )}
-          {online ? <span className="absolute right-0 bottom-0 size-3 rounded-full border-2 border-white bg-[#16A34A]" /> : null}
+          {online ? <span className="absolute right-0 bottom-0 size-3 rounded-full border-2 border-white bg-ok" /> : null}
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1">
@@ -196,7 +196,7 @@ export function ChatHeader({
           <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[0.8125rem] leading-tight text-[#5B6168]">
             {subtitle ? <span className="truncate">{subtitle}</span> : null}
             {subtitle && status ? <span aria-hidden="true">·</span> : null}
-            {status ? <span className={cn("shrink-0", statusTone === "ok" ? "font-medium text-[#15803D]" : "text-[#5B6168]")}>{status}</span> : null}
+            {status ? <span className={cn("shrink-0", statusTone === "ok" ? "font-medium text-ok" : "text-[#5B6168]")}>{status}</span> : null}
           </span>
         </span>
       </Person>
@@ -256,7 +256,7 @@ export function PinnedJobStrip({
         <span
           className={cn(
             "shrink-0 rounded-full px-2 py-0.5 text-[0.8125rem] font-semibold",
-            tone === "done" ? "bg-[#E8F8EE] text-[#166534]" : tone === "muted" ? "bg-[#ECEEF1] text-[#4B5563]" : tone === "waiting" ? "bg-[#FEF3C7] text-[#92400E]" : "bg-[#111111] text-white",
+            tone === "done" ? "bg-ok-soft text-ok" : tone === "muted" ? "bg-[#ECEEF1] text-[#4B5563]" : tone === "waiting" ? "bg-soft text-muted" : "bg-[#111111] text-white",
           )}
         >
           {status}

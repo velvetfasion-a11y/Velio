@@ -1018,7 +1018,7 @@ function Success({
   return (
     <div className="velio-fade flex flex-col items-center px-6 pt-6 pb-2">
       <span
-        className="grid size-16 place-items-center rounded-full bg-[#E8F5ED] text-[#1D7A46]"
+        className="grid size-16 place-items-center rounded-full bg-ok-soft text-ok"
         style={{ animation: "velio-pop 0.45s cubic-bezier(0.22, 1.35, 0.36, 1) forwards" }}
       >
         <Check className="size-8 stroke-[2.5]" />

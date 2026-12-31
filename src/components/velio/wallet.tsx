@@ -91,7 +91,7 @@ export function WalletScreen() {
         {done ? (
           <div>
             <p className="flex items-center gap-2 font-semibold">
-              <span className="grid size-6 place-items-center rounded-full bg-[#EEF7F0] text-[#166534]">
+              <span className="grid size-6 place-items-center rounded-full bg-ok-soft text-ok">
                 <Check className="size-4" />
               </span>
               Uttaget är på väg

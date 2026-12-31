@@ -734,7 +734,7 @@ export function BusinessHome() {
                     {feedScope === "all" ? "Alla uppdrag i ditt område" : tradeNames.length === 1 ? `Uppdrag inom ${tradeNames[0]}` : "Uppdrag för dig"}
                   </h2>
                   <p className="mt-0.5 flex items-center gap-1.5 text-[0.8125rem] font-medium text-[#6B7280]">
-                    <span className="velio-live text-[#15803D]" />
+                    <span className="velio-live text-ok" />
                     Live · uppdateras automatiskt
                   </p>
                 </div>
@@ -1060,7 +1060,7 @@ function OffersPage({
               <img src={job.image} alt="" className="h-full w-full object-cover" />
               <span className="absolute top-3 left-3 grid size-11 place-items-center rounded-full text-[1.375rem] ring-[3px] ring-white shadow-md" style={{ background: badgeFor(job.serviceId).bg }} aria-hidden>{badgeFor(job.serviceId).emoji}</span>
               {tab === "new" ? <span className="absolute top-3.5 right-3 inline-flex items-center gap-1.5 rounded-full bg-[#0052FF] px-2.5 py-1 text-[0.8125rem] font-bold tracking-wide text-white"><span className="velio-live size-1.5 text-white" /> NY</span> : null}
-              {tab === "active" ? <span className="absolute top-3.5 right-3 rounded-full bg-[#E8F8EE] px-2.5 py-1 text-[0.8125rem] font-bold text-[#15803D]">Bekräftad</span> : null}
+              {tab === "active" ? <span className="absolute top-3.5 right-3 rounded-full bg-ok-soft px-2.5 py-1 text-[0.8125rem] font-bold text-ok">Bekräftad</span> : null}
             </div>
             <div className="p-4 sm:p-5">
               <div className="flex items-start justify-between gap-3">
@@ -1233,7 +1233,7 @@ function HoursEditor(props: {
                   type="button"
                   aria-pressed={day.on}
                   onClick={() => update(date, { on: !day.on })}
-                  className={cn("velio-tap relative h-7 w-12 shrink-0 rounded-full transition-colors duration-300", day.on ? "bg-[#16A34A]" : "bg-line")}
+                  className={cn("velio-tap relative h-7 w-12 shrink-0 rounded-full transition-colors duration-300", day.on ? "bg-ok" : "bg-line")}
                 >
                   <span className={cn("absolute top-0.5 left-0.5 size-6 rounded-full bg-white shadow-sm transition-transform duration-300 [transition-timing-function:var(--ease-pop)]", day.on ? "translate-x-5" : "translate-x-0")} />
                 </button>
@@ -1265,7 +1265,7 @@ function HoursEditor(props: {
             <span className="block font-semibold">Rast (valfritt)</span>
             <span className="block text-[0.8125rem] text-muted">Lägg till en rasttid som gäller dina arbetsdagar.</span>
           </span>
-          <button type="button" aria-pressed={props.breakOn} onClick={() => props.setBreakOn(!props.breakOn)} className={cn("velio-tap relative h-7 w-12 shrink-0 rounded-full transition-colors duration-300", props.breakOn ? "bg-[#16A34A]" : "bg-line")}>
+          <button type="button" aria-pressed={props.breakOn} onClick={() => props.setBreakOn(!props.breakOn)} className={cn("velio-tap relative h-7 w-12 shrink-0 rounded-full transition-colors duration-300", props.breakOn ? "bg-ok" : "bg-line")}>
             <span className={cn("absolute top-0.5 left-0.5 size-6 rounded-full bg-white shadow-sm transition-transform duration-300 [transition-timing-function:var(--ease-pop)]", props.breakOn ? "translate-x-5" : "translate-x-0")} />
           </button>
         </div>

@@ -72,7 +72,7 @@ export function payoutStatusOf(status: (PayoutVerification & { onboardingStatus?
 export function PayoutStatusBadge({ status }: { status: ReturnType<typeof payoutStatusOf> }) {
   if (status === "none") return null;
   const look = {
-    ready: { text: "Klar för utbetalning", className: "bg-[#EEF7F0] text-[#166534]", Icon: CheckCircle2 },
+    ready: { text: "Klar för utbetalning", className: "bg-ok-soft text-ok", Icon: CheckCircle2 },
     verifying: { text: "Verifieras", className: "bg-soft text-ink", Icon: Clock },
     needs_info: { text: "Behöver komplettering", className: "bg-[#FDF6E7] text-[#8A5A00]", Icon: AlertCircle },
     rejected: { text: "Stoppat", className: "bg-[#FDF2F2] text-[#9B2C2C]", Icon: AlertCircle },
@@ -104,7 +104,7 @@ export function PayoutConfirmation({ result, onDone, onUploadId }: { result: Hid
           needsInfo
             ? "mx-auto grid size-14 place-items-center rounded-full bg-[#FDF6E7] text-[#8A5A00]"
             : ready
-              ? "mx-auto grid size-14 place-items-center rounded-full bg-[#EEF7F0] text-[#166534]"
+              ? "mx-auto grid size-14 place-items-center rounded-full bg-ok-soft text-ok"
               : "mx-auto grid size-14 place-items-center rounded-full bg-soft text-ink"
         }
       >

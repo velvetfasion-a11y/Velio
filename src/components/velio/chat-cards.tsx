@@ -46,14 +46,14 @@ export function CardShell({
   return (
     <div className={cn("w-full max-w-[300px]", mine && "ml-auto")}>
       <div className="overflow-hidden rounded-2xl border border-[#ECEEF1] bg-white shadow-sm">
-        <div className={cn("flex items-center gap-2 px-3.5 py-2", tone === "ok" ? "bg-[#E8F8EE]" : "bg-[#F8F9FA]")}>
-          <span className={cn("grid size-6 shrink-0 place-items-center rounded-full", tone === "ok" ? "bg-[#16A34A] text-white" : "bg-[#111111] text-white")}>{icon}</span>
+        <div className={cn("flex items-center gap-2 px-3.5 py-2", tone === "ok" ? "bg-ok-soft" : "bg-[#F8F9FA]")}>
+          <span className={cn("grid size-6 shrink-0 place-items-center rounded-full", tone === "ok" ? "bg-ok text-white" : "bg-[#111111] text-white")}>{icon}</span>
           <span className="min-w-0 flex-1">
-            <span className={cn("block truncate text-[1rem] leading-tight font-semibold", tone === "ok" ? "text-[#15803D]" : "text-[#0B0B0C]")}>{title}</span>
+            <span className={cn("block truncate text-[1rem] leading-tight font-semibold", tone === "ok" ? "text-ok" : "text-[#0B0B0C]")}>{title}</span>
             {subtitle ? <span className="block truncate text-[0.8125rem] leading-tight text-[#5B6168]">{subtitle}</span> : null}
           </span>
           {badge ? (
-            <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[0.8125rem] font-semibold", tone === "ok" ? "bg-white text-[#15803D]" : tone === "pending" ? "bg-[#111111] text-white" : "bg-[#ECEEF1] text-[#5B6168]")}>
+            <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[0.8125rem] font-semibold", tone === "ok" ? "bg-white text-ok" : tone === "pending" ? "bg-[#111111] text-white" : "bg-[#ECEEF1] text-[#5B6168]")}>
               {badge}
             </span>
           ) : null}
@@ -128,7 +128,7 @@ export function TimeConfirmationCard({
 }
 
 
-/** Mint-green paid confirmation. Visual only: amounts are the same totals the card already showed. */
+/** Yellow paid confirmation. Visual only: amounts are the same totals the card already showed. */
 export function PaidConfirmationCard({
   amountLabel,
   mine,
@@ -140,12 +140,12 @@ export function PaidConfirmationCard({
 }) {
   return (
     <div className={cn("w-full max-w-[300px]", mine && "ml-auto")}>
-      <div className="overflow-hidden rounded-2xl border border-[#BBF7D0] bg-white shadow-sm">
-        <div className="flex items-center gap-2 border-b border-[#BBF7D0] bg-[#E8F8EE] px-3.5 py-2.5">
-          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#16A34A] text-white">
+      <div className="overflow-hidden rounded-2xl border border-ok-line bg-white shadow-sm">
+        <div className="flex items-center gap-2 border-b border-ok-line bg-ok-soft px-3.5 py-2.5">
+          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-ok text-white">
             <Check className="size-3.5" strokeWidth={3} />
           </span>
-          <span className="min-w-0 flex-1 text-[1rem] leading-tight font-bold text-[#15803D]">Betald i VELIO</span>
+          <span className="min-w-0 flex-1 text-[1rem] leading-tight font-bold text-ok">Betald i VELIO</span>
         </div>
         <div className="bg-white px-3.5 pt-3 pb-3.5">
           <p className="flex justify-between gap-2 text-[1rem] font-bold text-[#0B0B0C]">

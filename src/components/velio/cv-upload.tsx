@@ -106,7 +106,7 @@ export function CvUploadCard({ onStatusChange }: { onStatusChange?: (hasCv: bool
         <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-[#F8FAFC] px-3 py-2.5">
           <div className="min-w-0 flex-1">
             <p className="truncate text-[0.875rem] font-semibold text-[#111111]">{status.fileName || "cv.pdf"}</p>
-            <p className="flex items-center gap-1 text-[0.75rem] text-emerald-700">
+            <p className="flex items-center gap-1 text-[0.75rem] text-ok">
               <ShieldCheck className="size-3.5 shrink-0" />
               <span>Sparat privat</span>
             </p>

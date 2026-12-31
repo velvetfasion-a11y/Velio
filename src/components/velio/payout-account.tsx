@@ -122,7 +122,7 @@ export function PayoutAccountCard({ account }: { account: WalletState["account"]
         <span
           className={
             connected
-              ? "rounded-full bg-[#EEF7F0] px-2.5 py-1 text-[0.8125rem] font-semibold text-[#166534]"
+              ? "rounded-full bg-ok-soft px-2.5 py-1 text-[0.8125rem] font-semibold text-ok"
               : "rounded-full bg-soft px-2.5 py-1 text-[0.8125rem] font-semibold text-muted"
           }
         >

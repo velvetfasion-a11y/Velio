@@ -350,7 +350,7 @@ export function ActiveMark({ label, recent = true }: { label: string | null; rec
   return (
     <span className="inline-flex items-center gap-1.5 text-[0.75rem] font-medium text-[#4B5563]">
       <span
-        className={cn("size-2 shrink-0 rounded-full", recent ? "bg-emerald-500" : "bg-neutral-300")}
+        className={cn("size-2 shrink-0 rounded-full", recent ? "bg-ok" : "bg-neutral-300")}
         aria-hidden="true"
       />
       <span>{label}</span>

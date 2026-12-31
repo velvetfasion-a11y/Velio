@@ -162,7 +162,7 @@ export function GetPaidCard() {
         </button>
       ) : null}
       {complete ? (
-        <p className="mt-3 flex items-center gap-2 rounded-2xl bg-[#EEF7F0] px-3 py-3 text-[1rem] font-semibold text-[#166534]">
+        <p className="mt-3 flex items-center gap-2 rounded-2xl bg-ok-soft px-3 py-3 text-[1rem] font-semibold text-ok">
           <CheckCircle2 className="size-4" />
           Klart. Du kan få betalt.
         </p>

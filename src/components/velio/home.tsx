@@ -843,7 +843,7 @@ export function InboxScreen() {
                         {initials || "—"}
                       </span>
                     )}
-                    {active ? <span className="absolute right-0 bottom-3 size-3.5 rounded-full border-2 border-white bg-[#16A34A]" /> : null}
+                    {active ? <span className="absolute right-0 bottom-3 size-3.5 rounded-full border-2 border-white bg-ok" /> : null}
                   </span>
                   <span className="min-w-0 flex-1 border-b border-[#ECEEF1] py-3">
                     <span className="flex items-center justify-between gap-2">
@@ -868,7 +868,7 @@ export function InboxScreen() {
                       <span className="mt-0.5 block truncate text-[0.8125rem] text-[#5B6168]">
                         {service?.name}
                         {service && presence ? " · " : ""}
-                        {presence ? <span className="font-medium text-[#15803D]">{presence}</span> : null}
+                        {presence ? <span className="font-medium text-ok">{presence}</span> : null}
                       </span>
                     ) : null}
                   </span>

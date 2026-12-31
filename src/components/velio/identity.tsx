@@ -169,7 +169,7 @@ export function IdentityFlow({ onBack, onContinue }: { onBack: () => void; onCon
           {reference ? <p className="mt-2 text-[0.8125rem] text-muted">Referens {reference}</p> : null}
           <div className="mt-4 rounded-2xl border border-dashed border-line bg-paper px-4 py-3">
             <p className="text-[0.8125rem] font-semibold tracking-wide text-muted">SÅ SER BRICKAN UT NÄR DEN ÄR KLAR</p>
-            <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-ok/15 px-2.5 py-1 text-[1rem] font-semibold text-ok">
+            <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-ok-soft px-2.5 py-1 text-[1rem] font-semibold text-ok">
               <ShieldCheck className="size-4" /> Verifierad
             </span>
             <p className="mt-2 text-[1rem] text-muted">Den brickan visas inte på din profil förrän en riktig granskning godkänts. Nu står det Granskas.</p>

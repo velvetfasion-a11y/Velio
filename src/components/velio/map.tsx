@@ -106,13 +106,13 @@ export function CityMap({
               <Circle
                 center={[you.lat, you.lng]}
                 radius={Math.max(25, you.accuracy)}
-                pathOptions={{ color: "#3d8f4a", fillColor: "#3d8f4a", fillOpacity: 0.12, weight: 1 }}
+                pathOptions={{ className: "velio-you-area", fillOpacity: 0.12, weight: 1 }}
               />
             ) : null}
             <CircleMarker
               center={[you.lat, you.lng]}
               radius={9}
-              pathOptions={{ color: "#ffffff", weight: 3, fillColor: "#3d8f4a", fillOpacity: 1 }}
+              pathOptions={{ className: "velio-you-marker", color: "#ffffff", weight: 3, fillOpacity: 1 }}
             >
               <Popup>
                 <span className="font-semibold">Du är här</span>
@@ -161,7 +161,7 @@ export function CityMap({
         })}
       </MapContainer>
       {you ? (
-        <div className="pointer-events-none absolute top-3 left-3 rounded-full bg-white px-3 py-1.5 text-[0.8125rem] font-semibold text-[#15803D] shadow-[0_4px_12px_rgba(0,0,0,0.12)]">
+        <div className="pointer-events-none absolute top-3 left-3 rounded-full bg-white px-3 py-1.5 text-[0.8125rem] font-semibold text-ok shadow-[0_4px_12px_rgba(0,0,0,0.12)]">
           <span className="mr-1.5 inline-block size-2 rounded-full bg-ok" />
           {you.label}
         </div>

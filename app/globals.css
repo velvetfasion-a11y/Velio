@@ -3,7 +3,7 @@
 /*
   VELIO design tokens.
   Brand (Uber/Foodora reference): pure white canvas, jet-black primary actions,
-  light-gray hairlines, blue accent for prices/badges/verified, mint for confirmed.
+  light-gray hairlines, blue accent for prices/badges/verified, yellow for confirmed.
 */
 @theme {
   --color-ink: #0b0b0c;
@@ -12,7 +12,9 @@
   --color-muted: #5b6168;
   --color-line: #eceef1;
   --color-soft: #f3f4f6;
-  --color-ok: #15803d;
+  --color-ok: #7a5200;
+  --color-ok-soft: #fff4b8;
+  --color-ok-line: #f0df91;
   --color-bank: #183e4f;
   --color-stage: #f3f4f6;
   --color-cream: #ffffff;
@@ -169,6 +171,14 @@
   animation: velio-pulse 2s infinite;
 }
 
+.velio-you-area {
+  stroke: var(--color-ok);
+  fill: var(--color-ok);
+}
+.velio-you-marker {
+  fill: var(--color-ok);
+}
+
 .sheet-in {
   animation: sheet-up 0.38s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -185,7 +195,7 @@
 
 /*
   VELIO Business theme (Julia's reference style): pure white canvas, jet-black
-  primary actions, light-gray hairlines, blue accent, mint for confirmed/online.
+  primary actions, light-gray hairlines, blue accent, yellow for confirmed/online.
   Scoped so the customer surface is unchanged; every Tailwind token utility
   inside .velio-biz resolves to these values.
 */
@@ -196,7 +206,7 @@
   --color-muted: #6b7280;
   --color-line: #e5e7eb;
   --color-soft: #f3f4f6;
-  --color-ok: #15803d;
+  /* Success colours inherit the shared --color-ok tokens. */
   --color-stage: #f3f4f6;
   --color-cream: #ffffff;
   --color-sand: #f3f4f6;
@@ -209,7 +219,7 @@
   --color-accent-hover: #0046e0;
   --color-accent-soft: #edf2ff;
   --color-accent-soft-line: #dce5ff;
-  --biz-mint: #e8f8ee;
+  --biz-mint: var(--color-ok-soft);
   background: #ffffff;
   color: #111111;
 }
@@ -524,10 +534,10 @@ html[data-velio-native] {
   .velio-bar-grow { animation: none; }
 }
 
-/* Saldo increase: subtle pop + mint highlight fading back to white. */
+/* Saldo increase: subtle pop + yellow highlight fading back to white. */
 @keyframes velio-saldo-pop {
   0% { transform: scale(1); color: #ffffff; }
-  32% { transform: scale(1.06); color: #4ADE80; }
+  32% { transform: scale(1.06); color: var(--color-ok-soft); }
   100% { transform: scale(1); color: #ffffff; }
 }
 .velio-saldo-pop {
