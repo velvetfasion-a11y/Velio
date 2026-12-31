@@ -20,8 +20,12 @@ import {
   resolveNationalId,
 } from "../../lib/admin-tools.js";
 
-function parts(req) {
-  const value = req.query.path ?? req.query["...path"] ?? req.query.p;
+export function parts(req) {
+  const query = req.query || {};
+  const route = query.path ?? query["...path"];
+  // Multi-segment admin URLs are rewritten to /api/admin/multi?p=... in vercel.json.
+  const rewritten = route === "multi" || (Array.isArray(route) && route.length === 1 && route[0] === "multi");
+  const value = rewritten && query.p ? query.p : route ?? query.p;
   if (Array.isArray(value) && value.length) return value;
   if (typeof value === "string" && value.trim()) return value.split("/").filter(Boolean);
   const urlPath = String(req.url || "").split("?")[0];
