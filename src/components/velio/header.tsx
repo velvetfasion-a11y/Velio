@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { ArrowLeft, Bell, MapPin } from "lucide-react";
+import { ArrowLeft, Bell, ChevronDown, MapPin } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useVelio } from "@/lib/velio/store";
 
-export function PlaceLink({ tone = "cream", compact = false }: { tone?: "cream" | "glass"; compact?: boolean }) {
+export function PlaceLink({ tone = "cream", compact = false }: { tone?: "cream" | "glass" | "home"; compact?: boolean }) {
   const locationOn = useVelio((state) => state.locationOn);
   const locationBusy = useVelio((state) => state.locationBusy);
   const userLocation = useVelio((state) => state.userLocation);
@@ -31,6 +31,16 @@ export function PlaceLink({ tone = "cream", compact = false }: { tone?: "cream" 
     openAddressSheet();
   };
 
+  if (tone === "home") {
+    return (
+      <button type="button" aria-label={placeLabel} onClick={onPlaceClick} className="velio-tap vh-home-place">
+        <MapPin className="vh-home-pin" strokeWidth={1.7} aria-hidden="true" />
+        <span className="truncate">{placeLabel}</span>
+        <ChevronDown className="vh-home-chevron" strokeWidth={1.8} aria-hidden="true" />
+      </button>
+    );
+  }
+
   return (
     <button
       type="button"
@@ -50,7 +60,7 @@ export function PlaceLink({ tone = "cream", compact = false }: { tone?: "cream" 
   );
 }
 
-export function AppHeader({ tone = "cream", onBack, leftSlot }: { tone?: "cream" | "glass"; onBack?: () => void; leftSlot?: ReactNode }) {
+export function AppHeader({ tone = "cream", onBack, leftSlot }: { tone?: "cream" | "glass" | "home"; onBack?: () => void; leftSlot?: ReactNode }) {
   const go = useVelio((state) => state.go);
   const goBack = useVelio((state) => state.goBack);
   const closeSheet = useVelio((state) => state.closeSheet);
@@ -81,7 +91,7 @@ export function AppHeader({ tone = "cream", onBack, leftSlot }: { tone?: "cream"
   };
 
   return (
-    <div className="px-4 pt-3 pb-1">
+    <div className={tone === "home" ? "px-4 pt-3 pb-1 vh-home-header" : "px-4 pt-3 pb-1"}>
       {hidePlace || atRoot ? null : <PlaceLink tone={tone} />}
       <div className={cn("relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center", hidePlace || atRoot ? "" : "mt-1")}>
         {atRoot && leftSlot ? (
