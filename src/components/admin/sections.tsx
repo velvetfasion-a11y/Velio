@@ -28,22 +28,17 @@ import {
   MessageSquare,
   PauseCircle,
   Phone,
-  RefreshCw,
-  RotateCcw,
   Send,
   Shield,
   ShieldCheck,
   Sparkles,
   TrendingUp,
-  User,
   Users,
   Wallet,
-  XCircle,
 } from "lucide-react";
 import {
   fmtShortDate,
   kr,
-  type AdminAlert,
   type AdminAuditEntry,
   type AdminJob,
   type AdminOverview,
@@ -62,29 +57,25 @@ import {
   StatusPill,
   type ConfirmActionConfig,
 } from "./ui";
+import { adminPrice, adminStatus, reportLabel, useDetailNav } from "./detail-nav";
+import { AlertCard, JobCard } from "./details";
 
 /* ──────────────────────────── 1. HEM (OVERVIEW) ──────────────────────────── */
 
-function jobStatusSv(s: string) {
-  if (s === "completed") return "Klart";
-  if (s === "assigned") return "Tilldelat";
-  if (s === "cancelled") return "Avbokat";
-  if (s === "open") return "Öppet";
-  return s || "Öppet";
-}
 
 export function HomeSection({
   overview,
-  onAckAlert,
-  onOpenUser,
   onOpenTab,
+  users = [],
+  jobs = [],
 }: {
   overview: AdminOverview;
-  onAckAlert: (id: string, status: "acked" | "resolved") => void;
-  onOpenUser: (uid: string) => void;
   onOpenTab: (tab: "users" | "revenue" | "dac7" | "more", sub?: MoreSubTab) => void;
+  users?: AdminUser[];
+  jobs?: AdminJob[];
 }) {
   const { kpis, counts, alerts } = overview;
+  const nav = useDetailNav();
 
   return (
     <div className="space-y-4">
@@ -92,7 +83,7 @@ export function HomeSection({
       <div className="grid grid-cols-3 gap-2">
         <button
           type="button"
-          onClick={() => onOpenTab("more", "jobs")}
+          onClick={() => nav.openCritical()}
           className="flex flex-col items-start rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-left transition active:scale-[0.98]"
         >
           <div className="flex w-full items-center justify-between">
@@ -105,7 +96,7 @@ export function HomeSection({
 
         <button
           type="button"
-          onClick={() => onOpenTab("more", "reports")}
+          onClick={() => nav.openGroup("reports")}
           className="flex flex-col items-start rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] p-3 text-left transition active:scale-[0.98]"
         >
           <Flag className="size-4 text-[#D97706]" />
@@ -115,7 +106,7 @@ export function HomeSection({
 
         <button
           type="button"
-          onClick={() => onOpenTab("more", "support")}
+          onClick={() => nav.openGroup("support")}
           className="flex flex-col items-start rounded-2xl border border-[#DCE5FF] bg-[#EDF2FF] p-3 text-left transition active:scale-[0.98]"
         >
           <Headphones className="size-4 text-[#0052FF]" />
@@ -200,7 +191,8 @@ export function HomeSection({
       {/* Open alerts list */}
       <div>
         <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-[0.875rem] font-bold uppercase tracking-wider text-[#6B7280]">Larm ({alerts.length})</h2>
+          <button type="button" onClick={() => nav.openAllAlerts()} className="flex min-h-8 items-center gap-1 text-[0.875rem] font-bold uppercase tracking-wider text-[#6B7280]">Larm ({alerts.length})<ChevronRight className="size-4" /></button>
+          <button type="button" onClick={() => nav.openResolved()} className="flex min-h-8 items-center gap-1 rounded-full border border-[#E5E7EB] bg-white px-3 text-[0.75rem] font-semibold text-[#4B5563]"><Check className="size-3.5 text-[#15803D]" />Lösta</button>
         </div>
         {alerts.length === 0 ? (
           <div className="flex items-center gap-2.5 rounded-2xl border border-[#BBF7D0] bg-[#E8F8EE] px-4 py-3.5 text-[#15803D]">
@@ -209,43 +201,9 @@ export function HomeSection({
           </div>
         ) : (
           <div className="space-y-2">
-            {alerts.map((a) => {
-              const tone = a.severity === "critical" ? "danger" : a.severity === "warning" ? "warn" : "info";
-              const border =
-                tone === "danger" ? "border-l-[#DC2626]" : tone === "warn" ? "border-l-[#D97706]" : "border-l-[#0052FF]";
-              return (
-                <div
-                  key={a.id}
-                  className={`rounded-2xl border border-[#E8EAEE] border-l-4 ${border} bg-white p-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-[0.9375rem] font-bold text-[#111111]">{a.title}</p>
-                      <p className="mt-0.5 truncate text-[0.8125rem] text-[#5B6168]">{a.body}</p>
-                    </div>
-                    <StatusPill tone={tone} label={tone === "danger" ? "Akut" : tone === "warn" ? "Varning" : "Info"} pulse={tone === "danger"} />
-                  </div>
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    {a.userId ? (
-                      <button
-                        type="button"
-                        onClick={() => onOpenUser(a.userId!)}
-                        className="inline-flex h-8 items-center gap-1 rounded-full bg-[#111111] px-3 text-[0.75rem] font-semibold text-white"
-                      >
-                        <User className="size-3.5" /> Öppna
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={() => onAckAlert(a.id, "resolved")}
-                      className="inline-flex h-8 items-center gap-1 rounded-full border border-[#E5E7EB] bg-[#F9FAFB] px-3 text-[0.75rem] font-semibold text-[#111111]"
-                    >
-                      <Check className="size-3.5 text-[#15803D]" /> Löst
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+            {alerts.map((a) => (
+              <AlertCard key={a.id} alert={a} users={users} jobs={jobs} onOpen={() => nav.openAlert(a)} />
+            ))}
           </div>
         )}
       </div>
@@ -346,10 +304,13 @@ export function UserDetailView({
   onSelectUser,
   onBlockUser,
   onUnsuspendUser,
-  onRefundJob,
-  onCancelJob,
-  onRetryPayout,
+  users = [],
+  allJobs = [],
+  reports = [],
 }: {
+  users?: AdminUser[];
+  allJobs?: AdminJob[];
+  reports?: AdminReport[];
   user: AdminUser;
   investigation: UserInvestigation | null;
   onBack: () => void;
@@ -360,13 +321,12 @@ export function UserDetailView({
   onSelectUser: (uid: string) => void;
   onBlockUser: (uid: string, mode: "block" | "suspend", reason: string) => Promise<void>;
   onUnsuspendUser: (uid: string) => Promise<void>;
-  onRefundJob: (job: AdminJob, amountSek: number, reason: string) => Promise<void>;
-  onCancelJob: (job: AdminJob, reason: string) => Promise<void>;
-  onRetryPayout: (job: AdminJob) => Promise<void>;
 }) {
   const [sub, setSub] = useState<"jobs" | "chats" | "timeline">("jobs");
   const isRestricted = user.status === "blocked" || user.status === "suspended";
   const tone = user.status === "blocked" ? "danger" : user.status === "suspended" ? "warn" : "ok";
+  const nav = useDetailNav();
+  const jobsAll = allJobs;
   const jobs = [...(investigation?.customerJobs || []), ...(investigation?.workerJobs || [])];
 
   return (
@@ -554,83 +514,7 @@ export function UserDetailView({
           {jobs.length === 0 ? (
             <div className="rounded-2xl border border-[#E8EAEE] bg-white p-5 text-center text-[0.875rem] text-[#6B7280]">Inga uppdrag</div>
           ) : (
-            jobs.map((j) => {
-              const leftOre = Math.max(0, (j.amountOre || 0) - (j.refundedOre || 0));
-              return (
-                <div key={j.id} className="rounded-2xl border border-[#E8EAEE] bg-white p-3.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-[0.9375rem] font-bold text-[#111111]">{j.title}</p>
-                      <p className="mt-0.5 text-[0.8125rem] font-semibold text-[#111111]">
-                        {kr(j.amountOre)}
-                        {j.refundedOre ? <span className="ml-1.5 text-[#DC2626]">· Återbetalt {kr(j.refundedOre)}</span> : null}
-                      </p>
-                    </div>
-                    <StatusPill
-                      tone={j.payoutStatus === "failed" ? "danger" : j.status === "completed" ? "ok" : "info"}
-                      label={j.payoutStatus === "failed" ? "Utbet. fel" : jobStatusSv(j.status)}
-                    />
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {j.paymentIntentId && leftOre > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onConfirm({
-                            title: "Återbetala kund",
-                            tone: "danger",
-                            summary: `Återbetalar kunden för "${j.title}" (max ${Math.round(leftOre / 100)} kr) och justerar utförarens transfer.`,
-                            confirmLabel: "Återbetala",
-                            requireReason: true,
-                            defaultAmountSek: Math.round(leftOre / 100),
-                            maxAmountSek: Math.round(leftOre / 100),
-                            onConfirm: ({ amountSek, reason }) => onRefundJob(j, amountSek || Math.round(leftOre / 100), reason),
-                          })
-                        }
-                        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#FEE2E2] px-3 text-[0.75rem] font-bold text-[#DC2626]"
-                      >
-                        <RotateCcw className="size-3.5" /> Återbetala
-                      </button>
-                    ) : null}
-                    {j.status !== "cancelled" && j.status !== "completed" ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onConfirm({
-                            title: "Avboka uppdrag",
-                            tone: "warn",
-                            summary: `Avbokar "${j.title}" och återbetalar om betalt.`,
-                            confirmLabel: "Avboka",
-                            requireReason: true,
-                            onConfirm: ({ reason }) => onCancelJob(j, reason),
-                          })
-                        }
-                        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#FEF3C7] px-3 text-[0.75rem] font-bold text-[#B45309]"
-                      >
-                        <XCircle className="size-3.5" /> Avboka
-                      </button>
-                    ) : null}
-                    {j.payoutStatus === "failed" || j.payoutStatus === "on_hold" ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onConfirm({
-                            title: "Försök utbetalning igen",
-                            tone: "ok",
-                            summary: `Kör om utbetalningen för "${j.title}".`,
-                            confirmLabel: "Utbetala",
-                            onConfirm: () => onRetryPayout(j),
-                          })
-                        }
-                        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#E8F8EE] px-3 text-[0.75rem] font-bold text-[#15803D]"
-                      >
-                        <RefreshCw className="size-3.5" /> Utbetala igen
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              );
-            })
+            jobs.map((j) => <JobCard key={j.id} job={jobsAll.find((x) => x.id === j.id) || j} users={users} onOpen={() => nav.openJob(jobsAll.find((x) => x.id === j.id) || j)} />)
           )}
         </div>
       ) : null}
@@ -677,17 +561,31 @@ export function UserDetailView({
                     : ev.kind === "job"
                       ? "bg-[#15803D]"
                       : "bg-[#6B7280]";
-              return (
-                <div key={i} className="flex items-start gap-3 rounded-2xl border border-[#E8EAEE] bg-white px-3.5 py-3">
-                  <span className={`mt-1.5 size-2.5 shrink-0 rounded-full ${dot}`} />
+              const timelineJob = ev.kind === "job" || ev.kind === "refund"
+                ? ev.refId || ""
+                : ev.kind === "report" ? reports.find((r) => r.id === ev.refId)?.jobId || "" : "";
+              const linkedJob = [...jobsAll, ...jobs].find((j) => j.id === timelineJob);
+              const eventDetail = ev.kind === "job" && linkedJob
+                ? adminStatus(linkedJob.status) + " · " + adminPrice(linkedJob).label
+                : ev.detail;
+              const content = (
+                <>
+                  <span className={"mt-1.5 size-2.5 shrink-0 rounded-full " + dot} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <p className="truncate text-[0.875rem] font-bold text-[#111111]">{ev.title}</p>
                       <span className="shrink-0 text-[0.6875rem] text-[#6B7280]">{fmtShortDate(ev.at)}</span>
                     </div>
-                    {ev.detail ? <p className="mt-0.5 truncate text-[0.75rem] text-[#6B7280]">{ev.detail}</p> : null}
+                    {eventDetail ? <p className="mt-0.5 truncate text-[0.75rem] text-[#6B7280]">{eventDetail}</p> : null}
                   </div>
-                </div>
+                </>
+              );
+              return timelineJob ? (
+                <button key={i} type="button" onClick={() => nav.openJob(timelineJob)} className="flex w-full items-start gap-3 rounded-2xl border border-[#E8EAEE] bg-white px-3.5 py-3 text-left">
+                  {content}<ChevronRight className="mt-0.5 size-4 shrink-0 text-[#9CA3AF]" />
+                </button>
+              ) : (
+                <div key={i} className="flex items-start gap-3 rounded-2xl border border-[#E8EAEE] bg-white px-3.5 py-3">{content}</div>
               );
             })
           )}
@@ -1117,10 +1015,9 @@ export function MoreSection({
   onCloseSupport,
   onOpenUser,
   onConfirm,
-  onRefundJob,
-  onCancelJob,
-  onRetryPayout,
+  users = [],
 }: {
+  users?: AdminUser[];
   subTab: MoreSubTab;
   onChangeSubTab: (t: MoreSubTab) => void;
   reports: AdminReport[];
@@ -1132,10 +1029,8 @@ export function MoreSection({
   onCloseSupport: (id: string) => Promise<void>;
   onOpenUser: (uid: string) => void;
   onConfirm: (cfg: ConfirmActionConfig) => void;
-  onRefundJob: (job: AdminJob, amountSek: number, reason: string) => Promise<void>;
-  onCancelJob: (job: AdminJob, reason: string) => Promise<void>;
-  onRetryPayout: (job: AdminJob) => Promise<void>;
 }) {
+  const nav = useDetailNav();
   const [replyFor, setReplyFor] = useState<string | null>(null);
   const [replyText, setReplyText] = useState("");
 
@@ -1170,14 +1065,17 @@ export function MoreSection({
               <div key={r.id} className="rounded-2xl border border-[#E8EAEE] bg-white p-3.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate text-[0.9375rem] font-bold text-[#111111]">{r.reason || "Rapport"}</p>
-                    {r.details ? <p className="mt-0.5 text-[0.8125rem] text-[#5B6168]">{r.details}</p> : null}
+                    <p className="truncate text-[0.9375rem] font-bold text-[#111111]">{reportLabel(r.reason) || "Rapport"}</p>
+                    {r.details || r.note ? <p className="mt-0.5 break-words text-[0.8125rem] text-[#5B6168]">{r.details || r.note}</p> : null}
                   </div>
                   <StatusPill tone={r.status === "open" ? "danger" : "ok"} label={r.status === "open" ? "Öppen" : r.status || "Löst"} />
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
+                  {r.jobId ? (
+                    <button type="button" onClick={() => nav.openJob(r.jobId!)} className="inline-flex h-8 items-center gap-1 rounded-full bg-[#EDF2FF] px-3 text-[0.75rem] font-semibold text-[#0052FF]"><Briefcase className="size-3.5" />Uppdrag</button>
+                  ) : null}
                   {r.targetId ? (
-                    <button type="button" onClick={() => onOpenUser(r.targetId!)} className="h-8 rounded-full bg-[#111111] px-3 text-[0.75rem] font-semibold text-white">
+                    <button type="button" onClick={() => r.jobId && r.targetId === r.jobId ? nav.openJob(r.jobId) : onOpenUser(r.targetId!)} className="h-8 rounded-full bg-[#111111] px-3 text-[0.75rem] font-semibold text-white">
                       Utred
                     </button>
                   ) : null}
@@ -1296,64 +1194,7 @@ export function MoreSection({
           {jobs.length === 0 ? (
             <EmptyCard label="Inga jobb" />
           ) : (
-            jobs.map((j) => {
-              const leftOre = Math.max(0, (j.amountOre || 0) - (j.refundedOre || 0));
-              return (
-                <div key={j.id} className="rounded-2xl border border-[#E8EAEE] bg-white p-3.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-[0.9375rem] font-bold text-[#111111]">{j.title}</p>
-                      <p className="mt-0.5 text-[0.8125rem] font-semibold text-[#4B5563]">
-                        {kr(j.amountOre)} · Avgift {kr(j.feeOre)}
-                      </p>
-                    </div>
-                    <StatusPill
-                      tone={j.payoutStatus === "failed" ? "danger" : j.status === "completed" ? "ok" : "info"}
-                      label={j.payoutStatus === "failed" ? "Utbet. fel" : jobStatusSv(j.status)}
-                    />
-                  </div>
-                  <div className="mt-2.5 flex flex-wrap gap-2">
-                    {j.paymentIntentId && leftOre > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onConfirm({
-                            title: "Återbetala kund",
-                            tone: "danger",
-                            summary: `Återbetalar kunden för "${j.title}".`,
-                            confirmLabel: "Återbetala",
-                            requireReason: true,
-                            defaultAmountSek: Math.round(leftOre / 100),
-                            maxAmountSek: Math.round(leftOre / 100),
-                            onConfirm: ({ amountSek, reason }) => onRefundJob(j, amountSek || Math.round(leftOre / 100), reason),
-                          })
-                        }
-                        className="h-8 rounded-full bg-[#FEE2E2] px-3 text-[0.75rem] font-bold text-[#DC2626]"
-                      >
-                        Återbetala
-                      </button>
-                    ) : null}
-                    {j.payoutStatus === "failed" || j.payoutStatus === "on_hold" ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onConfirm({
-                            title: "Försök utbetalning igen",
-                            tone: "ok",
-                            summary: `Kör om utbetalningen för "${j.title}".`,
-                            confirmLabel: "Utbetala",
-                            onConfirm: () => onRetryPayout(j),
-                          })
-                        }
-                        className="h-8 rounded-full bg-[#E8F8EE] px-3 text-[0.75rem] font-bold text-[#15803D]"
-                      >
-                        Utbetala igen
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              );
-            })
+            jobs.map((j) => <JobCard key={j.id} job={j} users={users} onOpen={() => nav.openJob(j)} />)
           )}
         </div>
       ) : null}
@@ -1363,18 +1204,27 @@ export function MoreSection({
           {audit.length === 0 ? (
             <EmptyCard label="Ingen logg" />
           ) : (
-            audit.map((a) => (
-              <div key={a.id} className="flex items-center justify-between gap-2 rounded-2xl border border-[#E8EAEE] bg-white px-3.5 py-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <Shield className="size-3.5 shrink-0 text-[#0052FF]" />
-                    <span className="truncate font-mono text-[0.8125rem] font-bold text-[#111111]">{a.action}</span>
+            audit.map((a) => {
+              const content = (
+                <>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <Shield className="size-3.5 shrink-0 text-[#0052FF]" />
+                      <span className="truncate font-mono text-[0.8125rem] font-bold text-[#111111]">{a.action}</span>
+                    </div>
+                    <p className="mt-0.5 truncate text-[0.75rem] text-[#6B7280]">{a.targetType === "job" ? jobs.find((j) => j.id === a.targetId)?.title || "Uppdrag" : a.targetType === "user" ? users.find((u) => u.uid === a.targetId)?.displayName || "Användare" : a.targetType} · {a.targetId}</p>
                   </div>
-                  <p className="mt-0.5 truncate text-[0.75rem] text-[#6B7280]">{a.targetType} · {a.targetId}</p>
-                </div>
-                <span className="shrink-0 text-[0.6875rem] text-[#6B7280]">{fmtShortDate(a.createdAt)}</span>
-              </div>
-            ))
+                  <span className="shrink-0 text-[0.6875rem] text-[#6B7280]">{fmtShortDate(a.createdAt)}</span>
+                </>
+              );
+              return a.targetId && (a.targetType === "job" || a.targetType === "user") ? (
+                <button key={a.id} type="button" onClick={() => a.targetType === "job" ? nav.openJob(a.targetId!) : onOpenUser(a.targetId!)} className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E8EAEE] bg-white px-3.5 py-3 text-left">
+                  {content}<ChevronRight className="size-4 shrink-0 text-[#9CA3AF]" />
+                </button>
+              ) : (
+                <div key={a.id} className="flex items-center justify-between gap-3 rounded-2xl border border-[#E8EAEE] bg-white px-3.5 py-3">{content}</div>
+              );
+            })
           )}
         </div>
       ) : null}

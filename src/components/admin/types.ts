@@ -12,6 +12,34 @@ export interface AdminAlert {
   jobId?: string;
   userId?: string;
   createdAt?: string | null;
+  updatedAt?: string | null;
+  key?: string;
+  reason?: string;
+  detail?: string;
+  source?: string;
+  kind?: string;
+  creatorId?: string;
+  creatorName?: string;
+  people?: (AdminPerson & { role?: string })[];
+  jobTitle?: string;
+  jobStatus?: string;
+  paymentStatus?: string;
+  payoutStatus?: string;
+  paymentIntentId?: string;
+  connectState?: string;
+  connectRequirements?: string;
+  relatedJobs?: { id: string; title: string; status: string; paymentStatus?: string }[];
+  resolvedAt?: unknown;
+  reportId?: string;
+}
+
+export interface AdminPerson {
+  uid: string;
+  name: string;
+  email: string;
+  phone: string;
+  avatar: string;
+  status?: string;
 }
 
 export interface AdminOverview {
@@ -54,6 +82,7 @@ export interface AdminUser {
   stripeAccountId?: string;
   stripeOnboardingStatus?: string;
   stripeAccountState?: string;
+  stripeRequirements?: string[];
   idVerified?: boolean;
   idMethod?: string;
   nationalIdMasked?: string;
@@ -78,6 +107,29 @@ export interface AdminJob {
   workerId?: string;
   createdAt?: string | null;
   paidAt?: string | null;
+  assignedWorkerId?: string;
+  price?: number | null;
+  budget?: number | null;
+  priceType?: string;
+  priceFrom?: number | null;
+  amount?: number | null;
+  estHours?: number | null;
+  agreedOffer?: number | null;
+  lowestOffer?: number | null;
+  description?: string;
+  areaLabel?: string;
+  locationLabel?: string;
+  schedule?: { when?: string; date?: string; time?: string; rate?: string } | string;
+  photos?: unknown[];
+  images?: unknown[];
+  transferId?: string;
+  cancelReason?: string;
+  cancelledAt?: unknown;
+  completedAt?: unknown;
+  workerCompletedAt?: unknown;
+  assignedAt?: unknown;
+  refundedAt?: unknown;
+  payoutHoldReason?: string;
 }
 
 export interface AdminChatSummary {
@@ -123,6 +175,7 @@ export interface UserInvestigation {
 }
 
 export interface AdminReport {
+  note?: string;
   id: string;
   reason?: string;
   details?: string;
@@ -281,7 +334,7 @@ export function parseVelioCard(text: string): { isCard: boolean; label: string; 
 
 export const DEMO_OVERVIEW: AdminOverview = {
   alerts: [
-    { id: "a1", severity: "critical", title: "Betalning misslyckades", body: "Hemstäd · Ada Kund · 550 kr", type: "payment_failed", jobId: "job_101", userId: "u_ada", createdAt: "2026-12-31T08:40:00Z" },
+    { id: "a1", severity: "critical", title: "Betalning misslyckades", body: "Kortet nekades", type: "payment_failed", jobId: "job_105", userId: "u_ada", createdAt: "2026-12-31T08:40:00Z" },
     { id: "a2", severity: "critical", title: "Utbetalning stoppad", body: "Lind Städ AB · 1 200 kr", type: "payout_failed", jobId: "job_102", userId: "u_lind", createdAt: "2026-12-31T07:15:00Z" },
     { id: "a3", severity: "warning", title: "Rapport öppen", body: "Utföraren dök inte upp", type: "report_open", jobId: "job_103", userId: "u_oskar", createdAt: "2026-12-30T19:20:00Z" },
     { id: "a4", severity: "info", title: "Support väntar", body: "Ada Kund · Kvittofråga", type: "support_waiting", userId: "u_ada", createdAt: "2026-12-30T16:05:00Z" },
@@ -372,6 +425,7 @@ export const DEMO_USERS: AdminUser[] = [
 ];
 
 export const DEMO_JOBS: AdminJob[] = [
+  { id: "job_105", title: "Flyttstäd", category: "Städning", status: "assigned", paymentStatus: "failed", priceType: "fixed", price: 500, ownerId: "u_ada", workerId: "u_lind", createdAt: "2026-12-31T08:00:00Z" },
   { id: "job_101", title: "Hemstäd 3h", category: "Städning", status: "completed", paymentStatus: "succeeded", payoutStatus: "paid", amountOre: 99000, workOre: 90000, feeOre: 9000, refundedOre: 0, paymentIntentId: "pi_demo_101", ownerId: "u_ada", workerId: "u_lind", createdAt: "2026-12-30T10:00:00Z", paidAt: "2026-12-30T13:10:00Z" },
   { id: "job_102", title: "Handla & lämna apotek", category: "Handla och hjälp", status: "completed", paymentStatus: "succeeded", payoutStatus: "failed", amountOre: 38500, workOre: 35000, feeOre: 3500, refundedOre: 0, paymentIntentId: "pi_demo_102", ownerId: "u_ada", workerId: "u_lind", createdAt: "2026-12-31T06:30:00Z", paidAt: "2026-12-31T07:10:00Z" },
   { id: "job_103", title: "Snöskottning uppfart", category: "Trädgård", status: "assigned", paymentStatus: "succeeded", payoutStatus: "on_hold", amountOre: 66000, workOre: 60000, feeOre: 6000, refundedOre: 0, paymentIntentId: "pi_demo_103", ownerId: "u_ada", workerId: "u_oskar", createdAt: "2026-12-30T15:00:00Z", paidAt: "2026-12-30T15:10:00Z" },
