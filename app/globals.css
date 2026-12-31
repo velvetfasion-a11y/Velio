@@ -3,7 +3,7 @@
 /*
   VELIO design tokens.
   Brand (Uber/Foodora reference): pure white canvas, jet-black primary actions,
-  light-gray hairlines, blue accent for prices/badges/verified, yellow for confirmed.
+  light-gray hairlines, blue accent for prices/badges/verified, mint for confirmed.
 */
 @theme {
   --color-ink: #0b0b0c;
@@ -12,9 +12,11 @@
   --color-muted: #5b6168;
   --color-line: #eceef1;
   --color-soft: #f3f4f6;
-  --color-ok: #7a5200;
-  --color-ok-soft: #fff4b8;
-  --color-ok-line: #f0df91;
+  --color-ok: #15803d;
+  --color-ok-soft: #e8f8ee;
+  --color-ok-line: #bbf7d0;
+  --color-ok-inverse: #d7f5df;
+  --color-ok-pop: #4ade80;
   --color-bank: #183e4f;
   --color-stage: #f3f4f6;
   --color-cream: #ffffff;
@@ -195,7 +197,7 @@
 
 /*
   VELIO Business theme (Julia's reference style): pure white canvas, jet-black
-  primary actions, light-gray hairlines, blue accent, yellow for confirmed/online.
+  primary actions, light-gray hairlines, blue accent, mint for confirmed/online.
   Scoped so the customer surface is unchanged; every Tailwind token utility
   inside .velio-biz resolves to these values.
 */
@@ -534,10 +536,10 @@ html[data-velio-native] {
   .velio-bar-grow { animation: none; }
 }
 
-/* Saldo increase: subtle pop + yellow highlight fading back to white. */
+/* Saldo increase: subtle pop + success highlight fading back to white. */
 @keyframes velio-saldo-pop {
   0% { transform: scale(1); color: #ffffff; }
-  32% { transform: scale(1.06); color: var(--color-ok-soft); }
+  32% { transform: scale(1.06); color: var(--color-ok-pop); }
   100% { transform: scale(1); color: #ffffff; }
 }
 .velio-saldo-pop {
@@ -737,6 +739,67 @@ html[data-velio-native] {
     padding-inline: 0.3rem;
     font-size: 11px;
   }
+}
+
+/* Active Guldram: scoped to the profile or card of the person who owns it. */
+.velio-guldram {
+  --color-ok: #805a0c;
+  --color-ok-soft: #fbf1d6;
+  --color-ok-line: #dcc17f;
+  --color-ok-inverse: #fbf1d6;
+}
+.velio-guldram .velio-guldram-text {
+  color: #8a641b;
+}
+.velio-guldram .velio-guldram-verified {
+  background-color: var(--color-ok-soft);
+  color: var(--color-ok);
+}
+.velio-guldram .velio-guldram-check {
+  fill: var(--color-ok);
+  color: #ffffff;
+}
+.velio-guldram-frame {
+  display: block;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  padding: 3px;
+  background: linear-gradient(135deg, #9a6b13 0%, #f0d98f 25%, #c9a347 48%, #f6e6af 72%, #a7761b 100%);
+  box-shadow: 0 2px 7px rgba(117, 88, 32, 0.18);
+}
+.velio-guldram-frame > * {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  border: 2px solid #ffffff;
+  border-radius: inherit;
+  box-sizing: border-box;
+  object-fit: cover;
+}
+.velio-guldram-frame.velio-guldram-large {
+  padding: 4px;
+}
+.velio-guldram .velio-guldram-own-photo {
+  border: 4px solid transparent;
+  padding: 2px;
+  background:
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    linear-gradient(135deg, #9a6b13 0%, #f0d98f 25%, #c9a347 48%, #f6e6af 72%, #a7761b 100%) border-box;
+  --tw-ring-shadow: 0 0 #0000;
+  box-shadow: 0 2px 8px rgba(117, 88, 32, 0.18);
+}
+.velio-guldram-hero {
+  display: grid;
+  height: 12rem;
+  place-items: center;
+  background: linear-gradient(135deg, #fffefb 0%, #fffaf0 55%, #faf0d8 100%);
+}
+.velio-guldram-reset {
+  --color-ok: #15803d;
+  --color-ok-soft: #e8f8ee;
+  --color-ok-line: #bbf7d0;
+  --color-ok-inverse: #d7f5df;
 }
 
 /* Non-blocking confirmation between helper onboarding steps. */

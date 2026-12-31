@@ -481,7 +481,7 @@ export function ProviderSheet({ preview }: { preview?: Provider } = {}) {
   const favorites = useVelio((state) => state.favorites);
   const toggleFavorite = useVelio((state) => state.toggleFavorite);
   const [showAllServices, setShowAllServices] = useState(false);
-  const provider = preview ?? providerById(providerId);
+  const provider = preview ?? directory.find((item) => item.id === providerId) ?? providerById(providerId);
   const saved = provider ? favorites.includes(provider.id) : false;
   if (!provider) return null;
   const own = ownBusiness({ accountId, directory, loggedIn });
@@ -491,9 +491,9 @@ export function ProviderSheet({ preview }: { preview?: Provider } = {}) {
   const tags = provider.tags ?? [];
 
   return (
-    <div className={preview ? cn("relative flex flex-col overflow-hidden rounded-[1.4rem] border border-line bg-cream", isGoldActive(provider) && "ring-2 ring-[#C7A450]") : "sheet-in absolute inset-0 z-30 flex flex-col bg-cream"}>
+    <div className={cn(preview ? cn("relative flex flex-col overflow-hidden rounded-[1.4rem] border border-line bg-cream", isGoldActive(provider) && "ring-2 ring-[#C7A450]") : "sheet-in absolute inset-0 z-30 flex flex-col bg-cream", isGoldActive(provider) && "velio-guldram")}>
       {!preview ? (
-        <div className="shrink-0 bg-cream">
+        <div className={cn("shrink-0 bg-cream", isGoldActive(provider) && "velio-guldram-reset")}>
           <AppHeader onBack={closeSheet} />
         </div>
       ) : null}
@@ -518,11 +518,17 @@ export function ProviderSheet({ preview }: { preview?: Provider } = {}) {
             <h2 className="ios-title flex items-center gap-2 text-[1.85rem]">
               <span className="min-w-0 break-words">{provider.name}</span>
               {provider.demo ? null : (
-                <BadgeCheck className="size-6 shrink-0 fill-gold text-paper" aria-label="Verifierad profil" />
+                <BadgeCheck className="velio-guldram-check size-6 shrink-0 fill-gold text-paper" aria-label="Verifierad profil" />
               )}
             </h2>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               {isGoldActive(provider) ? <GoldBadge /> : null}
+              {isGoldActive(provider) && !provider.demo ? (
+                <span className="velio-guldram-verified inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[0.8125rem] font-semibold">
+                  <BadgeCheck className="velio-guldram-check size-3.5" aria-hidden="true" />
+                  Verifierad
+                </span>
+              ) : null}
               {isHiringCompany(provider) ? <HiringCompanyBadge label="Företag" /> : <SellerBadge sellerKind={provider.sellerKind} />}
             </div>
             {(provider.title && provider.title !== "Privatperson") || provider.experience ? (
@@ -2835,7 +2841,7 @@ export function RateSheet() {
             <div>
               <div className="flex items-center gap-1 text-lg font-semibold">
                 {provider?.name}
-                <BadgeCheck className="size-4 fill-gold text-[#f7f3ee]" />
+                <span className={cn("contents", isGoldActive(provider) && "velio-guldram")}><BadgeCheck className="velio-guldram-check size-4 fill-gold text-[#f7f3ee]" /></span>
               </div>
               <p className="text-[1rem] text-muted">{service?.name}</p>
             </div>
@@ -3590,6 +3596,21 @@ export function BankIdGateSheet() {
 function ProviderHero({ provider, preview = false }: { provider: NonNullable<ReturnType<typeof providerById>>; preview?: boolean }) {
   const canShow = useCanShowHelperPhoto(provider);
   const showPhoto = preview ? isCompanyHelper(provider) : canShow;
+  if (isGoldActive(provider)) {
+    return (
+      <div className="velio-guldram-hero">
+        <span className="velio-guldram-frame velio-guldram-large size-32 rounded-full">
+          {showPhoto && provider.photo ? (
+            <img src={provider.photo} alt="" className="object-cover object-[center_20%]" />
+          ) : showPhoto && provider.companyForm ? (
+            <span className="place-items-center bg-sand text-5xl font-semibold text-brown">{provider.initials}</span>
+          ) : (
+            <SilhouetteAvatar className="size-full rounded-full" iconClassName="h-[58%] w-[58%]" />
+          )}
+        </span>
+      </div>
+    );
+  }
   if (showPhoto && provider.photo) {
     return <img src={provider.photo} alt="" className="h-56 w-full object-cover object-[center_20%]" />;
   }

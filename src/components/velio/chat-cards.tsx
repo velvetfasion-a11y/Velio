@@ -128,7 +128,7 @@ export function TimeConfirmationCard({
 }
 
 
-/** Yellow paid confirmation. Visual only: amounts are the same totals the card already showed. */
+/** Mint-green paid confirmation. Visual only: amounts are the same totals the card already showed. */
 export function PaidConfirmationCard({
   amountLabel,
   mine,

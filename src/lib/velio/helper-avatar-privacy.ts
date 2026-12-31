@@ -8,6 +8,7 @@
 
 export type AvatarProvider = {
   id: string;
+  goldUntil?: number;
   sellerKind?: "company" | "private";
   companyForm?: string;
   title?: string;

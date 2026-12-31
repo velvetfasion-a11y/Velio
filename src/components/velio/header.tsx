@@ -41,7 +41,7 @@ export function PlaceLink({ tone = "cream", compact = false }: { tone?: "cream" 
           ? "velio-tap inline-flex h-10 max-w-[calc(100%-0.375rem)] items-center gap-1 rounded-full px-1.5 text-left text-[0.6875rem] leading-none font-medium"
           : "inline-flex min-h-11 max-w-[18rem] items-center truncate rounded-full border border-[#B8AEA4] px-3.5 text-left text-[1rem] leading-none font-medium",
         compact ? (glass ? "glass-dark text-paper" : "bg-white text-ink shadow-[0_1px_2px_rgba(17,17,17,0.06)]") : glass ? "glass-dark text-paper" : "bg-white text-ink",
-        !compact && locationOn && (glass ? "text-ok-soft" : "text-ok"),
+        !compact && locationOn && (glass ? "text-ok-inverse" : "text-ok"),
       )}
     >
       {compact ? <MapPin className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" /> : null}

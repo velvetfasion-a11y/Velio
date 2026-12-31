@@ -443,7 +443,7 @@ export function Home() {
                   onClick={() => useVelio.getState().openProvider(provider.id)}
                   className={cn(
                     "velio-tap flex w-56 shrink-0 items-center gap-3 rounded-[1.3rem] border bg-white p-3 text-left shadow-[0_1px_2px_rgba(17,17,17,0.04)]",
-                    gold ? GOLD_CARD_CLASS : company ? HIRING_COMPANY_CARD_CLASS : "border-[#ECEEF1]",
+                    gold ? cn(GOLD_CARD_CLASS, "velio-guldram") : company ? HIRING_COMPANY_CARD_CLASS : "border-[#ECEEF1]",
                   )}
                 >
                   <HelperAvatar
@@ -593,7 +593,7 @@ function ProviderCard({
       style={{ ["--stagger" as string]: Math.min(index + 1, 8) }}
       className={cn(
         "velio-card-in velio-lift relative overflow-hidden rounded-[1.4rem] border bg-white shadow-[0_1px_2px_rgba(17,17,17,0.04)]",
-        gold ? GOLD_CARD_CLASS : company ? HIRING_COMPANY_CARD_CLASS : "border-[#ECEEF1]",
+        gold ? cn(GOLD_CARD_CLASS, "velio-guldram") : company ? HIRING_COMPANY_CARD_CLASS : "border-[#ECEEF1]",
       )}
     >
       <button type="button" onClick={onOpen} className="velio-tap group flex w-full items-center gap-3.5 p-3.5 pr-12 text-left">
@@ -701,11 +701,17 @@ function ProviderHits({ query, onOpen }: { query: string; onOpen: (id: string) =
           key={provider.id}
           type="button"
           onClick={() => onOpen(provider.id)}
-          className="flex w-full items-center justify-between rounded-2xl bg-paper px-4 py-3 text-left"
+          className={cn("flex w-full items-center justify-between rounded-2xl bg-paper px-4 py-3 text-left", isGoldActive(provider) && "velio-guldram")}
         >
-          <span>
+          {isGoldActive(provider) ? (
+            <span className="mr-3 shrink-0">
+              <HelperAvatar provider={provider} photo={provider.photo} className="size-11 rounded-full" imgClassName="size-11 rounded-full object-cover" />
+            </span>
+          ) : null}
+          <span className={cn(isGoldActive(provider) && "min-w-0 flex-1")}>
             <span className="block font-semibold">{providerTradeNames(provider).join(" · ") || serviceById(provider.serviceId)?.name}</span>
             <span className="text-[1rem] text-muted">{provider.name}</span>
+            {isGoldActive(provider) ? <span className="mt-1 block"><GoldBadge compact /></span> : null}
           </span>
           <RatingOrNew className="text-[1rem]" rating={provider.rating} reviews={provider.reviews} showCount={false} />
         </button>
@@ -816,7 +822,7 @@ export function InboxScreen() {
             const unread = readyToCount ? unreadCount(providerId, messages) : 0;
             const service = provider ? serviceById(provider.serviceId) : null;
             return (
-              <li key={providerId}>
+              <li key={providerId} className={cn(isGoldActive(provider) && "velio-guldram")}>
                 <button
                   type="button"
                   onClick={() => {
@@ -850,7 +856,7 @@ export function InboxScreen() {
                       <span className="flex min-w-0 items-center gap-1">
                         <span className={cn("truncate text-[1rem] text-[#0B0B0C]", unread ? "font-bold" : "font-semibold")}>{name}</span>
                         {provider && !provider.demo ? (
-                          <BadgeCheck aria-label="Verifierad" className="size-4 shrink-0 fill-[#0052FF] text-white" />
+                          <BadgeCheck aria-label="Verifierad" className="velio-guldram-check size-4 shrink-0 fill-[#0052FF] text-white" />
                         ) : null}
                       </span>
                       <span className={cn("shrink-0 text-[0.8125rem]", unread ? "font-semibold text-[#0052FF]" : "text-[#5B6168]")}>{last?.time ?? ""}</span>

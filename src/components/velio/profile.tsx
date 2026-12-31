@@ -574,7 +574,7 @@ export function ProfileScreens() {
         {people.length ? (
           <div className="space-y-3">
             {people.map((person) => (
-              <article key={person.id} className="flex items-center gap-3 rounded-[1.3rem] border border-line bg-paper/80 backdrop-blur-xl p-3">
+              <article key={person.id} className={cn("flex items-center gap-3 rounded-[1.3rem] border border-line bg-paper/80 backdrop-blur-xl p-3", isGoldActive(person) && "velio-guldram")}>
                 <button type="button" onClick={() => openProvider(person.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                   <HelperAvatar
                     provider={person}
@@ -585,7 +585,10 @@ export function ProfileScreens() {
                   />
                   <span className="min-w-0">
                     <span className="block truncate font-semibold">{providerTradeNames(person).join(" · ") || serviceById(person.serviceId)?.name}</span>
-                    <span className="mt-0.5 block truncate text-[1rem] text-muted">{person.name}</span>
+                    <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[1rem] text-muted">
+                      <span className="truncate">{person.name}</span>
+                      {isGoldActive(person) ? <GoldBadge compact /> : null}
+                    </span>
                     <span className="mt-0.5 block text-[1rem]">{formatListingFromPrice(person.price, person.offers)}</span>
                   </span>
                 </button>
@@ -820,7 +823,7 @@ export function ProfileScreens() {
       { icon: TrendingUp, title: "Privatperson eller företag", text: "Börja enkelt som privatperson — eller lägg till företag när du vill.", emoji: "📈", bg: "var(--color-ok-soft)" },
     ];
     return (
-      <div className="px-4 pt-4 pb-6">
+      <div className={cn("px-4 pt-4 pb-6", loggedIn && isGoldActive(own) && "velio-guldram")}>
         <ScreenHeader title="Hjälparprofil" />
         <section className="velio-card-in relative overflow-hidden rounded-[1.5rem] bg-[#111111] px-5 pt-6 pb-5 text-white">
           <span aria-hidden className="absolute top-4 right-4 flex gap-1.5">
@@ -1366,7 +1369,7 @@ export function ProfileScreens() {
   ];
 
   return (
-    <div className="bg-cream px-4 pt-5 pb-8 sm:px-6">
+    <div className={cn("bg-cream px-4 pt-5 pb-8 sm:px-6", loggedIn && isGoldActive(own) && "velio-guldram")}>
       {own || listing || accountMode === "business" ? (
         <div className="sticky top-0 z-20 -mx-4 -mt-5 mb-2 bg-cream px-4 pt-5 pb-2 sm:-mx-6 sm:px-6">
           <div className="relative grid grid-cols-2 rounded-full bg-[#F3F4F6] p-1" role="group" aria-label="Byt mellan kund och hjälpare">
@@ -1424,7 +1427,7 @@ export function ProfileScreens() {
           <div>
             <h2 className="font-sans text-[1.5rem] leading-tight font-bold tracking-[-0.02em]">{publicDisplayName(profile.name) || "Din profil"}</h2>
             {idVerified ? (
-              <p className="mt-2 flex items-center gap-1 text-[1rem] font-semibold text-[#0052FF]">
+              <p className={cn("mt-2 flex items-center gap-1 text-[1rem] font-semibold text-[#0052FF]", isGoldActive(own) && "w-fit rounded-full px-2 py-0.5 velio-guldram-verified")}>
                 <ShieldCheck className="size-4" />
                 {verifyLabel}
               </p>
@@ -1565,18 +1568,26 @@ function ModeSwitch({
   const badge = idVerified ? liveIdentityLabel(idMethod) : "Konto aktivt";
   return (
     <div>
-      <h2 className="font-serif text-[2.35rem] leading-none font-medium">Min profil</h2>
+      <h2 className="velio-guldram-text font-serif text-[2.35rem] leading-none font-medium">Min profil</h2>
       <div className="mt-5 flex items-center gap-4">
         <ProfilePhoto large />
         <div className="min-w-0">
-          <h3 className="font-serif text-[1.85rem] leading-tight">{name}</h3>
-          <p className="mt-1 text-[1rem]">Medlem sedan nov 2026</p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="font-serif text-[1.85rem] leading-tight">{name}</h3>
+            {activeGold ? <GoldBadge /> : null}
+          </div>
+          <p className={cn("mt-1 text-[1rem]", activeGold && "velio-guldram-text")}>Medlem sedan nov 2026</p>
           <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-ok-soft px-3 py-1 text-[1rem] text-ok">
             <span className="grid size-4 place-items-center rounded-full bg-ok text-[0.8125rem] text-white">✓</span>
             {badge}
           </span>
         </div>
       </div>
+      {activeGold ? (
+        <p className="velio-guldram-text mt-3 text-[0.8125rem] font-medium">
+          Guldram aktiv till {new Date(own!.goldUntil!).toLocaleDateString("sv-SE", { day: "numeric", month: "short", year: "numeric" })}
+        </p>
+      ) : (
       <div className="velio-gold-upsell">
         <div className="velio-gold-upsell-left" aria-hidden="true">
           <div className="velio-gold-preview-back" />
@@ -1614,6 +1625,7 @@ function ModeSwitch({
           ) : null}
         </div>
       </div>
+      )}
       {goldOpen ? createPortal(<GoldUpgradeSheet open={goldOpen} onClose={() => setGoldOpen(false)} />, document.body) : null}
     </div>
   );
