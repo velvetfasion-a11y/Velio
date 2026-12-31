@@ -1568,7 +1568,7 @@ function ModeSwitch({
   const badge = idVerified ? liveIdentityLabel(idMethod) : "Konto aktivt";
   return (
     <div>
-      <h2 className="velio-guldram-text font-serif text-[2.35rem] leading-none font-medium">Min profil</h2>
+      <h2 className="font-serif text-[2.35rem] leading-none font-medium">Min profil</h2>
       <div className="mt-5 flex items-center gap-4">
         <ProfilePhoto large />
         <div className="min-w-0">
@@ -1576,7 +1576,7 @@ function ModeSwitch({
             <h3 className="font-serif text-[1.85rem] leading-tight">{name}</h3>
             {activeGold ? <GoldBadge /> : null}
           </div>
-          <p className={cn("mt-1 text-[1rem]", activeGold && "velio-guldram-text")}>Medlem sedan nov 2026</p>
+          <p className="mt-1 text-[1rem]">Medlem sedan nov 2026</p>
           <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-ok-soft px-3 py-1 text-[1rem] text-ok">
             <span className="grid size-4 place-items-center rounded-full bg-ok text-[0.8125rem] text-white">✓</span>
             {badge}

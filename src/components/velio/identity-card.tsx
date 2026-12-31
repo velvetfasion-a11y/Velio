@@ -81,7 +81,7 @@ export function WorkerIdentityBlock({ uid, fallback }: { uid: string; fallback?:
         </div>
         {identity.companyName ? <p className="mt-2">{identity.companyName}</p> : null}
         {formatOrgNumber(identity.orgNumber) ? <p className="text-muted">Org.nr {formatOrgNumber(identity.orgNumber)}</p> : null}
-        <p className="velio-guldram-text mt-1 text-muted">{memberSinceLabel(identity.memberSince)}{identity.completedJobs > 0 ? " · " + completedJobsLabel(identity.completedJobs) : ""}</p>
+        <p className="mt-1 text-muted">{memberSinceLabel(identity.memberSince)}{identity.completedJobs > 0 ? " · " + completedJobsLabel(identity.completedJobs) : ""}</p>
       </div>
     );
   }
@@ -91,7 +91,7 @@ export function WorkerIdentityBlock({ uid, fallback }: { uid: string; fallback?:
         <p className="font-semibold">Privatperson</p>
         <VerifiedBadge verified={identity.verified} />
       </div>
-      <p className="velio-guldram-text mt-1 text-muted">{memberSinceLabel(identity.memberSince)}{identity.completedJobs > 0 ? " · " + completedJobsLabel(identity.completedJobs) : ""}</p>
+      <p className="mt-1 text-muted">{memberSinceLabel(identity.memberSince)}{identity.completedJobs > 0 ? " · " + completedJobsLabel(identity.completedJobs) : ""}</p>
     </div>
   );
 }
