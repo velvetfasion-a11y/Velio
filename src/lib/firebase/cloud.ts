@@ -480,6 +480,8 @@ function jobFromDoc(id: string, data: DocumentData): PostedJob {
     ownerId: asString(data.ownerId),
     status: asString(data.status) || "open",
     ...(data.paymentStatus ? { paymentStatus: asString(data.paymentStatus) } : {}),
+    ...(millisOf(data.paidAt) ? { paidAt: millisOf(data.paidAt) } : {}),
+    ...(millisOf(data.releaseAt) ? { releaseAt: millisOf(data.releaseAt) } : {}),
     ...(data.assignedWorkerId ? { assignedWorkerId: asString(data.assignedWorkerId) } : {}),
     ...(jobPriceIsLocked(data) ? { priceLocked: true } : {}),
     ...(asString(schedule.directWorkerId) ? { directWorkerId: asString(schedule.directWorkerId) } : {}),

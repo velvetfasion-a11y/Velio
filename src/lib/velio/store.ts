@@ -343,6 +343,10 @@ export type PostedJob = {
   workerId?: string;
   assignedWorkerId?: string;
   paymentStatus?: string;
+  /** ms since epoch when the customer's payment came in (server-written). */
+  paidAt?: number;
+  /** ms since epoch when the 30-minute hold ends and the helper's money can be withdrawn. */
+  releaseAt?: number;
   /** ms since epoch when the worker marked the job done. */
   workerCompletedAt?: number;
   /** ms since epoch when the job was completed. */

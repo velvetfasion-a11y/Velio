@@ -11,6 +11,8 @@ import { submitRating } from "../../lib/ratings.js";
 import { handleClientError } from "../../lib/client-error.js";
 import { userFromRequest as optionalUser } from "../../lib/firebase.js";
 import { accountAdultStatus } from "../../lib/adult-only.js";
+import { requireAdmin } from "../../lib/firebase.js";
+import { contextPatch, adminStartSupportChat, adminSupportThreadForUser, adminReplySupport } from "../../lib/support-chat.js";
 
 function parts(req) {
   const value = req.query.p || req.query.path;
@@ -20,12 +22,22 @@ function parts(req) {
 
 export default async function handler(req, res) {
   if (applyCors(req, res)) return;
-  if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
+  if (req.method !== "POST" && req.method !== "GET") return res.status(405).json({ error: "Method not allowed" });
   // Client error reports (VE-20), reached as /api/client-error via the rewrite in vercel.json. Sign-in optional.
   const urlPath = String(req.url || "").split("?")[0];
   if (parts(req)[0] === "client-error" || /(^|\/)client-error\/?$/.test(urlPath)) return handleClientError(req, res, { adminDb, userFromRequest: optionalUser });
   try {
     const [root, id, action] = parts(req);
+    // Admin starts or continues a support chat with a user (Chatta button in the admin).
+    if (root === "admin") {
+      const admin = await requireAdmin(req);
+      const db = adminDb();
+      if (req.method === "POST" && id === "start") return res.status(200).json(await adminStartSupportChat(db, admin.uid, req.body || {}));
+      if (req.method === "GET" && id === "user" && action) return res.status(200).json(await adminSupportThreadForUser(db, action));
+      if (req.method === "POST" && id === "threads" && action) return res.status(200).json(await adminReplySupport(db, admin.uid, action, req.body || {}));
+      return res.status(404).json({ error: "Okänd väg" });
+    }
+    if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
     const user = await userFromRequest(req);
     const db = adminDb();
     if (req.method === "POST" && root === "jobs" && id && action === "cancel") {
@@ -68,13 +80,14 @@ export default async function handler(req, res) {
           status: "open",
           topic,
           jobId,
+          ...contextPatch(req.body || {}),
           lastMessagePreview: text.slice(0, 140),
           lastMessageAt: FieldValue.serverTimestamp(),
           createdAt: FieldValue.serverTimestamp(),
           updatedAt: FieldValue.serverTimestamp(),
         });
       } else {
-        await ref.set({ status: "open", lastMessagePreview: text.slice(0, 140), lastMessageAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        await ref.set({ status: "open", ...contextPatch(req.body || {}), lastMessagePreview: text.slice(0, 140), lastMessageAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
       }
       await ref.collection("messages").add({
         senderId: user.uid,
@@ -104,7 +117,7 @@ export default async function handler(req, res) {
         text,
         createdAt: FieldValue.serverTimestamp(),
       });
-      await thread.ref.set({ status: "open", lastMessagePreview: text.slice(0, 140), lastMessageAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      await thread.ref.set({ status: "open", ...contextPatch(req.body || {}), lastMessagePreview: text.slice(0, 140), lastMessageAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
       return res.status(200).json({ ok: true });
     }
     return res.status(404).json({ error: "Okänd väg" });

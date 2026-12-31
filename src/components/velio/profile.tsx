@@ -17,6 +17,7 @@ import {
   CreditCard,
   Crown,
   Heart,
+  Headphones,
   HelpCircle,
   Layers,
   LogOut,
@@ -38,7 +39,7 @@ import { HistoryCard } from "@/components/velio/history";
 import { GivenNameChoice } from "@/components/velio/given-name-choice";
 import { VerifyIdScreen } from "@/components/velio/verify-id";
 import { GetPaidCard } from "@/components/velio/get-paid";
-import { openSupportSheet } from "@/components/velio/support-sheet";
+import { openSupportChat, openSupportSheet, SupportBadge, SupportEntryRow } from "@/components/velio/support-sheet";
 import { firebaseAuth } from "@/lib/firebase/client";
 import { paymentsApiBase } from "@/lib/stripe/config";
 import { ProblemContact } from "@/components/velio/problem-contact";
@@ -1099,7 +1100,13 @@ export function ProfileScreens() {
             <section>
               <h2 className="mb-2 px-1 text-[0.8125rem] font-semibold tracking-wide text-muted">OM VELIO</h2>
               <div className="overflow-hidden rounded-[1.4rem] border border-line bg-white">
-                <button type="button" onClick={() => go("help")} className="flex w-full items-center gap-3 px-4 py-3.5 text-left">
+                <button type="button" onClick={() => openSupportChat({ entry: "settings" })} className="flex w-full items-center gap-3 px-4 py-3.5 text-left">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#111111] text-[1rem]">🎧</span>
+                  <span className="min-w-0 flex-1 text-[1rem] font-semibold">Chatta med VELIO</span>
+                  <SupportBadge />
+                  <ChevronRight className="size-4 text-muted" />
+                </button>
+                <button type="button" onClick={() => go("help")} className="flex w-full items-center gap-3 border-t border-line px-4 py-3.5 text-left">
                   <span className="min-w-0 flex-1">
                     <span className="block text-[1rem]">Hjälp och support</span>
                     <span className="mt-0.5 block text-[0.8125rem] text-muted">Vanliga frågor, till exempel hur du raderar kontot</span>
@@ -1220,6 +1227,7 @@ export function ProfileScreens() {
     return (
       <div className="px-5 pt-2 pb-8">
         <ScreenHeader title="Hjälp och support" />
+        <SupportEntryRow entry="help" className="mb-3" />
         <a href={`mailto:${SUPPORT_EMAIL}?subject=VELIO%20support`} className="mb-5 flex min-h-14 items-center gap-3 rounded-[1.4rem] bg-ink px-4 py-3 text-white">
           <Mail className="size-5 shrink-0" />
           <span className="min-w-0 flex-1">
@@ -1318,6 +1326,7 @@ export function ProfileScreens() {
     { icon: User, label: "Namn, telefon och e-post", note: "Ändra dina uppgifter, notiser och konto.", onClick: () => go("settings") },
     ...(own || listing ? [{ icon: Wallet, label: "Utbetalningar", note: "Pengar du har tjänat som hjälpare.", onClick: () => go("wallet") }] : []),
     { icon: CreditCard, label: "Så betalar du", onClick: () => go("payments") },
+    { icon: Headphones, label: "Chatta med VELIO", onClick: () => openSupportChat({ entry: "profile" }) },
     { icon: HelpCircle, label: "Hjälp och support", note: `Vanliga frågor, eller mejla ${SUPPORT_EMAIL}`, onClick: () => go("help") },
     { icon: LogOut, label: "Logga ut", onClick: logout },
   ];
@@ -1491,6 +1500,7 @@ export function ProfileScreens() {
                 <span className="block text-[1rem]">{item.label}</span>
                 {"note" in item && item.note ? <span className="block text-[1rem] leading-snug text-muted">{item.note}</span> : null}
               </span>
+              {item.label === "Chatta med VELIO" ? <SupportBadge /> : null}
               <ChevronRight className="size-4 text-muted" />
             </button>
           );
