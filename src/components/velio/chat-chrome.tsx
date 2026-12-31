@@ -256,7 +256,7 @@ export function PinnedJobStrip({
         <span
           className={cn(
             "shrink-0 rounded-full px-2 py-0.5 text-[0.8125rem] font-semibold",
-            tone === "done" ? "bg-ok-soft text-ok" : tone === "muted" ? "bg-[#ECEEF1] text-[#4B5563]" : tone === "waiting" ? "bg-soft text-muted" : "bg-[#111111] text-white",
+            tone === "done" ? "bg-ok-soft text-ok" : tone === "muted" ? "bg-[#ECEEF1] text-[#4B5563]" : tone === "waiting" ? "bg-soft text-[#4B5563]" : "bg-[#111111] text-white",
           )}
         >
           {status}

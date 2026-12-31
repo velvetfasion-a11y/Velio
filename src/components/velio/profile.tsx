@@ -204,7 +204,7 @@ function ProfileCompleteness({
             <ChevronRight className="size-4 shrink-0 text-[#111111]" aria-hidden="true" />
           </button>
         )}
-        <span className={verified ? "rounded-full bg-ok-soft px-2 py-0.5 text-[0.8125rem] font-semibold text-ok" : "rounded-full bg-soft px-2 py-0.5 text-[0.8125rem] font-semibold text-muted"}>
+        <span className={verified ? "rounded-full bg-ok-soft px-2 py-0.5 text-[0.8125rem] font-semibold text-ok" : "rounded-full bg-soft px-2 py-0.5 text-[0.8125rem] font-semibold text-[#4B5563]"}>
           {verified ? "Verifierad" : pending ? "Granskas" : "Inte verifierad"}
         </span>
       </div>
