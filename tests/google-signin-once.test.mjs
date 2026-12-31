@@ -28,7 +28,7 @@ test("login sheet and app boot warm the auth helper before the tap", () => {
   const login = read("src/components/velio/login.tsx");
   const app = read("src/components/velio/VelioApp.tsx");
   assert.match(login, /warmAuthPopup\(\)/);
-  assert.match(app, /warmAuthPopup\(\)/);
+  assert.match(app, /void loadLogin\(\)\.catch/);
   const googleClick = login.slice(login.indexOf("const onGoogle"), login.indexOf("const onEmail"));
   assert.match(googleClick, /const pending = signInWithGoogle\(\)/);
   assert.doesNotMatch(googleClick, /await /);

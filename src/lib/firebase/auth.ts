@@ -311,3 +311,6 @@ export function authErrorSv(error: unknown) {
   if (code === "auth/requires-recent-login") return "Logga in igen och prova att radera kontot direkt efteråt.";
   return safeError(error, "Inloggningen misslyckades.");
 }
+
+// Importing this module (login sheet, or the early login preload) starts the helper iframe.
+if (typeof window !== "undefined") warmAuthPopup();

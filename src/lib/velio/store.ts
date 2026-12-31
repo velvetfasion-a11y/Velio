@@ -1071,7 +1071,8 @@ export const useVelio = create<VelioState>()(
       },
       bootstrapAuth: async () => {
         try {
-          const { authErrorSv, authReady, consumeRedirect, redirectMissMessage, takeRedirectMiss, watchAuth } = await import("@/lib/firebase/auth");
+          const { authErrorSv, authReady, consumeRedirect, redirectMissMessage, takeRedirectMiss, watchAuth, warmAuthPopup } = await import("@/lib/firebase/auth");
+          warmAuthPopup();
           const { ensureAccount, startCloudSession, startGuestSession, stopCloudSession } = await import("@/lib/firebase/cloud");
           await authReady();
           try {
