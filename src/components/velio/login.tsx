@@ -1,7 +1,7 @@
 import { friendlyFailure } from "@/lib/velio/error-dialog";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, X } from "lucide-react";
-import { authErrorSv, sendReset, signInWithApple, signInWithEmail, signInWithGoogle, signUpWithEmail, rememberSignupAdultConfirmation } from "@/lib/firebase/auth";
+import { authErrorSv, sendReset, signInWithApple, signInWithEmail, signInWithGoogle, signUpWithEmail, rememberSignupAdultConfirmation, warmAuthPopup } from "@/lib/firebase/auth";
 import { useVelio } from "@/lib/velio/store";
 import { firstNameOf } from "@/lib/velio/identity";
 import { isProductionHost, useBankIdConfigured } from "@/lib/velio/bankid-gate";
@@ -41,6 +41,9 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
   const [inAppTaps, setInAppTaps] = useState(0);
   useEffect(() => {
     setInAppBrowser(isInAppBrowser());
+    // Load the Google/Apple helper iframe now, so the first tap can open the popup
+    // while Safari still treats it as part of that tap.
+    warmAuthPopup();
   }, []);
 
   const back = () => {
