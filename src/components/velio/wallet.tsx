@@ -5,6 +5,7 @@ import { refreshWalletBalance } from "@/lib/velio/wallet-sync";
 import { useVelio } from "@/lib/velio/store";
 import { PayoutAccountCard } from "@/components/velio/payout-account";
 import { ScreenHeader } from "@/components/velio/ui";
+import { openSupportChat, SupportBadge } from "@/components/velio/support-sheet";
 import { cn } from "@/lib/cn";
 import { safeError } from "@/lib/velio/safe-error";
 
@@ -187,6 +188,17 @@ export function WalletScreen() {
           </>
         )}
       </section>
+
+      <button
+        type="button"
+        onClick={() => openSupportChat({ entry: "wallet" })}
+        className="mt-4 flex min-h-14 w-full items-center gap-3 rounded-[1.3rem] border border-line bg-paper px-4 py-3 text-left transition active:scale-[0.99]"
+      >
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#FEF3C7] text-[1.25rem]">💸</span>
+        <span className="min-w-0 flex-1 text-[1rem] font-semibold">Saknar du en betalning?</span>
+        <SupportBadge />
+        <span aria-hidden className="text-muted">›</span>
+      </button>
 
       <h2 className="mt-6 text-[1rem] font-semibold tracking-wide text-muted">HISTORIK</h2>
       <ul className="mt-2 divide-y divide-line overflow-hidden rounded-[1.2rem] border border-line bg-paper">

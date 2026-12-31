@@ -190,6 +190,7 @@ export interface AdminReport {
 export interface AdminSupportThread {
   id: string;
   customerId?: string;
+  jobId?: string;
   customerName?: string;
   topic?: string;
   status?: string;

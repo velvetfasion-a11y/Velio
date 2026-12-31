@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminSupportChatButton } from "@/components/admin/support-chat";
 import { useState } from "react";
 import {
   AlertCircle,
@@ -444,6 +445,11 @@ export function UserDetailView({
               </button>
             </>
           )}
+        </div>
+
+        {/* Chatta med användaren: VELIO starts or continues the support chat */}
+        <div className="mt-2">
+          <AdminSupportChatButton userId={user.uid} userName={user.displayName || user.email} className="w-full" />
         </div>
 
         {/* Police / authority export row */}
@@ -1142,6 +1148,7 @@ export function MoreSection({
                       Konto
                     </button>
                   ) : null}
+                  <AdminSupportChatButton userId={s.customerId} userName={s.customerName || s.topic} threadId={s.id} jobId={s.jobId} variant="light" />
                   {s.status !== "closed" ? (
                     <>
                       <button
