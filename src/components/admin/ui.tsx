@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, Info, Lock, MessageSquare, ShieldAlert, X } from "lucide-react";
+import { Info, Lock, MessageSquare, X } from "lucide-react";
 import { fmtShortDate, parseVelioCard, type AdminChatMessage } from "./types";
 
 /** Smooth animated count-up for numbers (respects prefers-reduced-motion). */
@@ -167,131 +167,7 @@ export function InfoSheet({
   );
 }
 
-export interface ConfirmActionConfig {
-  title: string;
-  tone: "danger" | "warn" | "ok";
-  summary: string;
-  confirmLabel: string;
-  requireReason?: boolean;
-  defaultAmountSek?: number;
-  maxAmountSek?: number;
-  onConfirm: (payload: { reason: string; amountSek?: number }) => Promise<void> | void;
-}
-
-export function ConfirmSheet({
-  config,
-  onClose,
-}: {
-  config: ConfirmActionConfig | null;
-  onClose: () => void;
-}) {
-  const [reason, setReason] = useState("");
-  const [amount, setAmount] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-
-  useEffect(() => {
-    setReason("");
-    setErr("");
-    setAmount(config?.defaultAmountSek ? String(config.defaultAmountSek) : "");
-  }, [config]);
-
-  if (!config) return null;
-
-  const btnStyle =
-    config.tone === "danger"
-      ? "bg-[#DC2626] text-white"
-      : config.tone === "warn"
-        ? "bg-[#D97706] text-white"
-        : "bg-[#15803D] text-white";
-
-  const Icon = config.tone === "danger" ? ShieldAlert : config.tone === "warn" ? AlertTriangle : CheckCircle2;
-
-  const submit = async () => {
-    if (config.requireReason && !reason.trim()) {
-      setErr("Ange en kort anledning");
-      return;
-    }
-    const parsedAmt = config.defaultAmountSek !== undefined ? Number(amount) : undefined;
-    if (config.defaultAmountSek !== undefined && (!parsedAmt || parsedAmt <= 0 || (config.maxAmountSek && parsedAmt > config.maxAmountSek))) {
-      setErr(`Belopp mellan 1 och ${config.maxAmountSek} kr`);
-      return;
-    }
-    setBusy(true);
-    setErr("");
-    try {
-      await config.onConfirm({ reason: reason.trim(), amountSek: parsedAmt });
-      onClose();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "Kunde inte utföra");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="w-full max-w-md rounded-t-3xl bg-white px-5 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <span className={`grid size-9 place-items-center rounded-full ${config.tone === "danger" ? "bg-[#FEE2E2] text-[#DC2626]" : config.tone === "warn" ? "bg-[#FEF3C7] text-[#D97706]" : "bg-[#E8F8EE] text-[#15803D]"}`}>
-              <Icon className="size-4.5" />
-            </span>
-            <h3 className="text-[1.125rem] font-bold text-[#111111]">{config.title}</h3>
-          </div>
-          <button type="button" onClick={onClose} aria-label="Stäng" className="grid size-9 place-items-center rounded-full bg-[#F3F4F6] text-[#111111]">
-            <X className="size-4" />
-          </button>
-        </div>
-
-        <div className="mt-3 rounded-2xl bg-[#F7F8FA] px-3.5 py-3 text-[0.875rem] font-medium text-[#111111]">
-          {config.summary}
-        </div>
-
-        {config.defaultAmountSek !== undefined ? (
-          <div className="mt-3">
-            <label className="text-[0.75rem] font-semibold uppercase tracking-wide text-[#6B7280]">Belopp (kr)</label>
-            <input
-              type="number"
-              inputMode="numeric"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              className="mt-1 h-12 w-full rounded-2xl border border-[#E5E7EB] bg-white px-3.5 text-[1.0625rem] font-bold text-[#111111] outline-none focus:border-[#111111]"
-            />
-          </div>
-        ) : null}
-
-        {config.requireReason ? (
-          <div className="mt-3">
-            <label className="text-[0.75rem] font-semibold uppercase tracking-wide text-[#6B7280]">Anledning</label>
-            <input
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="T.ex. uppdrag utfördes ej"
-              className="mt-1 h-12 w-full rounded-2xl border border-[#E5E7EB] bg-white px-3.5 text-[0.9375rem] text-[#111111] outline-none focus:border-[#111111]"
-            />
-          </div>
-        ) : null}
-
-        {err ? <p className="mt-2 text-[0.8125rem] font-semibold text-[#DC2626]">{err}</p> : null}
-
-        <div className="mt-4 grid grid-cols-2 gap-2.5">
-          <button type="button" onClick={onClose} className="h-12 rounded-2xl border border-[#E5E7EB] bg-white text-[0.9375rem] font-semibold text-[#111111]">
-            Avbryt
-          </button>
-          <button type="button" disabled={busy} onClick={submit} className={`h-12 rounded-2xl text-[0.9375rem] font-bold disabled:opacity-50 ${btnStyle}`}>
-            {busy ? "Sparar..." : config.confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
+export { ConfirmSheet, type ConfirmActionConfig } from "./confirm";
 
 export function ChatViewerModal({
   open,
