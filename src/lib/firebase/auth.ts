@@ -19,6 +19,7 @@ import {
 } from "firebase/auth";
 import { firebaseAuth } from "@/lib/firebase/client";
 import { safeError } from "@/lib/velio/safe-error";
+import { redirectFallbackIsReliable } from "@/lib/firebase/redirect-fallback";
 
 let persistenceReady: Promise<void> | null = null;
 let pendingSignupName = "";
@@ -91,10 +92,31 @@ export async function signInWithEmail(email: string, password: string) {
 }
 
 /**
+ * Start loading Firebase Auth and its sign-in helper iframe before the person taps
+ * Google or Apple. On iPhone Safari the popup is only allowed while the tap is still
+ * "fresh" (well under a second). signInWithPopup waits for that iframe first, so if the
+ * iframe is still downloading when the button is tapped, Safari blocks the popup.
+ */
+export function warmAuthPopup() {
+  if (typeof window === "undefined") return;
+  try {
+    void authReady().catch(() => undefined);
+    firebaseAuth();
+  } catch {
+    /* Auth is unavailable in this browser. The sign-in button will report it. */
+  }
+}
+
+function canFallBackToRedirect() {
+  if (typeof window === "undefined") return false;
+  return redirectFallbackIsReliable(firebaseAuth().config.authDomain || "", window.location.hostname);
+}
+
+/**
  * Start Google sign-in. Call this directly from the click handler, with no
  * await before it: Safari only allows the popup in that same tap.
- * Redirect is the fallback when the popup is blocked. On iPad that fallback
- * often returns to the login page, because the app is not on authDomain.
+ * Redirect is the fallback when the popup is blocked, but only when that
+ * redirect can actually sign the person in (same-site auth helper).
  */
 export function signInWithGoogle() {
   const provider = new GoogleAuthProvider();
@@ -104,7 +126,7 @@ export function signInWithGoogle() {
     (cred) => cred.user,
     async (error: unknown) => {
       const code = errorCode(error);
-      if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
+      if ((code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") && canFallBackToRedirect()) {
         try {
           sessionStorage.setItem(REDIRECT_FLAG, "1");
         } catch {
@@ -182,7 +204,7 @@ export function signInWithApple() {
     (cred) => cred.user,
     async (error: unknown) => {
       const code = errorCode(error);
-      if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
+      if ((code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") && canFallBackToRedirect()) {
         try {
           sessionStorage.setItem(REDIRECT_FLAG, "1");
         } catch {

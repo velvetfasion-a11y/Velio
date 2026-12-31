@@ -223,6 +223,13 @@ export function VelioApp() {
   }, [screen]);
 
   useEffect(() => {
+    // Start Firebase Auth and its helper iframe immediately. Guest boot otherwise waits
+    // about a second, and a Google/Apple tap that happens while the iframe is still
+    // loading gets its popup blocked on iPhone Safari.
+    void import("@/lib/firebase/auth").then((m) => m.warmAuthPopup()).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
     const deepLink = takeDeepLink();
     const connectReturn = takeConnectReturn();
     const paymentReturn = takePaymentReturn();
