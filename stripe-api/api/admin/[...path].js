@@ -322,7 +322,8 @@ export default async function handler(req, res) {
 
     if (req.method === "POST" && root === "jobs" && id && action === "retry-payout") {
       const result = await scheduleOrTransfer(id);
-      await writeAudit(db, admin.uid, "payout.retry", "job", id, { payoutStatus: result.payoutStatus || "" });
+      const reason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 500) : "";
+      await writeAudit(db, admin.uid, "payout.retry", "job", id, { payoutStatus: result.payoutStatus || "", ...(reason ? { reason } : {}) });
       return res.status(200).json(result);
     }
 
