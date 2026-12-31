@@ -315,10 +315,10 @@ export function UserDetailView({
   user: AdminUser;
   investigation: UserInvestigation | null;
   onBack: () => void;
-  onRevealId: (uid: string) => void;
+  onRevealId: (uid: string) => void | Promise<void>;
   onConfirm: (cfg: ConfirmActionConfig) => void;
   onOpenChat: (chatId: string, title: string) => void;
-  onExportCase: (uid: string, format: "json" | "csv") => void;
+  onExportCase: (uid: string, format: "json" | "csv") => void | Promise<void>;
   onSelectUser: (uid: string) => void;
   onBlockUser: (uid: string, mode: "block" | "suspend", reason: string) => Promise<void>;
   onUnsuspendUser: (uid: string) => Promise<void>;
@@ -376,7 +376,12 @@ export function UserDetailView({
             {!user.nationalId ? (
               <button
                 type="button"
-                onClick={() => onRevealId(user.uid)}
+                onClick={() => onConfirm({
+                  title: "Visa personnummer", tone: "warn", icon: "reveal",
+                  facts: [{ kind: "user", value: user.displayName || user.email }],
+                  confirmLabel: "Visa ID",
+                  onConfirm: () => onRevealId(user.uid),
+                })}
                 className="inline-flex h-7 items-center gap-1 rounded-full bg-white px-2.5 text-[0.75rem] font-semibold text-[#111111] shadow-xs"
               >
                 <Eye className="size-3.5" /> Visa
@@ -397,13 +402,13 @@ export function UserDetailView({
             <button
               type="button"
               onClick={() =>
-                onConfirm({
-                  title: "Aktivera konto",
-                  tone: "ok",
-                  summary: `Aktiverar ${user.displayName} igen.`,
-                  confirmLabel: "Aktivera",
-                  onConfirm: () => onUnsuspendUser(user.uid),
-                })
+                onConfirm({ title: "Aktivera konto", tone: "warn", icon: "activate",
+ facts: [
+  { kind: "user", value: user.displayName || user.email },
+  { kind: "info", value: user.status === "blocked" ? "Spärrad → Aktiv" : "Pausad → Aktiv" },
+ ],
+ confirmLabel: "Aktivera", optionalReason: true,
+ onConfirm: () => onUnsuspendUser(user.uid), })
               }
               className="flex h-11 items-center justify-center gap-1.5 rounded-2xl bg-[#15803D] text-[0.875rem] font-bold text-white"
             >
@@ -414,14 +419,13 @@ export function UserDetailView({
               <button
                 type="button"
                 onClick={() =>
-                  onConfirm({
-                    title: "Pausa konto",
-                    tone: "warn",
-                    summary: `Pausar ${user.displayName} och avpublicerar profil.`,
-                    confirmLabel: "Pausa",
-                    requireReason: true,
-                    onConfirm: ({ reason }) => onBlockUser(user.uid, "suspend", reason),
-                  })
+                  onConfirm({ title: "Pausa konto", tone: "danger", icon: "pause",
+ facts: [
+  { kind: "user", value: user.displayName || user.email },
+  { kind: "info", value: "Profilen avpubliceras" },
+ ],
+ confirmLabel: "Pausa konto", requireReason: true,
+ onConfirm: ({ reason }) => onBlockUser(user.uid, "suspend", reason), })
                 }
                 className="flex h-11 items-center justify-center gap-1.5 rounded-2xl bg-[#FEF3C7] text-[0.875rem] font-bold text-[#B45309]"
               >
@@ -430,14 +434,13 @@ export function UserDetailView({
               <button
                 type="button"
                 onClick={() =>
-                  onConfirm({
-                    title: "Spärra konto",
-                    tone: "danger",
-                    summary: `Spärrar ${user.displayName} permanent och stänger av inloggning.`,
-                    confirmLabel: "Spärra",
-                    requireReason: true,
-                    onConfirm: ({ reason }) => onBlockUser(user.uid, "block", reason),
-                  })
+                  onConfirm({ title: "Spärra konto", tone: "danger", icon: "block",
+ facts: [
+  { kind: "user", value: user.displayName || user.email },
+  { kind: "info", value: "Inloggningen stängs av" },
+ ],
+ confirmLabel: "Spärra konto", requireReason: true,
+ onConfirm: ({ reason }) => onBlockUser(user.uid, "block", reason), })
                 }
                 className="flex h-11 items-center justify-center gap-1.5 rounded-2xl bg-[#DC2626] text-[0.875rem] font-bold text-white"
               >
@@ -456,14 +459,32 @@ export function UserDetailView({
         <div className="mt-2 grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={() => onExportCase(user.uid, "json")}
+            onClick={() => onConfirm({
+              title: "Exportera ärende", tone: "warn", icon: "download",
+              facts: [
+                { kind: "user", value: user.displayName || user.email },
+                { kind: "file", value: "JSON" },
+                ...(user.nationalId ? [{ kind: "info" as const, value: "Personnummer är visat" }] : []),
+              ],
+              confirmLabel: "Exportera JSON",
+              onConfirm: () => onExportCase(user.uid, "json"),
+            })}
             className="flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white text-[0.75rem] font-semibold text-[#111111]"
           >
             <Download className="size-3.5" /> Ärende JSON
           </button>
           <button
             type="button"
-            onClick={() => onExportCase(user.uid, "csv")}
+            onClick={() => onConfirm({
+              title: "Exportera ärende", tone: "warn", icon: "download",
+              facts: [
+                { kind: "user", value: user.displayName || user.email },
+                { kind: "file", value: "CSV" },
+                ...(user.nationalId ? [{ kind: "info" as const, value: "Personnummer är visat" }] : []),
+              ],
+              confirmLabel: "Exportera CSV",
+              onConfirm: () => onExportCase(user.uid, "csv"),
+            })}
             className="flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white text-[0.75rem] font-semibold text-[#111111]"
           >
             <Download className="size-3.5" /> Ärende CSV
@@ -1081,7 +1102,16 @@ export function MoreSection({
                     <button type="button" onClick={() => nav.openJob(r.jobId!)} className="inline-flex h-8 items-center gap-1 rounded-full bg-[#EDF2FF] px-3 text-[0.75rem] font-semibold text-[#0052FF]"><Briefcase className="size-3.5" />Uppdrag</button>
                   ) : null}
                   {r.targetId ? (
-                    <button type="button" onClick={() => r.jobId && r.targetId === r.jobId ? nav.openJob(r.jobId) : onOpenUser(r.targetId!)} className="h-8 rounded-full bg-[#111111] px-3 text-[0.75rem] font-semibold text-white">
+                    <button type="button" onClick={() => onConfirm({
+                      title: "Utred rapport", tone: "warn", icon: "search",
+                      facts: [
+ { kind: "user", value: users.find((u) => u.uid === r.targetId)?.displayName || jobs.find((j) => j.id === r.jobId)?.title || "Rapport" },
+ ...(r.jobId ? [{ kind: "job" as const, value: jobs.find((j) => j.id === r.jobId)?.title || r.jobId }] : []),
+ { kind: "info", value: reportLabel(r.reason) || "Rapport" },
+ ],
+                      confirmLabel: "Utred", successMessage: "Utredning öppnad",
+                      onConfirm: () => r.jobId && r.targetId === r.jobId ? nav.openJob(r.jobId) : onOpenUser(r.targetId!),
+                    })} className="h-8 rounded-full bg-[#111111] px-3 text-[0.75rem] font-semibold text-white">
                       Utred
                     </button>
                   ) : null}
@@ -1090,14 +1120,13 @@ export function MoreSection({
                       <button
                         type="button"
                         onClick={() =>
-                          onConfirm({
-                            title: "Markera rapport löst",
-                            tone: "ok",
-                            summary: `Stänger rapport "${r.reason || r.id}".`,
-                            confirmLabel: "Lös",
-                            requireReason: true,
-                            onConfirm: ({ reason }) => onResolveReport(r.id, "resolved", reason),
-                          })
+                          onConfirm({ title: "Lös rapport", tone: "warn", icon: "activate", facts: [
+ { kind: "user", value: users.find((u) => u.uid === r.targetId)?.displayName || jobs.find((j) => j.id === r.jobId)?.title || "Rapport" },
+ ...(r.jobId ? [{ kind: "job" as const, value: jobs.find((j) => j.id === r.jobId)?.title || r.jobId }] : []),
+ { kind: "info", value: reportLabel(r.reason) || "Rapport" },
+ ],
+ confirmLabel: "Lös rapport", requireReason: true,
+ onConfirm: ({ reason }) => onResolveReport(r.id, "resolved", reason), })
                         }
                         className="h-8 rounded-full bg-[#E8F8EE] px-3 text-[0.75rem] font-bold text-[#15803D]"
                       >
@@ -1106,14 +1135,13 @@ export function MoreSection({
                       <button
                         type="button"
                         onClick={() =>
-                          onConfirm({
-                            title: "Avskriv rapport",
-                            tone: "warn",
-                            summary: `Avskriver rapport "${r.reason || r.id}".`,
-                            confirmLabel: "Avskriv",
-                            requireReason: true,
-                            onConfirm: ({ reason }) => onResolveReport(r.id, "dismissed", reason),
-                          })
+                          onConfirm({ title: "Avskriv rapport", tone: "warn", icon: "report", facts: [
+ { kind: "user", value: users.find((u) => u.uid === r.targetId)?.displayName || jobs.find((j) => j.id === r.jobId)?.title || "Rapport" },
+ ...(r.jobId ? [{ kind: "job" as const, value: jobs.find((j) => j.id === r.jobId)?.title || r.jobId }] : []),
+ { kind: "info", value: reportLabel(r.reason) || "Rapport" },
+ ],
+ confirmLabel: "Avskriv rapport", requireReason: true,
+ onConfirm: ({ reason }) => onResolveReport(r.id, "dismissed", reason), })
                         }
                         className="h-8 rounded-full bg-[#F3F4F6] px-3 text-[0.75rem] font-semibold text-[#4B5563]"
                       >
@@ -1160,7 +1188,15 @@ export function MoreSection({
                       </button>
                       <button
                         type="button"
-                        onClick={() => onCloseSupport(s.id)}
+                        onClick={() => onConfirm({
+                          title: "Stäng supportärende", tone: "warn", icon: "close",
+                          facts: [
+                            { kind: "user", value: s.customerName || s.topic || s.id },
+                            ...(s.topic && s.customerName ? [{ kind: "info" as const, value: s.topic }] : []),
+                          ],
+                          confirmLabel: "Stäng ärende",
+                          onConfirm: () => onCloseSupport(s.id),
+                        })}
                         className="h-8 rounded-full border border-[#E5E7EB] px-3 text-[0.75rem] font-semibold text-[#4B5563]"
                       >
                         Stäng
@@ -1178,11 +1214,24 @@ export function MoreSection({
                     />
                     <button
                       type="button"
-                      onClick={async () => {
-                        if (!replyText.trim()) return;
-                        await onReplySupport(s.id, replyText.trim());
-                        setReplyText("");
-                        setReplyFor(null);
+                      aria-label="Skicka svar"
+                      disabled={!replyText.trim()}
+                      onClick={() => {
+                        const message = replyText.trim();
+                        if (!message) return;
+                        onConfirm({
+                          title: "Skicka svar", tone: "warn", icon: "send",
+                          facts: [
+                            { kind: "user", value: s.customerName || s.topic || s.id },
+                            { kind: "message", value: message },
+                          ],
+                          confirmLabel: "Skicka svar",
+                          onConfirm: async () => {
+                            await onReplySupport(s.id, message);
+                            setReplyText("");
+                            setReplyFor(null);
+                          },
+                        });
                       }}
                       className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#111111] text-white"
                     >

@@ -40,11 +40,11 @@ import {
 } from "@/components/admin/types";
 import {
   ChatViewerModal,
-  ConfirmSheet,
   InfoSheet,
   SkeletonCards,
-  type ConfirmActionConfig,
 } from "@/components/admin/ui";
+import { AdminConfirmProvider, useAdminConfirm, useAdminConfirmOpen } from "@/components/admin/confirm";
+import { approveDac7Reveal, assertAdminConfirmed, assertAdminRequest, captureAdminMessage } from "@/components/admin/confirm-guard";
 import {
   Dac7Section,
   HomeSection,
@@ -57,6 +57,16 @@ import {
 const demoAllowed = process.env.NEXT_PUBLIC_STATIC !== "1";
 
 export default function AdminPage() {
+  return (
+    <AdminConfirmProvider>
+      <AdminPageContent />
+    </AdminConfirmProvider>
+  );
+}
+
+function AdminPageContent() {
+  const confirm = useAdminConfirm();
+  const confirmOpen = useAdminConfirmOpen();
   const [gate, setGate] = useState<"check" | "denied" | "demo" | "live">("check");
   const [tab, setTab] = useState<AdminTab>("hem");
   const [moreSub, setMoreSub] = useState<MoreSubTab>("reports");
@@ -89,7 +99,6 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(false);
   const [detailRevision, setDetailRevision] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
-  const [confirmCfg, setConfirmCfg] = useState<ConfirmActionConfig | null>(null);
   const [infoSheet, setInfoSheet] = useState<{ title: string; items: { label: string; value: string }[] } | null>(null);
   const [chatModal, setChatModal] = useState<{ open: boolean; title: string; messages: AdminChatMessage[]; highlightUid?: string }>({
     open: false,
@@ -98,11 +107,13 @@ export default function AdminPage() {
   });
 
   const showToast = useCallback((msg: string) => {
+    if (captureAdminMessage(msg)) return;
     setToast(msg);
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2800);
   }, []);
 
   const apiFetch = useCallback(async (path: string, init?: RequestInit) => {
+    assertAdminRequest(path, init);
     const base = paymentsApiBase();
     const user = firebaseAuth().currentUser;
     if (!base || !user) throw new Error("Inte inloggad");
@@ -401,6 +412,7 @@ export default function AdminPage() {
   );
 
   const handleRevealUserId = async (uid: string) => {
+    assertAdminConfirmed();
     if (gate === "demo") {
       setPickedUser((u) => (u ? { ...u, nationalId: (u.dob || "1992-04-18").replace(/-/g, "") + "-4812" } : u));
       showToast("Loggat i granskningslogg");
@@ -409,12 +421,16 @@ export default function AdminPage() {
     const res = await apiFetch(`users/${encodeURIComponent(uid)}?reveal=1`);
     if (res.ok) {
       const body = (await res.json()) as { user?: AdminUser };
-      if (body.user) setPickedUser(body.user);
+      if (!body.user) throw new Error("Kunde inte visa ID");
+      setPickedUser(body.user);
       showToast("ID visat (loggat)");
+    } else {
+      throw new Error("Kunde inte visa ID");
     }
   };
 
   const handleAckAlert = async (id: string, status: "acked" | "resolved") => {
+    assertAdminConfirmed();
     if (gate === "demo") {
       setOverview((prev) => ({
         ...prev,
@@ -440,6 +456,7 @@ export default function AdminPage() {
   };
 
   const handleBlockUser = async (uid: string, mode: "block" | "suspend", reason: string) => {
+    assertAdminConfirmed();
     const nextStatus = mode === "block" ? "blocked" : "suspended";
     if (gate === "demo") {
       setUsers((prev) => prev.map((u) => (u.uid === uid ? { ...u, status: nextStatus, statusReason: reason } : u)));
@@ -458,6 +475,7 @@ export default function AdminPage() {
   };
 
   const handleUnsuspendUser = async (uid: string) => {
+    assertAdminConfirmed();
     if (gate === "demo") {
       setUsers((prev) => prev.map((u) => (u.uid === uid ? { ...u, status: "active", statusReason: "" } : u)));
       setPickedUser((u) => (u && u.uid === uid ? { ...u, status: "active", statusReason: "" } : u));
@@ -472,6 +490,7 @@ export default function AdminPage() {
   };
 
   const handleRefundJob = async (job: AdminJob, amountSek: number, reason: string) => {
+    assertAdminConfirmed();
     const amountOre = Math.round(amountSek * 100);
     if (gate === "demo") {
       setJobs((prev) => prev.map((j) => (j.id === job.id ? { ...j, refundedOre: (j.refundedOre || 0) + amountOre } : j)));
@@ -488,6 +507,7 @@ export default function AdminPage() {
   };
 
   const handleCancelJob = async (job: AdminJob, reason: string) => {
+    assertAdminConfirmed();
     if (gate === "demo") {
       setJobs((prev) => prev.map((j) => (j.id === job.id ? { ...j, status: "cancelled" } : j)));
       showToast("Uppdrag avbokat");
@@ -502,19 +522,21 @@ export default function AdminPage() {
     loadLiveOverview();
   };
 
-  const handleRetryPayout = async (job: AdminJob) => {
+  const handleRetryPayout = async (job: AdminJob, reason: string) => {
+    assertAdminConfirmed();
     if (gate === "demo") {
       setJobs((prev) => prev.map((j) => (j.id === job.id ? { ...j, payoutStatus: "paid" } : j)));
       showToast("Utbetalning skickad");
       return;
     }
-    const res = await apiFetch(`jobs/${encodeURIComponent(job.id)}/retry-payout`, { method: "POST" });
+    const res = await apiFetch(`jobs/${encodeURIComponent(job.id)}/retry-payout`, { method: "POST", body: JSON.stringify({ reason }) });
     if (!res.ok) throw new Error("Utbetalning misslyckades");
     showToast("Utbetalning körd");
     loadLiveOverview();
   };
 
   const handleOpenChat = async (chatId: string, title: string) => {
+    assertAdminConfirmed();
     if (gate === "demo") {
       setChatModal({ open: true, title, messages: DEMO_CHAT_MESSAGES, highlightUid: selectedUid || undefined });
       return;
@@ -524,8 +546,17 @@ export default function AdminPage() {
       const body = (await res.json()) as { messages?: AdminChatMessage[] };
       setChatModal({ open: true, title, messages: body.messages || [], highlightUid: selectedUid || undefined });
     } else {
-      showToast("Chatt-endpoint väntar på serveruppdatering");
+      throw new Error("Kunde inte hämta chatten");
     }
+  };
+
+  const requestOpenChat = (chatId: string, title: string) => {
+    confirm({
+      title: "Läs chatt", tone: "warn", icon: "chat",
+      facts: [{ kind: "user", value: title }],
+      confirmLabel: "Läs chatt", successMessage: "Chatt öppnad",
+      onConfirm: () => handleOpenChat(chatId, title),
+    });
   };
 
   const triggerDownload = (filename: string, content: string, mime: string) => {
@@ -539,6 +570,7 @@ export default function AdminPage() {
   };
 
   const handleExportCase = async (uid: string, format: "json" | "csv") => {
+    assertAdminConfirmed();
     if (gate === "demo") {
       const payload = { user: pickedUser, investigation };
       triggerDownload(`velio-case-${uid}.${format}`, format === "json" ? JSON.stringify(payload, null, 2) : "Typ;Titel\r\nKonto;" + (pickedUser?.displayName || uid), format === "json" ? "application/json" : "text/csv;charset=utf-8");
@@ -547,8 +579,7 @@ export default function AdminPage() {
     }
     const res = await apiFetch(`users/${encodeURIComponent(uid)}/export?format=${format}`);
     if (!res.ok) {
-      showToast("Export väntar på serveruppdatering");
-      return;
+      throw new Error("Export väntar på serveruppdatering");
     }
     const text = await res.text();
     triggerDownload(`velio-case-${uid}.${format}`, text, format === "json" ? "application/json" : "text/csv;charset=utf-8");
@@ -556,6 +587,7 @@ export default function AdminPage() {
   };
 
   const handleExportDac7Csv = async () => {
+    assertAdminConfirmed();
     if (gate === "demo") {
       const rows = [
         "203_Inkomstar;570_Spec;215_ID;Namn;Totalt_SEK;Saknas",
@@ -567,8 +599,7 @@ export default function AdminPage() {
     }
     const res = await apiFetch(`dac7?year=${dac7Year}&format=csv&reveal=${dac7Reveal ? "1" : "0"}`);
     if (!res.ok) {
-      showToast("DAC7 export väntar på serveruppdatering");
-      return;
+      throw new Error("DAC7 export väntar på serveruppdatering");
     }
     const csv = await res.text();
     triggerDownload(`velio-dac7-ku90-${dac7Year}.csv`, csv, "text/csv;charset=utf-8");
@@ -576,6 +607,7 @@ export default function AdminPage() {
   };
 
   const handleResolveReport = async (id: string, status: "resolved" | "dismissed", note: string) => {
+    assertAdminConfirmed();
     if (gate === "demo") {
       setReports((prev) => prev.map((r) => (r.id === id ? { ...r, status, resolutionNote: note } : r)));
       showToast("Rapport uppdaterad");
@@ -591,6 +623,7 @@ export default function AdminPage() {
   };
 
   const handleReplySupport = async (id: string, text: string) => {
+    assertAdminConfirmed();
     if (gate === "demo") {
       setSupport((prev) => prev.map((s) => (s.id === id ? { ...s, lastMessagePreview: text } : s)));
       showToast("Svar skickat");
@@ -600,10 +633,12 @@ export default function AdminPage() {
       method: "POST",
       body: JSON.stringify({ text }),
     });
-    if (res.ok) showToast("Svar skickat");
+    if (!res.ok) throw new Error("Kunde inte skicka svaret");
+    showToast("Svar skickat");
   };
 
   const handleCloseSupport = async (id: string) => {
+    assertAdminConfirmed();
     if (gate === "demo") {
       setSupport((prev) => prev.map((s) => (s.id === id ? { ...s, status: "closed" } : s)));
       showToast("Tråd stängd");
@@ -613,6 +648,8 @@ export default function AdminPage() {
     if (res.ok) {
       setSupport((prev) => prev.map((s) => (s.id === id ? { ...s, status: "closed" } : s)));
       showToast("Tråd stängd");
+    } else {
+      throw new Error("Kunde inte stänga ärendet");
     }
   };
 
@@ -667,28 +704,33 @@ export default function AdminPage() {
         support={support}
         revision={String(detailRevision)}
         onUser={(uid) => void openUser(uid)}
-        onChat={(chatId, title) => void handleOpenChat(chatId, title)}
+        onChat={requestOpenChat}
         onJobChat={async (job) => {
-          try {
-            const res = await apiFetch("jobs/" + encodeURIComponent(job.id) + "/chat");
-            if (!res.ok) throw new Error();
-            const body = (await res.json()) as { messages?: AdminChatMessage[] };
-            if (!body.messages?.length) {
-              showToast("Ingen chatt");
-              return;
-            }
-            setChatModal({ open: true, title: job.title, messages: body.messages, highlightUid: job.ownerId });
-          } catch {
-            showToast("Kunde inte hämta chatten");
-          }
+          confirm({
+            title: "Läs chatt", tone: "warn", icon: "chat",
+            facts: [{ kind: "job", value: job.title }],
+            confirmLabel: "Läs chatt",
+            onConfirm: async () => {
+              assertAdminConfirmed();
+              const res = await apiFetch("jobs/" + encodeURIComponent(job.id) + "/chat");
+              if (!res.ok) throw new Error("Kunde inte hämta chatten");
+              const body = (await res.json()) as { messages?: AdminChatMessage[] };
+              if (!body.messages?.length) {
+                showToast("Ingen chatt");
+                return;
+              }
+              setChatModal({ open: true, title: job.title, messages: body.messages, highlightUid: job.ownerId });
+              showToast("Chatt öppnad");
+            },
+          });
         }}
-        onConfirm={setConfirmCfg}
+        onConfirm={confirm}
         onRefund={async (job, sek, reason) => { await handleRefundJob(job, sek, reason); setDetailRevision((n) => n + 1); }}
         onCancel={async (job, reason) => { await handleCancelJob(job, reason); setDetailRevision((n) => n + 1); }}
-        onRetry={async (job) => { await handleRetryPayout(job); setDetailRevision((n) => n + 1); }}
+        onRetry={async (job, reason) => { await handleRetryPayout(job, reason); setDetailRevision((n) => n + 1); }}
         onResolveAlert={(id) => handleAckAlert(id, "resolved")}
         onMore={(sub) => { setSelectedUid(null); setTab("more"); setMoreSub(sub); }}
-        escapeBlocked={Boolean(confirmCfg || infoSheet || chatModal.open)}
+        escapeBlocked={Boolean(confirmOpen || infoSheet || chatModal.open)}
       >
       {/* Sticky Top Header + Global Search */}
       <header className="sticky top-0 z-30 border-b border-[#E8EAEE] bg-white/95 backdrop-blur-md">
@@ -796,8 +838,8 @@ export default function AdminPage() {
                   reports={reports}
                   onBack={() => setSelectedUid(null)}
                   onRevealId={handleRevealUserId}
-                  onConfirm={(cfg) => setConfirmCfg(cfg)}
-                  onOpenChat={handleOpenChat}
+                  onConfirm={confirm}
+                  onOpenChat={requestOpenChat}
                   onExportCase={handleExportCase}
                   onSelectUser={openUser}
                   onBlockUser={handleBlockUser}
@@ -825,9 +867,42 @@ export default function AdminPage() {
                 report={dac7}
                 year={dac7Year}
                 revealed={dac7Reveal}
-                onChangeYear={setDac7Year}
-                onToggleReveal={() => setDac7Reveal((v) => !v)}
-                onExportCsv={handleExportDac7Csv}
+                onChangeYear={(year) => {
+                  approveDac7Reveal(false);
+                  setDac7Reveal(false);
+                  setDac7((prev) => ({ ...prev, sellers: prev.sellers.map((s) => ({ ...s, nationalId: "" })) }));
+                  setDac7Year(year);
+                }}
+                onToggleReveal={() => {
+                  if (dac7Reveal) {
+                    approveDac7Reveal(false);
+                    setDac7Reveal(false);
+                    setDac7((prev) => ({ ...prev, sellers: prev.sellers.map((s) => ({ ...s, nationalId: "" })) }));
+                    return;
+                  }
+                  confirm({
+                    title: "Visa personnummer", tone: "warn", icon: "reveal",
+                    facts: [
+                      { kind: "date", value: "DAC7 · " + dac7Year },
+                      { kind: "user", value: dac7.sellers.length + " säljare" },
+                    ],
+                    confirmLabel: "Visa ID", successMessage: "ID visas",
+                    onConfirm: () => {
+                      approveDac7Reveal(true);
+                      setDac7Reveal(true);
+                    },
+                  });
+                }}
+                onExportCsv={() => confirm({
+                  title: "Exportera DAC7", tone: "warn", icon: "download",
+                  facts: [
+                    { kind: "file", value: "CSV · " + dac7Year },
+                    { kind: "user", value: dac7.sellers.length + " säljare" },
+                    { kind: "info", value: dac7Reveal ? "Med personnummer" : "Dolda personnummer" },
+                  ],
+                  confirmLabel: "Exportera CSV",
+                  onConfirm: () => handleExportDac7Csv(),
+                })}
                 onOpenInfo={(title, items) => setInfoSheet({ title, items })}
                 degraded={dac7Degraded}
               />
@@ -846,7 +921,7 @@ export default function AdminPage() {
                 onReplySupport={handleReplySupport}
                 onCloseSupport={handleCloseSupport}
                 onOpenUser={openUser}
-                onConfirm={(cfg) => setConfirmCfg(cfg)}
+                onConfirm={confirm}
               />
             ) : null}
           </>
@@ -897,7 +972,6 @@ export default function AdminPage() {
       ) : null}
 
       {/* Sheets & Modals */}
-      <ConfirmSheet config={confirmCfg} onClose={() => setConfirmCfg(null)} />
       <InfoSheet open={Boolean(infoSheet)} title={infoSheet?.title || ""} items={infoSheet?.items || []} onClose={() => setInfoSheet(null)} />
       <ChatViewerModal
         open={chatModal.open}

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Headphones, MessageCircle, Send, X } from "lucide-react";
 import { firebaseAuth } from "@/lib/firebase/client";
 import { paymentsApiBase } from "@/lib/stripe/config";
+import { useAdminConfirm } from "./confirm";
+import { assertAdminConfirmed, assertAdminRequest } from "./confirm-guard";
 
 /**
  * Admin "Chatta": VELIO starts or continues a two-way support chat with a user.
@@ -21,6 +23,7 @@ function adminDemo() {
 }
 
 async function supportFetch(path: string, init?: RequestInit) {
+  assertAdminRequest(path, init);
   const base = paymentsApiBase();
   const user = firebaseAuth().currentUser;
   if (!base || !user) throw new Error("Inte inloggad");
@@ -89,6 +92,7 @@ function AdminSupportChatSheet({ userId, userName, threadId, jobId, demo, onClos
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(!demo);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const confirm = useAdminConfirm();
 
   const load = useCallback(async () => {
     if (demo) return;
@@ -139,26 +143,51 @@ function AdminSupportChatSheet({ userId, userName, threadId, jobId, demo, onClos
     endRef.current?.scrollIntoView({ block: "end" });
   }, [messages.length]);
 
-  const send = async () => {
+  const send = () => {
     const body = text.trim();
     if (!body || busy) return;
+    const job = thread?.jobId || jobId;
+    confirm({
+      title: thread ? "Skicka svar" : "Starta supportchatt",
+      tone: "warn", icon: "send",
+      facts: [
+        { kind: "user", value: userName || "Användare" },
+        ...(job ? [{ kind: "job" as const, value: job }] : []),
+        { kind: "message", value: body },
+      ],
+      confirmLabel: "Skicka",
+      successMessage: "Skickat",
+      onConfirm: () => sendConfirmed(body),
+    });
+  };
+
+  const sendConfirmed = async (body: string) => {
+    assertAdminConfirmed();
     setBusy(true);
     setError("");
+    let sent = false;
     try {
       if (demo) {
         setMessages((list) => [...list, { id: String(Date.now()), senderRole: "admin", text: body, createdAt: new Date().toISOString() }]);
       } else if (thread) {
         await supportFetch(`threads/${encodeURIComponent(thread.id)}`, { method: "POST", body: JSON.stringify({ text: body }) });
+        sent = true;
         if (threadId) await loadThread(thread.id);
         else await load();
       } else {
         const result = (await supportFetch("start", { method: "POST", body: JSON.stringify({ userId, text: body, ...(jobId ? { jobId } : {}) }) })) as { id: string };
         setThread({ id: result.id });
+        sent = true;
         await loadThread(result.id);
       }
       setText("");
     } catch (reason) {
+      if (sent) {
+        setText("");
+        return;
+      }
       setError(reason instanceof Error ? reason.message : "Kunde inte skicka");
+      throw reason;
     } finally {
       setBusy(false);
     }
@@ -214,7 +243,7 @@ function AdminSupportChatSheet({ userId, userName, threadId, jobId, demo, onClos
           className="flex shrink-0 items-center gap-2 border-t border-[#ECEEF1] bg-white px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
           onSubmit={(event) => {
             event.preventDefault();
-            void send();
+            send();
           }}
         >
           <input

@@ -55,7 +55,7 @@ export interface DetailProps {
   onConfirm: (cfg: ConfirmActionConfig) => void;
   onRefund: (job: AdminJob, sek: number, reason: string) => Promise<void>;
   onCancel: (job: AdminJob, reason: string) => Promise<void>;
-  onRetry: (job: AdminJob) => Promise<void>;
+  onRetry: (job: AdminJob, reason: string) => Promise<void>;
   onResolveAlert: (id: string) => Promise<void>;
   onMore: (sub: "reports" | "support") => void;
   escapeBlocked: boolean;
@@ -512,25 +512,45 @@ export function AdminDetails(props: DetailProps) {
           <div className="grid grid-cols-2 gap-2">
             {canRefund ? (
               <button type="button" onClick={() => props.onConfirm({
-                title: "Återbetala kund", tone: "danger",
-                summary: (d?.customer?.name || "Kunden") + " · " + kr(left) + " kvar · " + j.title,
-                confirmLabel: "Återbetala", requireReason: true, defaultAmountSek: refundSek, maxAmountSek: refundSek,
-                onConfirm: ({ amountSek, reason }) => props.onRefund(j, amountSek || refundSek, reason),
+                title: "Återbetala kund", tone: "danger", icon: "refund",
+                facts: [
+                  { kind: "user", value: d?.customer?.name || "Kund" },
+                  { kind: "job", value: j.title },
+                  { kind: "money", value: kr(left) + " kvar" },
+                ],
+                confirmLabel: "Återbetala", dynamicAmountLabel: "Återbetala",
+                requireReason: true, defaultAmountSek: refundSek, maxAmountSek: refundSek,
+                onConfirm: ({ amountSek, reason }) => {
+                  if (!amountSek || amountSek <= 0) throw new Error("Ange ett belopp");
+                  return props.onRefund(j, amountSek, reason);
+                },
               })} className="flex h-12 items-center justify-center gap-1.5 rounded-2xl bg-[#FEE2E2] text-[0.875rem] font-bold text-[#DC2626]"><RotateCcw className="size-4" />Återbetala</button>
             ) : null}
             {canCancel ? (
               <button type="button" onClick={() => props.onConfirm({
-                title: "Avboka uppdrag", tone: "warn",
-                summary: "Avboka " + j.title + (j.paymentStatus === "succeeded" && j.paymentIntentId && left > 0 ? " och återbetala " + kr(left) + "." : ". Ingen återbetalning görs."),
-                confirmLabel: "Avboka", requireReason: true,
+                title: "Avboka uppdrag",
+                tone: (j.paymentStatus === "succeeded" && j.paymentIntentId && left > 0) ? "danger" : "warn", icon: "cancel",
+                facts: [
+                  { kind: "user", value: d?.customer?.name || "Kund" },
+                  { kind: "job", value: j.title },
+                  { kind: "money", value: (j.paymentStatus === "succeeded" && j.paymentIntentId && left > 0) ? "Återbetala " + kr(left) : "0 kr återbetalas" },
+                ],
+                confirmLabel: (j.paymentStatus === "succeeded" && j.paymentIntentId && left > 0) ? "Avboka · " + kr(left) : "Avboka uppdrag",
+                requireReason: true,
                 onConfirm: ({ reason }) => props.onCancel(j, reason),
               })} className="flex h-12 items-center justify-center gap-1.5 rounded-2xl bg-[#FEF3C7] text-[0.875rem] font-bold text-[#B45309]"><XCircle className="size-4" />Avboka</button>
             ) : null}
             {canRetry ? (
               <button type="button" onClick={() => props.onConfirm({
-                title: "Försök utbetalning igen", tone: "ok",
-                summary: (d?.helper?.name || "Hjälpare") + " · " + (j.workOre ? kr(j.workOre) : price.label),
-                confirmLabel: "Utbetala", onConfirm: () => props.onRetry(j),
+                title: "Utbetala igen", tone: "danger", icon: "payout",
+                facts: [
+                  { kind: "user", value: d?.helper?.name || "Hjälpare" },
+                  { kind: "job", value: j.title },
+                  { kind: "money", value: j.workOre ? kr(j.workOre) : price.label },
+                ],
+                confirmLabel: j.workOre ? "Utbetala " + kr(j.workOre) : "Utbetala",
+                requireReason: true,
+                onConfirm: ({ reason }) => props.onRetry(j, reason),
               })} className="flex h-12 items-center justify-center gap-1.5 rounded-2xl bg-[#E8F8EE] text-[0.875rem] font-bold text-[#15803D]"><RefreshCw className="size-4" />Utbetala igen</button>
             ) : null}
           </div>
@@ -619,8 +639,13 @@ export function AdminDetails(props: DetailProps) {
         ) : null}
         {props.alerts.some((x) => x.id === a.id) ? (
           <button type="button" onClick={() => props.onConfirm({
-            title: "Markera larm som löst", tone: "ok", summary: v.reason,
-            confirmLabel: "Löst", onConfirm: async () => { await props.onResolveAlert(a.id); close(); },
+            title: "Lös larm", tone: "warn", icon: "activate",
+            facts: [
+              { kind: "info", value: v.reason },
+              ...people.slice(0, 1).map((person) => ({ kind: "user" as const, value: person.name })),
+              ...(links.jobId ? [{ kind: "job" as const, value: a.jobTitle || j?.title || "Uppdrag" }] : []),
+            ],
+            confirmLabel: "Lös larm", onConfirm: async () => { await props.onResolveAlert(a.id); close(); },
           })} className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-[#E5E7EB] bg-white text-[0.875rem] font-bold"><Check className="size-4 text-[#15803D]" />Markera löst</button>
         ) : <div className="text-center text-[0.8125rem] font-semibold text-[#15803D]">Löst</div>}
       </div>
