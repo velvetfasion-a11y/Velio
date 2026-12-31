@@ -1,5 +1,7 @@
 import { notificationJobAccess } from "@/lib/velio/notification-access";
 import { openNotification, useNotificationNav } from "@/lib/velio/notification-nav";
+import { Sparkles } from "lucide-react";
+import { GoldBadge } from "@/components/velio/ui";
 import { RefreshMission } from "@/components/velio/refresh-mission";
 import { createPortal } from "react-dom";
 import { GoldUpgradeSheet } from "@/components/velio/gold-upgrade-sheet";
@@ -1576,24 +1578,41 @@ function ModeSwitch({
         </div>
       </div>
       <div className="velio-gold-upsell">
-        <span className="velio-gold-preview-avatar font-serif" aria-hidden="true">
-          {avatar ? <img src={avatar} alt="" className="size-full object-cover" /> : (publicDisplayName(name) || name || "V").slice(0, 1)}
-        </span>
-        <div className="velio-gold-upsell-copy">
-          <h3 className="velio-gold-upsell-title font-serif">
-            {activeGold ? "Din Guldram är aktiv" : <>Stå ut med <span>Guldram</span></>}
-          </h3>
-          {!activeGold ? <p className="velio-gold-upsell-sub">Syns först med en guldig ram</p> : null}
+        <div className="velio-gold-upsell-left" aria-hidden="true">
+          <div className="velio-gold-preview-back" />
+          <div className="velio-gold-preview">
+            <div className="velio-gold-preview-person">
+              <span className="velio-gold-preview-avatar font-serif">
+                {avatar ? <img src={avatar} alt="" className="size-full object-cover" /> : (publicDisplayName(name) || name || "V").slice(0, 1)}
+              </span>
+              <span className="velio-gold-preview-name font-serif">{publicDisplayName(name) || name}</span>
+            </div>
+            <GoldBadge compact />
+          </div>
         </div>
-        {!activeGold ? (
-          <button
-            type="button"
-            onClick={() => setGoldOpen(true)}
-            className="velio-tap velio-gold-upsell-button"
-          >
-            Köp Guldram
-          </button>
-        ) : null}
+        <svg className="velio-gold-upsell-divider" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+          <polygon points="52.5,0 53.5,0 42.5,100 41.5,100" fill="#FFFDF6" />
+          <line x1="52.5" y1="0" x2="41.5" y2="100" stroke="#C6A354" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+          <line x1="53.5" y1="0" x2="42.5" y2="100" stroke="#E6D3A6" strokeWidth="0.75" vectorEffect="non-scaling-stroke" />
+        </svg>
+        <div className="velio-gold-upsell-right">
+          <div>
+            <h3 className="velio-gold-upsell-title font-serif">
+              {activeGold ? "Din Guldram är aktiv" : <>Stå ut med <span>Guldram</span></>}
+            </h3>
+            <p className="velio-gold-upsell-subtitle">Syns först med en guldig ram</p>
+          </div>
+          {!activeGold ? (
+            <button
+              type="button"
+              onClick={() => setGoldOpen(true)}
+              className="velio-tap velio-gold-upsell-button"
+            >
+              <Sparkles className="size-4 shrink-0 text-[#E8C86A]" aria-hidden />
+              <span>Köp Guldram</span>
+            </button>
+          ) : null}
+        </div>
       </div>
       {goldOpen ? createPortal(<GoldUpgradeSheet open={goldOpen} onClose={() => setGoldOpen(false)} />, document.body) : null}
     </div>
