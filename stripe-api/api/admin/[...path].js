@@ -3,6 +3,7 @@ import { addOfferPrices, enrichAlerts, getJobDetail } from "../../lib/admin-deta
 import { applyCors } from "../../lib/cors.js";
 import { adminAuth, adminDb, requireAdmin } from "../../lib/firebase.js";
 import { writeAudit } from "../../lib/audit.js";
+import { notifySupportReply } from "../../lib/support-chat.js";
 import { workerPartOfRefundOre } from "../../lib/money.js";
 import { scheduleOrTransfer } from "../../lib/payouts.js";
 import { stripeClient } from "../../lib/stripe.js";
@@ -384,6 +385,7 @@ export default async function handler(req, res) {
       });
       await ref.set({ lastMessageAt: FieldValue.serverTimestamp(), lastMessagePreview: text.slice(0, 140), updatedAt: FieldValue.serverTimestamp(), status: "pending" }, { merge: true });
       await writeAudit(db, admin.uid, "support.reply", "support", id, { length: text.length });
+      await notifySupportReply(db, id, text);
       return res.status(200).json({ ok: true });
     }
 
