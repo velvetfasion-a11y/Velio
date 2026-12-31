@@ -6,6 +6,19 @@ import { workerPartOfRefundOre } from "../../lib/money.js";
 import { scheduleOrTransfer } from "../../lib/payouts.js";
 import { stripeClient } from "../../lib/stripe.js";
 import { clientError } from "../../lib/api-errors.js";
+import {
+  buildCaseExport,
+  buildDac7Report,
+  buildRevenueReport,
+  caseExportToCsv,
+  dac7ToCsv,
+  getChatMessages,
+  getOverview,
+  getUserChats,
+  getUserTimelineAndLinks,
+  globalSearch,
+  resolveNationalId,
+} from "../../lib/admin-tools.js";
 
 function parts(req) {
   const value = req.query.path ?? req.query["...path"] ?? req.query.p;
@@ -65,6 +78,62 @@ export default async function handler(req, res) {
     const path = parts(req);
     const [root, id, action] = path;
 
+    if (req.method === "GET" && root === "overview") {
+      return res.status(200).json(await getOverview(db));
+    }
+
+    if (req.method === "GET" && root === "search") {
+      const q = String(req.query.q || "").trim();
+      return res.status(200).json(await globalSearch(db, q));
+    }
+
+    if (req.method === "GET" && root === "revenue") {
+      const range = String(req.query.range || "month");
+      const appleRate = req.query.appleRate !== undefined ? Number(req.query.appleRate) : 15;
+      let stripe = null;
+      try {
+        stripe = stripeClient();
+      } catch {
+        stripe = null;
+      }
+      const report = await buildRevenueReport(db, stripe, { range, appleRate });
+      return res.status(200).json(report);
+    }
+
+    if (req.method === "GET" && root === "dac7") {
+      const year = Number(req.query.year) || new Date().getUTCFullYear();
+      const reveal = req.query.reveal === "1";
+      const format = String(req.query.format || "json").toLowerCase();
+      let stripe = null;
+      try {
+        stripe = stripeClient();
+      } catch {
+        stripe = null;
+      }
+      const report = await buildDac7Report(db, stripe, { year, reveal });
+      await writeAudit(db, admin.uid, format === "csv" ? "dac7.export_csv" : "dac7.view", "dac7", String(year), {
+        year,
+        reveal,
+        sellers: report.summary.sellerCount,
+      });
+      if (reveal) {
+        await writeAudit(db, admin.uid, "user.reveal_national_id", "dac7", String(year), { count: report.summary.sellerCount });
+      }
+      if (format === "csv") {
+        const csv = dac7ToCsv(report);
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
+        res.setHeader("Content-Disposition", 'attachment; filename="velio-dac7-ku90-' + year + '.csv"');
+        return res.status(200).send(csv);
+      }
+      return res.status(200).json(report);
+    }
+
+    if (req.method === "GET" && root === "chats" && id && action === "messages") {
+      const result = await getChatMessages(db, id);
+      await writeAudit(db, admin.uid, "chat.access", "chat", id, { jobId: result.chat.jobId || "" });
+      return res.status(200).json(result);
+    }
+
     if (req.method === "GET" && root === "alerts") {
       const snap = await db.collection("alerts").limit(80).get();
       const status = String(req.query.status || "open");
@@ -97,6 +166,32 @@ export default async function handler(req, res) {
       return res.status(200).json({ users });
     }
 
+    if (req.method === "GET" && root === "users" && id && action === "timeline") {
+      const result = await getUserTimelineAndLinks(db, id);
+      await writeAudit(db, admin.uid, "user.investigation_view", "user", id, { linked: result.linkedAccounts.length });
+      return res.status(200).json(result);
+    }
+
+    if (req.method === "GET" && root === "users" && id && action === "chats") {
+      const chats = await getUserChats(db, id);
+      return res.status(200).json({ chats });
+    }
+
+    if (req.method === "GET" && root === "users" && id && action === "export") {
+      const reveal = req.query.reveal === "1";
+      const format = String(req.query.format || "json").toLowerCase();
+      const data = await buildCaseExport(db, id, reveal);
+      await writeAudit(db, admin.uid, "user.case_export", "user", id, { format, reveal });
+      if (reveal) await writeAudit(db, admin.uid, "user.reveal_national_id", "user", id, { context: "case_export" });
+      if (format === "csv") {
+        const csv = caseExportToCsv(data);
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
+        res.setHeader("Content-Disposition", 'attachment; filename="velio-case-' + id + '.csv"');
+        return res.status(200).send(csv);
+      }
+      return res.status(200).json(data);
+    }
+
     if (req.method === "GET" && root === "users" && id && !action) {
       const userSnap = await db.collection("users").doc(id).get();
       if (!userSnap.exists) return res.status(404).json({ error: "Användaren finns inte" });
@@ -110,8 +205,15 @@ export default async function handler(req, res) {
         db.collection("reports").where("targetId", "==", id).limit(20).get(),
         db.collection("supportThreads").where("customerId", "==", id).limit(20).get(),
       ]);
+      const idInfo = await resolveNationalId(db, id, userSnap.data(), reveal);
+      const userObj = {
+        ...publicUser(id, userSnap.data(), reveal),
+        nationalIdMasked: idInfo.nationalIdMasked,
+        ...(reveal && idInfo.nationalId ? { nationalId: idInfo.nationalId } : {}),
+        ...(idInfo.dob ? { dob: idInfo.dob } : {}),
+      };
       return res.status(200).json({
-        user: publicUser(id, userSnap.data(), reveal),
+        user: userObj,
         profile: profile.exists ? profile.data() : null,
         business: business.exists ? business.data() : null,
         jobs: jobs.docs.map((doc) => ({ id: doc.id, title: doc.data().title, status: doc.data().status, paymentStatus: doc.data().paymentStatus || "" })),
