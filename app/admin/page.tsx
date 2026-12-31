@@ -10,6 +10,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { AdminDetails, SearchJobResult } from "@/components/admin/details";
 import { firebaseAuth } from "@/lib/firebase/client";
 import { paymentsApiBase } from "@/lib/stripe/config";
 import {
@@ -22,7 +23,6 @@ import {
   DEMO_REPORTS,
   DEMO_SUPPORT,
   DEMO_USERS,
-  kr,
   makeDemoRevenue,
   type AdminAuditEntry,
   type AdminChatMessage,
@@ -87,6 +87,7 @@ export default function AdminPage() {
   const [dac7Degraded, setDac7Degraded] = useState(false);
 
   const [loading, setLoading] = useState(false);
+  const [detailRevision, setDetailRevision] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [confirmCfg, setConfirmCfg] = useState<ConfirmActionConfig | null>(null);
   const [infoSheet, setInfoSheet] = useState<{ title: string; items: { label: string; value: string }[] } | null>(null);
@@ -373,7 +374,8 @@ export default function AdminPage() {
         return;
       }
       const existing = users.find((u) => u.uid === uid) || null;
-      if (existing) setPickedUser(existing);
+      setPickedUser(existing);
+      setInvestigation(null);
       try {
         const [uRes, tRes] = await Promise.all([apiFetch(`users/${encodeURIComponent(uid)}`), apiFetch(`users/${encodeURIComponent(uid)}/timeline`)]);
         if (uRes.ok) {
@@ -417,7 +419,7 @@ export default function AdminPage() {
       setOverview((prev) => ({
         ...prev,
         alerts: prev.alerts.filter((a) => a.id !== id),
-        counts: { ...prev.counts, alertsOpen: Math.max(0, prev.counts.alertsOpen - 1) },
+        counts: { ...prev.counts, alertsOpen: Math.max(0, prev.counts.alertsOpen - 1), alertsCritical: prev.alerts.filter((a) => a.id !== id && a.severity === "critical").length },
       }));
       showToast("Larm markerat löst");
       return;
@@ -427,8 +429,13 @@ export default function AdminPage() {
       body: JSON.stringify({ status }),
     });
     if (res.ok) {
-      setOverview((prev) => ({ ...prev, alerts: prev.alerts.filter((a) => a.id !== id) }));
+      setOverview((prev) => {
+        const remaining = prev.alerts.filter((a) => a.id !== id);
+        return { ...prev, alerts: remaining, counts: { ...prev.counts, alertsOpen: remaining.length, alertsCritical: remaining.filter((a) => a.severity === "critical").length } };
+      });
       showToast("Larm uppdaterat");
+    } else {
+      throw new Error("Kunde inte uppdatera larmet");
     }
   };
 
@@ -650,6 +657,39 @@ export default function AdminPage() {
 
   return (
     <div className="min-h-dvh w-full max-w-full overflow-x-hidden bg-[#F5F6F8] pb-24 text-[#111111]">
+      <AdminDetails
+        demo={gate === "demo"}
+        apiFetch={apiFetch}
+        jobs={jobs}
+        users={users}
+        alerts={overview.alerts || []}
+        reports={reports}
+        support={support}
+        revision={String(detailRevision)}
+        onUser={(uid) => void openUser(uid)}
+        onChat={(chatId, title) => void handleOpenChat(chatId, title)}
+        onJobChat={async (job) => {
+          try {
+            const res = await apiFetch("jobs/" + encodeURIComponent(job.id) + "/chat");
+            if (!res.ok) throw new Error();
+            const body = (await res.json()) as { messages?: AdminChatMessage[] };
+            if (!body.messages?.length) {
+              showToast("Ingen chatt");
+              return;
+            }
+            setChatModal({ open: true, title: job.title, messages: body.messages, highlightUid: job.ownerId });
+          } catch {
+            showToast("Kunde inte hämta chatten");
+          }
+        }}
+        onConfirm={setConfirmCfg}
+        onRefund={async (job, sek, reason) => { await handleRefundJob(job, sek, reason); setDetailRevision((n) => n + 1); }}
+        onCancel={async (job, reason) => { await handleCancelJob(job, reason); setDetailRevision((n) => n + 1); }}
+        onRetry={async (job) => { await handleRetryPayout(job); setDetailRevision((n) => n + 1); }}
+        onResolveAlert={(id) => handleAckAlert(id, "resolved")}
+        onMore={(sub) => { setSelectedUid(null); setTab("more"); setMoreSub(sub); }}
+        escapeBlocked={Boolean(confirmCfg || infoSheet || chatModal.open)}
+      >
       {/* Sticky Top Header + Global Search */}
       <header className="sticky top-0 z-30 border-b border-[#E8EAEE] bg-white/95 backdrop-blur-md">
         <div className="mx-auto w-full max-w-lg px-4 pt-3 pb-2.5">
@@ -713,26 +753,11 @@ export default function AdminPage() {
                       </button>
                     ))}
                     {searchResults.jobs.map((j) => (
-                      <button
+                      <SearchJobResult
                         key={j.id}
-                        type="button"
-                        onClick={() => {
-                          setSearchFocused(false);
-                          setQuery("");
-                          if (j.ownerId) openUser(j.ownerId);
-                          else {
-                            setTab("more");
-                            setMoreSub("jobs");
-                          }
-                        }}
-                        className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left hover:bg-[#F7F8FA]"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-[0.875rem] font-bold text-[#111111]">{j.title}</p>
-                          <p className="truncate text-[0.75rem] text-[#6B7280]">{kr(j.amountOre)} · {j.status}</p>
-                        </div>
-                        <span className="shrink-0 rounded-full bg-[#EDF2FF] px-2 py-0.5 text-[0.6875rem] font-semibold text-[#0052FF]">Jobb</span>
-                      </button>
+                        job={jobs.find((x) => x.id === j.id) || j}
+                        onOpen={() => { setSearchFocused(false); setQuery(""); }}
+                      />
                     ))}
                   </div>
                 )}
@@ -751,8 +776,8 @@ export default function AdminPage() {
             {tab === "hem" ? (
               <HomeSection
                 overview={overview}
-                onAckAlert={handleAckAlert}
-                onOpenUser={openUser}
+                users={users}
+                jobs={jobs}
                 onOpenTab={(nextTab, sub) => {
                   setSelectedUid(null);
                   setTab(nextTab);
@@ -766,6 +791,9 @@ export default function AdminPage() {
                 <UserDetailView
                   user={pickedUser}
                   investigation={investigation}
+                  users={users}
+                  allJobs={jobs}
+                  reports={reports}
                   onBack={() => setSelectedUid(null)}
                   onRevealId={handleRevealUserId}
                   onConfirm={(cfg) => setConfirmCfg(cfg)}
@@ -774,9 +802,6 @@ export default function AdminPage() {
                   onSelectUser={openUser}
                   onBlockUser={handleBlockUser}
                   onUnsuspendUser={handleUnsuspendUser}
-                  onRefundJob={handleRefundJob}
-                  onCancelJob={handleCancelJob}
-                  onRetryPayout={handleRetryPayout}
                 />
               ) : (
                 <UsersSection users={users} onSelectUser={openUser} />
@@ -811,6 +836,7 @@ export default function AdminPage() {
             {tab === "more" ? (
               <MoreSection
                 subTab={moreSub}
+                users={users}
                 onChangeSubTab={setMoreSub}
                 reports={reports}
                 support={support}
@@ -821,9 +847,6 @@ export default function AdminPage() {
                 onCloseSupport={handleCloseSupport}
                 onOpenUser={openUser}
                 onConfirm={(cfg) => setConfirmCfg(cfg)}
-                onRefundJob={handleRefundJob}
-                onCancelJob={handleCancelJob}
-                onRetryPayout={handleRetryPayout}
               />
             ) : null}
           </>
@@ -864,9 +887,11 @@ export default function AdminPage() {
         </div>
       </nav>
 
+      </AdminDetails>
+
       {/* Toast */}
       {toast ? (
-        <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#111111] px-4 py-2 text-[0.8125rem] font-bold text-white shadow-lg">
+        <div className="fixed bottom-20 left-1/2 z-[70] -translate-x-1/2 rounded-full bg-[#111111] px-4 py-2 text-[0.8125rem] font-bold text-white shadow-lg">
           {toast}
         </div>
       ) : null}
