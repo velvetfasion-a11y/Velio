@@ -1,5 +1,5 @@
 import { friendlyFailure } from "@/lib/velio/error-dialog";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, X } from "lucide-react";
 import { authErrorSv, sendReset, signInWithApple, signInWithEmail, signInWithGoogle, signUpWithEmail, rememberSignupAdultConfirmation } from "@/lib/firebase/auth";
 import { useVelio } from "@/lib/velio/store";
@@ -7,6 +7,13 @@ import { firstNameOf } from "@/lib/velio/identity";
 import { isProductionHost, useBankIdConfigured } from "@/lib/velio/bankid-gate";
 import { BankIdLogin } from "@/components/velio/bankid-verify";
 import { openLegal } from "@/components/velio/legal-sheet";
+import {
+  IN_APP_GOOGLE_NOTICE,
+  IN_APP_GOOGLE_NOTICE_ANDROID,
+  androidExternalBrowserUrl,
+  currentBrowserEnv,
+  isInAppBrowser,
+} from "@/lib/velio/in-app-browser";
 
 type Step = "methods" | "email" | "signup" | "bankid";
 
@@ -28,6 +35,13 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
   const [adultConfirmed, setAdultConfirmed] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
+  // Embedded browsers (Instagram, TikTok, Grok, ...) block Google sign-in. Detected after mount so the
+  // static HTML and the first client render match.
+  const [inAppBrowser, setInAppBrowser] = useState(false);
+  const [inAppTaps, setInAppTaps] = useState(0);
+  useEffect(() => {
+    setInAppBrowser(isInAppBrowser());
+  }, []);
 
   const back = () => {
     setLocalError(null);
@@ -54,6 +68,13 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
 
   const onGoogle = () => {
     if (busy) return;
+    if (inAppBrowser) {
+      // Never start the Google popup here: it fails with auth/network-request-failed. Point to the notice instead.
+      setLocalError(null);
+      setAuthError(null);
+      setInAppTaps((n) => n + 1);
+      return;
+    }
     setLocalError(null);
     setAuthError(null);
     if (step === "signup" && !adultConfirmed) {
@@ -166,6 +187,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
                 ) : null}
                 <AppleButton label="Fortsätt med Apple" onClick={() => void onApple()} disabled={busy} />
                 <Method label="Fortsätt med Google" onClick={() => void onGoogle()} icon={<GoogleMark />} disabled={busy} />
+                {inAppBrowser ? <InAppGoogleNotice attention={inAppTaps} /> : null}
                 <Method label="Logga in med e-post" onClick={() => { setLocalError(null); setStep("email"); }} icon={<MailMark />} disabled={busy} />
               </div>
             </div>
@@ -230,6 +252,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
               </label>
               <AppleButton label="Fortsätt med Apple" onClick={() => void onApple()} disabled={busy || !adultConfirmed} />
               <Method label="Skapa konto med Google" onClick={() => void onGoogle()} icon={<GoogleMark />} disabled={busy || !adultConfirmed} />
+              {inAppBrowser ? <InAppGoogleNotice attention={inAppTaps} /> : null}
               <p className="text-center text-[1rem] text-[#4A4038]">eller med e-post</p>
               <Field label="Förnamn" value={name} onChange={setName} placeholder="Ditt förnamn" autoComplete="given-name" />
               <Field label="E-post" value={email} onChange={setEmail} placeholder="namn@exempel.se" type="email" autoComplete="email" />
@@ -304,6 +327,94 @@ function Field({
         className="h-12 w-full rounded-full border border-[#B8AEA4] bg-paper/80 px-4 text-[1rem] outline-none backdrop-blur-xl"
       />
     </label>
+  );
+}
+
+/**
+ * Shown under the Google button inside in-app browsers, where Google blocks its sign-in.
+ * Email/password and Apple stay available; "Kopiera länk" lets the person open velio.nu in Safari/Chrome.
+ */
+function InAppGoogleNotice({ attention }: { attention: number }) {
+  const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const [externalUrl, setExternalUrl] = useState<string | null>(null);
+  const [android, setAndroid] = useState(false);
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const env = currentBrowserEnv();
+    setAndroid(/Android/i.test(env.userAgent));
+    setExternalUrl(androidExternalBrowserUrl(window.location.href, env.userAgent));
+  }, []);
+
+  useEffect(() => {
+    if (attention > 0) ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [attention]);
+
+  const link = () => (typeof window !== "undefined" ? window.location.href : "https://velio.nu/app/");
+
+  const copy = async () => {
+    const text = link();
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      try {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        ok = document.execCommand("copy");
+        area.remove();
+      } catch {
+        ok = false;
+      }
+    }
+    setCopied(ok);
+    setCopyFailed(!ok);
+    if (ok) window.setTimeout(() => setCopied(false), 2500);
+  };
+
+  return (
+    <div
+      ref={ref}
+      role="note"
+      data-testid="inapp-google-notice"
+      className={
+        "rounded-[1.2rem] border bg-white/85 px-4 py-3 text-left transition-colors " +
+        (attention > 0 ? "border-ink" : "border-line")
+      }
+    >
+      <p className="text-[0.9375rem] leading-snug text-ink">{android ? IN_APP_GOOGLE_NOTICE_ANDROID : IN_APP_GOOGLE_NOTICE}</p>
+      <p className="mt-1 text-[0.875rem] leading-snug text-[#4A4038]">Du kan också logga in med e-post här.</p>
+      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => void copy()}
+          className="h-10 rounded-full bg-[#000000] px-4 text-[0.9375rem] font-semibold text-white active:scale-[0.99]"
+        >
+          {copied ? "Kopierad" : "Kopiera länk"}
+        </button>
+        {externalUrl ? (
+          <a
+            href={externalUrl}
+            className="inline-flex h-10 items-center rounded-full border border-ink px-4 text-[0.9375rem] font-semibold text-ink"
+          >
+            Öppna i webbläsaren
+          </a>
+        ) : null}
+        <span aria-live="polite" className="sr-only">
+          {copied ? "Länken är kopierad" : ""}
+        </span>
+      </div>
+      {copyFailed ? (
+        <p className="mt-2 text-[0.875rem] leading-snug text-[#4A4038]">Kopiera adressen velio.nu och klistra in den i Safari.</p>
+      ) : null}
+    </div>
   );
 }
 

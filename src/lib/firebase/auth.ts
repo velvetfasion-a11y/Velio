@@ -272,6 +272,12 @@ export function authErrorSv(error: unknown) {
   if (code === "auth/popup-blocked") {
     return "Webbläsaren blockerade Google-fönstret. Tillåt popup-fönster för den här sidan och försök igen.";
   }
+  if (code === "auth/network-request-failed") {
+    return "Google-inloggningen nådde inte fram. I appar som Instagram eller TikTok, öppna velio.nu i Safari och logga in där, eller logga in med e-post.";
+  }
+  if (code === "auth/operation-not-supported-in-this-environment") {
+    return "Den här webbläsaren stöder inte Google-inloggning. Öppna velio.nu i Safari och logga in där, eller logga in med e-post.";
+  }
   if (code === "auth/unauthorized-domain") return "Den här adressen är inte godkänd för inloggning i Firebase.";
   if (code === "auth/web-storage-unsupported") {
     return "Webbläsaren blockerar lagringen som Google-inloggningen behöver. Stäng privat läge eller tillåt lagring för sidan.";
