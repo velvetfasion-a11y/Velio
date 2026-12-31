@@ -48,6 +48,7 @@ import { ActiveMark, BottomSheet, Btn, GOLD_CARD_CLASS, GoldBadge, HIRING_COMPAN
 import { activityLabel, compareProviderPriority, isDemotedByInactivity, isGoldActive, isHiringCompany, isVisibleInDiscovery } from "@/lib/velio/activity";
 import { HelperAvatar } from "@/components/velio/helper-avatar";
 import { asset } from "@/lib/velio/asset";
+import "./customer-home.css";
 import { badgeFor } from "@/lib/velio/category-badge";
 import type { AddressHit } from "@/lib/velio/geo";
 import { AddressSearch } from "@/components/velio/address-search";
@@ -194,60 +195,47 @@ export function Home() {
 
   return (
     <div className="bg-cream">
-      <section className="relative">
-        <div className={cn("relative overflow-hidden text-paper", loggedIn && firstName ? "h-52" : "h-64")}>
-          {/* Same files the landing page preloads, so on phones the LCP image is usually already cached. */}
+      <section className="relative vh-home" data-testid="customer-home-hero">
+        <AppHeader tone="home" />
+        <div className="vh-home-photo">
           <picture>
-            <source media="(max-width: 768px)" srcSet={asset("/velio/hero-768.webp")} type="image/webp" />
+            <source media="(max-width: 768px)" srcSet={asset("/velio/home-grocery-780.webp")} type="image/webp" />
             <img
-              src={asset("/velio/hero.webp")}
+              src={asset("/velio/home-grocery.webp")}
               alt=""
-              width={1280}
-              height={720}
+              width={1200}
+              height={675}
               fetchPriority="high"
-              className="absolute inset-0 h-full w-full object-cover object-[center_20%]"
+              decoding="async"
             />
           </picture>
-          <div className="absolute inset-0 bg-gradient-to-b from-ink/55 via-ink/25 to-ink/60" />
-          <div className="relative">
-            <AppHeader tone="glass" />
-            <div className="px-5 pt-2 pb-8">
-              {loggedIn && firstName ? (
-                <>
-                  <h1 className="velio-card-in ios-title scrim-text text-[2.15rem] text-paper">Hej {firstName}</h1>
-                  <p className="velio-card-in scrim-text mt-2 max-w-[18rem] text-[1rem] leading-snug text-paper" style={{ ["--stagger" as string]: 1 }}>
-                    Hitta rätt person för jobbet – snabbt, säkert och enkelt.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <h1 className="velio-card-in ios-title scrim-text max-w-[20rem] text-[1.85rem] text-paper lg:max-w-none">Hitta pålitlig hjälp nära dig</h1>
-                  <p className="velio-card-in scrim-text mt-2 max-w-[19rem] text-[1rem] leading-snug text-paper" style={{ ["--stagger" as string]: 1 }}>
-                    Städning, trädgård, ärenden &amp; körning — boka på sekunder i VELIO
-                  </p>
-                </>
-              )}
-            </div>
+          <div className="vh-home-copy">
+            <p className="velio-card-in vh-home-greeting">
+              {loggedIn && firstName ? "Hej " + firstName + "!" : "Hej!"}
+            </p>
+            <h1 className="velio-card-in vh-home-title" style={{ ["--stagger" as string]: 1 }}>
+              Vad behöver<br />du hjälp med<br />idag?
+            </h1>
           </div>
         </div>
 
-        <div className="relative z-10 -mt-6 px-4 sm:px-6">
-          <label className="velio-pop-in glass flex min-h-14 items-center gap-2 rounded-full px-4 text-ink">
-            <Search className="size-5 shrink-0 text-brown" />
+        <div className="relative z-10 vh-home-actions px-4 sm:px-6">
+          <label className="velio-pop-in vh-home-search">
+            <Search className="size-5 shrink-0" aria-hidden="true" />
             <input
+              aria-label="Sök efter en tjänst"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Sök tjänst, t.ex. städning, elektriker..."
-              className="w-full bg-transparent text-[1rem] outline-none placeholder:text-muted"
+              placeholder="Sök efter en tjänst"
             />
-            <button type="button" aria-label="Filtrera" onClick={() => setSheet("filters")} className="velio-tap grid size-11 place-items-center rounded-full text-ink active:bg-soft">
-              <SlidersHorizontal className="size-5" />
+            <button type="button" aria-label="Filtrera" onClick={() => setSheet("filters")} className="velio-tap vh-home-filter">
+              <SlidersHorizontal className="size-5" aria-hidden="true" />
             </button>
           </label>
           <button
             type="button"
             onClick={() => setSheet("job")}
-            className="velio-tap velio-nudge-parent mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-brown text-[1rem] font-semibold text-paper shadow-soft"
+            className="velio-tap velio-nudge-parent vh-home-create"
           >
             Skapa uppdrag <span aria-hidden className="velio-nudge inline-block">→</span>
           </button>
