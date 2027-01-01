@@ -1,14 +1,14 @@
 /* Customer Hem only. */
 .vh-home {
   --vh-green: #1f3423;
-  --vh-cream: #fbf4ec;
-  background: linear-gradient(180deg, var(--vh-cream) 0, var(--vh-cream) calc(100% - 64px), color-mix(in srgb, var(--vh-cream) 35%, #fff) calc(100% - 32px), #fff 100%);
+  --vh-bg: #ffffff;
+  background: #ffffff;
   color: var(--vh-green);
   min-width: 0;
 }
 .vh-home .vh-home-header {
   padding: 4px max(16px, env(safe-area-inset-right)) 4px max(16px, env(safe-area-inset-left));
-  background: var(--vh-cream);
+  background: var(--vh-bg);
   color: var(--vh-green);
 }
 .vh-home .vh-home-header > div {
@@ -53,7 +53,7 @@
   width: 100%;
   min-height: 218px;
   overflow: hidden;
-  background: #eee0cf;
+  background: #ffffff;
 }
 .vh-home-photo picture,
 .vh-home-photo img {
@@ -72,7 +72,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(90deg, rgba(251,244,236,.24) 0%, rgba(251,244,236,.12) 42%, transparent 62%), linear-gradient(180deg, transparent 76%, var(--vh-cream) 100%);
+  background: linear-gradient(180deg, rgba(255,255,255,0) 76%, #ffffff 100%), linear-gradient(90deg, #ffffff 0%, #ffffff 48%, rgba(255,255,255,.96) 51%, rgba(255,255,255,.84) 54%, rgba(255,255,255,.65) 57%, rgba(255,255,255,.42) 60%, rgba(255,255,255,.22) 63%, rgba(255,255,255,.07) 66%, rgba(255,255,255,0) 69%);
 }
 .vh-home-copy {
   position: relative;
@@ -114,11 +114,11 @@
   min-height: 46px;
   width: 100%;
   padding: 0 3px 0 15px;
-  border: 1px solid rgba(255,255,255,.9);
+  border: 1px solid #e5e7eb;
   border-radius: 999px;
   background: #fff;
   color: var(--vh-green);
-  box-shadow: 0 5px 18px rgba(54,43,27,.10);
+  box-shadow: 0 5px 18px rgba(0,0,0,.08);
 }
 .vh-home-search:focus-within {
   border-color: var(--vh-green);
@@ -178,9 +178,9 @@
   .vh-home-greeting { font-size: 1rem; }
 }
 
-/* Match the native/PWA notch area to the cream customer header. */
+/* Keep the native/PWA notch area white with the customer header. */
 .velio-frame:has(.vh-home) {
-  background: linear-gradient(180deg, #fbf4ec 0, #fbf4ec var(--velio-safe-top), #ffffff var(--velio-safe-top));
+  background: #ffffff;
 }
 
 .vh-home .vh-home-place > span {
