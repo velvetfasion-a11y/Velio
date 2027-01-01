@@ -53,7 +53,7 @@
   width: 100%;
   min-height: 218px;
   overflow: hidden;
-  background: #ffffff;
+  background: #eee0cf;
 }
 .vh-home-photo picture,
 .vh-home-photo img {
@@ -72,7 +72,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(255,255,255,0) 76%, #ffffff 100%), linear-gradient(90deg, #ffffff 0%, #ffffff 48%, rgba(255,255,255,.96) 51%, rgba(255,255,255,.84) 54%, rgba(255,255,255,.65) 57%, rgba(255,255,255,.42) 60%, rgba(255,255,255,.22) 63%, rgba(255,255,255,.07) 66%, rgba(255,255,255,0) 69%);
+  background: linear-gradient(90deg, rgba(251,244,236,.24) 0%, rgba(251,244,236,.12) 42%, transparent 62%);
 }
 .vh-home-copy {
   position: relative;
@@ -114,7 +114,7 @@
   min-height: 46px;
   width: 100%;
   padding: 0 3px 0 15px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #eceef1;
   border-radius: 999px;
   background: #fff;
   color: var(--vh-green);
