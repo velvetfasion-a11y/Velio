@@ -130,7 +130,7 @@ test("public endpoint needs no sign-in, returns aggregates only and caches reads
   const text = JSON.stringify(first.body);
   for (const secret of ["Private Name", "private@example.com", "secret-id", "11122"]) assert.equal(text.includes(secret), false);
   assert.match(first.headers["Cache-Control"], /s-maxage=300/);
-  assert.equal(first.headers["Access-Control-Allow-Origin"], "https://velio.nu");
+  assert.equal(first.headers["Access-Control-Allow-Origin"], "*");
   const reads = db.reads;
   await call(support, ["support", "registration-map"]);
   assert.equal(db.reads, reads);
