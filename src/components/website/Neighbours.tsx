@@ -1,6 +1,6 @@
 'use client'
 import {useEffect,useRef,useState} from 'react'
-import {Search,ArrowRight} from 'lucide-react'
+import {ArrowRight} from 'lucide-react'
 import countyData from './counties.json'
 import geometry from './sweden-county-shapes.json'
 import {paymentsApiBase} from '@/lib/stripe/config'
@@ -13,7 +13,7 @@ const ids=Object.keys(counties).sort((a,b)=>counties[a].name.localeCompare(count
 const display=(v:number|undefined)=>v===undefined?'–':v.toLocaleString('sv-SE')
 const validValue=(v:unknown)=>typeof v==='number'&&Number.isInteger(v)&&v>=0
 const west=new Set(['Jämtland','Dalarna','Värmland','Örebro','Västra Götaland','Jönköping','Halland','Kronoberg','Skåne'])
-const palette=['#ddd5c4','#afc9ae','#83aa8c','#477e61','#194f3e']
+const palette=['#EDEDED','#afc9ae','#83aa8c','#477e61','#194f3e']
 
 const selectedDot=(_id:string)=>2.5
 
@@ -27,7 +27,7 @@ function shade(count:number,max:number){
 type Callout={id:string,left:boolean,x:number,y:number,labelX:number,labelY:number,width:number}
 
 export default function Neighbours({join,refresh=0}:{join:(role:string)=>void,refresh?:number}){
- const [key,set]=useState(''),[query,Q]=useState(''),[hover,H]=useState('')
+ const [key,set]=useState(''),[hover,H]=useState('')
  const [stats,setStats]=useState<Stats|null>(null),[failed,setFailed]=useState(false),[attempt,setAttempt]=useState(0)
  const stage=useRef<HTMLDivElement>(null)
  const [width,setWidth]=useState(0)
@@ -59,9 +59,6 @@ export default function Neighbours({join,refresh=0}:{join:(role:string)=>void,re
  const count=(k:string)=>counts.get(k)||0
  const max=Math.max(0,...(stats?.counties||[]).map(c=>c.count))
  const choose=(k:string)=>set(current=>current===k?'':k)
- const sorted=[...ids].sort((a,b)=>count(b)-count(a)||counties[a].name.localeCompare(counties[b].name,'sv'))
- const q=query.trim().toLocaleLowerCase('sv')
- const matches=q?sorted.filter(k=>counties[k].name.toLocaleLowerCase('sv').includes(q)):sorted
 
  const mobile=width>0&&width<560
  const w=width||760
@@ -104,14 +101,11 @@ export default function Neighbours({join,refresh=0}:{join:(role:string)=>void,re
   <div className="swHeader">
    <div className="tag"><i/>Velio nära dig</div>
    <h2>Hur många har gått med?</h2>
-   <div className="swTotal nearSummary" aria-live="polite">
-    {stats?<>
-     <strong>{display(stats.total)}</strong>
-     <span>{stats.total===1?'registrerad person i Sverige':'registrerade personer i Sverige'}</span>
-    </>:failed?
+   {!stats&&<div className="swTotal nearSummary" aria-live="polite">
+    {failed?
      <p>Antalet registrerade kunde inte hämtas. <button type="button" className="swLink" onClick={()=>setAttempt(a=>a+1)}>Försök igen</button></p>:
      <p>Hämtar antal registrerade…</p>}
-   </div>
+   </div>}
   </div>
 
   <div className="swCanvas" ref={stage} style={{height:h}}>
@@ -170,22 +164,10 @@ export default function Neighbours({join,refresh=0}:{join:(role:string)=>void,re
   </div>
   <div className="swDetail" aria-live="polite">
    {key?<><span><b>{counties[key].name}</b> · {stats?display(count(key))+' registrerade':'–'}</span><button type="button" className="swLink" onClick={()=>set('')}>Visa hela Sverige</button></>:
-    <span>{hover&&stats?<><b>{counties[hover].name}</b> · {display(count(hover))} registrerade</>:'Välj ett län på kartan eller i listan.'}</span>}
+    <span>{hover&&stats?<><b>{counties[hover].name}</b> · {display(count(hover))} registrerade</>:'Välj ett län på kartan.'}</span>}
   </div>
   {stats&&<p className="swUnknown">Registrerade utan känt område: <b>{display(stats.unknown)}</b></p>}
 
-  <div className="swList">
-   <div className="swListHead">
-    <h3>Registrerade per län</h3>
-    <label className="swSearch"><Search size={18}/><input aria-label="Sök län" placeholder="Sök län" value={query} onChange={e=>Q(e.target.value)}/></label>
-   </div>
-   <div className="swGrid" aria-label="Registrerade per län">
-    {matches.map(k=><button type="button" key={k} aria-pressed={key===k} onClick={()=>choose(k)}>
-     <span className="swCountyName"><span className="swFull">{counties[k].name}</span><span className="swShort">{k}</span></span><b className={count(k)>0?'active':''}>{stats?display(count(k)):'–'}</b>
-    </button>)}
-    {!matches.length&&<p>Inget län matchar din sökning.</p>}
-   </div>
-  </div>
   <button type="button" className="nearJoin swJoin" onClick={()=>join('help')}>Bli hjälpare <ArrowRight size={18}/></button>
   <small className="swNote">Varje registrerad person räknas en gång, utifrån föranmälan eller sparat område. <span>Länsgränser: <a href="https://github.com/okfse/sweden-geojson">sweden-geojson</a> · Ortsdata: <a href="https://www.geonames.org/">GeoNames</a> <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span></small>
  </section>
