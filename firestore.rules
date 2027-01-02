@@ -25,6 +25,7 @@ service cloud.firestore {
     //     server only (Firebase Admin SDK). Clients can never create or change them.
     //   - stripeAccountId: string (optional, server only, immutable for the client)
     //   - stripeOnboardingStatus: string (optional, 'none'|'pending'|'complete', server only)
+    //   - preregistration: map (optional). Website pre-registration; role is the person's intent (customer | helper).
     //   - createdAt: timestamp (required on create)
     //   - updatedAt: timestamp (required)
     //
@@ -392,7 +393,7 @@ service cloud.firestore {
 
     function isValidUser(data) {
       return hasRequiredFields(['uid', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'companyForm', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'stripeVerificationSessionId', 'verifiedName', 'verifiedNameSource', 'firstName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'adultVerified', 'guardian', 'youthApproval', 'guardianApproval', 'adultConfirmed', 'adultConfirmedAt', 'ageConfirmationRequired', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'termsVersion', 'termsAcceptedAt', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'companyForm', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'stripeVerificationSessionId', 'verifiedName', 'verifiedNameSource', 'firstName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'adultVerified', 'guardian', 'youthApproval', 'guardianApproval', 'adultConfirmed', 'adultConfirmedAt', 'ageConfirmationRequired', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'termsVersion', 'termsAcceptedAt', 'preregistration', 'createdAt', 'updatedAt']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         isValidTimestamp(data.createdAt) &&
@@ -426,7 +427,27 @@ service cloud.firestore {
         (!('adultConfirmedAt' in data) || isValidTimestamp(data.adultConfirmedAt)) &&
         (!('ageConfirmationRequired' in data) || data.ageConfirmationRequired is bool) &&
         (!('disabledAt' in data) || isValidTimestamp(data.disabledAt)) &&
-        (!('stripeRequirements' in data) || data.stripeRequirements is list);
+        (!('stripeRequirements' in data) || data.stripeRequirements is list) &&
+        (!('preregistration' in data) || isValidPreregistration(data.preregistration));
+    }
+
+    // Website pre-registration. Private to the owner (and admin), like the rest of users/{userId}.
+    function isValidPreregistration(p) {
+      return p is map &&
+        p.keys().hasAll(['id', 'role', 'services', 'details', 'street', 'zip', 'city', 'area', 'budgetSek', 'updatedAt']) &&
+        p.keys().hasOnly(['id', 'role', 'services', 'details', 'street', 'zip', 'city', 'area', 'budgetSek', 'updatedAt']) &&
+        p.id is string && p.id.size() > 0 && p.id.size() <= 64 &&
+        p.role in ['customer', 'helper'] &&
+        p.services is list && p.services.size() > 0 && p.services.size() <= 13 &&
+        p.services.hasOnly(['Handla och hjälp', 'Städning', 'Trädgård & utemiljö', 'Flytt & transport', 'Montering & småfix', 'Reparationer', 'El & installation', 'VVS & värme', 'Renovering & bygg', 'Säkerhet', 'Barn, omsorg & djur', 'Tillsyn & ankomst', 'Annat']) &&
+        (p.role == 'helper' || p.services.size() == 1) &&
+        p.details is string && p.details.size() > 0 && p.details.size() <= 900 &&
+        p.street is string && p.street.size() > 0 && p.street.size() <= 200 &&
+        p.zip is string && p.zip.matches('^[0-9]{5}$') &&
+        p.city is string && p.city.size() > 0 && p.city.size() <= 120 &&
+        p.area is string && p.area == p.zip[0:3] &&
+        (p.budgetSek == null || (p.budgetSek is int && p.budgetSek >= 1 && p.budgetSek <= 9999999)) &&
+        p.updatedAt is timestamp;
     }
 
     // ---- Public names. publicIdentity/{uid} is written by velio-api only (Admin SDK). ----

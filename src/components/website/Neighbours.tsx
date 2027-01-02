@@ -38,9 +38,9 @@ function mapView(L:any,el:HTMLElement,select:(k:string)=>void){
  const pos=position(k),p=m.latLngToContainerPoint(pos)
  if(p.x<5||p.x>size.x-5||p.y<14||p.y>size.y-14)continue
  const n=areas[k]?stats?.local[k]:stats?.cities[k]
- const count=stats?n?.people||0:'–'
+ const count=stats?n?.people||0:null
  const label=areas[k]?k:city(k)
- const width=Math.min(158,Math.round(52+label.length*7+String(count).length*6))
+ const width=Math.min(158,Math.round((stats?52:34)+label.length*7+String(count??'').length*6))
  const left=zoom<5.6?['Göteborg','Östersund','Karlstad','Kiruna','Örebro','Jönköping'].includes(k):p.x>size.x/2
  let x=0,ok=false
  for(const side of [left,!left]){
@@ -54,10 +54,10 @@ function mapView(L:any,el:HTMLElement,select:(k:string)=>void){
  const tag=document.createElement('span')
  tag.className='pinTag'+(k===selected?' selected':'')+(x<p.x?' west':'')
  const name=document.createElement('span');name.textContent=label
- const value=document.createElement('b');value.textContent=String(count)
- tag.appendChild(name);tag.appendChild(value)
+ tag.appendChild(name)
+ if(count!==null){const value=document.createElement('b');value.textContent=String(count);tag.appendChild(value)}
  const icon=L.divIcon({className:'velioPin',html:tag,iconSize:[width,31],iconAnchor:[p.x-x,15]})
- const marker=L.marker(pos,{icon,keyboard:true,title:label+' · '+count+' föranmälda',riseOnHover:true}).addTo(pins)
+ const marker=L.marker(pos,{icon,keyboard:true,title:count!==null?label+' · '+count+' föranmälda':label,riseOnHover:true}).addTo(pins)
  marker.on('click',()=>select(k))
  }
  }
@@ -94,25 +94,25 @@ export default function Neighbours({stats,join}:{stats:Stats|null,join:(role:str
  return <section id="karta" className="neighbours">
  <div className="nearPanel">
  <div className="tag"><i/>Velio nära dig</div>
- <h2>Hur många har gått med?</h2>
+ <h2>{stats?'Hur många har gått med?':'Var bor du?'}</h2>
  <div className="search" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))O(false)}}>
  <Search size={20}/><input aria-label="Sök ort eller postnummer" placeholder="Sök ort eller postnummer" value={query} onFocus={()=>O(true)} onChange={e=>{Q(e.target.value);O(true)}} onKeyDown={e=>{if(e.key==='Escape')O(false);if(e.key==='Enter'&&matches.length){choose(matches[0]);e.currentTarget.blur()}}}/>
  {query&&<button aria-label="Rensa sökning" onClick={()=>Q('')}><X size={18}/></button>}
- {open&&<div className="options">{matches.slice(0,15).map(k=><button key={k} onClick={()=>choose(k)}>{title(k)} <b>{stats?(areas[k]?stats.local[k]:stats.cities[k])?.people||0:'–'}</b></button>)}{!matches.length&&'Prova ett postnummer.'}</div>}
+ {open&&<div className="options">{matches.slice(0,15).map(k=><button key={k} onClick={()=>choose(k)}>{title(k)} {stats&&<b>{(areas[k]?stats.local[k]:stats.cities[k])?.people||0}</b>}</button>)}{!matches.length&&'Prova ett postnummer.'}</div>}
  </div>
  <div className="nearSummary" aria-live="polite">
  <div className="nearTitle"><MapPin size={18}/>{title(key)}{key&&<button onClick={()=>choose('')}>Hela Sverige</button>}</div>
- <div className="nearCounts">{[Users,HandHeart,BriefcaseBusiness].map((Icon,i)=><div key={i}><Icon size={21}/><strong>{stats?([info?.people,info?.helpers,info?.jobs][i]||0).toLocaleString('sv-SE'):'–'}</strong>{['Föranmälda','Hjälpare','Uppdrag'][i]}</div>)}</div>
- <p>{!stats?'Antal visas i VELIO.':!info?.people?(key?'Bli först i ditt område.':'Bli först med att gå med i Velio.'):active?(areas[key]?'Här finns både hjälpare och uppdrag.':(active===1?"1 aktivt postområde":active+" aktiva postområden")+' med både hjälpare och uppdrag.'):'Här behövs fler grannar för att matcha hjälpare och uppdrag.'}</p>
+ {stats&&<div className="nearCounts">{[Users,HandHeart,BriefcaseBusiness].map((Icon,i)=><div key={i}><Icon size={21}/><strong>{stats?([info?.people,info?.helpers,info?.jobs][i]||0).toLocaleString('sv-SE'):'–'}</strong>{['Föranmälda','Hjälpare','Uppdrag'][i]}</div>)}</div>}
+ {stats&&<p>{!info?.people?(key?'Bli först i ditt område.':'Bli först med att gå med i Velio.'):active?(areas[key]?'Här finns både hjälpare och uppdrag.':(active===1?"1 aktivt postområde":active+" aktiva postområden")+' med både hjälpare och uppdrag.'):'Här behövs fler grannar för att matcha hjälpare och uppdrag.'}</p>}
  </div>
  <button className="nearJoin" onClick={()=>join('help')}>Bli hjälpare <ArrowRight size={17}/></button>
  </div>
  <div className="nearFrame">
  <div ref={el} className="nearMap" aria-label="Karta med antal föranmälda per ort"/>
- <div className="nearKey"><Users size={15}/>Föranmälda</div>
+ {stats&&<div className="nearKey"><Users size={15}/>Föranmälda</div>}
  <aside>{[Plus,Minus,LocateFixed].map((Icon,i)=><button key={i} aria-label={['Zooma in','Zooma ut','Visa Sverige'][i]} onClick={()=>i===2?choose(''):map.current?.zoom(i===0?1:-1)}><Icon size={18}/></button>)}</aside>
  <small>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Natural Earth · <a href="https://www.geonames.org/">GeoNames</a> <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></small>
  </div>
- <small className="nearNote">Varje person räknas en gång per område. Ortsnamnen bygger på postnumrets tre första siffror och är ungefärliga.</small>
+ <small className="nearNote">{stats?'Varje person räknas en gång per område. ':''}Ortsnamnen bygger på postnumrets tre första siffror och är ungefärliga.</small>
  </section>
 }

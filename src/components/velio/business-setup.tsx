@@ -16,6 +16,7 @@ import {
 import { searchAddresses, type AddressHit } from "@/lib/velio/geo";
 import { AddressSearch } from "@/components/velio/address-search";
 import { useVelio, type Listing } from "@/lib/velio/store";
+import { readHelperPrefill } from "@/components/velio/preregistration-effect";
 import dynamic from "next/dynamic";
 import { IdentityChoice } from "@/components/velio/identity-choice";
 import { StripeIdentityVerify } from "@/components/velio/stripe-identity-verify";
@@ -184,8 +185,12 @@ export function BusinessSetup() {
     seededArea.current = true;
     if (useVelio.getState().setupDraft?.place) return;
     const state = useVelio.getState();
+    const prefill = !state.setupDraft ? readHelperPrefill(state.accountId) : null;
     const saved = state.addresses.find((item) => item.id === state.activeAddressId);
-    if (!saved) return;
+    if (!saved) {
+      if (prefill) setArea({ id: "preregistration", label: prefill.place, detail: prefill.detail, lat: prefill.lat, lng: prefill.lng });
+      return;
+    }
     setArea({ id: saved.id, label: saved.line, detail: saved.label, lat: saved.lat, lng: saved.lng });
   }, []);
 
@@ -221,6 +226,16 @@ export function BusinessSetup() {
       profileVisibility: visibility,
     });
   }, [step, identityVia, seller, companyForm, org, company, fTax, trades, offers, area, km, visibility, saveSetupDraft]);
+
+  useEffect(() => {
+    const state = useVelio.getState();
+    if (state.setupDraft) return;
+    const prefill = readHelperPrefill(state.accountId);
+    if (prefill && Array.isArray(prefill.trades) && prefill.trades.length) {
+      setTrades((current) => (current.length ? current : prefill.trades));
+    }
+    // Prefill once; later choices belong to the person.
+  }, []);
 
   const resumeSetup = () => {
     const draft = setupDraft;
