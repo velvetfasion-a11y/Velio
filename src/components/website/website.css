@@ -784,4 +784,13 @@
 .velio-site .login .signed{margin:0 auto 18px;font-size:15px}
 .velio-site .done .verify{margin:6px auto}
 .velio-site .done button.verify{display:flex}
-@media(max-width:700px){.velio-site header .account{margin-right:8px;gap:6px}.velio-site .who{max-width:96px}.velio-site header .top{margin-right:8px;padding:10px 12px}}
+@media(max-width:700px){.velio-site header .account{margin-right:8px;gap:6px}.velio-site .who{max-width:64px;overflow:hidden;white-space:nowrap}.velio-site header .top{margin-right:8px;padding:10px 12px}}
+/* Signed-in header on phones: keep logo, name, Logga ut, Bli hjälpare and menu on one line. */
+@media(max-width:700px){.velio-site header{gap:6px}.velio-site header .logo{font-size:26px;letter-spacing:2px}.velio-site header .account{gap:8px;margin-right:4px;min-width:0}.velio-site .logout{white-space:nowrap;font-size:13px}.velio-site header .top{white-space:nowrap;padding:9px 11px;font-size:13px;margin-right:4px;gap:4px}.velio-site header .menu{flex-shrink:0}}
+@media(max-width:359px){.velio-site header .logo{font-size:22px}}
+
+/* Phones: the signed-in name and Logga ut live in the menu, so the header never overlaps. */
+.velio-site nav .menuLogout{font-size:14px;font-weight:600}
+@media(max-width:700px){.velio-site header .account.signed{display:none}.velio-site nav button.menuLogout{justify-content:flex-start;padding:0}}
+@media(min-width:701px){.velio-site nav .menuLogout{display:none}}
+@media(max-width:700px){.velio-site header .account.signed{display:flex;margin-left:auto;margin-right:6px}.velio-site header .account.signed .logout{display:none}.velio-site header .account.signed .who{max-width:110px}.velio-site header .account.signed ~ .top{margin-left:0}}
