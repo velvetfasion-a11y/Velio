@@ -882,6 +882,47 @@ html[data-velio-native] {
   padding-block: 2px;
 }
 
+/* Business home: town + radius need more room. Only the town may be shortened. */
+.grid > .velio-header-place-slot:has(> .velio-business-area) {
+  width: max-content;
+  max-width: min(9.5rem, calc(100vw - 32px - var(--velio-wordmark-width, 6.46875rem) - 2.75rem - 8px));
+  padding-right: 8px;
+}
+.velio-header-place-slot > .velio-business-area {
+  max-width: 100%;
+  min-width: 0;
+  flex-shrink: 1;
+}
+.velio-business-area,
+.velio-business-area *,
+.velio-business-area svg {
+  color: #1F3D2B;
+}
+.velio-business-area-label {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  line-height: 1.35;
+}
+.velio-business-area-label .velio-business-area-town {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.35;
+  padding-block: 2px;
+}
+.velio-business-area-label .velio-business-area-radius {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  line-height: 1.35;
+  padding-block: 2px;
+}
+
 .velio-clip-safe {
   line-height: 1.35;
   padding-block: 2px;
