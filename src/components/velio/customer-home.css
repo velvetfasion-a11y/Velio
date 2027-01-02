@@ -72,7 +72,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(90deg, rgba(251,244,236,.24) 0%, rgba(251,244,236,.12) 42%, transparent 62%);
+  background: linear-gradient(180deg, rgba(255,255,255,0) 76%, #ffffff 100%), linear-gradient(90deg, rgba(251,244,236,.24) 0%, rgba(251,244,236,.12) 42%, transparent 62%);
 }
 .vh-home-copy {
   position: relative;
