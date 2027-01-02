@@ -1,3 +1,4 @@
+import { openBecomeHelper, openHelperFirstStep } from "@/lib/velio/helper-entry";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, Briefcase, Calendar, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock, Coffee, MapPin, MessageCircle } from "lucide-react";
 import { formatPublicName } from "@/lib/velio/person-name";
@@ -281,7 +282,6 @@ export function BusinessHome() {
   const [breakFrom, setBreakFrom] = useState("12:00");
   const [breakTo, setBreakTo] = useState("13:00");
   const [areaOpen, setAreaOpen] = useState(false);
-  const setSheet = useVelio((state) => state.setSheet);
   useEffect(() => {
     setSchedule(loadSchedule());
     const tick = () => setNow(new Date());
@@ -717,7 +717,7 @@ export function BusinessHome() {
                       <button
                         key={tip.id}
                         type="button"
-                        onClick={() => (tip.action === "gold" ? setGoldOpen(true) : setSheet("onboard"))}
+                        onClick={() => (tip.action === "gold" ? setGoldOpen(true) : void openHelperFirstStep())}
                         className="flex w-full items-center justify-between gap-2 rounded-xl bg-[#F8FAFC] px-3 py-2 text-left text-[0.8125rem] font-medium text-[#111111] active:bg-[#F1F5F9]"
                       >
                         <span className="truncate">{tip.label}</span>
@@ -786,7 +786,7 @@ export function BusinessHome() {
                     <>
                       <p className="text-[1.0625rem] font-extrabold">Publicera ditt yrke</p>
                       <p className="mx-auto mt-1 max-w-[17rem] text-[1rem] leading-relaxed text-[#6B7280]">Välj vad du gör, så dyker jobb upp här.</p>
-                      <button type="button" onClick={() => setSheet("onboard")} className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[1rem] font-bold text-white">
+                      <button type="button" onClick={() => void openBecomeHelper()} className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[1rem] font-bold text-white">
                         Kom igång
                       </button>
                     </>

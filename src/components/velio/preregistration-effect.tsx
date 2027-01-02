@@ -1,4 +1,5 @@
 "use client";
+import { openBecomeHelper } from "@/lib/velio/helper-entry";
 
 import { useEffect } from "react";
 import { ownBusiness, useVelio } from "@/lib/velio/store";
@@ -75,9 +76,7 @@ export function PreregistrationEffect() {
               location = loc.label;
             }
           }
-          if (wantsOnboarding && home && !initialExplicit) {
-            patch.sheet = "onboard";
-          }
+          const routeToHelper = wantsOnboarding && home && !initialExplicit;
           try {
             if (p.role === "helper" && loc) {
               const prefill: HelperPrefill = {
@@ -95,6 +94,7 @@ export function PreregistrationEffect() {
           }
           pending = null;
           if (Object.keys(patch).length) useVelio.setState(patch);
+          if (routeToHelper) void openBecomeHelper();
         };
 
         const load = async () => {
@@ -151,5 +151,5 @@ export function PreregistrationEffect() {
 
 const initialExplicit = typeof window !== "undefined" && (() => {
   const p = new URLSearchParams(window.location.search);
-  return ["tjanst", "connect", "payment_intent", "redirect_status"].some((k) => p.has(k)) || window.location.hash.length > 1;
+  return ["tjanst", "hjalpare", "connect", "payment_intent", "redirect_status"].some((k) => p.has(k)) || window.location.hash.length > 1;
 })();

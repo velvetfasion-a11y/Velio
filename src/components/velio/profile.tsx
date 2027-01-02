@@ -1,3 +1,4 @@
+import { openBecomeHelper, openHelperFirstStep } from "@/lib/velio/helper-entry";
 import { JobPhotos } from "@/components/velio/job-photos";
 import { notificationJobAccess } from "@/lib/velio/notification-access";
 import { openNotification, useNotificationNav } from "@/lib/velio/notification-nav";
@@ -473,7 +474,6 @@ export function ProfileScreens() {
   const kycPending = useVelio((state) => state.kycPending);
   const idMethod = useVelio((state) => state.idMethod);
   const setAccountMode = useVelio((state) => state.setAccountMode);
-  const setSheet = useVelio((state) => state.setSheet);
   const notifications = useVelio((state) => state.notifications);
   const setNotifications = useVelio((state) => state.setNotifications);
   const enableNotifications = useVelio((state) => state.enableNotifications);
@@ -848,7 +848,7 @@ export function ProfileScreens() {
           <p className="mt-2 max-w-[18rem] text-[1rem] leading-snug text-white/70">Ta uppdrag nära dig.</p>
           <button
             type="button"
-            onClick={() => setSheet("onboard")}
+            onClick={() => void (activeListing ? openHelperFirstStep({ edit: true }) : openBecomeHelper())}
             className="velio-tap velio-nudge-parent mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-[1rem] font-bold text-[#111111]"
           >
             {activeListing ? "Uppdatera profil" : "Kom igång"} <span aria-hidden className="velio-nudge inline-block">→</span>
@@ -1414,7 +1414,7 @@ export function ProfileScreens() {
               aria-pressed={accountMode === "business"}
               onClick={() => {
                 if (!own) {
-                  go("business");
+                  void openBecomeHelper();
                   return;
                 }
                 if (helperCounts.missions > 0 && accountId) {
@@ -1525,7 +1525,7 @@ export function ProfileScreens() {
 
       <button
         type="button"
-        onClick={() => (managesBusiness ? setSheet("onboard") : go("business"))}
+        onClick={() => void (managesBusiness ? openHelperFirstStep({ edit: true }) : openBecomeHelper())}
         style={{ ["--stagger" as string]: 7 }}
         className="velio-card-in velio-tap velio-nudge-parent relative mt-6 block w-full overflow-hidden rounded-[1.4rem] bg-[#111111] px-5 py-5 text-left text-white"
       >

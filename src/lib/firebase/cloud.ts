@@ -242,7 +242,7 @@ function timestampMs(value: unknown): number | undefined {
   return undefined;
 }
 
-function businessToProvider(id: string, data: DocumentData): Provider {
+export function businessToProvider(id: string, data: DocumentData): Provider {
   const names = stringList(data.services);
   const serviceIds = names
     .map((name) => services.find((service) => service.name === name)?.id)

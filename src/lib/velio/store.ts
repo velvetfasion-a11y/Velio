@@ -115,6 +115,7 @@ export type Sheet =
   | "bankid"
   | "sort"
   | "onboard"
+  | "helper-status"
   | "track"
   | "menu"
   | "job"
@@ -528,6 +529,7 @@ const sheets: Exclude<Sheet, null>[] = [
   "bankid",
   "sort",
   "onboard",
+  "helper-status",
   "track",
   "menu",
   "job",
@@ -2348,9 +2350,8 @@ export const useVelio = create<VelioState>()(
         const own = ownBusiness({ accountId: get().accountId, directory: get().directory, loggedIn: true });
         const ownsListing = Boolean(own);
         if (accountMode === "business" && !ownsListing) {
-          // Worker mode only exists once a worker profile is published. Until then: the page that explains and starts it.
-          get().go("business");
-          get().showToast("Arbetsläget öppnas när din hjälparprofil är publicerad.");
+          // Worker mode only exists once a worker profile is published. Until then: the shared helper entry.
+          void import("@/lib/velio/helper-entry").then(({ openBecomeHelper }) => openBecomeHelper());
           return;
         }
         setPreferCustomer(accountMode === "customer");

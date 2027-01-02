@@ -1,3 +1,4 @@
+import { openBecomeHelper } from "@/lib/velio/helper-entry";
 import { chatRoleForPeer, chatVisibleInMode } from "@/lib/velio/chat-roles";
 import { useEffect, useRef, useState } from "react";
 import { applyHiddenForMe } from "@/lib/velio/chat-actions";
@@ -128,7 +129,6 @@ export function Home() {
   const setSearch = useVelio((state) => state.setSearch);
   const setSheet = useVelio((state) => state.setSheet);
   const openService = useVelio((state) => state.openService);
-  const go = useVelio((state) => state.go);
   const profile = useVelio((state) => state.profile);
   const directory = useVelio((state) => state.directory);
   const addresses = useVelio((state) => state.addresses);
@@ -360,7 +360,7 @@ export function Home() {
               {activeAddress ? `${activeAddress.label} · ${activeAddress.line.split(",")[0]}` : people.length ? `${people.length} ${people.length === 1 ? "publicerad profil" : "publicerade profiler"} i Stockholm` : "Publicerade profiler i Stockholm"}
             </p>
           </div>
-          <button type="button" onClick={() => go("profile")} className="velio-tap shrink-0 text-[0.8125rem] font-semibold text-[#0052FF]">
+          <button type="button" onClick={() => void openBecomeHelper()} className="velio-tap shrink-0 text-[0.8125rem] leading-normal font-semibold text-[#1F3D2B]">
             Bli hjälpare →
           </button>
         </div>
@@ -369,7 +369,7 @@ export function Home() {
             filtered={Boolean(query)}
             onAll={() => setSearch("")}
             onJob={() => setSheet("job", searchContext)}
-            onProfile={() => go("profile")}
+            onProfile={() => void openBecomeHelper()}
           />
         ) : (
           <>

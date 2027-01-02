@@ -1,3 +1,4 @@
+import { HELPER_ENTRY_PATH } from "@/lib/velio/helper-entry-link";
 import { Clock, Coins, ShieldCheck, Wallet } from "lucide-react";
 import { BASE_PATH, href } from "@/lib/velio/seo";
 import { storeIsLive } from "@/lib/velio/app-store";
@@ -55,7 +56,7 @@ export async function CustomerPage() {
         variant="customer"
         other={
           <>
-            Vill du tjäna pengar istället? <TextLink href={href("/tjana-pengar")}>Bli hjälpare</TextLink>
+            Vill du tjäna pengar istället? <TextLink href={HELPER_ENTRY_PATH}>Bli hjälpare</TextLink>
           </>
         }
       />
