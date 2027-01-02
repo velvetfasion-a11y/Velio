@@ -148,3 +148,22 @@ test("Välj plats sheet is compact: search on top, current location row, chips, 
   assert.doesNotMatch(sheet, /bg-ink|bg-black(?!\/)|#0052FF/);
   assert.match(read("src/components/velio/VelioApp.tsx"), /place-sheet/);
 });
+
+test("header pill: short address label, town for GPS, always one line", async () => {
+  const { shortPlaceLabel } = await import("../src/lib/velio/geo.ts");
+  assert.equal(shortPlaceLabel("Norrmalmstorg 2, 111 46 Stockholm"), "Norrmalmstorg 2");
+  assert.equal(shortPlaceLabel("Lejonvägen, 181 32 Lidingö", true), "Lidingö");
+  assert.equal(shortPlaceLabel("Upplands Väsby"), "Upplands Väsby");
+  assert.equal(shortPlaceLabel("Gudmundrå District", true), "Gudmundrå");
+  assert.equal(shortPlaceLabel("Industrivägen 2, 872 30 Gudmundrå District", true), "Gudmundrå");
+  assert.equal(shortPlaceLabel("Din plats", true), "Din plats");
+  assert.equal(shortPlaceLabel("59.3667, 18.1350", true), "Din plats");
+  assert.equal(shortPlaceLabel("111 46 Stockholm"), "Stockholm");
+  const css = read("src/components/velio/customer-home.css");
+  const pill = css.slice(css.indexOf(".vh-home .vh-home-place > span"));
+  assert.match(pill, /white-space: nowrap/);
+  assert.match(pill, /text-overflow: ellipsis/);
+  for (const file of ["src/components/velio/header.tsx", "src/components/velio/business-home.tsx", "src/components/velio/work-area.tsx"]) {
+    assert.match(read(file), /velio-place-oneline/);
+  }
+});

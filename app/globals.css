@@ -839,6 +839,49 @@ html[data-velio-native] {
 }
 
 /* Truncated pills/chips: keep the ellipsis but never clip descenders (g, j, p, y, ö). */
+/* Keep VELIO centered for short labels; longer place names borrow unused space from the right. */
+.grid:has(> .velio-header-place-slot:not(:empty)) {
+  --velio-wordmark-width: 6.46875rem;
+  --velio-header-gap: 0px;
+  grid-template-columns:
+    minmax(calc((100% - var(--velio-wordmark-width) - 2 * var(--velio-header-gap)) / 2), auto)
+    auto
+    minmax(2.75rem, 1fr);
+}
+@media (max-width: 380px) {
+  .grid:has(> .velio-header-place-slot:not(:empty)) {
+    --velio-wordmark-width: 5.32422rem;
+  }
+}
+
+.grid > .velio-header-place-slot {
+  width: fit-content;
+  max-width: 11rem;
+  padding-right: 4px;
+}
+@media (max-width: 350px) {
+  .grid > .velio-header-place-slot {
+    max-width: calc(100vw - 10.5rem);
+  }
+}
+.grid:has(> .velio-header-place-slot:not(:empty)) > .velio-wordmark {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.velio-place-oneline {
+  display: block;
+  min-width: 0;
+  max-width: 11rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  word-break: normal;
+  line-height: 1.35;
+  padding-block: 2px;
+}
+
 .velio-clip-safe {
   line-height: 1.35;
   padding-block: 2px;

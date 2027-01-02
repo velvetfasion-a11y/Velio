@@ -17,6 +17,7 @@ import { isGoldActive } from "@/lib/velio/activity";
 import { getHelperCvStatus } from "@/lib/velio/cv-api";
 import { isCloudActive } from "@/lib/firebase/session";
 import { cn } from "@/lib/cn";
+import { shortPlaceLabel } from "@/lib/velio/geo";
 import { asset } from "@/lib/velio/asset";
 import { customerRatingLabel } from "@/lib/velio/identity";
 import { badgeFor, bizPrice } from "@/lib/velio/category-badge";
@@ -328,16 +329,17 @@ export function BusinessHome() {
   const areaPrompt = useOutsideWorkArea({ enabled: loggedIn && Boolean(own), center: workerPoint, radiusKm });
   const areaSheet = areaOpen ? <WorkAreaSheet label={areaLabel} radiusKm={radiusKm} onClose={() => setAreaOpen(false)} /> : null;
   const areaChip = own ? <WorkAreaChip label={areaLabel} radiusKm={radiusKm} onOpen={() => setAreaOpen(true)} /> : null;
-  const headerAreaLabel = areaLabel ? (radiusKm > 0 ? `${areaLabel} · ${radiusKm} km` : areaLabel) : "Välj område";
+  const shortArea = shortPlaceLabel(areaLabel, true);
+  const headerAreaLabel = shortArea ? (radiusKm > 0 ? `${shortArea} · ${radiusKm} km` : shortArea) : "Välj område";
   const headerAreaChip = own ? (
     <button
       type="button"
       aria-label={`Jobbområde: ${headerAreaLabel}`}
       onClick={() => setAreaOpen(true)}
-      className="velio-tap inline-flex h-10 max-w-[calc(100%-0.375rem)] items-center gap-1 rounded-full bg-white px-2 py-1 text-left text-[0.6875rem] leading-[1.35] font-medium text-ink shadow-[0_1px_2px_rgba(17,17,17,0.06)] ring-1 ring-[#ECEEF1]"
+      className="velio-tap inline-flex h-10 max-w-[min(11rem,calc(100%-0.375rem))] whitespace-nowrap items-center gap-1 rounded-full bg-white px-2 py-1 text-left text-[0.6875rem] leading-[1.35] font-medium text-ink shadow-[0_1px_2px_rgba(17,17,17,0.06)] ring-1 ring-[#ECEEF1]"
     >
       <MapPin className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" />
-      <span className="velio-clip-safe truncate">{headerAreaLabel}</span>
+      <span className="velio-clip-safe velio-place-oneline truncate">{headerAreaLabel}</span>
     </button>
   ) : null;
   // Own missions belong only to Mina uppdrag.

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, Loader2, LocateFixed, MapPin, Search, X } from "lucide-react";
 import { distanceKm, publicAreaLabel } from "@/lib/velio/data";
-import { capturePosition, locationErrorSv, locationFailure, reverseGeocode, reverseGeocodePlace, searchAddresses, cleanPlaceName, type AddressHit, type LocationFailure } from "@/lib/velio/geo";
+import { capturePosition, locationErrorSv, locationFailure, reverseGeocode, reverseGeocodePlace, searchAddresses, cleanPlaceName, shortPlaceLabel, type AddressHit, type LocationFailure } from "@/lib/velio/geo";
 import { LocationProblem } from "@/components/velio/location-status";
 import { useVelio } from "@/lib/velio/store";
 import { cn } from "@/lib/cn";
@@ -170,13 +170,13 @@ export function WorkAreaChip({ label, radiusKm, onOpen, className }: { label: st
       onClick={onOpen}
       aria-label={"Jobbområde: " + (label || "inte valt") + ". Ändra"}
       className={cn(
-        "velio-tap inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[#111111] bg-white px-3 py-1 text-[0.8125rem] leading-[1.35] font-bold text-[#111111]",
+        "velio-tap inline-flex h-8 max-w-full shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border border-[#111111] bg-white px-3 py-1 text-[0.8125rem] leading-[1.35] font-bold text-[#111111]",
         className,
       )}
     >
-      <MapPin className="size-3.5" />
-      <span className="velio-clip-safe max-w-[11rem] truncate">{label ? label + (radiusKm > 0 ? " · " + radiusKm + " km" : "") : "Välj jobbområde"}</span>
-      <ChevronDown className="size-3.5" />
+      <MapPin className="size-3.5 shrink-0" />
+      <span className="velio-clip-safe velio-place-oneline max-w-[11rem] truncate">{label ? shortPlaceLabel(label, true) + (radiusKm > 0 ? " · " + radiusKm + " km" : "") : "Välj jobbområde"}</span>
+      <ChevronDown className="size-3.5 shrink-0" />
     </button>
   );
 }
