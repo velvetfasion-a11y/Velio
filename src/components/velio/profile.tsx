@@ -1529,12 +1529,7 @@ export function ProfileScreens() {
         style={{ ["--stagger" as string]: 7 }}
         className="velio-card-in velio-tap velio-nudge-parent relative mt-6 block w-full overflow-hidden rounded-[1.4rem] bg-[#111111] px-5 py-5 text-left text-white"
       >
-        <span aria-hidden className="absolute -top-6 -right-4 flex gap-1.5 opacity-90">
-          {["🧹", "🌿", "🚚"].map((emoji, index) => (
-            <span key={emoji} style={{ ["--stagger" as string]: index }} className="velio-float grid size-11 place-items-center rounded-full bg-white/10 text-xl">{emoji}</span>
-          ))}
-        </span>
-        <p className="relative mt-4 text-[1.35rem] leading-tight font-extrabold tracking-[-0.02em]">VELIO Business</p>
+        <p className="relative text-[1.35rem] leading-tight font-extrabold tracking-[-0.02em]">VELIO Business</p>
         <p className="relative mt-1 max-w-[17rem] text-[1rem] leading-snug text-white/75">
           {managesBusiness ? "Hantera dina tjänster, priser och din profil." : "Erbjud dina tjänster."}
         </p>
