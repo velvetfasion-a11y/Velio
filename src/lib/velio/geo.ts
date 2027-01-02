@@ -180,6 +180,35 @@ export function photonTown(props: PhotonProps): string {
   return "";
 }
 
+
+/** One short header label: street + number for a chosen address, town only for GPS. */
+export function shortPlaceLabel(label: string | null | undefined, gps = false): string {
+  const text = (label ?? "").replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  if (/^-?\d+(?:\.\d+)?[,\s]+\s*-?\d+(?:\.\d+)?$/.test(text) && /-?\d+\.\d+/.test(text)) return "Din plats";
+  const parts = text.split(",").map((part) => part.trim()).filter(Boolean);
+  // Nominatim sometimes splits the house number from the street: "2, Norrmalmstorg, ...".
+  if (parts.length > 1 && /^\d+[A-Za-z]?(?:[-–]\d+[A-Za-z]?)?$/.test(parts[0])) {
+    parts.splice(0, 2, `${parts[1]} ${parts[0]}`);
+  }
+  const postcode = /^(?:SE-?)?\d{3}\s?\d{2}(?:\s+|$)/i;
+  const clean = (part: string) => {
+    const value = part.replace(postcode, "").trim();
+    return cleanPlaceName(value) || (/^(sverige|sweden)$/i.test(value) ? "" : value);
+  };
+  if (gps) {
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const value = parts[i].replace(postcode, "").trim();
+      const town = cleanPlaceName(value);
+      if (town) return town;
+    }
+  }
+  for (const part of parts) {
+    const value = clean(part);
+    if (value) return value;
+  }
+  return text;
+}
 type BigDataCloud = {
   locality?: string;
   city?: string;

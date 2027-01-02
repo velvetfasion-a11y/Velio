@@ -2,18 +2,7 @@ import type { ReactNode } from "react";
 import { ArrowLeft, Bell, ChevronDown, MapPin } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useVelio } from "@/lib/velio/store";
-import { cleanPlaceName } from "@/lib/velio/geo";
-
-/** Header pill: short, clean place. "Gudmundrå District" -> "Gudmundrå"; coordinates -> "Din plats". */
-function tidyPlaceLabel(label: string | null | undefined) {
-  const text = (label ?? "").trim();
-  if (!text) return "";
-  if (/^-?\d+\.\d+,\s*-?\d+\.\d+$/.test(text)) return "Din plats";
-  return text
-    .split(",")
-    .map((part) => cleanPlaceName(part) || part.trim())
-    .join(", ");
-}
+import { shortPlaceLabel } from "@/lib/velio/geo";
 
 export function PlaceLink({ tone = "cream", compact = false }: { tone?: "cream" | "glass" | "home"; compact?: boolean }) {
   const locationOn = useVelio((state) => state.locationOn);
@@ -21,15 +10,17 @@ export function PlaceLink({ tone = "cream", compact = false }: { tone?: "cream" 
   const userLocation = useVelio((state) => state.userLocation);
   const addresses = useVelio((state) => state.addresses);
   const activeAddressId = useVelio((state) => state.activeAddressId);
+  const placeChoice = useVelio((state) => state.placeChoice);
   const glass = tone === "glass";
+  const gps = placeChoice === "gps" || (placeChoice == null && userLocation?.accuracy != null);
   const active = addresses.find((item) => item.id === activeAddressId);
   const street = active?.line.split(",")[0]?.trim();
   const placeLabel = locationBusy
     ? "Hämtar…"
     : active
-      ? active.label || street || active.line
+      ? active.label?.trim() || street || active.line
       : locationOn
-        ? tidyPlaceLabel(userLocation?.label) || "Plats delad"
+        ? shortPlaceLabel(userLocation?.label, gps) || "Plats delad"
         : "Lägg till plats";
 
   const openSheet = useVelio((state) => state.sheet);
@@ -45,9 +36,9 @@ export function PlaceLink({ tone = "cream", compact = false }: { tone?: "cream" 
 
   if (tone === "home") {
     return (
-      <button type="button" aria-label={placeLabel} onClick={onPlaceClick} className="velio-tap vh-home-place">
+      <button type="button" aria-label={placeLabel} onClick={onPlaceClick} className="velio-tap vh-home-place max-w-full whitespace-nowrap">
         <MapPin className="vh-home-pin" strokeWidth={1.7} aria-hidden="true" />
-        <span className="velio-clip-safe truncate">{placeLabel}</span>
+        <span className="velio-clip-safe velio-place-oneline truncate">{placeLabel}</span>
         <ChevronDown className="vh-home-chevron" strokeWidth={1.8} aria-hidden="true" />
       </button>
     );
@@ -61,13 +52,13 @@ export function PlaceLink({ tone = "cream", compact = false }: { tone?: "cream" 
       className={cn(
         compact
           ? "velio-tap inline-flex h-10 max-w-[calc(100%-0.375rem)] items-center gap-1 rounded-full px-1.5 py-1 text-left text-[0.6875rem] leading-[1.35] font-medium"
-          : "inline-flex min-h-11 max-w-[18rem] items-center truncate rounded-full border border-[#B8AEA4] px-3.5 py-1 text-left text-[1rem] leading-[1.35] font-medium",
+          : "inline-flex min-h-11 max-w-[min(18rem,100%)] items-center truncate rounded-full border border-[#B8AEA4] px-3.5 py-1 text-left text-[1rem] leading-[1.35] font-medium",
         compact ? (glass ? "glass-dark text-paper" : "bg-white text-ink shadow-[0_1px_2px_rgba(17,17,17,0.06)]") : glass ? "glass-dark text-paper" : "bg-white text-ink",
         !compact && locationOn && (glass ? "text-ok-inverse" : "text-ok"),
       )}
     >
       {compact ? <MapPin className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" /> : null}
-      <span className="velio-clip-safe truncate">{placeLabel}</span>
+      <span className="velio-clip-safe velio-place-oneline truncate">{placeLabel}</span>
     </button>
   );
 }
@@ -121,11 +112,11 @@ export function AppHeader({ tone = "cream", onBack, leftSlot }: { tone?: "cream"
       {hidePlace || atRoot ? null : <PlaceLink tone={tone} />}
       <div className={cn("relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center", hidePlace || atRoot ? "" : "mt-1")}>
         {atRoot && leftSlot ? (
-          <div className="w-full min-w-0 justify-self-start">
+          <div className="velio-header-place-slot w-full min-w-0 justify-self-start">
             {leftSlot}
           </div>
         ) : atRoot && !hidePlace ? (
-          <div className="w-full min-w-0 justify-self-start">
+          <div className="velio-header-place-slot w-full min-w-0 justify-self-start">
             <PlaceLink tone={tone} compact />
           </div>
         ) : (

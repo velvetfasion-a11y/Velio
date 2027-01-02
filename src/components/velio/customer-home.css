@@ -34,7 +34,8 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  max-width: 100%;
+  max-width: min(100%, 11rem);
+  white-space: nowrap;
   min-height: 44px;
   padding: 0;
   border: 0;
@@ -185,11 +186,17 @@
 
 .vh-home .vh-home-place > span {
   min-width: 0;
-  padding-block: 1px;
-  white-space: normal;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  max-width: 100%;
+  padding-block: 2px;
+  white-space: nowrap;
+  display: block;
+  -webkit-line-clamp: unset;
   overflow: hidden;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  line-height: 1.35;
+}
+
+.vh-home .vh-home-header > div:has(> .velio-header-place-slot:not(:empty)) {
+  --velio-header-gap: 4px;
 }
