@@ -46,6 +46,8 @@ export default async function handler(req, res) {
     // Public aggregate only; exact counts without personal data.
     if (root === "registration-map" && !id) {
       if (req.method !== "GET") return res.status(405).json({ error: "Method not allowed" });
+      // Public aggregate data is shared across visitors; cached responses must keep CORS.
+      res.setHeader("Access-Control-Allow-Origin", "*");
       const stats = await getPublicRegistrationMap(adminDb());
       if (req.query?.legacy === "1") {
         const { getWebsiteNeighbourStats } = await import("../../lib/website-neighbour-stats.js");
