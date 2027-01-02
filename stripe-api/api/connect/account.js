@@ -4,6 +4,7 @@ import { ensureConnectAccount, onboardingLink, refreshConnectStatus } from "../.
 import { stripeClient, stripeIsLive, stripeV2 } from "../../lib/stripe.js";
 import { createWithdrawal, manageLink, walletBalance } from "../../lib/wallet.js";
 import { clientError } from "../../lib/api-errors.js";
+import { savePayoutBank } from "../../lib/payout-bank.js";
 import { assertPayoutOnboardingAllowed } from "../../lib/adult-only.js";
 import {
   hiddenAvailableFor,
@@ -26,6 +27,8 @@ import {
  *   { action: "link" }   -> hosted onboarding URL (works without a publishable key) back to velio.nu.
  *   { action: "balance" } -> withdrawable kr, pending kr and the payout account (last 4) of the worker.
  *   { action: "manage" }  -> Stripe Express dashboard link to change the payout account or card.
+ *   { action: "save_payout_bank", iban | clearing+account } -> save the bank account for future withdrawals (Stripe external
+ *                          account). Only last4, bank name and the external account id are stored. Never creates an account.
  *   { action: "payout", amountSek, method: "standard"|"instant", requestId } -> one withdrawal.
  *                          "instant" costs 15 kr + 1,5 % (rounded up to whole kr), taken from the amount sent and pulled to
  *                          the platform with an Account Debit (lib/wallet.js collectInstantFee).
@@ -89,6 +92,10 @@ export default async function handler(req, res) {
       if (!accountId) return res.status(409).json({ error: "Börja med utbetalningsregistreringen först." });
       const url = await onboardingLink({ stripe, accountId });
       return res.status(200).json({ url, livemode });
+    }
+    if (action === "save_payout_bank") {
+      // "Ta ut pengar": save bank details for future withdrawals. Sent to Stripe only; Velio stores last4, bank name, external id.
+      return res.status(200).json({ ...(await savePayoutBank({ db, stripe, user, body: req.body || {} })), livemode });
     }
     if (action === "balance") {
       return res.status(200).json({ ...(await walletBalance({ db, stripe, uid: user.uid })), livemode });
