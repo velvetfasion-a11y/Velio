@@ -55,7 +55,7 @@ const BankIdGateSheet = dynamic(() => loadFlows().then((m) => m.BankIdGateSheet)
 const BookSheet = dynamic(() => loadFlows().then((m) => m.BookSheet), { ssr: false });
 const CartSheet = dynamic(() => loadFlows().then((m) => m.CartSheet), { ssr: false });
 const ChatSheet = dynamic(() => loadFlows().then((m) => m.ChatSheet), { ssr: false });
-const LocationSheet = dynamic(() => loadFlows().then((m) => m.LocationSheet), { ssr: false });
+const PlaceSheet = dynamic(() => import("@/components/velio/place-sheet").then((m) => m.PlaceSheet), { ssr: false });
 const PaySheet = dynamic(() => loadFlows().then((m) => m.PaySheet), { ssr: false });
 const ProviderSheet = dynamic(() => loadFlows().then((m) => m.ProviderSheet), { ssr: false });
 const RateSheet = dynamic(() => loadFlows().then((m) => m.RateSheet), { ssr: false });
@@ -455,7 +455,7 @@ export function VelioApp() {
             <AdultGate />
             {addressOpen ? (
               <div className="absolute inset-0 z-50">
-                <LocationSheet />
+                <PlaceSheet />
               </div>
             ) : null}
             {sheet === "bankid" ? <BankIdSheet /> : null}
