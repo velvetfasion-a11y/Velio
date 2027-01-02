@@ -1,23 +1,23 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Check, ChevronRight, Headphones, Paperclip, Send, X } from "lucide-react";
+import { ArrowLeft, Banknote, Briefcase, ChevronRight, Clock, Headphones, Paperclip, Send, ShieldCheck, X } from "lucide-react";
 import { addDoc, collection, onSnapshot, query, serverTimestamp, where } from "firebase/firestore";
 import { firebaseAuth, firebaseDb } from "@/lib/firebase/client";
 import { paymentsApiBase } from "@/lib/stripe/config";
-import { useVelio } from "@/lib/velio/store";
+import { ownBusiness, useVelio } from "@/lib/velio/store";
 import { normalizeWallet } from "@/lib/velio/wallet";
 import { refreshWalletBalance } from "@/lib/velio/wallet-sync";
 import { cn } from "@/lib/cn";
 import {
   SUPPORT_CHIPS,
+  activeSupportRole,
   contextTag,
   ownJobs,
   supportAnswer,
   supportChip,
   unreadSupportReplies,
   withContext,
-  type AnswerJobRow,
   type AnswerTone,
   type SupportChipId,
   type SupportContext,
@@ -78,7 +78,7 @@ function millis(value: unknown) {
   return stamp && typeof stamp.toMillis === "function" ? stamp.toMillis() : 0;
 }
 
-function useSupportThreads(uid: string | null) {
+function useSupportThreads(uid: string | null, onLoaded?: (uid: string) => void) {
   const [threads, setThreads] = useState<SupportThread[]>([]);
   useEffect(() => {
     if (!uid) {
@@ -100,14 +100,18 @@ function useSupportThreads(uid: string | null) {
         });
         list.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
         setThreads(list);
+        onLoaded?.(uid);
       },
-      () => setThreads([]),
+      () => {
+        setThreads([]);
+        onLoaded?.(uid);
+      },
     );
-  }, [uid]);
+  }, [uid, onLoaded]);
   return threads;
 }
 
-function useThreadMessages(threadId: string | null) {
+function useThreadMessages(threadId: string | null, onLoaded?: (id: string) => void) {
   const [messages, setMessages] = useState<SupportMessage[]>([]);
   useEffect(() => {
     if (!threadId) {
@@ -123,10 +127,11 @@ function useThreadMessages(threadId: string | null) {
         });
         list.sort((a, b) => a.createdAtMs - b.createdAtMs);
         setMessages(list);
+        onLoaded?.(threadId);
       },
-      () => undefined,
+      () => onLoaded?.(threadId),
     );
-  }, [threadId]);
+  }, [threadId, onLoaded]);
   return messages;
 }
 
@@ -183,6 +188,7 @@ export function SupportEntryRow({ entry, className }: { entry: SupportEntry; cla
   );
 }
 
+
 /* ───────────── demo data for screenshots (localhost only) ───────────── */
 
 const DEMO_NOW = Date.now();
@@ -201,44 +207,55 @@ function demoAllowed() {
 
 /* ───────────── host ───────────── */
 
-type View = "home" | "answer" | "chat" | "thanks";
-
-const TONE: Record<AnswerTone, { bg: string; fg: string; dot: string }> = {
-  ok: { bg: "bg-[#E8F8EE]", fg: "text-[#15803D]", dot: "bg-[#22C55E]" },
-  wait: { bg: "bg-[#FEF3C7]", fg: "text-[#B45309]", dot: "bg-[#F59E0B]" },
-  warn: { bg: "bg-[#FEE2E2]", fg: "text-[#DC2626]", dot: "bg-[#EF4444]" },
-  info: { bg: "bg-[#EDF2FF]", fg: "text-[#0052FF]", dot: "bg-[#0052FF]" },
+const TONE: Record<AnswerTone, { bg: string; fg: string }> = {
+  ok: { bg: "bg-[#E8F8EE]", fg: "text-[#15803D]" },
+  wait: { bg: "bg-[#FEF3C7]", fg: "text-[#B45309]" },
+  warn: { bg: "bg-[#FEE2E2]", fg: "text-[#DC2626]" },
+  info: { bg: "bg-[#EDF2FF]", fg: "text-[#0052FF]" },
 };
+
+const SUGGESTIONS = [
+  { id: "missing_payment" as const, icon: Banknote, color: "bg-[#E8F8EE] text-[#15803D]" },
+  { id: "withdraw_when" as const, icon: Clock, color: "bg-[#FEF3C7] text-[#B45309]" },
+  { id: "job_problem" as const, icon: Briefcase, color: "bg-[#F3E8FF] text-[#7E22CE]" },
+  { id: "account" as const, icon: ShieldCheck, color: "bg-[#EDF2FF] text-[#0052FF]" },
+];
 
 function timeLabel(ms: number) {
   return new Date(ms).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" });
 }
 
-/** Localhost-only preview of the entry points, for screenshots with demo data. */
-function SupportEntryDemo() {
-  return (
-    <div className="absolute inset-0 z-[70] overflow-y-auto bg-[#FAF8F5] px-4 pt-6 pb-8">
-      <p className="mb-2 px-1 text-[0.8125rem] font-semibold tracking-wide text-[#6B7280]">PROFIL</p>
-      <div className="overflow-hidden rounded-[1.4rem] border border-[#ECEEF1] bg-white">
-        <div className="flex items-center gap-3 px-4 py-3.5"><span>🎧</span><span className="flex-1 text-[1rem] font-semibold">Chatta med VELIO</span><span className="grid min-w-5 place-items-center rounded-full bg-[#DC2626] px-1.5 text-[0.75rem] font-bold text-white">1</span><span className="text-[#9CA3AF]">›</span></div>
-        <div className="flex items-center gap-3 border-t border-[#ECEEF1] px-4 py-3.5"><span>❔</span><span className="flex-1 text-[1rem]">Hjälp och support</span><span className="text-[#9CA3AF]">›</span></div>
-      </div>
-      <p className="mt-5 mb-2 px-1 text-[0.8125rem] font-semibold tracking-wide text-[#6B7280]">HJÄLP OCH SUPPORT</p>
-      <SupportEntryRow entry="help" />
-      <p className="mt-5 mb-2 px-1 text-[0.8125rem] font-semibold tracking-wide text-[#6B7280]">UTBETALNINGAR</p>
-      <section className="rounded-[1.5rem] bg-[#111111] px-5 py-5 text-white">
-        <div className="grid grid-cols-2 gap-4">
-          <div><p className="text-[0.8125rem] font-semibold text-white/65">Saldo</p><p className="mt-1 text-[2rem] leading-none font-extrabold tabular-nums">830 kr</p></div>
-          <div><p className="text-[0.8125rem] font-semibold text-white/65">Tillgängligt att ta ut</p><p className="mt-1 text-[2rem] leading-none font-extrabold tabular-nums">380 kr</p></div>
-        </div>
-      </section>
-      <button type="button" onClick={() => openSupportChat({ entry: "wallet" })} className="mt-4 flex min-h-14 w-full items-center gap-3 rounded-[1.3rem] border border-[#ECEEF1] bg-white px-4 py-3 text-left">
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#FEF3C7] text-[1.25rem]">💸</span>
-        <span className="min-w-0 flex-1 text-[1rem] font-semibold">Saknar du en betalning?</span>
-        <span aria-hidden className="text-[#9CA3AF]">›</span>
-      </button>
-    </div>
-  );
+/** Local quick questions and automatic answers. Never written to the support ticket. */
+type AutoMessage = { id: string; kind: "question" | "answer"; chip: SupportChipId; role: "helper" | "customer"; createdAtMs: number };
+const AUTO_KEY = "velio-support-auto:";
+
+function readAuto(uid: string | null): AutoMessage[] {
+  if (!uid) return [];
+  try {
+    const value = JSON.parse(localStorage.getItem(AUTO_KEY + uid) || "[]");
+    return Array.isArray(value) ? value.filter((item) => item && typeof item.id === "string" && supportChip(item.chip) && typeof item.createdAtMs === "number") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeAuto(uid: string | null, list: AutoMessage[]) {
+  if (!uid) return;
+  try {
+    localStorage.setItem(AUTO_KEY + uid, JSON.stringify(list.slice(-30)));
+  } catch {
+    // Private mode: the automatic answers last until the chat closes.
+  }
+}
+
+function appendAuto(list: AutoMessage[], chip: SupportChipId, role: "helper" | "customer") {
+  const now = Date.now();
+  const key = now + "-" + Math.random().toString(36).slice(2, 8);
+  return [
+    ...list,
+    { id: "auto-q-" + key, kind: "question" as const, chip, role, createdAtMs: now },
+    { id: "auto-a-" + key, kind: "answer" as const, chip, role, createdAtMs: now + 1 },
+  ].slice(-30);
 }
 
 export function SupportHost() {
@@ -246,65 +263,123 @@ export function SupportHost() {
   const accountId = useVelio((state) => state.accountId);
   const accountMode = useVelio((state) => state.accountMode);
   const listing = useVelio((state) => state.listing);
+  const directory = useVelio((state) => state.directory);
   const posted = useVelio((state) => state.posted);
   const storedWallet = useVelio((state) => state.wallet);
   const idVerified = useVelio((state) => state.idVerified);
   const idStatus = useVelio((state) => state.idStatus);
-  const go = useVelio((state) => state.go);
   const showToast = useVelio((state) => state.showToast);
 
   const [open, setOpen] = useState(false);
   const [demo, setDemo] = useState(false);
-  const [entryDemo, setEntryDemo] = useState(false);
-  const [view, setView] = useState<View>("home");
+  const [demoMode, setDemoMode] = useState({ history: false, customer: false });
+  const [entry, setEntry] = useState<SupportEntry>("other");
   const [chip, setChip] = useState<SupportChipId | null>(null);
   const [draft, setDraft] = useState("");
   const [attached, setAttached] = useState<{ jobId?: string; paymentId?: string; title?: string } | null>(null);
+  const [picker, setPicker] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const [local, setLocal] = useState<SupportMessage[]>([]);
+  const [auto, setAuto] = useState<AutoMessage[]>([]);
   const [sending, setSending] = useState(false);
   const [threadId, setThreadId] = useState<string | null>(null);
+  const [loadedThreadsFor, setLoadedThreadsFor] = useState<string | null>(null);
+  const [loadedMessagesFor, setLoadedMessagesFor] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   const uid = loggedIn ? accountId : null;
-  const liveThreads = useSupportThreads(open && !demo ? uid : null);
-  const threads = demo ? demoThreads : liveThreads;
+  const liveThreads = useSupportThreads(open && !demo ? uid : null, setLoadedThreadsFor);
+  const threads = demo ? (demoMode.history ? demoThreads : []) : liveThreads;
   const current = threadId ? threads.find((thread) => thread.id === threadId) ?? pickThread(threads) : pickThread(threads);
-  const liveMessages = useThreadMessages(open && !demo ? current?.id ?? null : null);
-  const messages = demo ? [...demoMessages, ...local] : [...liveMessages, ...local.filter((item) => !liveMessages.some((live) => live.senderRole === item.senderRole && live.text === item.text))];
+  const liveMessages = useThreadMessages(open && !demo ? current?.id ?? null : null, setLoadedMessagesFor);
+  const loading = !demo && Boolean(uid) && (loadedThreadsFor !== uid || (current ? loadedMessagesFor !== current.id : false));
+
+  const wallet = normalizeWallet(storedWallet);
+  const hasHelperJobs = posted.some((job) => accountId && job.ownerId !== accountId && (job.workerId === accountId || job.assignedWorkerId === accountId));
+  const isHelperAccount = accountMode === "business" || Boolean(listing) || Boolean(ownBusiness({ accountId, directory, loggedIn })) || hasHelperJobs;
+  const role = activeSupportRole({ accountMode, entry, isHelperAccount });
+
+  const ctx: SupportContext = useMemo(() => {
+    if (demo) {
+      if (demoMode.customer) {
+        return {
+          accountId: "demo-customer",
+          isHelper: false,
+          role: "customer",
+          idVerified: true,
+          now: DEMO_NOW,
+          wallet: { available: 0, pending: 0, credited: 0, locked: 0, lockedUntil: null, accountState: "none" },
+          jobs: [{ id: "job_demo_c", title: "Plantering av träd", ownerId: "demo-customer", workerId: "demo-helper", status: "assigned", paymentStatus: "requires_payment", price: 300, updatedAt: DEMO_NOW }],
+        };
+      }
+      return {
+        accountId: "demo-helper",
+        isHelper: true,
+        role: "helper",
+        idVerified: true,
+        now: DEMO_NOW,
+        wallet: { available: 0, pending: 0, credited: 0, locked: 0, lockedUntil: null, accountState: "connected" },
+        jobs: [
+          { id: "job_demo_1", title: "Städning 3 rum", ownerId: "kund-1", workerId: "demo-helper", status: "worker_completed", paymentStatus: "requires_payment", price: 450, updatedAt: DEMO_NOW - 12 * 60000 },
+          { id: "job_demo_2", title: "Fönsterputs", ownerId: "kund-2", workerId: "demo-helper", status: "completed", paymentStatus: "succeeded", payoutStatus: "paid", price: 300, paidAt: DEMO_NOW - 26 * 3600000 },
+        ],
+      };
+    }
+    return {
+      accountId,
+      isHelper: isHelperAccount,
+      role,
+      jobs: posted,
+      idVerified,
+      idStatus,
+      wallet: { available: wallet.available, pending: wallet.pending, credited: wallet.credited, locked: wallet.locked, lockedUntil: wallet.lockedUntil, accountState: wallet.account.state },
+    };
+  }, [demo, demoMode.customer, accountId, isHelperAccount, role, posted, idVerified, idStatus, wallet.available, wallet.pending, wallet.credited, wallet.locked, wallet.lockedUntil, wallet.account.state]);
 
   useEffect(() => {
     opener = (options) => {
       const opts: SupportOpenOptions = typeof options === "string" ? { draft: options } : options || {};
+      const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
       const isDemo = demoAllowed();
+      const state = useVelio.getState();
+      const nextEntry = opts.entry || "other";
       setDemo(isDemo);
+      setDemoMode({ history: isDemo && params.get("supportView") === "chat", customer: isDemo && params.get("supportRole") === "customer" });
+      setEntry(nextEntry);
       setThreadId(null);
       setLocal([]);
+      setPicker(false);
+      setShowSuggestions(false);
       setAttached(opts.jobId ? { jobId: opts.jobId } : null);
       setDraft(opts.draft || "");
-      if (opts.view === "chat" || opts.draft) {
-        setChip(null);
-        setView("chat");
-      } else if (opts.chip) {
-        setChip(opts.chip);
-        setView(opts.chip === "other" ? "chat" : "answer");
-      } else if (opts.entry === "wallet") {
-        setChip("missing_payment");
-        setView("answer");
+      const initial = opts.entry === "wallet" ? "missing_payment" : opts.chip && opts.chip !== "other" ? opts.chip : null;
+      let stored = isDemo ? [] : readAuto(state.accountId);
+      if (initial) {
+        const helperAccount =
+          state.accountMode === "business" ||
+          Boolean(state.listing) ||
+          Boolean(ownBusiness({ accountId: state.accountId, directory: state.directory, loggedIn: state.loggedIn })) ||
+          state.posted.some((job) => state.accountId && job.ownerId !== state.accountId && (job.workerId === state.accountId || job.assignedWorkerId === state.accountId));
+        const initialRole = isDemo
+          ? params.get("supportRole") === "customer" ? "customer" : "helper"
+          : activeSupportRole({ accountMode: state.accountMode, entry: nextEntry, isHelperAccount: helperAccount });
+        stored = appendAuto(stored, initial, initialRole);
+        if (!isDemo) writeAuto(state.accountId, stored);
+        setChip(initial);
       } else {
         setChip(null);
-        setView("home");
       }
+      setAuto(stored);
       setOpen(true);
       if (!isDemo) void refreshWalletBalance();
     };
     if (demoAllowed()) {
-      const step = new URLSearchParams(window.location.search).get("supportView");
-      const chipParam = new URLSearchParams(window.location.search).get("supportChip") as SupportChipId | null;
-      setDemo(true);
-      setChip(chipParam || "missing_payment");
-      setView(step === "chat" ? "chat" : step === "answer" ? "answer" : "home");
-      setOpen(step !== "entry");
-      setEntryDemo(step === "entry");
+      const params = new URLSearchParams(window.location.search);
+      const step = params.get("supportView");
+      const chipParam = supportChip(params.get("supportChip"));
+      if (step === "wallet") opener({ entry: "wallet" });
+      else opener({ entry: "profile", ...(chipParam ? { chip: chipParam.id } : {}) });
     }
     return () => {
       opener = () => undefined;
@@ -312,55 +387,41 @@ export function SupportHost() {
   }, []);
 
   useEffect(() => {
-    if (open && view === "chat" && uid && !demo) markRead(uid);
-  }, [open, view, uid, demo, liveMessages.length]);
+    if (open && uid && !demo) markRead(uid);
+  }, [open, uid, demo, liveMessages.length]);
+
+  type TimelineItem =
+    | { type: "message"; id: string; at: number; message: SupportMessage }
+    | { type: "auto"; id: string; at: number; auto: AutoMessage };
+
+  const real = demo
+    ? [...(demoMode.history ? demoMessages : []), ...local]
+    : [...liveMessages, ...local.filter((item) => !liveMessages.some((live) => live.senderRole === item.senderRole && live.text === item.text))];
+  // Only the signed-in user's own automatic messages are shown.
+  const timeline: TimelineItem[] = [
+    ...real.map((message) => ({ type: "message" as const, id: message.id, at: message.createdAtMs, message })),
+    ...auto.map((item) => ({ type: "auto" as const, id: item.id, at: item.createdAtMs, auto: item })),
+  ];
+  timeline.sort((a, b) => a.at - b.at);
 
   useEffect(() => {
     const list = scrollRef.current;
     if (list) list.scrollTop = list.scrollHeight;
-  }, [messages.length, view]);
+  }, [timeline.length, open, showSuggestions, loading]);
 
-  const wallet = normalizeWallet(storedWallet);
-  const ctx: SupportContext = useMemo(() => {
-    if (demo) {
-      return {
-        accountId: "demo-helper",
-        isHelper: true,
-        idVerified: true,
-        now: DEMO_NOW,
-        wallet: { available: 0, pending: 0, credited: 450, locked: 450, lockedUntil: DEMO_NOW + 18 * 60000, accountState: "connected" },
-        jobs: [
-          { id: "job_demo_1", title: "Städning 3 rum", ownerId: "kund-1", workerId: "demo-helper", status: "completed", paymentStatus: "succeeded", payoutStatus: "scheduled", price: 450, paidAt: DEMO_NOW - 12 * 60000 },
-          { id: "job_demo_2", title: "Fönsterputs", ownerId: "kund-2", workerId: "demo-helper", status: "assigned", paymentStatus: "requires_payment", price: 300, updatedAt: DEMO_NOW - 26 * 3600000 },
-          { id: "job_demo_3", title: "Gräsklippning", ownerId: "kund-3", workerId: "demo-helper", status: "completed", paymentStatus: "succeeded", payoutStatus: "paid", price: 380, paidAt: DEMO_NOW - 3 * 86400000 },
-        ],
-      };
-    }
-    const isHelper = accountMode === "business" || Boolean(listing) || posted.some((job) => accountId && (job.workerId === accountId || job.assignedWorkerId === accountId));
-    return {
-      accountId,
-      isHelper,
-      jobs: posted,
-      idVerified,
-      idStatus,
-      wallet: { available: wallet.available, pending: wallet.pending, credited: wallet.credited, locked: wallet.locked, lockedUntil: wallet.lockedUntil, accountState: wallet.account.state },
-    };
-  }, [demo, accountId, accountMode, listing, posted, idVerified, idStatus, wallet.available, wallet.pending, wallet.credited, wallet.locked, wallet.lockedUntil, wallet.account.state]);
+  const attachable = ownJobs(ctx).slice(0, 10);
 
-  const answer = chip ? supportAnswer(chip, ctx) : null;
-  const unread = uid && !demo ? unreadSupportReplies(liveMessages.length ? liveMessages : [], lastRead(uid)) : demo ? 1 : 0;
-  const hasThread = Boolean(current) || local.length > 0;
-  const attachable = ownJobs(ctx).slice(0, 6);
-
-  if (entryDemo && demo) return <SupportEntryDemo />;
   if (!open || (!loggedIn && !demo)) return null;
 
   const close = () => setOpen(false);
 
-  const startChat = (withJob?: AnswerJobRow) => {
-    if (withJob) setAttached({ jobId: withJob.id, title: withJob.title });
-    if (!draft && chip && chip !== "other") setDraft(supportChip(chip)?.label || "");
-    setView("chat");
+  const ask = (id: SupportChipId) => {
+    const nextRole = ctx.role || role;
+    const next = appendAuto(auto, id, nextRole);
+    setAuto(next);
+    setChip(id);
+    setShowSuggestions(false);
+    if (!demo) writeAuto(uid, next);
   };
 
   const send = async () => {
@@ -422,18 +483,34 @@ export function SupportHost() {
     }
   };
 
-  const back = () => {
-    if (view === "home") return close();
-    if (view === "chat" && chip && chip !== "other") return setView("answer");
-    setView("home");
-  };
+  const suggestions = (
+    <div className="mt-5 flex w-full flex-col gap-2.5">
+      {SUGGESTIONS.map((item, index) => {
+        const Icon = item.icon;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => ask(item.id)}
+            className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-3 text-left shadow-[0_2px_8px_rgba(17,17,17,0.04)] transition active:scale-[0.98]"
+            style={{ animation: "velio-fade-up 260ms ease-out " + index * 40 + "ms both" }}
+          >
+            <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", item.color)}>
+              <Icon className="size-[18px]" />
+            </span>
+            <span className="min-w-0 flex-1 text-[1rem] leading-snug font-semibold whitespace-normal text-[#0B0B0C]">{supportChip(item.id)?.label}</span>
+            <ChevronRight className="size-4 shrink-0 text-[#9CA3AF]" />
+          </button>
+        );
+      })}
+    </div>
+  );
 
   return (
-    <div className="absolute inset-0 z-[70] flex flex-col bg-[#FAF8F5]" style={{ animation: "velio-fade-in 160ms ease-out" }} role="dialog" aria-label="Chatta med VELIO">
-      {/* Header */}
+    <div className="absolute inset-0 z-[70] flex flex-col overflow-hidden bg-white" style={{ animation: "velio-fade-in 160ms ease-out" }} role="dialog" aria-label="Chatta med VELIO">
       <div className="flex shrink-0 items-center gap-2 border-b border-[#ECEEF1] bg-white px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
-        <button type="button" aria-label={view === "home" ? "Stäng" : "Tillbaka"} onClick={back} className="grid size-10 place-items-center rounded-full active:bg-[#F3F4F6]">
-          {view === "home" ? <X className="size-5" /> : <ArrowLeft className="size-5" />}
+        <button type="button" aria-label="Tillbaka" onClick={close} className="grid size-10 place-items-center rounded-full active:bg-[#F3F4F6]">
+          <ArrowLeft className="size-5" />
         </button>
         <span className="relative grid size-10 shrink-0 place-items-center rounded-full bg-[#111111] text-white">
           <Headphones className="size-5" />
@@ -443,236 +520,171 @@ export function SupportHost() {
           <p className="truncate text-[1.0625rem] font-bold text-[#0B0B0C]">VELIO Support</p>
           <p className="truncate text-[0.8125rem] text-[#15803D]">● Svarar oftast samma dag</p>
         </div>
-        {view !== "home" ? (
-          <button type="button" aria-label="Stäng" onClick={close} className="grid size-10 place-items-center rounded-full active:bg-[#F3F4F6]">
-            <X className="size-5" />
-          </button>
-        ) : null}
+        <button type="button" aria-label="Stäng" onClick={close} className="grid size-10 place-items-center rounded-full active:bg-[#F3F4F6]">
+          <X className="size-5" />
+        </button>
       </div>
 
-      {view === "home" ? (
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-5 pb-8">
-          <div className="flex flex-col items-center text-center" style={{ animation: "velio-fade-up 260ms ease-out" }}>
-            <span className="grid size-16 place-items-center rounded-full bg-[#111111] text-white shadow-[0_10px_24px_rgba(17,17,17,0.18)]">
-              <Headphones className="size-8" />
-            </span>
-            <h2 className="mt-3 text-[1.5rem] font-extrabold tracking-[-0.02em]">Chatta med VELIO</h2>
-          </div>
-
-          {hasThread ? (
-            <button
-              type="button"
-              onClick={() => setView("chat")}
-              className="mt-5 flex w-full items-center gap-3 rounded-[1.3rem] border border-[#E6E1DB] bg-white px-4 py-3 text-left active:scale-[0.99]"
-              style={{ animation: "velio-fade-up 300ms ease-out" }}
-            >
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#EDF2FF] text-[1.25rem]">💬</span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[1rem] font-semibold">Ditt ärende</span>
-                <span className="block truncate text-[0.8125rem] text-[#5C534C]">{current?.status === "closed" ? "Stängt" : current?.topic || "Öppet"}</span>
+      <div className="flex min-h-0 flex-1 flex-col bg-white">
+        <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto overscroll-contain bg-white px-4 py-4">
+          {timeline.length === 0 && !loading ? (
+            <div className="my-auto flex w-full flex-col items-center py-2" style={{ animation: "velio-fade-up 260ms ease-out" }}>
+              <span className="grid size-14 place-items-center rounded-full bg-[#111111] text-white">
+                <Headphones className="size-7" />
               </span>
-              {unread ? <span className="grid min-w-5 place-items-center rounded-full bg-[#DC2626] px-1.5 text-[0.75rem] font-bold text-white">{unread}</span> : null}
-              <ChevronRight className="size-5 text-[#9CA3AF]" />
-            </button>
+              <p className="mt-3 text-center text-[1.0625rem] font-bold">Skriv till VELIO</p>
+              {suggestions}
+            </div>
           ) : null}
 
-          <div className="mt-5 grid grid-cols-2 gap-2.5">
-            {SUPPORT_CHIPS.map((item, index) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setChip(item.id);
-                  setAttached(null);
-                  if (item.id === "other") {
-                    setDraft("");
-                    setView("chat");
-                  } else setView("answer");
-                }}
-                className={cn(
-                  "flex min-h-[5.5rem] flex-col items-start justify-between rounded-[1.3rem] border border-[#E6E1DB] bg-white p-3.5 text-left transition active:scale-[0.97]",
-                  item.id === "other" && "col-span-2 min-h-14 flex-row items-center justify-start gap-3",
-                )}
-                style={{ animation: `velio-fade-up 320ms ease-out ${index * 40}ms both` }}
-              >
-                <span className="text-[1.6rem] leading-none">{item.emoji}</span>
-                <span className="text-[0.9375rem] leading-tight font-semibold text-[#0B0B0C]">{item.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
-      {view === "answer" && answer ? (
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-4">
-            <div className="flex justify-end">
-              <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-[#111111] px-3.5 py-2.5 text-[1rem] text-white">{supportChip(chip)?.label}</div>
-            </div>
-            <div className="mt-3 flex items-end gap-2" style={{ animation: "velio-fade-up 260ms ease-out" }}>
-              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#111111] text-white">
-                <Headphones className="size-4" />
-              </span>
-              <div className="min-w-0 flex-1 rounded-2xl rounded-bl-sm border border-[#ECEEF1] bg-white p-3.5 shadow-[0_4px_14px_rgba(17,17,17,0.05)]">
-                <div className="flex items-center gap-3">
-                  <span className={cn("grid size-11 shrink-0 place-items-center rounded-full text-[1.4rem]", TONE[answer.tone].bg)} style={{ animation: "velio-scale-in 320ms ease-out" }}>
-                    {answer.emoji}
-                  </span>
-                  <p className={cn("min-w-0 text-[1.125rem] leading-tight font-extrabold", TONE[answer.tone].fg)}>{answer.title}</p>
-                </div>
-                {answer.lines.length ? (
-                  <ul className="mt-3 space-y-1.5">
-                    {answer.lines.map((line) => (
-                      <li key={line} className="text-[0.9375rem] leading-snug text-[#0B0B0C]">
-                        {line}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                {answer.jobs.length ? (
-                  <ul className="mt-3 space-y-1.5">
-                    {answer.jobs.map((job) => (
-                      <li key={job.id}>
-                        <button
-                          type="button"
-                          onClick={() => startChat(job)}
-                          className={cn(
-                            "flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left active:scale-[0.99]",
-                            attached?.jobId === job.id ? "border-[#111111] bg-[#F7F8FA]" : "border-[#ECEEF1] bg-[#FAFAFA]",
-                          )}
-                        >
-                          <span className={cn("size-2.5 shrink-0 rounded-full", TONE[job.tone].dot)} />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[0.9375rem] font-semibold">{job.title}</span>
-                            <span className={cn("block truncate text-[0.8125rem] font-medium", TONE[job.tone].fg)}>{job.status}</span>
-                          </span>
-                          {job.amountSek ? <span className="shrink-0 text-[0.9375rem] font-bold tabular-nums">{job.amountSek.toLocaleString("sv-SE")} kr</span> : null}
-                          <Paperclip className="size-4 shrink-0 text-[#9CA3AF]" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                {answer.payoutSetup ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      close();
-                      go("wallet");
-                    }}
-                    className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-full border border-[#111111] text-[0.9375rem] font-semibold"
-                  >
-                    🏦 Utbetalningskonto
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          </div>
-          <div className="shrink-0 border-t border-[#ECEEF1] bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" style={{ animation: "velio-fade-up 300ms ease-out 120ms both" }}>
-            <p className="mb-2 text-center text-[0.9375rem] font-semibold text-[#5C534C]">Fick du svar?</p>
-            <div className="grid grid-cols-[1fr_1.6fr] gap-2">
-              <button type="button" onClick={() => setView("thanks")} className="flex h-12 items-center justify-center gap-1.5 rounded-full border-2 border-[#111111] text-[1rem] font-bold active:scale-[0.98]">
-                <Check className="size-4" /> Ja
-              </button>
-              <button type="button" onClick={() => startChat()} className="flex h-12 items-center justify-center gap-2 rounded-full bg-[#111111] text-[1rem] font-bold text-white active:scale-[0.98]">
-                <Headphones className="size-4" /> Chatta med VELIO
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {view === "thanks" ? (
-        <div className="flex flex-1 flex-col items-center justify-center px-6 text-center" style={{ animation: "velio-scale-in 260ms ease-out" }}>
-          <span className="grid size-20 place-items-center rounded-full bg-[#E8F8EE] text-[#15803D]">
-            <Check className="size-10" />
-          </span>
-          <p className="mt-4 text-[1.25rem] font-extrabold">Vad bra!</p>
-          <button type="button" onClick={close} className="mt-6 h-12 w-full max-w-xs rounded-full bg-[#111111] text-[1rem] font-bold text-white">
-            Klart
-          </button>
-        </div>
-      ) : null}
-
-      {view === "chat" ? (
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div ref={scrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4">
-            {messages.length === 0 ? (
-              <div className="flex flex-col items-center pt-8 text-center" style={{ animation: "velio-fade-up 260ms ease-out" }}>
-                <span className="grid size-14 place-items-center rounded-full bg-[#111111] text-white">
-                  <Headphones className="size-7" />
-                </span>
-                <p className="mt-3 text-[1.0625rem] font-bold">Skriv till VELIO</p>
-              </div>
-            ) : null}
-            {messages.map((message) => {
-              const mine = message.senderRole !== "admin";
+          {timeline.map((item) => {
+            if (item.type === "auto") {
+              const entryItem = item.auto;
+              if (entryItem.kind === "question") {
+                return (
+                  <div key={item.id} className="flex shrink-0 justify-end" style={{ animation: "velio-fade-up 200ms ease-out" }}>
+                    <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-[#111111] px-3.5 py-2.5 text-[1rem] leading-snug text-white">
+                      <p className="[overflow-wrap:anywhere]">{supportChip(entryItem.chip)?.label}</p>
+                      <p className="mt-0.5 text-right text-[0.75rem] text-white/65">{timeLabel(entryItem.createdAtMs)}</p>
+                    </div>
+                  </div>
+                );
+              }
+              const answer = supportAnswer(entryItem.chip, { ...ctx, role: entryItem.role, now: demo ? DEMO_NOW : Date.now() });
+              if (!answer) return null;
               return (
-                <div key={message.id} className={cn("flex items-end gap-2", mine ? "justify-end" : "justify-start")} style={{ animation: "velio-fade-up 200ms ease-out" }}>
-                  {!mine ? (
-                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[#111111] text-white">
-                      <Headphones className="size-3.5" />
-                    </span>
-                  ) : null}
-                  <div className={cn("max-w-[80%] rounded-2xl px-3.5 py-2.5 text-[1rem] leading-snug", mine ? "rounded-br-sm bg-[#111111] text-white" : "rounded-bl-sm bg-[#F3F4F6] text-[#0B0B0C]", message.pending && "opacity-70")}>
-                    {!mine ? <p className="mb-0.5 text-[0.75rem] font-bold text-[#0052FF]">VELIO</p> : null}
-                    <p className="whitespace-pre-line [overflow-wrap:anywhere]">{message.text}</p>
-                    <p className={cn("mt-0.5 text-right text-[0.75rem]", mine ? "text-white/65" : "text-[#6B7280]")}>{timeLabel(message.createdAtMs)}</p>
+                <div key={item.id} className="flex shrink-0 items-end gap-2" style={{ animation: "velio-fade-up 260ms ease-out" }}>
+                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[#111111] text-white">
+                    <Headphones className="size-3.5" />
+                  </span>
+                  <div className="min-w-0 flex-1 rounded-2xl rounded-bl-sm bg-[#F3F4F6] p-3.5 text-[#0B0B0C]">
+                    <p className="mb-2 text-[0.75rem] font-bold text-[#0052FF]">VELIO · Autosvar</p>
+                    <div className="flex items-center gap-2.5">
+                      <span className={cn("grid size-9 shrink-0 place-items-center rounded-full text-[1.2rem]", TONE[answer.tone].bg)}>{answer.emoji}</span>
+                      <p className={cn("min-w-0 text-[1.0625rem] leading-tight font-extrabold", TONE[answer.tone].fg)}>{answer.title}</p>
+                    </div>
+                    {answer.lines.length ? (
+                      <ul className="mt-2.5 space-y-1.5">
+                        {answer.lines.map((line) => (
+                          <li key={line} className="text-[0.9375rem] leading-snug [overflow-wrap:anywhere]">{line}</li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {answer.jobs.length ? (
+                      <ul className="mt-3 space-y-1.5">
+                        {answer.jobs.map((job) => (
+                          <li key={job.id}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAttached({ jobId: job.id, title: job.title });
+                                setPicker(false);
+                              }}
+                              className={cn("flex w-full items-center gap-2.5 rounded-xl border bg-white px-3 py-2.5 text-left active:scale-[0.99]", attached?.jobId === job.id ? "border-[#111111]" : "border-[#ECEEF1]")}
+                            >
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-[0.9375rem] leading-snug font-semibold [overflow-wrap:anywhere]">{job.title}</span>
+                                <span className={cn("block text-[0.8125rem] font-medium", TONE[job.tone].fg)}>{job.status}</span>
+                              </span>
+                              {job.amountSek ? <span className="shrink-0 text-[0.9375rem] font-bold tabular-nums">{job.amountSek.toLocaleString("sv-SE")} kr</span> : null}
+                              <Paperclip className="size-4 shrink-0 text-[#9CA3AF]" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
                   </div>
                 </div>
               );
-            })}
-            {current?.status === "closed" && messages.length ? <p className="text-center text-[0.8125rem] text-[#6B7280]">Ärendet är stängt. Skriv igen för att öppna ett nytt.</p> : null}
-          </div>
+            }
+            const message = item.message;
+            const mine = message.senderRole !== "admin";
+            return (
+              <div key={message.id} className={cn("flex shrink-0 items-end gap-2", mine ? "justify-end" : "justify-start")} style={{ animation: "velio-fade-up 200ms ease-out" }}>
+                {!mine ? (
+                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[#111111] text-white">
+                    <Headphones className="size-3.5" />
+                  </span>
+                ) : null}
+                <div className={cn("max-w-[80%] rounded-2xl px-3.5 py-2.5 text-[1rem] leading-snug", mine ? "rounded-br-sm bg-[#111111] text-white" : "rounded-bl-sm bg-[#F3F4F6] text-[#0B0B0C]", message.pending && "opacity-70")}>
+                  {!mine ? <p className="mb-0.5 text-[0.75rem] font-bold text-[#0052FF]">VELIO</p> : null}
+                  <p className="whitespace-pre-line [overflow-wrap:anywhere]">{message.text}</p>
+                  <p className={cn("mt-0.5 text-right text-[0.75rem]", mine ? "text-white/65" : "text-[#6B7280]")}>{timeLabel(message.createdAtMs)}</p>
+                </div>
+              </div>
+            );
+          })}
 
-          {/* Attach a job */}
-          <div className="shrink-0 border-t border-[#ECEEF1] bg-white">
-            {attached ? (
-              <div className="flex items-center gap-2 px-3 pt-2">
-                <span className="flex min-w-0 items-center gap-1.5 rounded-full bg-[#EDF2FF] px-3 py-1 text-[0.8125rem] font-semibold text-[#0052FF]">
-                  <Paperclip className="size-3.5 shrink-0" />
-                  <span className="truncate">{attached.title || contextTag(attached)}</span>
-                </span>
-                <button type="button" aria-label="Ta bort jobbet" onClick={() => setAttached(null)} className="grid size-7 place-items-center rounded-full bg-[#F3F4F6]">
-                  <X className="size-3.5" />
-                </button>
-              </div>
-            ) : attachable.length ? (
-              <div className="flex flex-wrap gap-2 px-3 pt-2">
-                {attachable.slice(0, 4).map(({ job }) => (
-                  <button
-                    key={job.id}
-                    type="button"
-                    onClick={() => setAttached({ jobId: job.id, title: (job.title || job.text || "Jobb").slice(0, 40) })}
-                    className="flex h-8 shrink-0 items-center gap-1 rounded-full border border-[#E5E7EB] bg-white px-3 text-[0.8125rem] font-semibold"
-                  >
-                    <Paperclip className="size-3.5" />
-                    <span className="max-w-[9rem] truncate">{(job.title || job.text || "Jobb").slice(0, 28)}</span>
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            <form
-              className="flex items-center gap-2 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void send();
-              }}
-            >
-              <input
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                placeholder="Skriv ett meddelande"
-                aria-label="Meddelande till VELIO"
-                className="min-w-0 flex-1 rounded-full bg-[#F3F4F6] px-4 py-2.5 text-[max(16px,1.0625rem)] text-[#0B0B0C] outline-none placeholder:text-[#5B6168]"
-              />
-              <button type="submit" aria-label="Skicka" disabled={!draft.trim() || sending} className="grid size-10 shrink-0 place-items-center rounded-full bg-[#111111] text-white transition-opacity disabled:opacity-35">
-                <Send className="size-[18px]" />
+          {current?.status === "closed" && real.length ? <p className="text-center text-[0.8125rem] text-[#6B7280]">Ärendet är stängt. Skriv igen för att öppna ett nytt.</p> : null}
+
+          {timeline.length > 0 ? (
+            <div className="flex shrink-0 flex-col items-center">
+              <button type="button" aria-expanded={showSuggestions} onClick={() => setShowSuggestions((value) => !value)} className="px-3 py-2 text-[0.875rem] font-semibold text-[#5B6168] underline-offset-2 hover:underline">
+                {showSuggestions ? "Dölj förslag" : "Förslag"}
               </button>
-            </form>
-          </div>
+              {showSuggestions ? suggestions : null}
+            </div>
+          ) : null}
         </div>
-      ) : null}
+
+        <div className="shrink-0 border-t border-[#ECEEF1] bg-white">
+          {picker ? (
+            <div className="max-h-56 overflow-y-auto border-b border-[#ECEEF1] px-3 py-2">
+              <p className="px-1 pb-1 text-[0.8125rem] font-semibold text-[#5B6168]">Bifoga jobb</p>
+              {attachable.map(({ job }) => (
+                <button
+                  key={job.id}
+                  type="button"
+                  onClick={() => {
+                    setAttached({ jobId: job.id, title: (job.title || job.text || "Jobb").slice(0, 40) });
+                    setPicker(false);
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2 rounded-xl px-2 py-2 text-left text-[0.9375rem] font-medium active:bg-[#F3F4F6]"
+                >
+                  <Paperclip className="size-4 shrink-0 text-[#6B7280]" />
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{job.title || job.text || "Jobb"}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {attached ? (
+            <div className="flex items-center gap-2 px-3 pt-2">
+              <span className="flex min-w-0 items-center gap-1.5 rounded-full bg-[#EDF2FF] px-3 py-1 text-[0.8125rem] font-semibold text-[#0052FF]">
+                <Paperclip className="size-3.5 shrink-0" />
+                <span className="truncate">{attached.title || contextTag(attached)}</span>
+              </span>
+              <button type="button" aria-label="Ta bort jobbet" onClick={() => setAttached(null)} className="grid size-7 shrink-0 place-items-center rounded-full bg-[#F3F4F6]">
+                <X className="size-3.5" />
+              </button>
+            </div>
+          ) : null}
+          <form
+            className="flex items-center gap-2 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setShowSuggestions(false);
+              void send();
+            }}
+          >
+            {attachable.length ? (
+              <button type="button" aria-label="Bifoga jobb" aria-expanded={picker} onClick={() => setPicker((value) => !value)} className={cn("grid size-10 shrink-0 place-items-center rounded-full text-[#0B0B0C] active:bg-[#F3F4F6]", picker && "bg-[#F3F4F6]")}>
+                <Paperclip className="size-5" />
+              </button>
+            ) : null}
+            <input
+              ref={inputRef}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="Skriv ett meddelande"
+              aria-label="Meddelande till VELIO"
+              className="min-w-0 flex-1 rounded-full bg-[#F3F4F6] px-4 py-2.5 text-[max(16px,1.0625rem)] text-[#0B0B0C] outline-none placeholder:text-[#5B6168]"
+            />
+            <button type="submit" aria-label="Skicka" disabled={!draft.trim() || sending} className="grid size-10 shrink-0 place-items-center rounded-full bg-[#111111] text-white transition-opacity disabled:opacity-35">
+              <Send className="size-[18px]" />
+            </button>
+          </form>
+        </div>
+      </div>
     </div>
   );
 }
