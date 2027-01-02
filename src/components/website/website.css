@@ -794,3 +794,40 @@
 @media(max-width:700px){.velio-site header .account.signed{display:none}.velio-site nav button.menuLogout{justify-content:flex-start;padding:0}}
 @media(min-width:701px){.velio-site nav .menuLogout{display:none}}
 @media(max-width:700px){.velio-site header .account.signed{display:flex;margin-left:auto;margin-right:6px}.velio-site header .account.signed .logout{display:none}.velio-site header .account.signed .who{max-width:110px}.velio-site header .account.signed ~ .top{margin-left:0}}
+
+.velio-site .pinTag:before.none,.velio-site .pinTag.countyPin:before{display:none}
+.velio-site .pinTag.countyPin.active{border-color:#017851;background:#f0fbf5}
+.velio-site .pinTag.countyPin.active b{background:#017851;color:#fff}
+.velio-site .pinTag.countyPin.selected{background:#053e31;color:#fff}
+.velio-site .nearCounts.nearCountyCounts{grid-template-columns:1fr}
+.velio-site .nearCountyCounts>div{justify-items:start}
+.velio-site .nearCountyList{grid-column:1/-1;margin-top:20px}
+.velio-site .nearCountyList h3{font-size:20px;margin:0 0 14px}
+.velio-site .nearCountyList>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.velio-site .nearCountyList button{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:46px;padding:10px 14px;border:1px solid #dfe7e3;border-radius:14px;background:#fff;color:#133a30;font-size:14px;text-align:left;cursor:pointer}
+.velio-site .nearCountyList button:hover,.velio-site .nearCountyList button[aria-pressed=true]{border-color:#017851;background:#f0fbf5}
+.velio-site .nearCountyList b{background:#e2f6ec;color:#006248;border-radius:20px;padding:3px 9px;min-width:30px;text-align:center}
+.velio-site .nearRetry{text-decoration:underline;cursor:pointer}
+@media(max-width:900px){.velio-site .nearCountyList>div{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){.velio-site .nearCountyList button{padding:9px 10px;font-size:12px;gap:5px}.velio-site .nearCountyList b{padding:2px 6px}}
+
+.velio-site .heroActions,.velio-site .roles{display:flex;flex-wrap:wrap;gap:14px}
+.velio-site .heroActions{margin-top:26px}
+.velio-site .roles{margin:8px 0 24px}
+.velio-site .heroActions button,.velio-site .roles button,.velio-site .nearJoin,.velio-site .aboutHelper{min-height:54px;padding:13px 28px;border-radius:40px;font-size:18px;font-weight:600;line-height:1.2;justify-content:center;box-sizing:border-box}
+.velio-site .heroActions .choicePrimary,.velio-site .roles button:first-child,.velio-site .nearJoin,.velio-site .aboutHelper{background:#007853;border:2px solid #007853;color:#fff;box-shadow:0 6px 16px #00785024}
+.velio-site .heroActions .choiceSecondary,.velio-site .roles button:nth-child(2){background:#053e31;border:2px solid #053e31;color:#fff;box-shadow:0 6px 16px #053e3120}
+.velio-site .nearTitle svg,.velio-site .nearCounts svg{color:var(--green)}
+.velio-site .nearJoin svg{color:#fff}
+.velio-site .heroActions button:hover,.velio-site .roles button:hover,.velio-site .nearJoin:hover,.velio-site .aboutHelper:hover{color:#fff;background:#003f2e;border-color:#003f2e}
+.velio-site .roles button{flex:1 1 180px}
+.velio-site .roles button[aria-pressed=true],.velio-site .roles button[aria-pressed=true]:hover{box-shadow:0 0 0 3px #fff,0 0 0 6px #007853}
+.velio-site .heroActions button:focus-visible,.velio-site .roles button:focus-visible,.velio-site .nearJoin:focus-visible,.velio-site .aboutHelper:focus-visible{outline:3px solid #102a22;outline-offset:4px}
+.velio-site #om .aboutHelper{margin-top:20px}
+@media(max-width:700px){
+ .velio-site .hero img{height:clamp(120px,34vw,150px)}
+ .velio-site .hero{gap:16px}
+ .velio-site .heroActions,.velio-site .roles{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:12px;width:100%}
+ .velio-site .heroActions button,.velio-site .roles button,.velio-site .nearJoin,.velio-site .aboutHelper{display:flex;width:100%;flex:none;min-height:54px;padding:12px 20px;font-size:17px}
+ .velio-site .nearJoin{margin:18px 0 4px}
+}

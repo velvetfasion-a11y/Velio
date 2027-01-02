@@ -90,6 +90,12 @@ export default async function handler(req, res) {
       return res.status(200).json(await getOverview(db));
     }
 
+    if (req.method === "GET" && root === "registrations" && id === "by-county" && !action) {
+      const { loadRegistrationStats } = await import("../../lib/registration-map.js");
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.status(200).json(await loadRegistrationStats(db));
+    }
+
     if (req.method === "GET" && root === "search") {
       const q = String(req.query.q || "").trim();
       return res.status(200).json(await globalSearch(db, q));

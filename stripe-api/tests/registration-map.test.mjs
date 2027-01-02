@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { register } from "node:module";
+
+register(new URL("../tests/moderation-owner-loader.mjs", import.meta.url));
+const { default: support } = await import("../api/support/[...path].js");
+const { default: admin } = await import("../api/admin/[...path].js");
+const {
+  aggregateRegistrations, publicRegistrationMap, userCounty, clearRegistrationMapCache,
+} = await import("../lib/registration-map.js");
+
+const person = (id, zip, extra = {}) => ({ id, name: "Private Name", email: "private@example.com", preregistration: { zip, city: "", role: "customer" }, ...extra });
+
+function database(seed) {
+  let reads = 0;
+  return {
+    get reads() { return reads; },
+    collection(name) {
+      return {
+        select(...fields) {
+          return {
+            async get() {
+              reads++;
+              const docs = (seed[name] || []).map((row) => ({
+                id: row.id,
+                data() {
+                  const out = {};
+                  for (const f of fields) {
+                    const [a, b] = f.split(".");
+                    if (b) {
+                      if (row[a] && row[a][b] !== undefined) (out[a] ??= {})[b] = row[a][b];
+                    } else if (row[a] !== undefined) out[a] = row[a];
+                  }
+                  return out;
+                },
+              }));
+              return { docs };
+            },
+          };
+        },
+      };
+    },
+  };
+}
+
+async function call(handler, path, method = "GET") {
+  let status = 200, body;
+  const headers = {};
+  const res = {
+    setHeader(k, v) { headers[k] = v; },
+    status(c) { status = c; return this; },
+    json(v) { body = v; return this; },
+    end() { return this; },
+  };
+  await handler({ method, url: "/api/" + path.join("/"), query: { path: path.slice(1) }, headers: { origin: "https://velio.nu" } }, res);
+  return { status, body, headers };
+}
+
+test("maps postcodes, cities and saved addresses to Swedish counties", () => {
+  assert.equal(userCounty({ preregistration: { zip: "11122" } }).county, "Stockholm");
+  assert.equal(userCounty({ preregistration: { zip: "411 01" } }).county, "Västra Götaland");
+  assert.equal(userCounty({ preregistration: { zip: "21120" } }).county, "Skåne");
+  assert.equal(userCounty({ preregistration: { zip: "62145" } }).county, "Gotland");
+  assert.equal(userCounty({ preregistration: { zip: "98131" } }).county, "Norrbotten");
+  assert.equal(userCounty({ preregistration: { zip: "00000", city: "Uppsala" } }).county, "Uppsala");
+  assert.equal(userCounty({}, { addresses: [{ formattedAddress: "Gatan 1, 411 01 Göteborg" }] }).county, "Västra Götaland");
+  assert.equal(userCounty({}, { profile: { city: "Umeå" } }).county, "Västerbotten");
+  assert.equal(userCounty({}, { business: { serviceArea: "Visby, Gotland" } }).county, "Gotland");
+  assert.deepEqual(userCounty({ preregistration: { zip: "", city: "Nowhere" } }), { county: null, source: "unknown" });
+});
+
+test("counts each registered user once and excludes review and deleted accounts", () => {
+  const now = Date.parse("2027-01-02T12:00:00Z");
+  const stats = aggregateRegistrations({
+    users: [
+      person("a", "11122", { createdAt: "2027-01-01T00:00:00Z" }),
+      person("b", "41101", { preregistration: { zip: "41101", role: "helper" } }),
+      { id: "c", createdAt: "2026-11-01T00:00:00Z" },
+      person("d", "11122", { reviewAccount: true }),
+      person("e", "11122", { status: "deleted" }),
+    ],
+    addresses: [
+      { ownerId: "a", formattedAddress: "Gatan 1, 211 20 Malmö", isDefault: true },
+      { ownerId: "b", formattedAddress: "Gatan 2, 411 01 Göteborg" },
+    ],
+  }, now);
+  assert.equal(stats.total, 3);
+  const st = stats.counties.find((c) => c.id === "Stockholm");
+  assert.equal(st.total, 1);
+  assert.equal(st.last7Days, 1);
+  assert.equal(st.preregistered, 1);
+  assert.equal(stats.counties.find((c) => c.id === "Västra Götaland").helpers, 1);
+  assert.equal(stats.unknown.total, 1);
+  assert.equal(stats.counties.length, 21);
+});
+
+test("public statistics hide small counts and prevent subtracting to recover them", () => {
+  const users = [
+    ...Array.from({ length: 8 }, (_, i) => person("s" + i, "11122")),
+    ...Array.from({ length: 6 }, (_, i) => person("g" + i, "41101")),
+    person("m", "21120"),
+  ];
+  const pub = publicRegistrationMap(aggregateRegistrations({ users }));
+  assert.equal(pub.total, 15);
+  assert.equal(pub.counties.find((c) => c.id === "Skåne").count, "<5");
+  assert.equal(pub.counties.find((c) => c.id === "Västra Götaland").count, "hidden");
+  assert.equal(pub.counties.find((c) => c.id === "Stockholm").count, 8);
+  const small = publicRegistrationMap(aggregateRegistrations({ users: users.slice(0, 3) }));
+  assert.equal(small.total, "<5");
+});
+
+test("public endpoint needs no sign-in, returns aggregates only and caches reads", async () => {
+  clearRegistrationMapCache();
+  const db = database({ users: Array.from({ length: 5 }, (_, i) => person("secret-id-" + i, "11122")) });
+  globalThis.__moderationTestDb = db;
+  const first = await call(support, ["support", "registration-map"]);
+  assert.equal(first.status, 200, JSON.stringify(first));
+  assert.deepEqual(Object.keys(first.body).sort(), ["counties", "total", "unknown"]);
+  assert.equal(first.body.total, 5);
+  const text = JSON.stringify(first.body);
+  for (const secret of ["Private Name", "private@example.com", "secret-id", "11122"]) assert.equal(text.includes(secret), false);
+  assert.match(first.headers["Cache-Control"], /s-maxage=300/);
+  assert.equal(first.headers["Access-Control-Allow-Origin"], "https://velio.nu");
+  const reads = db.reads;
+  await call(support, ["support", "registration-map"]);
+  assert.equal(db.reads, reads);
+  assert.equal((await call(support, ["support", "registration-map"], "POST")).status, 405);
+  assert.equal((await call(admin, ["admin", "registrations", "by-county"])).status, 401);
+  assert.equal((await call(support, ["support", "moderate"], "POST")).status, 401);
+  clearRegistrationMapCache();
+});
