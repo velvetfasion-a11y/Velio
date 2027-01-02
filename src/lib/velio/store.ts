@@ -743,7 +743,7 @@ type VelioState = {
   finishOnboard: (listing: Listing) => void;
   saveBusinessForm: (form: BusinessForm) => void;
   setAccountMode: (mode: "customer" | "business") => void;
-  addPosted: (job: Omit<PostedJob, "id">) => Promise<boolean>;
+  addPosted: (job: Omit<PostedJob, "id"> & { initialStatus?: "open" | "pending_review" }) => Promise<string | false>;
   removePosted: (jobId: string) => Promise<boolean>;
   updatePosted: (jobId: string, edit: PostedJobEdit) => Promise<boolean>;
   setProfileVisibility: (visibility: "public" | "private") => Promise<void>;
@@ -1621,8 +1621,19 @@ export const useVelio = create<VelioState>()(
             try {
               const { compressDataUrl } = await import("@/lib/velio/image");
               const { saveCloudPhotos } = await import("@/lib/firebase/cloud");
+              const { moderateUpload, MODERATION_NOTICE } = await import("@/lib/velio/moderation");
               const small = await compressDataUrl(avatar, 100_000, 480);
               if (!small) throw new Error("too large");
+              const check = await moderateUpload({ type: "profile_photo", images: [small] });
+              if (check.decision === "block") {
+                set({ profile: { ...get().profile, avatar: "" } });
+                get().showToast(MODERATION_NOTICE);
+                return;
+              }
+              if (check.decision === "review") {
+                get().showToast("Vi granskar din bild");
+                return;
+              }
               await saveCloudPhotos({ avatar: small });
               get().showToast("Profilbilden är sparad");
             } catch {
@@ -2608,12 +2619,12 @@ export const useVelio = create<VelioState>()(
             line: job.address,
             ...(typeof job.lat === "number" && typeof job.lng === "number" ? { lat: job.lat, lng: job.lng } : {}),
           });
-          await createCloudJob({
+          const createdId = await createCloudJob({
             ...job,
             ...(typeof lat === "number" && typeof lng === "number" ? { lat, lng } : {}),
           });
-          get().showToast("Uppdraget är publicerat");
-          return true;
+          get().showToast(job.initialStatus === "pending_review" ? "Vi granskar ditt uppdrag" : "Uppdraget är publicerat");
+          return createdId || "ok";
         } catch (error) {
           const { cloudErrorSv } = await import("@/lib/firebase/cloud");
           get().showToast(cloudErrorSv(error));

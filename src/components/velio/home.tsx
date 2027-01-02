@@ -54,6 +54,8 @@ import { badgeFor } from "@/lib/velio/category-badge";
 import type { AddressHit } from "@/lib/velio/geo";
 import { AddressSearch } from "@/components/velio/address-search";
 import { JobPhotoPicker, JobPhotos } from "@/components/velio/job-photos";
+import { ModerationNotice, ModerationResultSheet } from "@/components/velio/moderation-ui";
+import { attachModerationJobId, moderateUpload, type ModerationDecision } from "@/lib/velio/moderation";
 import { jobPhotosFromData, resolveJobWizardContext, resumedJobCategory, type JobWizardContext } from "@/lib/velio/job-wizard";
 
 const icons: Record<ServiceIcon, LucideIcon> = {
@@ -972,6 +974,8 @@ function JobSheet() {
   const [subcategoryId, setSubcategoryId] = useState<string | null>(() => entryContext.subcategoryId ?? null);
   const [photos, setPhotos] = useState<string[]>([]);
   const [photosBusy, setPhotosBusy] = useState(false);
+  const [photoReviewReportId, setPhotoReviewReportId] = useState<string | null>(null);
+  const [moderationSheet, setModerationSheet] = useState<Exclude<ModerationDecision, "allow"> | null>(null);
   const [publishing, setPublishing] = useState(false);
   const publishingRef = useRef(false);
   const [jobTitle, setJobTitle] = useState("");
@@ -1089,24 +1093,43 @@ function JobSheet() {
     const hours = priceType === "hourly" && estHours ? Number(estHours.replace(",", ".")) : undefined;
     publishingRef.current = true;
     setPublishing(true);
-    void addPosted({
-      serviceId,
-      ...(photos.length ? { photos } : {}),
-      subcategoryId: subcategoryId ?? undefined,
-      title: needsDetail ? jobTitle.trim() : undefined,
-      text: text.trim(),
-      when: chosenWhen,
-      address: pickedAddress.label,
-      rate: priceType === "hourly" ? "hour" : "fixed",
-      price,
-      priceType,
-      ...(hours ? { estHours: hours } : {}),
-      ...(typeof pickedAddress.lat === "number" && typeof pickedAddress.lng === "number" ? { lat: pickedAddress.lat, lng: pickedAddress.lng } : {}),
-    }).then((ok) => {
-      if (!ok) return;
+    void (async () => {
+      const mod = await moderateUpload({
+        type: "job",
+        text: [needsDetail ? jobTitle.trim() : "", text.trim()].filter(Boolean).join("\n"),
+        images: photos,
+      });
+      if (mod.decision === "block") {
+        setModerationSheet("block");
+        return;
+      }
+      const needsReview = mod.decision === "review" || Boolean(photoReviewReportId);
+      const created = await addPosted({
+        serviceId,
+        ...(photos.length ? { photos } : {}),
+        subcategoryId: subcategoryId ?? undefined,
+        title: needsDetail ? jobTitle.trim() : undefined,
+        text: text.trim(),
+        when: chosenWhen,
+        address: pickedAddress.label,
+        rate: priceType === "hourly" ? "hour" : "fixed",
+        price,
+        priceType,
+        ...(hours ? { estHours: hours } : {}),
+        ...(typeof pickedAddress.lat === "number" && typeof pickedAddress.lng === "number" ? { lat: pickedAddress.lat, lng: pickedAddress.lng } : {}),
+        ...(needsReview ? { initialStatus: "pending_review" as const } : {}),
+      });
+      if (!created) return;
+      const reportToAttach = mod.reportId || photoReviewReportId;
+      if (needsReview && reportToAttach && typeof created === "string" && created !== "ok") {
+        void attachModerationJobId(reportToAttach, created);
+      }
+      if (needsReview) {
+        setModerationSheet("review");
+      }
       setDone(true);
       saveJobDraft(null);
-    }).finally(() => {
+    })().finally(() => {
       publishingRef.current = false;
       setPublishing(false);
     });
@@ -1255,7 +1278,7 @@ function JobSheet() {
             </div>
           </div>
           <textarea value={text} onChange={(event) => setText(event.target.value)} rows={4} placeholder={needsDetail ? "Beskriv vad du behöver hjälp med" : "T.ex. flyttstädning av 3 rum och kök."} className="w-full rounded-2xl border border-line px-3 py-3 text-[1rem] outline-none" />
-          <JobPhotoPicker photos={photos} onChange={setPhotos} busy={photosBusy} onBusy={setPhotosBusy} />
+          <JobPhotoPicker photos={photos} onChange={setPhotos} busy={photosBusy} onBusy={setPhotosBusy} onPendingReview={(rid) => setPhotoReviewReportId(rid || 'pending')} />
         </section>
         ) : null}
 

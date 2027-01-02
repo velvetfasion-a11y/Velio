@@ -14,6 +14,7 @@ import { accountAdultStatus } from "../../lib/adult-only.js";
 import { requireAdmin } from "../../lib/firebase.js";
 import { contextPatch, adminStartSupportChat, adminSupportThreadForUser, adminReplySupport } from "../../lib/support-chat.js";
 import { getGoldStatusForUser, handleAppleServerNotification, verifyApplePurchaseForUser } from "../../lib/apple-iap.js";
+import { recordModerationReport, runModerationCheck } from "../../lib/moderation.js";
 
 function parts(req) {
   const value = req.query.p || req.query.path;
@@ -61,6 +62,47 @@ export default async function handler(req, res) {
     if (req.method === "POST" && root === "jobs" && id && action === "cancel") {
       const result = await cancelJobForUser(db, user.uid, id, req.body?.reason, { keepOpen: Boolean(req.body?.keepOpen) });
       return res.status(200).json(result);
+    }
+    // Content moderation check for job text/photos, chat images & profile photos.
+    if (root === "moderate" && !id) {
+      const body = req.body || {};
+      const type = String(body.type || "job").slice(0, 40);
+      const text = typeof body.text === "string" ? body.text.slice(0, 8000) : "";
+      const images = Array.isArray(body.images)
+        ? body.images.filter((v) => typeof v === "string" && /^data:image\//.test(v)).slice(0, 5)
+        : [];
+      const outcome = await runModerationCheck({ text, images });
+      let reportId = null;
+      if (outcome.decision === "block" || outcome.decision === "review") {
+        reportId = await recordModerationReport(db, {
+          type,
+          uid: user.uid,
+          jobId: body.jobId || null,
+          messageId: body.messageId || null,
+          conversationId: body.conversationId || null,
+          text,
+          images,
+          outcome,
+        });
+      }
+      return res.status(200).json({
+        decision: outcome.decision,
+        category: outcome.category,
+        csamSuspected: outcome.csamSuspected,
+        userMessage: outcome.userMessage,
+        reportId,
+        provider: outcome.provider,
+      });
+    }
+    if (root === "moderate-attach" && !id) {
+      const reportId = String(req.body?.reportId || "").trim().slice(0, 128);
+      const jobId = String(req.body?.jobId || "").trim().slice(0, 128);
+      if (!reportId || !jobId) return res.status(400).json({ error: "Saknar reportId eller jobId" });
+      const ref = db.collection("moderationReports").doc(reportId);
+      const snap = await ref.get();
+      if (!snap.exists || snap.data()?.uid !== user.uid) return res.status(404).json({ error: "Rapporten finns inte" });
+      await ref.set({ jobId, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      return res.status(200).json({ ok: true });
     }
     // Private helper CV PDF upload, status & delete (lib/cv.js).
     if (root === "cv" && id === "upload") return res.status(200).json(await uploadCvForUser(db, user.uid, req.body || {}));

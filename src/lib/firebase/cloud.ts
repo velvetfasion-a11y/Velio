@@ -1410,6 +1410,7 @@ export async function createCloudJob(input: {
   lat?: number;
   lng?: number;
   directWorkerId?: string;
+  initialStatus?: "open" | "pending_review";
 }) {
   const uid = uidOrThrow();
   const service = resolveServiceId(input.serviceId);
@@ -1419,7 +1420,7 @@ export async function createCloudJob(input: {
     ownerId: uid,
     title: (customTitle || serviceName).slice(0, 120),
     category: serviceName.slice(0, 80),
-    status: "open",
+    status: input.initialStatus === "pending_review" ? "pending_review" : "open",
     schedule: {
       when: input.when.slice(0, 300),
       serviceId: service?.id ?? input.serviceId,

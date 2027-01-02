@@ -396,6 +396,99 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
+    if (req.method === "GET" && root === "moderation" && !id) {
+      const snap = await db.collection("moderationReports").limit(60).get();
+      const rawItems = snap.docs
+        .map((doc) => ({ id: doc.id, ...doc.data(), createdAt: stamp(doc.data().createdAt), updatedAt: stamp(doc.data().updatedAt) }))
+        .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+      const uids = [...new Set(rawItems.map((it) => it.uid).filter(Boolean))].slice(0, 40);
+      const userDocs = await Promise.all(uids.map((u) => db.collection("users").doc(u).get().catch(() => null)));
+      const userMap = new Map();
+      for (const d of userDocs) {
+        if (d && d.exists) {
+          const ud = d.data() || {};
+          userMap.set(d.id, { name: ud.name || ud.displayName || "", email: ud.email || "", status: ud.status || "active" });
+        }
+      }
+      const items = rawItems.map((it) => {
+        const u = userMap.get(it.uid) || {};
+        return {
+          id: it.id,
+          type: it.type || "job",
+          uid: it.uid || "",
+          userName: u.name || "",
+          userEmail: u.email || "",
+          userStatus: u.status || "active",
+          jobId: it.jobId || null,
+          messageId: it.messageId || null,
+          decision: it.decision || "review",
+          status: it.status || "pending",
+          category: it.category || "sexual_explicit",
+          csamSuspected: Boolean(it.csamSuspected),
+          scores: it.scores || {},
+          provider: it.provider || "",
+          textSnippet: it.textSnippet || "",
+          imagePreview: it.csamSuspected ? null : (it.imagePreview || null),
+          imageSha256: it.imageSha256 || null,
+          createdAt: it.createdAt,
+        };
+      });
+      const pendingCount = items.filter((it) => it.status === "pending" || it.status === "blocked").length;
+      return res.status(200).json({ items, pendingCount });
+    }
+
+    if (req.method === "POST" && root === "moderation" && id && action === "approve") {
+      const ref = db.collection("moderationReports").doc(id);
+      const snap = await ref.get();
+      if (!snap.exists) return res.status(404).json({ error: "Ärendet finns inte" });
+      const data = snap.data() || {};
+      await ref.set({ status: "approved", reviewedBy: admin.uid, reviewedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      if (data.jobId) {
+        const jobRef = db.collection("jobs").doc(String(data.jobId));
+        const jobSnap = await jobRef.get();
+        if (jobSnap.exists && (jobSnap.data()?.status === "pending_review" || jobSnap.data()?.status === "rejected")) {
+          await jobRef.set({ status: "open", updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        }
+      }
+      await writeAudit(db, admin.uid, "moderation.approve", "moderation", id, { jobId: data.jobId || null, uid: data.uid || null });
+      return res.status(200).json({ ok: true });
+    }
+
+    if (req.method === "POST" && root === "moderation" && id && action === "reject") {
+      const ref = db.collection("moderationReports").doc(id);
+      const snap = await ref.get();
+      if (!snap.exists) return res.status(404).json({ error: "Ärendet finns inte" });
+      const data = snap.data() || {};
+      await ref.set({ status: "rejected", reviewedBy: admin.uid, reviewedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      if (data.jobId) {
+        const jobRef = db.collection("jobs").doc(String(data.jobId));
+        const jobSnap = await jobRef.get();
+        if (jobSnap.exists) {
+          await jobRef.set({ status: "rejected", updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        }
+      }
+      await writeAudit(db, admin.uid, "moderation.reject", "moderation", id, { jobId: data.jobId || null, uid: data.uid || null });
+      return res.status(200).json({ ok: true });
+    }
+
+    if (req.method === "POST" && root === "moderation" && id && action === "block-user") {
+      const ref = db.collection("moderationReports").doc(id);
+      const snap = await ref.get();
+      if (!snap.exists) return res.status(404).json({ error: "Ärendet finns inte" });
+      const data = snap.data() || {};
+      const reason = String(req.body?.reason || "Otillåtet sexuellt explicit eller olagligt innehåll").slice(0, 300);
+      await ref.set({ status: "rejected", userBlocked: true, reviewedBy: admin.uid, reviewedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      if (data.jobId) {
+        await db.collection("jobs").doc(String(data.jobId)).set({ status: "rejected", updatedAt: FieldValue.serverTimestamp() }, { merge: true }).catch(() => undefined);
+      }
+      if (data.uid) {
+        await db.collection("users").doc(String(data.uid)).set({ status: "blocked", statusReason: reason, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        await db.collection("businesses").doc(String(data.uid)).set({ status: "blocked", statusReason: reason, updatedAt: FieldValue.serverTimestamp() }, { merge: true }).catch(() => undefined);
+      }
+      await writeAudit(db, admin.uid, "moderation.block_user", "moderation", id, { uid: data.uid || null, reason });
+      return res.status(200).json({ ok: true });
+    }
+
     if (req.method === "GET" && root === "reports") {
       const snap = await db.collection("reports").limit(40).get();
       const reports = snap.docs.map((doc) => ({ id: doc.id, ...doc.data(), createdAt: stamp(doc.data().createdAt) }));
