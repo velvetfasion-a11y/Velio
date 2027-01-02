@@ -8,6 +8,10 @@
   ],
   "rewrites": [
     {
+      "source": "/api/support/registration-map",
+      "destination": "/api/support/multi?p=registration-map"
+    },
+    {
       "source": "/api/identity/stripe/:action",
       "destination": "/api/identity/bankid/stripe-:action"
     },

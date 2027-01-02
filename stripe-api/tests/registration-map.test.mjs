@@ -129,3 +129,25 @@ test("public endpoint needs no sign-in, returns aggregates only and caches reads
   assert.equal((await call(support, ["support", "moderate"], "POST")).status, 401);
   clearRegistrationMapCache();
 });
+
+test("production rewrite forwards the public map URL to the support function", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const config = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
+  assert.deepEqual(config.rewrites.find((r) => r.source === "/api/support/registration-map"), {
+    source: "/api/support/registration-map",
+    destination: "/api/support/multi?p=registration-map",
+  });
+  clearRegistrationMapCache();
+  globalThis.__moderationTestDb = database({ users: [] });
+  let status, body;
+  const res = {
+    setHeader() {},
+    status(c) { status = c; return this; },
+    json(v) { body = v; return this; },
+    end() {},
+  };
+  await support({ method: "GET", url: "/api/support/multi?p=registration-map", query: { path: ["multi"], p: "registration-map" }, headers: { origin: "https://velio.nu" } }, res);
+  assert.equal(status, 200);
+  assert.equal(body.total, 0);
+  clearRegistrationMapCache();
+});
