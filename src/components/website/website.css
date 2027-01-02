@@ -932,3 +932,10 @@
  .velio-site .swedenSection .swCallout{font-size:12px}
  .velio-site .swedenSection .swCallout.active{font-size:12px}
 }
+
+/* White background for the Sweden map section */
+.velio-site #karta.swedenSection{background:#FFFFFF;border-color:#E5E5E5}
+.velio-site .swedenSection .swCanvas{background:#FFFFFF}
+.velio-site .swedenSection .swCallout span{background:#FFFFFF}
+.velio-site .swedenSection .swCounty{stroke:#FFFFFF;stroke-width:1.6}
+.velio-site .swedenSection .swLegend i{box-shadow:inset 0 0 0 1px #C8C8C8}
