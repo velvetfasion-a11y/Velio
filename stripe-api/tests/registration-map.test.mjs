@@ -13,34 +13,44 @@ const person = (id, zip, extra = {}) => ({ id, name: "Private Name", email: "pri
 
 function database(seed) {
   let reads = 0;
-  return {
-    get reads() { return reads; },
-    collection(name) {
-      return {
-        select(...fields) {
-          return {
-            async get() {
-              reads++;
-              const docs = (seed[name] || []).map((row) => ({
-                id: row.id,
-                data() {
-                  const out = {};
-                  for (const f of fields) {
-                    const [a, b] = f.split(".");
-                    if (b) {
-                      if (row[a] && row[a][b] !== undefined) (out[a] ??= {})[b] = row[a][b];
-                    } else if (row[a] !== undefined) out[a] = row[a];
-                  }
-                  return out;
-                },
-              }));
-              return { docs };
-            },
-          };
-        },
-      };
-    },
-  };
+  function collection(path) {
+    return {
+      doc(id) {
+        const docPath = path + "/" + id;
+        return {
+          path: docPath,
+          collection(child) { return collection(docPath + "/" + child); },
+          async get() {
+            reads++;
+            const value = seed[docPath];
+            return { exists: value !== undefined, data: () => value };
+          },
+        };
+      },
+      select(...fields) {
+        return {
+          async get() {
+            reads++;
+            const docs = (seed[path] || []).map((row) => ({
+              id: row.id,
+              data() {
+                const out = {};
+                for (const f of fields) {
+                  const [a, b] = f.split(".");
+                  if (b) {
+                    if (row[a] && row[a][b] !== undefined) (out[a] ??= {})[b] = row[a][b];
+                  } else if (row[a] !== undefined) out[a] = row[a];
+                }
+                return out;
+              },
+            }));
+            return { docs };
+          },
+        };
+      },
+    };
+  }
+  return { get reads() { return reads; }, collection };
 }
 
 async function call(handler, path, method = "GET") {
@@ -94,7 +104,7 @@ test("counts each registered user once and excludes review and deleted accounts"
   assert.equal(stats.counties.length, 21);
 });
 
-test("public statistics hide small counts and prevent subtracting to recover them", () => {
+test("public statistics return exact counts, including small counties", () => {
   const users = [
     ...Array.from({ length: 8 }, (_, i) => person("s" + i, "11122")),
     ...Array.from({ length: 6 }, (_, i) => person("g" + i, "41101")),
@@ -102,11 +112,11 @@ test("public statistics hide small counts and prevent subtracting to recover the
   ];
   const pub = publicRegistrationMap(aggregateRegistrations({ users }));
   assert.equal(pub.total, 15);
-  assert.equal(pub.counties.find((c) => c.id === "Skåne").count, "<5");
-  assert.equal(pub.counties.find((c) => c.id === "Västra Götaland").count, "hidden");
+  assert.equal(pub.counties.find((c) => c.id === "Skåne").count, 1);
+  assert.equal(pub.counties.find((c) => c.id === "Västra Götaland").count, 6);
   assert.equal(pub.counties.find((c) => c.id === "Stockholm").count, 8);
   const small = publicRegistrationMap(aggregateRegistrations({ users: users.slice(0, 3) }));
-  assert.equal(small.total, "<5");
+  assert.equal(small.total, 3);
 });
 
 test("public endpoint needs no sign-in, returns aggregates only and caches reads", async () => {
@@ -149,5 +159,36 @@ test("production rewrite forwards the public map URL to the support function", a
   await support({ method: "GET", url: "/api/support/multi?p=registration-map", query: { path: ["multi"], p: "registration-map" }, headers: { origin: "https://velio.nu" } }, res);
   assert.equal(status, 200);
   assert.equal(body.total, 0);
+  clearRegistrationMapCache();
+});
+
+test("counts Kramfors from private recent addresses and falls back to job locations", async () => {
+  clearRegistrationMapCache();
+  const db = database({
+    users: [
+      { id: "kramfors" }, { id: "stockholm" }, { id: "job-user" }, { id: "coordinates" },
+      { id: "unknown" }, { id: "review", reviewAccount: true },
+    ],
+    addresses: [{ ownerId: "stockholm", formattedAddress: "Testgatan 1, 111 46 Stockholm" }],
+    "users/kramfors/private/recentAddresses": { items: [{ line: "Private street 1, 872 30 Kramfors", lat: 62.925, lng: 17.786, usedAt: 2 }] },
+    "users/review/private/recentAddresses": { items: [{ line: "872 30 Kramfors" }] },
+    jobs: [
+      { id: "j1", ownerId: "job-user", createdAt: "2027-01-01" },
+      { id: "j2", ownerId: "coordinates", createdAt: "2027-01-01", fuzzLat: 62.925, fuzzLng: 17.786 },
+      { id: "j3", ownerId: "kramfors", createdAt: "2027-01-01" },
+    ],
+    "jobs/j1/private/address": { formattedAddress: "Private street 2, 753 20 Uppsala" },
+  });
+  globalThis.__moderationTestDb = db;
+  const result = await call(support, ["support", "registration-map"]);
+  assert.equal(result.status, 200, JSON.stringify(result));
+  assert.equal(result.body.total, 5);
+  const count = (id) => result.body.counties.find((c) => c.id === id).count;
+  assert.equal(count("Västernorrland"), 2);
+  assert.equal(count("Stockholm"), 1);
+  assert.equal(count("Uppsala"), 1);
+  assert.equal(result.body.unknown, 1);
+  const text = JSON.stringify(result.body);
+  for (const secret of ["Private street", "872", "Kramfors", "kramfors", "62.925"]) assert.equal(text.includes(secret), false);
   clearRegistrationMapCache();
 });
