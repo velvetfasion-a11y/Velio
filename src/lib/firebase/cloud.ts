@@ -1038,7 +1038,7 @@ export function startCloudSession(uid: string) {
       const still = addresses.some((item) => item.id === state.activeAddressId);
       // The user picked the GPS position, a typed address or a Senaste address: keep it.
       // Before this, every address sync (login, reconnect, saving an address) put Hem back.
-      const chosenFree = !still && state.activeAddressId == null && (state.placeChoice === "free" || (state.placeChoice == null && state.locationOn && Boolean(state.userLocation)));
+      const chosenFree = !still && state.activeAddressId == null && (state.placeChoice === "free" || state.placeChoice === "gps" || (state.placeChoice == null && state.locationOn && Boolean(state.userLocation)));
       const nextActive = still
         ? state.activeAddressId
         : chosenFree

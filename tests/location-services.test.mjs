@@ -133,3 +133,18 @@ test("every 'nuvarande plats' button shows progress and a failure explanation", 
   assert.match(feedback, /app-settings:/);
   assert.match(feedback, /Försök igen/);
 });
+
+test("Välj plats sheet is compact: search on top, current location row, chips, one-line Senaste with menu", () => {
+  const sheet = read("src/components/velio/place-sheet.tsx");
+  assert.match(sheet, /placeholder="Sök adress"/);
+  assert.match(sheet, /Nuvarande plats/);
+  assert.match(sheet, /place-saved-chips/);
+  assert.match(sheet, /MoreHorizontal/);
+  assert.match(sheet, /Spara som Hem/);
+  assert.match(sheet, /Spara som Jobb/);
+  assert.match(sheet, /Ta bort/);
+  assert.doesNotMatch(sheet, /Välj en annan plats/);
+  assert.doesNotMatch(sheet, /Adresser från OpenStreetMap/);
+  assert.doesNotMatch(sheet, /bg-ink|bg-black(?!\/)|#0052FF/);
+  assert.match(read("src/components/velio/VelioApp.tsx"), /place-sheet/);
+});

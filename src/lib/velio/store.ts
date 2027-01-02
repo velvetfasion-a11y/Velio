@@ -584,7 +584,7 @@ type VelioState = {
    * "free" when the current place is the GPS position, a typed address or a Senaste address (activeAddressId null on purpose).
    * "saved" when a saved Hem/Jobb/Annan address is selected. Keeps the Firestore address sync from re-selecting Hem.
    */
-  placeChoice: "free" | "saved" | null;
+  placeChoice: "free" | "gps" | "saved" | null;
   onboardFocus: "place" | null;
   notifications: boolean;
   appNotifications: AppNotification[];
@@ -1518,7 +1518,7 @@ export const useVelio = create<VelioState>()(
             locationBusy: false,
             locationError: null,
             locationFailure: null,
-            placeChoice: "free",
+            placeChoice: "gps",
             addressOpen: false,
             activeAddressId: null,
           });
@@ -2858,7 +2858,7 @@ export const useVelio = create<VelioState>()(
           dismissedRecentAddresses: parseDismissed(saved.dismissedRecentAddresses),
           recentAddressesOwner: typeof saved.recentAddressesOwner === "string" ? saved.recentAddressesOwner : null,
           activeAddressId: typeof saved.activeAddressId === "string" ? saved.activeAddressId : null,
-          placeChoice: saved.placeChoice === "free" || saved.placeChoice === "saved" ? saved.placeChoice : null,
+          placeChoice: saved.placeChoice === "free" || saved.placeChoice === "gps" || saved.placeChoice === "saved" ? saved.placeChoice : null,
           setupDraft: saved.setupDraft && typeof saved.setupDraft === "object" ? saved.setupDraft : null,
           jobDraft: saved.jobDraft && typeof saved.jobDraft === "object" ? saved.jobDraft : null,
           directory: [],
