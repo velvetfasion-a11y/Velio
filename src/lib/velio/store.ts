@@ -261,6 +261,10 @@ export type Listing = {
   orgNumber?: string;
   companyForm?: CompanyFormId;
   fTax?: "yes" | "no" | "unsure";
+  /** "Jag har F-skatt" toggle: public badge on businesses/{uid}.fSkatt. */
+  hasFSkatt?: boolean;
+  /** Private org/person number for F-skatt (users/{uid}.fSkattOrgNr). */
+  fSkattOrgNr?: string;
   sellerKind?: "company" | "private";
   /** Published without a real identity check. */
   demo?: boolean;
@@ -2475,6 +2479,10 @@ export const useVelio = create<VelioState>()(
             if (verified) {
               const { syncBankIdBadge } = await import("@/lib/velio/bankid-gate");
               await syncBankIdBadge();
+            }
+            if (typeof listing.hasFSkatt === "boolean") {
+              const { saveFSkatt } = await import("@/lib/firebase/cloud");
+              await saveFSkatt({ fSkatt: listing.hasFSkatt, orgNr: listing.fSkattOrgNr });
             }
             // Photos go to Firestore as small JPEG data URLs (Cloud Storage needs the Blaze plan).
             try {

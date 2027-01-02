@@ -281,6 +281,7 @@ export function businessToProvider(id: string, data: DocumentData): Provider {
     orgNumber: own && sellerKind === "company" ? ownOrgNumber || undefined : undefined,
     companyForm: companyFormOf(data.companyForm) || (own ? ownCompanyForm || undefined : undefined),
     fTax: parseFtax(description),
+    hasFSkatt: data.fSkatt === true,
     sellerKind,
     // Verified only when the BankID API wrote businesses/{uid}.idVerified (clients cannot set it).
     demo: data.idVerified !== true,
@@ -1220,6 +1221,55 @@ export async function savePrivateIdentity(input: {
     delete withoutOptional.companyForm;
     await updateDoc(doc(db(), "users", uid), withoutOptional);
   }
+}
+
+/**
+ * F-skatt (self-reported): the public flag goes on businesses/{uid}.fSkatt so customers can see the badge.
+ * The org/person number is private and goes on users/{uid}.fSkattOrgNr (users is readable only by the owner/admin).
+ * Best effort: until the rules allow these fields the writes are refused and publishing still succeeds.
+ */
+export async function saveFSkatt(input: { fSkatt: boolean; orgNr?: string }) {
+  const uid = uidOrThrow();
+  try {
+    await updateDoc(doc(db(), "businesses", uid), { fSkatt: input.fSkatt, updatedAt: serverTimestamp() });
+  } catch (error) {
+    console.warn("VELIO: F-skatt flag not saved", error);
+  }
+  try {
+    const number = (input.orgNr ?? "").replace(/\D/g, "").slice(0, 12);
+    await updateDoc(doc(db(), "users", uid), {
+      fSkatt: input.fSkatt,
+      fSkattOrgNr: input.fSkatt && number ? number : deleteField(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    console.warn("VELIO: F-skatt number not saved", error);
+  }
+}
+
+/** The signed-in helper's own saved F-skatt choice and private number. */
+export async function loadOwnFSkatt(): Promise<{ fSkatt: boolean | null; orgNr: string }> {
+  const uid = uidOrThrow();
+  let fSkatt: boolean | null = null;
+  let orgNr = "";
+  try {
+    const business = await getDoc(doc(db(), "businesses", uid));
+    if (business.exists() && typeof business.data().fSkatt === "boolean") fSkatt = business.data().fSkatt as boolean;
+  } catch {
+    /* ignore */
+  }
+  try {
+    const user = await getDoc(doc(db(), "users", uid));
+    if (user.exists()) {
+      const data = user.data();
+      if (fSkatt === null && typeof data.fSkatt === "boolean") fSkatt = data.fSkatt as boolean;
+      if (typeof data.fSkattOrgNr === "string") orgNr = data.fSkattOrgNr;
+      else if (typeof data.orgNumber === "string") orgNr = data.orgNumber;
+    }
+  } catch {
+    /* ignore */
+  }
+  return { fSkatt, orgNr };
 }
 
 export async function publishWorkerProfile(input: {

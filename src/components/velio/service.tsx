@@ -31,6 +31,8 @@ import { formatListingFromPrice } from "@/lib/velio/price";
 import { useVelio } from "@/lib/velio/store";
 import { excludeOwnProviders } from "@/lib/velio/helper-avatar-privacy";
 import { AppHeader } from "@/components/velio/header";
+import { FSkattBadge, FSkattFilterChip } from "@/components/velio/fskatt";
+import { useFskattUi } from "@/lib/velio/fskatt";
 import { ActiveMark, GOLD_CARD_CLASS, GoldBadge, HIRING_COMPANY_CARD_CLASS, HiringCompanyBadge, RatingOrNew, SellerBadge } from "@/components/velio/ui";
 import { activityLabel, compareProviderPriority, isDemotedByInactivity, isGoldActive, isHiringCompany, isVisibleInDiscovery, pickRandomHelper } from "@/lib/velio/activity";
 import { cn } from "@/lib/cn";
@@ -126,7 +128,9 @@ export function ServiceScreen() {
   if (origin && sort === "best") {
     nearby.sort((a, b) => (providerDistanceKm(a, origin) ?? 0) - (providerDistanceKm(b, origin) ?? 0));
   }
-  const bySeller = sellerFilter === "all" ? nearby : nearby.filter((person) => (sellerFilter === "company" ? person.sellerKind === "company" : person.sellerKind !== "company"));
+  const onlyFskatt = useFskattUi((state) => state.onlyFskatt);
+  const fskattNearby = onlyFskatt ? nearby.filter((person) => person.hasFSkatt) : nearby;
+  const bySeller = sellerFilter === "all" ? fskattNearby : fskattNearby.filter((person) => (sellerFilter === "company" ? person.sellerKind === "company" : person.sellerKind !== "company"));
   const visible = tag ? bySeller.filter((person) => tagsOf(person).includes(tag)) : bySeller;
   const ordered = [...visible].sort((a, b) => compareProviderPriority(a, b));
   const handleRandomPick = () => {
@@ -406,6 +410,7 @@ export function ServiceScreen() {
                           <span className="truncate">{person.name}</span>
                           {person.demo ? null : <BadgeCheck className="velio-guldram-check size-3.5 shrink-0 fill-gold text-paper" aria-label="Verifierad" />}
                           {isGoldActive(person) ? <GoldBadge compact /> : null}
+                          <FSkattBadge show={person.hasFSkatt} compact />
                           <SellerBadge sellerKind={person.sellerKind} />
                         </span>
                         <span className="mt-0.5 flex items-center gap-1 text-[0.8125rem] text-muted">
@@ -435,6 +440,7 @@ export function ServiceScreen() {
         </div>
       ) : (
         <div className="space-y-4 px-4 pt-5 pb-8 sm:px-6">
+          <FSkattFilterChip />
           {ordered.length > 0 ? (
             <div className="flex items-center justify-between gap-3">
               <p className="text-[0.875rem] text-[#6B7280]">{ordered.length} hjälpare</p>
@@ -535,6 +541,7 @@ export function ServiceScreen() {
                             <BadgeCheck className="velio-guldram-check size-4 shrink-0 fill-gold text-paper" aria-label="Verifierad" />
                           )}
                           {gold ? <GoldBadge compact /> : null}
+                          <FSkattBadge show={person.hasFSkatt} compact />
                           {company ? <HiringCompanyBadge compact /> : <SellerBadge sellerKind={person.sellerKind} />}
                         </span>
                       </button>

@@ -31,6 +31,7 @@ import { firstNameOf } from "@/lib/velio/identity";
 import { useVelio } from "@/lib/velio/store";
 import { isHelperPayoutPendingMessage } from "@/lib/velio/payout-cta";
 import { PayoutSetupNotice } from "@/components/velio/payout-setup-notice";
+import { EmployerHeadsUp } from "@/components/velio/fskatt";
 
 type Method = "apple" | "google" | "card" | "klarna" | "saldo";
 type Phase = "form" | "processing" | "failed" | "success";
@@ -566,6 +567,16 @@ export function PaymentSheet({
               <p className="mt-2 text-[0.8125rem] text-[#6E6560]">Testläge – inga riktiga kort debiteras ännu</p>
             ) : null}
             <p className="mt-3 text-[1rem] text-[#4A4038]">{detail}</p>
+            {isTip ? null : (
+              <EmployerHeadsUp
+                helperId={checkoutWorkerId}
+                helperName={workerName}
+                jobId={order.jobId}
+                amountKr={parts.work}
+                extra={Boolean(order.extraChargeId)}
+                onLeave={onClose}
+              />
+            )}
             <div className="mt-3 space-y-1 text-[1rem] text-[#4A4038]">
               <p className="flex justify-between"><span>{isTip ? "Dricks" : order.extraChargeId ? "Tillägg" : "Jobbpris"}</span><span>{sek(parts.work)}</span></p>
               {isTip ? null : <p className="flex justify-between"><span>Serviceavgift</span><span>{sek(parts.fee)}</span></p>}

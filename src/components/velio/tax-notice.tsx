@@ -15,6 +15,7 @@ import {
   taxNoticeTarget,
   type TaxNoticeTarget,
 } from "@/lib/velio/tax-notice";
+import { FSKATT_LINKS, FSKATT_TEXT } from "@/lib/velio/fskatt";
 
 /* ───────────── Guide open state (shared by Business home and the notification list) ───────────── */
 
@@ -267,6 +268,18 @@ export function TaxGuideHost() {
             </div>
           ))}
         </div>
+
+        <a
+          href={FSKATT_LINKS.apply}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="tax-fskatt-tip"
+          className="velio-tap mt-4 flex min-h-12 items-center gap-3 rounded-2xl bg-[#E3F1E6] px-3.5 py-2.5 text-[#1F3D2B]"
+        >
+          <span className="text-[1.5rem] leading-none" aria-hidden="true">✅</span>
+          <span className="min-w-0 flex-1 text-[0.9375rem] leading-[1.3] font-bold">{FSKATT_TEXT.helperTip}</span>
+          <ExternalLink className="size-4 shrink-0" aria-hidden="true" />
+        </a>
 
         <h2 className="mt-5 text-[1rem] leading-[1.3] font-extrabold text-[#111111]">Läs mer hos Skatteverket</h2>
         <div className="mt-2 space-y-2">
