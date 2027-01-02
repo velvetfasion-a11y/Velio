@@ -1,3 +1,4 @@
+import { openBecomeHelper, openHelperFirstStep } from "@/lib/velio/helper-entry";
 import { JobPhotos } from "@/components/velio/job-photos";
 import { notificationJobAccess } from "@/lib/velio/notification-access";
 import { openNotification, useNotificationNav } from "@/lib/velio/notification-nav";
@@ -473,7 +474,6 @@ export function ProfileScreens() {
   const kycPending = useVelio((state) => state.kycPending);
   const idMethod = useVelio((state) => state.idMethod);
   const setAccountMode = useVelio((state) => state.setAccountMode);
-  const setSheet = useVelio((state) => state.setSheet);
   const notifications = useVelio((state) => state.notifications);
   const setNotifications = useVelio((state) => state.setNotifications);
   const enableNotifications = useVelio((state) => state.enableNotifications);
@@ -681,8 +681,8 @@ export function ProfileScreens() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <p className="font-semibold">{job.title || service?.name}</p>
-                      <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[0.8125rem]", job.status === "archived" ? "bg-sand text-muted" : "bg-ok-soft text-ok")}>
-                        {job.status === "assigned" ? "Tilldelat" : job.status === "completed" || job.status === "worker_completed" ? "Klart" : job.status === "cancelled" ? "Avbrutet" : job.status === "archived" ? "Arkiverat" : "Publicerad"}
+                      <span className={cn("max-w-[60%] shrink-0 rounded-full px-2 py-0.5 text-right text-[0.8125rem]", job.status === "archived" ? "bg-sand text-muted" : "bg-ok-soft text-ok")}>
+                        {job.status === "pending_review" ? "Granskas – publiceras snart" : job.status === "rejected" ? "Avvisat" : job.status === "assigned" ? "Tilldelat" : job.status === "completed" || job.status === "worker_completed" ? "Klart" : job.status === "cancelled" ? "Avbrutet" : job.status === "archived" ? "Arkiverat" : "Publicerad"}
                       </span>
                     </div>
                     <p className="mt-1 line-clamp-2 text-[1rem] text-muted">{job.text}</p>
@@ -690,7 +690,7 @@ export function ProfileScreens() {
                     <p className="text-[0.8125rem] text-muted">{job.address}</p>
                     <p className="mt-1 text-[1rem] font-semibold">{jobPriceDetail(job)}</p>
                     {job.status && job.status !== "open" ? (
-                      <p className="mt-1 text-[0.8125rem] font-semibold text-brown">{job.status === "assigned" ? "Tilldelat" : job.status === "worker_completed" || job.status === "completed" ? "Klart" : job.status === "cancelled" ? "Avbrutet" : ""}</p>
+                      <p className="mt-1 text-[0.8125rem] font-semibold text-brown">{job.status === "pending_review" ? "Granskas – publiceras snart. Bara du ser uppdraget under tiden." : job.status === "rejected" ? "Uppdraget har inte publicerats. Vi accepterar inte sexuellt explicit eller olagligt innehåll." : job.status === "assigned" ? "Tilldelat" : job.status === "worker_completed" || job.status === "completed" ? "Klart" : job.status === "cancelled" ? "Avbrutet" : ""}</p>
                     ) : null}
                   </div>
                   </button>
@@ -725,6 +725,15 @@ export function ProfileScreens() {
                           {!job.status || job.status === "open" || job.status === "assigned" ? (
                             <button type="button" onClick={() => setEditJobId(job.id)} className="h-10 flex-1 rounded-full bg-[#111111] px-4 text-[1rem] font-semibold text-white">
                               Redigera
+                            </button>
+                          ) : null}
+                          {job.status === "pending_review" ? (
+                            <button type="button" onClick={async () => {
+                              const { publishCloudJob, jobPublicationMessage } = await import("@/lib/velio/moderation");
+                              const { useVelio } = await import("@/lib/velio/store");
+                              useVelio.getState().showToast(jobPublicationMessage(await publishCloudJob(job.id)));
+                            }} className="h-10 flex-1 rounded-full border border-line bg-paper px-4 text-[1rem] font-semibold text-ink">
+                              Försök publicera igen
                             </button>
                           ) : null}
                           <button type="button" onClick={() => setConfirmDeleteId(job.id)} className="h-10 flex-1 rounded-full border border-line bg-paper px-4 text-[1rem] font-semibold text-ink">
@@ -848,7 +857,7 @@ export function ProfileScreens() {
           <p className="mt-2 max-w-[18rem] text-[1rem] leading-snug text-white/70">Ta uppdrag nära dig.</p>
           <button
             type="button"
-            onClick={() => setSheet("onboard")}
+            onClick={() => void (activeListing ? openHelperFirstStep({ edit: true }) : openBecomeHelper())}
             className="velio-tap velio-nudge-parent mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-[1rem] font-bold text-[#111111]"
           >
             {activeListing ? "Uppdatera profil" : "Kom igång"} <span aria-hidden className="velio-nudge inline-block">→</span>
@@ -1414,7 +1423,7 @@ export function ProfileScreens() {
               aria-pressed={accountMode === "business"}
               onClick={() => {
                 if (!own) {
-                  go("business");
+                  void openBecomeHelper();
                   return;
                 }
                 if (helperCounts.missions > 0 && accountId) {
@@ -1525,7 +1534,7 @@ export function ProfileScreens() {
 
       <button
         type="button"
-        onClick={() => (managesBusiness ? setSheet("onboard") : go("business"))}
+        onClick={() => void (managesBusiness ? openHelperFirstStep({ edit: true }) : openBecomeHelper())}
         style={{ ["--stagger" as string]: 7 }}
         className="velio-card-in velio-tap velio-nudge-parent relative mt-6 block w-full overflow-hidden rounded-[1.4rem] bg-[#111111] px-5 py-5 text-left text-white"
       >

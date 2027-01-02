@@ -171,6 +171,7 @@ export async function getOverview(db, now = Date.now()) {
       alertsWarning: openAlerts.filter((a) => a.severity === "warning").length,
       alertsOpen: openAlerts.length,
       openReports,
+      pendingModeration: (await db.collection("moderationReports").where("status", "in", ["pending", "blocked"]).limit(100).get().catch(() => ({ size: 0 }))).size,
       waitingSupport,
       stuckJobs,
     },

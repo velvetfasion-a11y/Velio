@@ -58,7 +58,7 @@ test("worker home, profile header/identity card, private-first setup, and Jobbti
   assert.ok(!flows.includes("Öppna min businessprofil"), "private-first profile button text");
 
   const setup = fs.readFileSync(path.join(root, "src/components/velio/business-setup.tsx"), "utf8");
-  assert.ok(setup.includes('useState<Seller>("private")'), "onboarding defaults to private");
+  assert.ok(setup.includes('let seller: Seller = "private"'), "onboarding defaults to private");
   assert.ok(setup.indexOf('title="Privatperson"') < setup.indexOf('title="Företag"'), "Privatperson shown before Företag");
 
   const terms = fs.readFileSync(path.join(root, "app/terms/page.tsx"), "utf8");

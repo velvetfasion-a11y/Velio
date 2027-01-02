@@ -6,6 +6,7 @@ import {
   LayoutGrid,
   Search,
   ShieldAlert,
+  ShieldCheck,
   TrendingUp,
   Users,
   X,
@@ -19,6 +20,7 @@ import {
   DEMO_DAC7,
   DEMO_INVESTIGATION,
   DEMO_JOBS,
+  DEMO_MODERATION,
   DEMO_OVERVIEW,
   DEMO_REPORTS,
   DEMO_SUPPORT,
@@ -27,6 +29,7 @@ import {
   type AdminAuditEntry,
   type AdminChatMessage,
   type AdminJob,
+  type AdminModerationItem,
   type AdminOverview,
   type AdminReport,
   type AdminSupportThread,
@@ -45,6 +48,7 @@ import {
 } from "@/components/admin/ui";
 import { AdminConfirmProvider, useAdminConfirm, useAdminConfirmOpen } from "@/components/admin/confirm";
 import { approveDac7Reveal, assertAdminConfirmed, assertAdminRequest, captureAdminMessage } from "@/components/admin/confirm-guard";
+import { ModerationSection } from "@/components/admin/moderation";
 import {
   Dac7Section,
   HomeSection,
@@ -68,7 +72,13 @@ function AdminPageContent() {
   const confirm = useAdminConfirm();
   const confirmOpen = useAdminConfirmOpen();
   const [gate, setGate] = useState<"check" | "denied" | "demo" | "live">("check");
-  const [tab, setTab] = useState<AdminTab>("hem");
+  const [tab, setTab] = useState<AdminTab>(() => {
+    if (typeof window !== "undefined") {
+      const q = new URLSearchParams(window.location.search).get("tab");
+      if (q === "granska" || q === "users" || q === "revenue" || q === "dac7" || q === "more") return q;
+    }
+    return "hem";
+  });
   const [moreSub, setMoreSub] = useState<MoreSubTab>("reports");
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
 
@@ -80,6 +90,7 @@ function AdminPageContent() {
   const [users, setUsers] = useState<AdminUser[]>(DEMO_USERS);
   const [jobs, setJobs] = useState<AdminJob[]>(DEMO_JOBS);
   const [reports, setReports] = useState<AdminReport[]>(DEMO_REPORTS);
+  const [moderationItems, setModerationItems] = useState<AdminModerationItem[]>(DEMO_MODERATION);
   const [support, setSupport] = useState<AdminSupportThread[]>(DEMO_SUPPORT);
   const [audit, setAudit] = useState<AdminAuditEntry[]>(DEMO_AUDIT);
 
@@ -127,6 +138,15 @@ function AdminPageContent() {
       },
     });
     return res;
+  }, []);
+
+  // Sync ?tab= query param on client hydration
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get("tab");
+    if (q === "granska" || q === "users" || q === "revenue" || q === "dac7" || q === "more" || q === "hem") {
+      setTab(q);
+    }
   }, []);
 
   // Auth gate
@@ -218,6 +238,10 @@ function AdminPageContent() {
       if (rRes.ok) setReports(((await rRes.json()) as { reports?: AdminReport[] }).reports || []);
       if (sRes.ok) setSupport(((await sRes.json()) as { threads?: AdminSupportThread[] }).threads || []);
       if (auRes.ok) setAudit(((await auRes.json()) as { logs?: AdminAuditEntry[] }).logs || []);
+      const modRes = await apiFetch("moderation").catch(() => null);
+      if (modRes && modRes.ok) {
+        setModerationItems(((await modRes.json()) as { items?: AdminModerationItem[] }).items || []);
+      }
     } finally {
       setLoading(false);
     }
@@ -653,6 +677,50 @@ function AdminPageContent() {
     }
   };
 
+  const handleApproveModeration = async (id: string) => {
+    assertAdminConfirmed();
+    if (gate === "demo") {
+      setModerationItems((prev) => prev.map((it) => (it.id === id ? { ...it, status: "approved" } : it)));
+      showToast("Innehåll godkänt");
+      return;
+    }
+    const res = await apiFetch(`moderation/${encodeURIComponent(id)}/approve`, { method: "POST" });
+    if (!res.ok) throw new Error("Kunde inte godkänna");
+    setModerationItems((prev) => prev.map((it) => (it.id === id ? { ...it, status: "approved" } : it)));
+    showToast("Innehåll godkänt");
+  };
+
+  const handleRejectModeration = async (id: string) => {
+    assertAdminConfirmed();
+    if (gate === "demo") {
+      setModerationItems((prev) => prev.map((it) => (it.id === id ? { ...it, status: "rejected" } : it)));
+      showToast("Innehåll avvisat");
+      return;
+    }
+    const res = await apiFetch(`moderation/${encodeURIComponent(id)}/reject`, { method: "POST" });
+    if (!res.ok) throw new Error("Kunde inte avvisa");
+    setModerationItems((prev) => prev.map((it) => (it.id === id ? { ...it, status: "rejected" } : it)));
+    showToast("Innehåll avvisat");
+  };
+
+  const handleBlockModerationUser = async (id: string) => {
+    assertAdminConfirmed();
+    if (gate === "demo") {
+      setModerationItems((prev) => prev.map((it) => (it.id === id ? { ...it, status: "rejected" } : it)));
+      showToast("Användare blockerad");
+      return;
+    }
+    const res = await apiFetch(`moderation/${encodeURIComponent(id)}/block-user`, { method: "POST", body: JSON.stringify({}) });
+    if (!res.ok) throw new Error("Kunde inte blockera användaren");
+    setModerationItems((prev) => prev.map((it) => (it.id === id ? { ...it, status: "rejected" } : it)));
+    showToast("Användare blockerad");
+  };
+
+  const moderationBadge = useMemo(
+    () => moderationItems.filter((it) => it.status === "pending" || it.status === "blocked").length,
+    [moderationItems],
+  );
+
   const moreBadge = useMemo(
     () => reports.filter((r) => r.status === "open").length + support.filter((s) => s.status !== "closed").length,
     [reports, support],
@@ -686,6 +754,7 @@ function AdminPageContent() {
 
   const navItems: { id: AdminTab; label: string; icon: typeof LayoutGrid; badge?: number }[] = [
     { id: "hem", label: "Hem", icon: LayoutGrid, badge: overview.counts.alertsCritical },
+    { id: "granska", label: "Granska", icon: ShieldCheck, badge: moderationBadge },
     { id: "users", label: "Sök", icon: Users },
     { id: "revenue", label: "Intäkter", icon: TrendingUp },
     { id: "dac7", label: "DAC7", icon: FileSpreadsheet },
@@ -828,6 +897,17 @@ function AdminPageContent() {
               />
             ) : null}
 
+            {tab === "granska" ? (
+              <ModerationSection
+                items={moderationItems}
+                onApprove={handleApproveModeration}
+                onReject={handleRejectModeration}
+                onBlockUser={handleBlockModerationUser}
+                onOpenUser={openUser}
+                onConfirm={confirm}
+              />
+            ) : null}
+
             {tab === "users" ? (
               selectedUid && pickedUser ? (
                 <UserDetailView
@@ -933,7 +1013,7 @@ function AdminPageContent() {
         aria-label="Admin navigation"
         className="fixed right-0 bottom-0 left-0 z-30 border-t border-[#E8EAEE] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-5">
+        <div className="mx-auto grid max-w-lg grid-cols-6">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -945,7 +1025,7 @@ function AdminPageContent() {
                   setTab(item.id);
                   if (item.id !== "users") setSelectedUid(null);
                 }}
-                className={`relative flex h-14 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-bold transition ${active ? "text-[#111111]" : "text-[#8B919A]"}`}
+                className={`relative flex h-14 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-bold transition ${active ? "text-[#1F3D2B]" : "text-[#8B919A]"}`}
               >
                 <div className="relative">
                   <Icon className={`size-5 ${active ? "stroke-[2.4]" : "stroke-[1.9]"}`} />

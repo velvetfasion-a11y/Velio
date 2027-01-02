@@ -36,7 +36,7 @@ export function JobEditSheet({ job, onClose }: { job: PostedJob; onClose: () => 
   const [error, setError] = useState("");
   const [host, setHost] = useState<HTMLElement | null>(null);
   const needsDetail = job.serviceId === "annat" || subcategoryId === "annat";
-  const editable = !job.status || job.status === "open" || job.status === "assigned";
+  const editable = !job.status || job.status === "open" || job.status === "assigned" || job.status === "pending_review";
   const priceLocked = job.priceLocked === true;
 
   useEffect(() => {

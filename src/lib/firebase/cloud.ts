@@ -242,7 +242,7 @@ function timestampMs(value: unknown): number | undefined {
   return undefined;
 }
 
-function businessToProvider(id: string, data: DocumentData): Provider {
+export function businessToProvider(id: string, data: DocumentData): Provider {
   const names = stringList(data.services);
   const serviceIds = names
     .map((name) => services.find((service) => service.name === name)?.id)
@@ -389,10 +389,14 @@ function watchReviews() {
 /** Save the signed-in person's profile photo and/or work photos (compressed data URLs). */
 export async function saveCloudPhotos(input: { avatar?: string | null; work?: string[] }) {
   const uid = uidOrThrow();
-  const payload: Record<string, unknown> = { uid, updatedAt: serverTimestamp() };
-  if (input.avatar !== undefined) payload.avatar = input.avatar ?? deleteField();
+  const payload: Record<string, unknown> = {};
+  if (input.avatar !== undefined) payload.avatar = input.avatar ?? null;
   if (input.work) payload.work = input.work.slice(0, 4);
-  await setDoc(doc(db(), "photos", uid), payload, { merge: true });
+  const { requestModeration, MODERATION_NOTICE } = await import("@/lib/velio/moderation");
+  const result = await requestModeration({ purpose: "profile_photos", ...payload });
+  if (result.decision !== "allow") {
+    throw new Error(result.decision === "block" ? MODERATION_NOTICE : "Granskas – publiceras snart");
+  }
   const prev = photoCache.get(uid) ?? {};
   photoCache.set(uid, {
     avatar: input.avatar === undefined ? prev?.avatar : input.avatar ?? undefined,
@@ -1410,6 +1414,7 @@ export async function createCloudJob(input: {
   lat?: number;
   lng?: number;
   directWorkerId?: string;
+  initialStatus?: "open" | "pending_review";
 }) {
   const uid = uidOrThrow();
   const service = resolveServiceId(input.serviceId);
@@ -1419,7 +1424,7 @@ export async function createCloudJob(input: {
     ownerId: uid,
     title: (customTitle || serviceName).slice(0, 120),
     category: serviceName.slice(0, 80),
-    status: "open",
+    status: "pending_review",
     schedule: {
       when: input.when.slice(0, 300),
       serviceId: service?.id ?? input.serviceId,
@@ -1469,6 +1474,8 @@ export async function createCloudJob(input: {
       console.warn("VELIO: private job address not saved", error);
     }
   }
+  const { publishCloudJob } = await import("@/lib/velio/moderation");
+  await publishCloudJob(ref.id);
   return ref.id;
 }
 
@@ -1600,14 +1607,40 @@ export async function updateCloudJob(jobId: string, input: CloudJobEdit) {
     if (point) Object.assign(patch, fuzzCircle(point));
   }
 
+  const moderation = await import("@/lib/velio/moderation");
+  moderation.clearPublishingJobStatus(jobId);
+  let needsModeration = false;
   try {
-    await updateDoc(ref, patch);
+    await runTransaction(db(), async (tx) => {
+      const current = await tx.get(ref);
+      if (!current.exists()) throw new Error("Uppdraget finns inte längre.");
+      const before = current.data();
+      const previousSchedule = before.schedule && typeof before.schedule === "object" ? before.schedule : {};
+      const titleChanged = asString(previousSchedule.jobTitle).trim() !== input.title.trim().slice(0, 120);
+      const previousText = (asString(before.description) || asString(before.title)).trim();
+      const descriptionChanged = previousText !== input.text.trim().slice(0, 8000);
+      const contentChanged = titleChanged || descriptionChanged;
+      const next: Record<string, unknown> = { ...patch };
+      if (!titleChanged) {
+        next.title = before.title;
+      }
+      if (!descriptionChanged) {
+        delete next.description;
+      }
+      needsModeration = before.status === "pending_review" || (before.status === "open" && contentChanged);
+      if (before.status === "open" && contentChanged) next.status = "pending_review";
+      if (before.status === "assigned" && contentChanged) {
+        throw new Error("Beskrivningen och titeln för ett bokat uppdrag kan inte ändras här. Föreslå en ändring i chatten.");
+      }
+      tx.update(ref, next);
+    });
   } catch (error) {
     if (errorCode(error) === "permission-denied") {
       throw new Error("Betalda eller klara uppdrag kan inte ändras.");
     }
     throw error;
   }
+  if (needsModeration) await moderation.publishCloudJob(jobId);
 
   if (input.addressChanged && exactAddress) {
     const address: Record<string, unknown> = {
@@ -1943,8 +1976,19 @@ export async function applyBookingOnJob(jobId: string, input: { when: string; pl
     const area = publicAreaLabel(place);
     if (area) patch.areaLabel = area;
   }
-  if (input.description?.trim()) patch.description = input.description.trim().slice(0, 8000);
+  let needsModeration = false;
+  if (input.description?.trim() && input.description.trim().slice(0, 8000) !== asString(snap.data()?.description)) {
+    patch.description = input.description.trim().slice(0, 8000);
+    if (snap.data()?.status === "open") {
+      patch.status = "pending_review";
+      needsModeration = true;
+    }
+  }
   await updateDoc(ref, patch);
+  if (needsModeration) {
+    const { publishCloudJob } = await import("@/lib/velio/moderation");
+    await publishCloudJob(jobId);
+  }
   if (place) {
     const ownerId = asString(snap.data()?.ownerId);
     await setDoc(jobAddressRef(jobId), { ownerId, formattedAddress: place, updatedAt: serverTimestamp() }).catch((error) => {
@@ -2026,8 +2070,19 @@ export async function sendPeerMessage(peerUid: string, text: string, jobId?: str
   };
   const taggedJob = messageJob(jobId);
   if (taggedJob) payload.jobId = taggedJob;
-  const sent = await addDoc(collection(db(), "chats", chatId, "messages"), payload);
-  notifyPush({ kind: "message", chatId, messageId: sent.id });
+  let messageId: string;
+  if (/data[ ]*:[ ]*(image|application)/i.test(body)) {
+    const { requestModeration } = await import("@/lib/velio/moderation");
+    const result = await requestModeration({ purpose: "chat_image", chatId, image: body });
+    if (result.decision !== "allow" || !result.messageId) {
+      throw new Error(result.userMessage || "Bilden skickades inte.");
+    }
+    messageId = result.messageId;
+  } else {
+    const sent = await addDoc(collection(db(), "chats", chatId, "messages"), payload);
+    messageId = sent.id;
+  }
+  notifyPush({ kind: "message", chatId, messageId });
   try {
     await updateDoc(doc(db(), "chats", chatId), { updatedAt: serverTimestamp() });
   } catch {
@@ -2046,6 +2101,7 @@ export async function editPeerMessage(peerUid: string, messageId: string, text: 
   const body = text.trim().slice(0, 4000);
   if (!meta || !messageId) throw new Error("Meddelandet finns inte längre.");
   if (!body) throw new Error("Meddelandet kan inte vara tomt.");
+  if (/data[ ]*:[ ]*(image|application)/i.test(body)) throw new Error("Skicka bilden som ett nytt meddelande.");
   const ref = doc(db(), "chats", meta.id, "messages", messageId);
   await runTransaction(db(), async (tx) => {
     const snap = await tx.get(ref);

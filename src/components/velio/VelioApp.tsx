@@ -1,3 +1,4 @@
+import { HelperEntryEffect } from "@/components/velio/helper-entry-effect";
 import { useHelperNotificationCount } from "@/components/velio/helper-notification-count";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Home, MessageCircle, User } from "lucide-react";
@@ -39,6 +40,7 @@ const HistoryScreen = dynamic(() => loadHistory().then((m) => m.HistoryScreen), 
 const NotificationsScreen = dynamic(() => loadNotifications().then((m) => m.NotificationsScreen), { ssr: false });
 const ServiceScreen = dynamic(() => loadService().then((m) => m.ServiceScreen), { ssr: false });
 const ProfileScreens = dynamic(() => loadProfile().then((m) => m.ProfileScreens), { ssr: false });
+const HelperStatus = dynamic(() => import("@/components/velio/helper-status").then((m) => m.HelperStatus), { ssr: false });
 const BusinessSetup = dynamic(() => loadBusinessSetup().then((m) => m.BusinessSetup), { ssr: false });
 const WalletScreen = dynamic(() => loadWallet().then((m) => m.WalletScreen), { ssr: false });
 const LoginScreen = dynamic(() => loadLogin().then((m) => m.LoginScreen), { ssr: false });
@@ -368,6 +370,7 @@ export function VelioApp() {
       <div className={cn("velio-frame relative flex h-dvh w-full max-w-phone flex-col overflow-hidden bg-cream md:h-[calc(100dvh-2rem)] md:rounded-[2rem] md:shadow-2xl lg:max-w-5xl lg:rounded-[1.75rem] lg:shadow-[0_24px_60px_rgba(17,17,17,0.10)] xl:max-w-6xl", accountMode === "business" && "velio-biz")}>
         <LegalHost />
         <PreregistrationEffect />
+        <HelperEntryEffect />
         {!loggedIn && loginOpen ? (
           <LoginScreen key={loginOpen} start={loginOpen} onClose={closeLogin} />
         ) : (
@@ -385,7 +388,7 @@ export function VelioApp() {
                 </button>
               </div>
             ) : null}
-            {showChrome && sheet !== "onboard" && sheet !== "job" && screen !== "wallet" ? <AppHeader /> : null}
+            {showChrome && sheet !== "onboard" && sheet !== "helper-status" && sheet !== "job" && screen !== "wallet" ? <AppHeader /> : null}
 
             <main
               key={`${screen}-${accountMode}`}
@@ -459,6 +462,7 @@ export function VelioApp() {
             {bankIdGate && loggedIn ? <BankIdGateSheet /> : null}
             {needsFirstName && loggedIn ? <FirstNameSheet /> : null}
             {sheet === "onboard" ? <BusinessSetup /> : null}
+            {sheet === "helper-status" ? <HelperStatus /> : null}
             <HomeSheets />
             <CallHost />
             <RatingHost />

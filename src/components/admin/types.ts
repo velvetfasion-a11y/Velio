@@ -1,4 +1,4 @@
-export type AdminTab = "hem" | "users" | "revenue" | "dac7" | "more";
+export type AdminTab = "hem" | "granska" | "users" | "revenue" | "dac7" | "more";
 export type MoreSubTab = "reports" | "support" | "jobs" | "audit";
 export type RevenueRange = "day" | "week" | "month" | "year";
 
@@ -49,6 +49,7 @@ export interface AdminOverview {
     alertsWarning: number;
     alertsOpen: number;
     openReports: number;
+    pendingModeration?: number;
     waitingSupport: number;
     stuckJobs: number;
   };
@@ -172,6 +173,28 @@ export interface UserInvestigation {
   chats: AdminChatSummary[];
   customerJobs: AdminJob[];
   workerJobs: AdminJob[];
+}
+
+export interface AdminModerationItem {
+  id: string;
+  type: "job" | "job_photo" | "chat_image" | "chat_text" | "profile_photo" | "provider_photo" | string;
+  uid: string;
+  userName?: string;
+  userEmail?: string;
+  userStatus?: string;
+  jobId?: string | null;
+  messageId?: string | null;
+  decision: "review" | "block" | string;
+  status: "pending" | "blocked" | "approved" | "rejected";
+  category: "sexual_explicit" | "sexual_minors" | "illegal" | string;
+  csamSuspected?: boolean;
+  scores?: { sexual_explicit?: number; sexual_minors?: number; illegal?: number };
+  provider?: string;
+  textSnippet?: string;
+  imagePreview?: string | null;
+  imagePreviews?: string[];
+  imageSha256?: string | null;
+  createdAt?: string | null;
 }
 
 export interface AdminReport {
@@ -654,3 +677,59 @@ export function makeDemoRevenue(range: RevenueRange, appleRate: number): Revenue
     series,
   };
 }
+
+
+export const DEMO_MODERATION: AdminModerationItem[] = [
+  {
+    id: "mod_1",
+    type: "job_photo",
+    uid: "u_ada",
+    userName: "Ada Lindholm",
+    userEmail: "ada@example.se",
+    jobId: "job_pending_1",
+    decision: "review",
+    status: "pending",
+    category: "sexual_explicit",
+    csamSuspected: false,
+    scores: { sexual_explicit: 0.64, sexual_minors: 0.001, illegal: 0.02 },
+    provider: "openai:omni-moderation-latest",
+    textSnippet: "Städa badrum och sovrum innan visning imorgon.",
+    imagePreview: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMjAiIGhlaWdodD0iMTgwIj48cmVjdCB3aWR0aD0iMzIwIiBoZWlnaHQ9IjE4MCIgZmlsbD0iI0Q4RTJEQyIvPjxjaXJjbGUgY3g9IjE2MCIgY3k9IjkwIiByPSI0NiIgZmlsbD0iIzlDQjRBMyIvPjxyZWN0IHg9IjkwIiB5PSIxMzAiIHdpZHRoPSIxNDAiIGhlaWdodD0iMjIiIHJ4PSIxMSIgZmlsbD0iIzZCOEU3OCIvPjwvc3ZnPg==",
+    createdAt: "2027-01-02T06:55:00Z",
+  },
+  {
+    id: "mod_2",
+    type: "job",
+    uid: "u_oskar",
+    userName: "Oskar Berg",
+    userEmail: "oskar@example.se",
+    jobId: null,
+    decision: "block",
+    status: "blocked",
+    category: "illegal",
+    csamSuspected: false,
+    scores: { sexual_explicit: 0.04, sexual_minors: 0, illegal: 0.93 },
+    provider: "heuristic+openai",
+    textSnippet: "[Stoppat uppdrag – misstänkt olagligt innehåll]",
+    imagePreview: null,
+    createdAt: "2027-01-02T06:40:00Z",
+  },
+  {
+    id: "mod_3",
+    type: "chat_image",
+    uid: "u_test_csam",
+    userName: "Konto #9182",
+    userEmail: "flagged@example.se",
+    jobId: null,
+    decision: "block",
+    status: "blocked",
+    category: "sexual_minors",
+    csamSuspected: true,
+    scores: { sexual_explicit: 0.96, sexual_minors: 0.89, illegal: 0.5 },
+    provider: "openai:omni-moderation-latest",
+    textSnippet: "",
+    imagePreview: null,
+    imageSha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    createdAt: "2027-01-02T06:12:00Z",
+  },
+];

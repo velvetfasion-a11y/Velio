@@ -115,6 +115,7 @@ export type Sheet =
   | "bankid"
   | "sort"
   | "onboard"
+  | "helper-status"
   | "track"
   | "menu"
   | "job"
@@ -528,6 +529,7 @@ const sheets: Exclude<Sheet, null>[] = [
   "bankid",
   "sort",
   "onboard",
+  "helper-status",
   "track",
   "menu",
   "job",
@@ -741,7 +743,7 @@ type VelioState = {
   finishOnboard: (listing: Listing) => void;
   saveBusinessForm: (form: BusinessForm) => void;
   setAccountMode: (mode: "customer" | "business") => void;
-  addPosted: (job: Omit<PostedJob, "id">) => Promise<boolean>;
+  addPosted: (job: Omit<PostedJob, "id"> & { initialStatus?: "open" | "pending_review" }) => Promise<string | false>;
   removePosted: (jobId: string) => Promise<boolean>;
   updatePosted: (jobId: string, edit: PostedJobEdit) => Promise<boolean>;
   setProfileVisibility: (visibility: "public" | "private") => Promise<void>;
@@ -1619,9 +1621,21 @@ export const useVelio = create<VelioState>()(
             try {
               const { compressDataUrl } = await import("@/lib/velio/image");
               const { saveCloudPhotos } = await import("@/lib/firebase/cloud");
+              const { MODERATION_NOTICE } = await import("@/lib/velio/moderation");
               const small = await compressDataUrl(avatar, 100_000, 480);
               if (!small) throw new Error("too large");
-              await saveCloudPhotos({ avatar: small });
+              try {
+                await saveCloudPhotos({ avatar: small });
+              } catch (error) {
+                const text = error instanceof Error ? error.message : "";
+                if (text === MODERATION_NOTICE || text === "Granskas – publiceras snart") {
+                  set({ profile: { ...get().profile, avatar: "" } });
+                  set({ directory: get().directory.map((item) => item.id !== get().accountId ? item : { ...item, photo: undefined }) });
+                  get().showToast(text);
+                  return;
+                }
+                throw error;
+              }
               get().showToast("Profilbilden är sparad");
             } catch {
               get().showToast("Profilbilden visas här men kunde inte sparas på servern ännu");
@@ -2192,6 +2206,13 @@ export const useVelio = create<VelioState>()(
                 bookings: get().bookings.map((item) => (item.id === booking.id ? { ...item, jobId: createdJobId } : item)),
                 chatJobs: { ...get().chatJobs, [provider.id]: createdJobId },
               });
+              const { publishingJobStatus, jobPublicationMessage } = await import("@/lib/velio/moderation");
+              const publication = publishingJobStatus(createdJobId) || "open";
+              if (publication === "rejected") throw new Error(jobPublicationMessage(publication));
+              if (publication !== "open") {
+                get().showToast(jobPublicationMessage(publication));
+                return;
+              }
               return sendPeerMessage(provider.id, message, createdJobId);
             })
             .catch((error: unknown) => {
@@ -2348,9 +2369,8 @@ export const useVelio = create<VelioState>()(
         const own = ownBusiness({ accountId: get().accountId, directory: get().directory, loggedIn: true });
         const ownsListing = Boolean(own);
         if (accountMode === "business" && !ownsListing) {
-          // Worker mode only exists once a worker profile is published. Until then: the page that explains and starts it.
-          get().go("business");
-          get().showToast("Arbetsläget öppnas när din hjälparprofil är publicerad.");
+          // Worker mode only exists once a worker profile is published. Until then: the shared helper entry.
+          void import("@/lib/velio/helper-entry").then(({ openBecomeHelper }) => openBecomeHelper());
           return;
         }
         setPreferCustomer(accountMode === "customer");
@@ -2462,6 +2482,10 @@ export const useVelio = create<VelioState>()(
               await saveCloudPhotos({ ...(avatar ? { avatar } : {}), work });
             } catch (error) {
               console.warn("VELIO: photos not saved", error);
+              const text = error instanceof Error ? error.message : "";
+              get().showToast(text === "Granskas – publiceras snart" || text === "Vi accepterar inte sexuellt explicit eller olagligt innehåll."
+                ? text
+                : "Bilderna kunde inte sparas. Försök igen.");
             }
             const where = areaSummary(listing.areas);
             const published = listingToProvider({
@@ -2607,12 +2631,13 @@ export const useVelio = create<VelioState>()(
             line: job.address,
             ...(typeof job.lat === "number" && typeof job.lng === "number" ? { lat: job.lat, lng: job.lng } : {}),
           });
-          await createCloudJob({
+          const createdId = await createCloudJob({
             ...job,
             ...(typeof lat === "number" && typeof lng === "number" ? { lat, lng } : {}),
           });
-          get().showToast("Uppdraget är publicerat");
-          return true;
+          const { publishingJobStatus, jobPublicationMessage } = await import("@/lib/velio/moderation");
+          get().showToast(jobPublicationMessage(publishingJobStatus(createdId) || "open"));
+          return createdId || "ok";
         } catch (error) {
           const { cloudErrorSv } = await import("@/lib/firebase/cloud");
           get().showToast(cloudErrorSv(error));
@@ -2702,9 +2727,17 @@ export const useVelio = create<VelioState>()(
         set({ posted: previous.map((item) => (item.id === jobId ? next : item)) });
         try {
           const { updateCloudJob } = await import("@/lib/firebase/cloud");
+          const { publishingJobStatus: beforeStatus } = await import("@/lib/velio/moderation");
           await updateCloudJob(jobId, { ...edit, title });
           if (edit.addressChanged && edit.address.trim()) get().rememberAddress({ line: edit.address.trim() });
-          get().showToast("Uppdraget är uppdaterat");
+          const status = beforeStatus(jobId);
+          const { jobPublicationMessage } = await import("@/lib/velio/moderation");
+          if (status === "pending_review" || status === "rejected") {
+            set({ posted: get().posted.map((item) => item.id === jobId ? { ...item, status } : item) });
+            get().showToast(jobPublicationMessage(status));
+          } else {
+            get().showToast("Uppdraget är uppdaterat");
+          }
           return true;
         } catch (error) {
           set({ posted: get().posted.map((item) => (item.id === jobId ? job : item)) });

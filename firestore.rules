@@ -246,7 +246,7 @@ service cloud.firestore {
     // Identity fields written only by the BankID API with the Admin SDK.
     function serverIdentityFields() {
       return ['idVerified', 'idMethod', 'idStatus', 'stripeVerificationSessionId', 'verifiedName', 'verifiedNameSource', 'idVerifiedAt', 'personnummerHash',
-        'ageBand', 'dob', 'guardian', 'youthApproval', 'guardianApproval', 'dac7Status', 'fSkattStatus', 'isGoldActive', 'goldExpiresAt', 'goldUntil', 'goldProductId', 'goldOriginalTransactionId', 'goldEnvironment', 'goldUpdatedAt'];
+        'ageBand', 'dob', 'guardian', 'youthApproval', 'guardianApproval', 'dac7Status', 'fSkattStatus', 'adultVerified', 'isGoldActive', 'goldExpiresAt', 'goldUntil', 'goldProductId', 'goldOriginalTransactionId', 'goldEnvironment', 'goldUpdatedAt'];
     }
 
     function omitsServerIdentityFields() {
@@ -391,7 +391,7 @@ service cloud.firestore {
 
     function isValidUser(data) {
       return hasRequiredFields(['uid', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'companyForm', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'stripeVerificationSessionId', 'verifiedName', 'verifiedNameSource', 'firstName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'guardian', 'youthApproval', 'guardianApproval', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'termsVersion', 'termsAcceptedAt', 'preregistration', 'isGoldActive', 'goldExpiresAt', 'goldUntil', 'goldProductId', 'goldOriginalTransactionId', 'goldEnvironment', 'goldUpdatedAt', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'companyForm', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'stripeVerificationSessionId', 'verifiedName', 'verifiedNameSource', 'firstName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'guardian', 'youthApproval', 'guardianApproval', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'termsVersion', 'termsAcceptedAt', 'preregistration', 'adultVerified', 'adultConfirmed', 'adultConfirmedAt', 'ageConfirmationRequired', 'isGoldActive', 'goldExpiresAt', 'goldUntil', 'goldProductId', 'goldOriginalTransactionId', 'goldEnvironment', 'goldUpdatedAt', 'createdAt', 'updatedAt']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         isValidTimestamp(data.createdAt) &&
@@ -420,7 +420,10 @@ service cloud.firestore {
         isValidOptionalString(data, 'stripeVerificationSessionId', 1, 255) &&
         isValidOptionalString(data, 'verifiedName', 1, 80) &&
         isValidOptionalString(data, 'personnummerHash', 64, 64) &&
-        (!('ageBand' in data) || data.ageBand in ['adult', 'youth_16_17', 'minor_13_15', 'under_13']) &&
+        (!('ageBand' in data) || data.ageBand in ['adult', 'under_18', 'youth_16_17', 'minor_13_15', 'under_13']) &&
+        (!('adultConfirmed' in data) || data.adultConfirmed == true) &&
+        (!('adultConfirmedAt' in data) || isValidTimestamp(data.adultConfirmedAt)) &&
+        (!('ageConfirmationRequired' in data) || data.ageConfirmationRequired is bool) &&
         (!('disabledAt' in data) || isValidTimestamp(data.disabledAt)) &&
         (!('stripeRequirements' in data) || data.stripeRequirements is list) &&
         (!('preregistration' in data) || isValidPreregistration(data.preregistration)) &&
@@ -689,7 +692,7 @@ service cloud.firestore {
 
     function isValidJob(data) {
       return hasRequiredFields(['ownerId', 'title', 'category', 'status', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['ownerId', 'title', 'category', 'description', 'locationLabel', 'areaLabel', 'fuzzLat', 'fuzzLng', 'fuzzRadiusM', 'lat', 'lng', 'schedule', 'photos', 'budget', 'price', 'priceType', 'estHours', 'status', 'completedAt', 'paymentStatus', 'paymentIntentId', 'paidAt', 'payoutStatus', 'transferId', 'offerId', 'workerId', 'amountOre', 'feeOre', 'workOre', 'currency', 'refundedOre', 'disputeId', 'disputeStatus', 'problemReported', 'problemReportStatus', 'problemReportId', 'problemReportedAt', 'payoutHoldReason', 'releaseAt', 'workerCompletedAt', 'autoReleased', 'cancelledBy', 'cancelReason', 'cancelledAt', 'workerLat', 'workerLng', 'workerEtaMin', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(['ownerId', 'title', 'category', 'description', 'locationLabel', 'areaLabel', 'fuzzLat', 'fuzzLng', 'fuzzRadiusM', 'lat', 'lng', 'schedule', 'photos', 'budget', 'price', 'priceType', 'estHours', 'status', 'completedAt', 'paymentStatus', 'paymentIntentId', 'paidAt', 'payoutStatus', 'transferId', 'offerId', 'workerId', 'amountOre', 'feeOre', 'workOre', 'currency', 'refundedOre', 'disputeId', 'disputeStatus', 'problemReported', 'problemReportStatus', 'problemReportId', 'problemReportedAt', 'payoutHoldReason', 'releaseAt', 'workerCompletedAt', 'autoReleased', 'cancelledBy', 'cancelReason', 'cancelledAt', 'workerLat', 'workerLng', 'workerEtaMin', 'lastActiveAt', 'createdAt', 'updatedAt']) &&
         data.ownerId is string &&
         data.title is string &&
         data.title.size() >= 1 &&
@@ -697,7 +700,7 @@ service cloud.firestore {
         data.category is string &&
         data.category.size() >= 1 &&
         data.category.size() <= 80 &&
-        data.status in ['open', 'assigned', 'worker_completed', 'completed', 'cancelled'] &&
+        data.status in ['open', 'pending_review', 'rejected', 'assigned', 'worker_completed', 'completed', 'cancelled'] &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt) &&
         isValidOptionalString(data, 'description', 0, 8000) &&
@@ -916,6 +919,25 @@ service cloud.firestore {
         isValidTimestamp(data.createdAt);
     }
 
+    function isNotEmbeddedImage(value) {
+      return !(value is string) ||
+        (!(value.lower().matches('(?s).*data[ ]*:[ ]*image.*')) &&
+         !value.lower().matches('(?s).*data:application.*'));
+    }
+
+    function noEmbeddedChatImage() {
+      let d = request.resource.data;
+      return isNotEmbeddedImage(d.get('text', null)) &&
+        isNotEmbeddedImage(d.get('description', null)) &&
+        isNotEmbeddedImage(d.get('place', null)) &&
+        isNotEmbeddedImage(d.get('service', null));
+    }
+
+    function chatImageUnchangedOrAbsent() {
+      return (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['text', 'description', 'place', 'service'])) ||
+        noEmbeddedChatImage();
+    }
+
     function isValidMessage(data) {
       return isTextMessage(data) || isTimeConfirmation(data) || isFinalPrice(data) || isOnTheWay(data) || isBookingChange(data);
     }
@@ -1063,6 +1085,7 @@ service cloud.firestore {
       allow update: if isOwner(userId) &&
         isValidUser(request.resource.data) &&
         nationalIdOnlyRemoved() &&
+        areImmutableFieldsUnchanged(['ageConfirmationRequired']) &&
         areImmutableFieldsUnchanged(['uid', 'createdAt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'emailLower', 'phoneE164']) &&
         areImmutableFieldsUnchanged(serverIdentityFields());
     }
@@ -1110,22 +1133,22 @@ service cloud.firestore {
 
     match /profiles/{userId} {
       allow read: if (resource.data.published == true) || isOwner(userId) || isAdmin();
-      allow create: if isOwner(userId) &&
+      allow create: if isOwner(userId) && !('photoURL' in request.resource.data) &&
         request.resource.data.uid == userId &&
         isValidProfile(request.resource.data);
-      allow update: if isOwner(userId) &&
+      allow update: if isOwner(userId) && areImmutableFieldsUnchanged(['photoURL']) &&
         isValidProfileUpdate(request.resource.data);
       allow delete: if isOwner(userId);
     }
 
     match /businesses/{userId} {
       allow read: if (resource.data.published == true) || isOwner(userId) || isAdmin();
-      allow create: if isOwner(userId) &&
+      allow create: if isOwner(userId) && !('photoURL' in request.resource.data) &&
         request.resource.data.uid == userId &&
         isValidBusiness(request.resource.data) &&
         !('idVerified' in request.resource.data) &&
         !('goldUntil' in request.resource.data);
-      allow update: if isOwner(userId) &&
+      allow update: if isOwner(userId) && areImmutableFieldsUnchanged(['photoURL']) &&
         isValidBusinessUpdate(request.resource.data);
       allow delete: if isOwner(userId);
     }
@@ -1282,6 +1305,15 @@ service cloud.firestore {
         request.resource.data.decidedAt == request.time;
     }
 
+    function jobModerationEditAllowed() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return resource.data.status in ['pending_review', 'rejected'] ||
+        (resource.data.status == 'open' && request.resource.data.status == 'pending_review') ||
+        (!changed.hasAny(['title', 'description', 'photos', 'category']) &&
+          (!changed.hasAny(['schedule']) ||
+            request.resource.data.get('schedule', {}).get('jobTitle', null) == resource.data.get('schedule', {}).get('jobTitle', null)));
+    }
+
     match /jobs/{jobId} {
       // A job is public to workers only while it is open. Once it is accepted (assigned) and through
       // the work (worker_completed, completed, cancelled) only the customer, the assigned worker and
@@ -1296,10 +1328,13 @@ service cloud.firestore {
         request.resource.data.ownerId == request.auth.uid &&
         isValidJob(request.resource.data) &&
         (!('photos' in request.resource.data) || isValidJobPhotos(request.resource.data.photos)) &&
-        request.resource.data.status == 'open' &&
+        request.resource.data.status == 'pending_review' &&
         omitsServerPaymentFields() &&
         !request.resource.data.keys().hasAny(legacyPrivateFields());
-      allow update: if isAuthenticated() && (
+      allow update: if isAuthenticated() &&
+        // Only velio-api publishes jobs. Visible content changes require another review.
+        (request.resource.data.status != 'open' || resource.data.status == 'open') &&
+        jobModerationEditAllowed() && (
         canCancelJob() ||
         canClearLegacyWorkerLocation() ||
         (canApplyBookingChange() && isValidJob(request.resource.data)) ||
@@ -1311,6 +1346,13 @@ service cloud.firestore {
           // worker_completed starts the 48 h auto-release; only the payments API sets it.
           !(resource.data.status != 'worker_completed' && request.resource.data.status == 'worker_completed') &&
           !(resource.data.status != 'cancelled' && request.resource.data.status == 'cancelled') &&
+          // Only velio-api approves or rejects a job undergoing moderation.
+          !(resource.data.status in ['pending_review', 'rejected'] && request.resource.data.status != resource.data.status) &&
+          (request.resource.data.status != 'pending_review' || resource.data.status == 'pending_review' ||
+            (resource.data.status == 'open' &&
+             !resource.data.keys().hasAny(['paidAt', 'transferId']) &&
+             resource.data.get('workerId', '') == '' &&
+             (!('paymentStatus' in resource.data) || resource.data.paymentStatus in ['requires_payment', 'failed', 'canceled']))) &&
           ownerContentChangeAllowed(request.resource.data.diff(resource.data).affectedKeys()) &&
           workerIdOk() &&
           areImmutableFieldsUnchanged(['ownerId', 'createdAt', 'photos', 'paymentStatus', 'paymentIntentId', 'paidAt', 'payoutStatus', 'transferId', 'offerId', 'amountOre', 'feeOre', 'workOre', 'currency', 'refundedOre', 'disputeId', 'disputeStatus', 'problemReported', 'problemReportStatus', 'problemReportId', 'problemReportedAt', 'payoutHoldReason', 'releaseAt', 'workerCompletedAt', 'autoReleased'])
@@ -1391,8 +1433,8 @@ service cloud.firestore {
       match /messages/{messageId} {
         allow read: if isAuthenticated() &&
           request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
-        allow create: if isChatMember(chatId) && !blockedBetween(request.auth.uid, chatPeerOf(chatId)) && isValidMessage(request.resource.data);
-        allow update: if isChatMember(chatId) && (canConfirmTime() || canMarkPaid(chatId) || canUpdateEnroute() || canAnswerBookingChange() || canEditOwnText() || canUnsendOwnText());
+        allow create: if isChatMember(chatId) && !blockedBetween(request.auth.uid, chatPeerOf(chatId)) && isValidMessage(request.resource.data) && noEmbeddedChatImage();
+        allow update: if isChatMember(chatId) && chatImageUnchangedOrAbsent() && (canConfirmTime() || canMarkPaid(chatId) || canUpdateEnroute() || canAnswerBookingChange() || canEditOwnText() || canUnsendOwnText());
         allow delete: if isAuthenticated() &&
           resource.data.senderId == request.auth.uid &&
           request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
@@ -1549,7 +1591,7 @@ service cloud.firestore {
           (request.auth.uid == get(/databases/$(database)/documents/supportThreads/$(threadId)).data.customerId || isAdmin());
         allow create: if isAuthenticated() &&
           request.auth.uid == get(/databases/$(database)/documents/supportThreads/$(threadId)).data.customerId &&
-          isValidSupportMessage(request.resource.data);
+          isValidSupportMessage(request.resource.data) && noEmbeddedChatImage();
         allow update, delete: if false;
       }
     }
@@ -1568,6 +1610,13 @@ service cloud.firestore {
         isValidTimestamp(request.resource.data.createdAt);
       allow update: if false;
       allow delete: if isAuthenticated() && resource.data.blockerId == request.auth.uid;
+    }
+
+    // Server-written content moderation reports (explicit sexual / illegal content & CSAM hashes).
+    // Strictly admin-only read; never readable or writable by regular users.
+    match /moderationReports/{reportId} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
     }
 
     match /reports/{reportId} {
@@ -1595,7 +1644,12 @@ service cloud.firestore {
 
     match /photos/{userId} {
       allow read: if true;
-      allow create, update: if isOwner(userId) && isValidPhotos(request.resource.data);
+      // New images are published only by velio-api after moderation.
+      allow create: if false;
+      allow update: if isOwner(userId) && isValidPhotos(request.resource.data) &&
+        (!('avatar' in request.resource.data) || request.resource.data.avatar == null ||
+          request.resource.data.avatar == resource.data.get('avatar', null)) &&
+        request.resource.data.get('work', []).hasOnly(resource.data.get('work', []));
       allow delete: if isOwner(userId);
     }
 

@@ -64,7 +64,13 @@ export async function applyBookingChangeForUser(db, uid, jobId, messageId) {
     if (area) patch.areaLabel = area;
     patch.locationLabel = FieldValue.delete();
   }
-  if (description) patch.description = description.slice(0, 2000);
+  if (description) {
+    patch.description = description.slice(0, 2000);
+    if (patch.description !== (job.description || "")) {
+      const { checkBookingDescription } = await import("./moderation-publish.js");
+      await checkBookingDescription(db, { jobId, uid, description: patch.description });
+    }
+  }
   await ref.set(patch, { merge: true });
   if (place) {
     await ref.collection("private").doc("address").set(

@@ -28,7 +28,7 @@ export function PlaceLink({ tone = "cream", compact = false }: { tone?: "cream" 
   // A parked sheet is hidden behind the addresses screen, so the header behaves as if no sheet is open.
   const sheet = sheetParked ? null : openSheet;
   const openAddressSheet = useVelio((state) => state.openAddressSheet);
-  if (sheet === "onboard" || sheet === "job") return null;
+  if (sheet === "onboard" || sheet === "helper-status" || sheet === "job") return null;
 
   const onPlaceClick = () => {
     openAddressSheet();
@@ -138,7 +138,7 @@ export function AppHeader({ tone = "cream", onBack, leftSlot }: { tone?: "cream"
 
         <VelioWordmark
           onClick={() => {
-            if (sheet === "onboard" || sheet === "job") return;
+            if (sheet === "onboard" || sheet === "helper-status" || sheet === "job") return;
             go("home");
           }}
           onDark={glass}

@@ -14,6 +14,8 @@ import { accountAdultStatus } from "../../lib/adult-only.js";
 import { requireAdmin } from "../../lib/firebase.js";
 import { contextPatch, adminStartSupportChat, adminSupportThreadForUser, adminReplySupport } from "../../lib/support-chat.js";
 import { getGoldStatusForUser, handleAppleServerNotification, verifyApplePurchaseForUser } from "../../lib/apple-iap.js";
+import { assertModerationJobOwner, recordModerationReport, runModerationCheck } from "../../lib/moderation.js";
+import { publishModeratedJob, moderateProfilePhotos, moderateChatImage } from "../../lib/moderation-publish.js";
 
 function parts(req) {
   const value = req.query.p || req.query.path;
@@ -29,12 +31,6 @@ export default async function handler(req, res) {
   if (parts(req)[0] === "client-error" || /(^|\/)client-error\/?$/.test(urlPath)) return handleClientError(req, res, { adminDb, userFromRequest: optionalUser });
   // App Store Server Notifications v2 webhook (cryptographically JWS-verified; no Firebase user token).
   if (parts(req)[0] === "iap-apple-notifications" || /(^|\/)iap\/apple-notifications\/?$/.test(urlPath)) {
-    if (root === "iap-status" || /(^|\/)iap\/status\/?$/.test(urlPath)) {
-      if (req.method !== "GET") return res.status(405).json({ error: "Method not allowed" });
-      const user = await userFromRequest(req);
-      const db = adminDb();
-      return res.status(200).json(await getGoldStatusForUser(db, user.uid));
-    }
     if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
     try {
       const db = adminDb();
@@ -55,12 +51,74 @@ export default async function handler(req, res) {
       if (req.method === "POST" && id === "threads" && action) return res.status(200).json(await adminReplySupport(db, admin.uid, action, req.body || {}));
       return res.status(404).json({ error: "Okänd väg" });
     }
+    if (root === "iap-status" || /(^|\/)iap\/status\/?$/.test(urlPath)) {
+      if (req.method !== "GET") return res.status(405).json({ error: "Method not allowed" });
+      const user = await userFromRequest(req);
+      const db = adminDb();
+      return res.status(200).json(await getGoldStatusForUser(db, user.uid));
+    }
     if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
     const user = await userFromRequest(req);
     const db = adminDb();
     if (req.method === "POST" && root === "jobs" && id && action === "cancel") {
       const result = await cancelJobForUser(db, user.uid, id, req.body?.reason, { keepOpen: Boolean(req.body?.keepOpen) });
       return res.status(200).json(result);
+    }
+    // Content moderation check for job text/photos, chat images & profile photos.
+    if (root === "moderate" && !id) {
+      const body = req.body || {};
+      const hasJobId = body.jobId !== undefined && body.jobId !== null && body.jobId !== "";
+      if (hasJobId) await assertModerationJobOwner(db, body.jobId, user.uid);
+      if (hasJobId && body.publish === true) {
+        return res.status(200).json(await publishModeratedJob(db, { jobId: body.jobId, uid: user.uid }));
+      }
+      if (body.purpose === "profile_photos") {
+        return res.status(200).json(await moderateProfilePhotos(db, { uid: user.uid, avatar: body.avatar, work: body.work }));
+      }
+      if (body.purpose === "chat_image") {
+        return res.status(200).json(await moderateChatImage(db, { uid: user.uid, chatId: body.chatId, image: body.image, jobId: null }));
+      }
+      const type = String(body.type || "job").slice(0, 40);
+      const text = typeof body.text === "string" ? body.text.slice(0, 8000) : "";
+      const images = Array.isArray(body.images)
+        ? body.images.filter((v) => typeof v === "string" && /^data:image\//.test(v)).slice(0, 5)
+        : [];
+      const outcome = await runModerationCheck({ text, images });
+      let reportId = null;
+      if (outcome.decision === "block" || outcome.decision === "review") {
+        reportId = await recordModerationReport(db, {
+          type,
+          uid: user.uid,
+          jobId: hasJobId ? body.jobId : null,
+          messageId: body.messageId || null,
+          conversationId: body.conversationId || null,
+          text,
+          images,
+          outcome,
+        });
+      }
+      return res.status(200).json({
+        decision: outcome.decision,
+        category: outcome.category,
+        csamSuspected: outcome.csamSuspected,
+        userMessage: outcome.userMessage,
+        reportId,
+        provider: outcome.provider,
+      });
+    }
+    if (root === "moderate-attach" && !id) {
+      const reportId = String(req.body?.reportId || "").trim().slice(0, 128);
+      const jobId = req.body?.jobId;
+      if (!reportId || !jobId) return res.status(400).json({ error: "Saknar reportId eller jobId" });
+      const ref = db.collection("moderationReports").doc(reportId);
+      const snap = await ref.get();
+      if (!snap.exists || snap.data()?.uid !== user.uid) return res.status(404).json({ error: "Rapporten finns inte" });
+      await assertModerationJobOwner(db, jobId, user.uid);
+      if (snap.data()?.enforcement && snap.data()?.jobId !== jobId) {
+        return res.status(409).json({ error: "Ärendet kan inte flyttas till ett annat uppdrag" });
+      }
+      await ref.set({ jobId, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      return res.status(200).json({ ok: true });
     }
     // Private helper CV PDF upload, status & delete (lib/cv.js).
     if (root === "cv" && id === "upload") return res.status(200).json(await uploadCvForUser(db, user.uid, req.body || {}));

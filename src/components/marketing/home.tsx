@@ -1,3 +1,4 @@
+import { HELPER_ENTRY_PATH } from "@/lib/velio/helper-entry-link";
 import { ArrowRight, BadgeCheck, CreditCard, Home as HomeIcon, MessageCircle } from "lucide-react";
 import { preload } from "react-dom";
 import { BASE_PATH, href, seoCategories } from "@/lib/velio/seo";
@@ -69,7 +70,7 @@ export async function HomePage() {
             <p className="mt-5 max-w-xl text-[1.25rem] leading-snug text-muted">Städning, trädgård, flytt och mer. Hjälpare nära dig.</p>
             <DownloadCta notify className="mt-8" />
             <p className="mt-8 text-[1.0625rem]">
-              Vill du tjäna pengar? <TextLink href={href("/tjana-pengar")}>Bli hjälpare</TextLink>
+              Vill du tjäna pengar? <TextLink href={HELPER_ENTRY_PATH}>Bli hjälpare</TextLink>
             </p>
           </div>
           <div className="relative">

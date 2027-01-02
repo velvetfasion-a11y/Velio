@@ -70,7 +70,7 @@ test("publishing as a worker needs the ID check", async () => {
 });
 
 test("posting a job needs the ID check", async () => {
-  await assertSucceeds(setDoc(doc(env.authenticatedContext("cust").firestore(), "jobs", "new1"), job()));
+  await assertSucceeds(setDoc(doc(env.authenticatedContext("cust").firestore(), "jobs", "new1"), job({ status: "pending_review" })));
   await assertFails(setDoc(doc(env.authenticatedContext("newbie").firestore(), "jobs", "new2"), job({ ownerId: "newbie" })));
 });
 

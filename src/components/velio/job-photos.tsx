@@ -6,6 +6,8 @@ import { Camera, Crop, LoaderCircle, X } from "lucide-react";
 import { AvatarCropModal } from "@/components/velio/avatar-crop-modal";
 import { compressDataUrl } from "@/lib/velio/image";
 import { JOB_PHOTO_MAX_CHARS, MAX_JOB_PHOTOS } from "@/lib/velio/job-wizard";
+import { moderateUpload, type ModerationDecision } from "@/lib/velio/moderation";
+import { ModerationNotice, ModerationResultSheet } from "@/components/velio/moderation-ui";
 
 function readFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -50,15 +52,18 @@ export function JobPhotoPicker({
   onChange,
   busy,
   onBusy,
+  onPendingReview,
 }: {
   photos: string[];
   onChange: (photos: string[]) => void;
   busy: boolean;
   onBusy: (busy: boolean) => void;
+  onPendingReview?: (reportId: string | null) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const lock = useRef(false);
   const [error, setError] = useState("");
+  const [moderationSheet, setModerationSheet] = useState<Exclude<ModerationDecision, "allow"> | null>(null);
   const [crop, setCrop] = useState<{ index: number; file: File } | null>(null);
   const latest = useRef(photos);
   latest.current = photos;
@@ -87,7 +92,18 @@ export function JobPhotoPicker({
           failed = true;
         }
       }
-      if (added.length) onChange([...latest.current, ...added].slice(0, MAX_JOB_PHOTOS));
+      if (added.length) {
+        const mod = await moderateUpload({ type: "job_photo", images: added });
+        if (mod.decision === "block") {
+          if (mounted.current) setModerationSheet("block");
+          return;
+        }
+        if (mod.decision === "review") {
+          onPendingReview?.(mod.reportId ?? null);
+          if (mounted.current) setModerationSheet("review");
+        }
+        onChange([...latest.current, ...added].slice(0, MAX_JOB_PHOTOS));
+      }
       if (mounted.current) {
         if (failed) setError("En bild kunde inte läsas. Prova en annan bild.");
         else if (files.length > remaining) setError("Högst 5 bilder.");

@@ -37,6 +37,7 @@ import { cn } from "@/lib/cn";
 import { formatPublicName } from "@/lib/velio/person-name";
 const ProviderPreview = dynamic(() => import("@/components/velio/flows").then((mod) => mod.ProviderSheet), { ssr: false });
 import { ProfileVisibilityChoice, type ProfileVisibility } from "@/components/velio/profile-visibility";
+import { existingHelperProfile, helperSetupReady, leaveHelperEntry, prepareHelperSetup } from "@/lib/velio/helper-entry";
 
 function presetPrice(min?: number, max?: number) {
   if (min == null || max == null) return 500;
@@ -111,30 +112,151 @@ function readPhoto(file: File) {
   });
 }
 
+/** Starts at step 1 with the person's published helper profile, saved draft or website prefill. */
+function initialSetup() {
+  const state = useVelio.getState();
+  const existing = existingHelperProfile();
+  const prefill = readHelperPrefill(state.accountId);
+  const rawDraft = state.setupDraft;
+  const draft =
+    !existing && rawDraft && (!rawDraft.ownerId || rawDraft.ownerId === state.accountId) ? rawDraft : null;
+
+  let seller: Seller = "private";
+  let identityVia: "bankid" | "document" | null =
+    state.idVerified && state.idMethod !== "demo" ? (state.idMethod === "stripe_identity" ? "document" : "bankid") : null;
+  let companyForm: CompanyFormId | "" = "";
+  let org = "";
+  let company: CompanyRecord | null = null;
+  let fTax: "yes" | "no" | "unsure" | null = null;
+  let trades: ServiceId[] = [];
+  let offers: Offer[] = [];
+  let area: AddressHit | null = null;
+  let km = 15;
+  let photos: string[] = [];
+  let visibility: ProfileVisibility = "public";
+  let languages = ["Svenska"];
+
+  const validTrades = (value: unknown[]): ServiceId[] =>
+    value.filter((id): id is ServiceId => services.some((service) => service.id === id));
+
+  if (existing) {
+    seller = existing.sellerKind === "company" || (!existing.sellerKind && Boolean(existing.companyName)) ? "company" : "private";
+    trades = validTrades(existing.serviceIds?.length ? existing.serviceIds : [existing.serviceId]);
+    offers = (existing.offers ?? []).map((offer) => ({
+      name: offer.name,
+      hours: offer.hours ?? "",
+      price: offer.price,
+      on: true,
+      priceType: servicePriceType(offer.priceType),
+    }));
+    if (!offers.length && existing.price > 0 && trades.length) {
+      const first = presets[trades[0]]?.[0];
+      offers = [{ name: first?.name ?? services.find((item) => item.id === trades[0])?.name ?? "Tjänst", hours: first?.hours ?? "", price: existing.price, on: true, priceType: "fixed" }];
+    }
+    if (seller === "company") {
+      if (existing.companyForm && isCompanyFormId(existing.companyForm)) companyForm = existing.companyForm;
+      org = orgDigits(existing.orgNumber ?? "");
+    }
+    fTax = existing.fTax ?? null;
+    const place = (existing.place || existing.area || existing.areas?.[0] || "").split("·")[0].trim();
+    if (place) area = { id: "existing", label: place, detail: place, lat: existing.lat, lng: existing.lng };
+    if (typeof existing.radiusKm === "number") km = existing.radiusKm;
+    photos = (existing.photos ?? []).filter((src) => src.startsWith("data:")).slice(0, 4);
+    visibility = existing.profileVisibility === "private" ? "private" : "public";
+    if (existing.languages?.length) languages = [...existing.languages];
+  } else if (draft) {
+    if (draft.identityVia === "bankid" || draft.identityVia === "document") identityVia = draft.identityVia;
+    if (draft.seller === "company" || draft.seller === "private") seller = draft.seller;
+    if (typeof draft.companyForm === "string" && isCompanyFormId(draft.companyForm)) companyForm = draft.companyForm;
+    if (typeof draft.org === "string") org = draft.org;
+    if (draft.company && typeof draft.company === "object") {
+      const saved = draft.company as CompanyRecord;
+      company = saved.source === "bolagsverket" && saved.name ? saved : null;
+      if (saved.fTax) fTax = saved.fTax;
+    }
+    if (draft.fTax === "yes" || draft.fTax === "no" || draft.fTax === "unsure") fTax = draft.fTax;
+    if (Array.isArray(draft.trades)) trades = validTrades(draft.trades);
+    if (Array.isArray(draft.offers)) offers = draft.offers as Offer[];
+    if (typeof draft.km === "number") km = draft.km;
+    if (draft.profileVisibility === "private" || draft.profileVisibility === "public") visibility = draft.profileVisibility;
+    if (Array.isArray(draft.languages)) languages = draft.languages.filter((item): item is string => typeof item === "string");
+    if (typeof draft.place === "string" && draft.place) {
+      area = {
+        id: "draft",
+        label: draft.place,
+        detail: typeof draft.detail === "string" ? draft.detail : "",
+        lat: typeof draft.lat === "number" ? draft.lat : undefined,
+        lng: typeof draft.lng === "number" ? draft.lng : undefined,
+      };
+    }
+  } else if (prefill && Array.isArray(prefill.trades)) {
+    trades = validTrades(prefill.trades);
+  }
+
+  if (!area) {
+    const saved = state.addresses.find((item) => item.id === state.activeAddressId);
+    if (saved) area = { id: saved.id, label: saved.line, detail: saved.label, lat: saved.lat, lng: saved.lng };
+    else if (prefill && !draft?.place) area = { id: "preregistration", label: prefill.place, detail: prefill.detail, lat: prefill.lat, lng: prefill.lng };
+  }
+  return { seller, identityVia, companyForm, org, company, fTax, trades, offers, area, km, photos, visibility, languages };
+}
+
+/** Loads the existing profile first when onboarding is restored directly after reopening the app. */
 export function BusinessSetup() {
-  const closeSheet = useVelio((state) => state.closeSheet);
+  const accountId = useVelio((state) => state.accountId);
+  const [readyFor, setReadyFor] = useState<string | null>(() => (helperSetupReady(accountId) ? accountId : null));
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    setFailed(false);
+    void prepareHelperSetup()
+      .then(() => { if (!cancelled) setReadyFor(accountId); })
+      .catch(() => { if (!cancelled) setFailed(true); });
+    return () => { cancelled = true; };
+  }, [accountId, attempt]);
+
+  if (failed || !accountId || readyFor !== accountId) {
+    return (
+      <div className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-white px-5 text-[#1F3D2B]">
+        {failed ? (
+          <>
+            <p className="text-center text-[1rem] leading-normal">Kunde inte hämta dina uppgifter.</p>
+            <button type="button" onClick={() => setAttempt((n) => n + 1)} className="min-h-12 rounded-full bg-[#1F3D2B] px-6 py-3 leading-normal font-semibold text-white">Försök igen</button>
+            <button type="button" onClick={leaveHelperEntry} className="min-h-12 rounded-full border border-[#1F3D2B] px-6 py-3 leading-normal font-semibold">Gå tillbaka</button>
+          </>
+        ) : (
+          <div role="status" aria-label="Hämtar dina uppgifter" className="size-9 animate-spin rounded-full border-[3px] border-[#1F3D2B]/20 border-t-[#1F3D2B] motion-reduce:animate-none" />
+        )}
+      </div>
+    );
+  }
+  return <BusinessSetupForm key={accountId} />;
+}
+
+function BusinessSetupForm() {
   const showToast = useVelio((state) => state.showToast);
   const publishDemoBusiness = useVelio((state) => state.publishDemoBusiness);
   const saveSetupDraft = useVelio((state) => state.saveSetupDraft);
-  const setupDraft = useVelio((state) => state.setupDraft);
   const profile = useVelio((state) => state.profile);
   const idVerified = useVelio((state) => state.idVerified);
   const idMethod = useVelio((state) => state.idMethod);
-  const [step, setStep] = useState<Step>("welcome");
-  const [identityVia, setIdentityVia] = useState<"bankid" | "document" | null>(null);
-  const [seller, setSeller] = useState<Seller>("private");
-  const [companyForm, setCompanyForm] = useState<CompanyFormId | "">("");
-  const [org, setOrg] = useState("");
+  const [initial] = useState(initialSetup);
+  const [step, setStep] = useState<Step>("identity");
+  const [identityVia, setIdentityVia] = useState<"bankid" | "document" | null>(initial.identityVia);
+  const [seller, setSeller] = useState<Seller>(initial.seller);
+  const [companyForm, setCompanyForm] = useState<CompanyFormId | "">(initial.companyForm);
+  const [org, setOrg] = useState(initial.org);
   const [companyBusy, setCompanyBusy] = useState(false);
-  const [company, setCompany] = useState<CompanyRecord | null>(null);
-  const [fTax, setFtax] = useState<"yes" | "no" | "unsure" | null>(null);
-  const [trades, setTrades] = useState<ServiceId[]>([]);
-  const [offers, setOffers] = useState<Offer[]>([]);
-  const [area, setArea] = useState<AddressHit | null>(null);
-  const [km, setKm] = useState(15);
-  const [photos, setPhotos] = useState<string[]>([]);
-  const [visibility, setVisibility] = useState<ProfileVisibility>("public");
-  const [languages, setLanguages] = useState<string[]>(["Svenska"]);
+  const [company, setCompany] = useState<CompanyRecord | null>(initial.company);
+  const [fTax, setFtax] = useState<"yes" | "no" | "unsure" | null>(initial.fTax);
+  const [trades, setTrades] = useState<ServiceId[]>(initial.trades);
+  const [offers, setOffers] = useState<Offer[]>(initial.offers);
+  const [area, setArea] = useState<AddressHit | null>(initial.area);
+  const [km, setKm] = useState(initial.km);
+  const [photos, setPhotos] = useState<string[]>(initial.photos);
+  const [visibility, setVisibility] = useState<ProfileVisibility>(initial.visibility);
+  const [languages, setLanguages] = useState<string[]>(initial.languages);
 
   const accountId = useVelio((state) => state.accountId);
   const directory = useVelio((state) => state.directory);
@@ -167,10 +289,11 @@ export function BusinessSetup() {
   const index = flow.indexOf(step);
 
   const back = () => {
-    if (step === "welcome") closeSheet();
-    else if (step === "doc") setStep("identity");
-    else if (index <= 0) setStep("welcome");
-    else setStep(flow[index - 1]);
+    if (step === "doc") setStep("identity");
+    else if (index <= 0) {
+      if (existingHelperProfile()) useVelio.setState({ sheet: "helper-status", sheetParked: false });
+      else leaveHelperEntry();
+    } else setStep(flow[index - 1]);
   };
 
   const openPrivate = () => {
@@ -178,21 +301,6 @@ export function BusinessSetup() {
     setCompany(null);
     setStep(idVerified ? "trades" : "person");
   };
-
-  const seededArea = useRef(false);
-  useEffect(() => {
-    if (seededArea.current) return;
-    seededArea.current = true;
-    if (useVelio.getState().setupDraft?.place) return;
-    const state = useVelio.getState();
-    const prefill = !state.setupDraft ? readHelperPrefill(state.accountId) : null;
-    const saved = state.addresses.find((item) => item.id === state.activeAddressId);
-    if (!saved) {
-      if (prefill) setArea({ id: "preregistration", label: prefill.place, detail: prefill.detail, lat: prefill.lat, lng: prefill.lng });
-      return;
-    }
-    setArea({ id: saved.id, label: saved.line, detail: saved.label, lat: saved.lat, lng: saved.lng });
-  }, []);
 
   useEffect(() => {
     if (!area || (area.lat != null && area.lng != null)) return;
@@ -209,6 +317,8 @@ export function BusinessSetup() {
   useEffect(() => {
     if (step === "welcome") return;
     saveSetupDraft({
+      ownerId: useVelio.getState().accountId,
+      languages,
       step,
       identityVia,
       seller,
@@ -225,46 +335,7 @@ export function BusinessSetup() {
       km,
       profileVisibility: visibility,
     });
-  }, [step, identityVia, seller, companyForm, org, company, fTax, trades, offers, area, km, visibility, saveSetupDraft]);
-
-  useEffect(() => {
-    const state = useVelio.getState();
-    if (state.setupDraft) return;
-    const prefill = readHelperPrefill(state.accountId);
-    if (prefill && Array.isArray(prefill.trades) && prefill.trades.length) {
-      setTrades((current) => (current.length ? current : prefill.trades));
-    }
-    // Prefill once; later choices belong to the person.
-  }, []);
-
-  const resumeSetup = () => {
-    const draft = setupDraft;
-    if (!draft) return;
-    if (typeof draft.step === "string") setStep(draft.step === "company" ? "org" : draft.step === "person" && idVerified ? "trades" : (draft.step as Step));
-    if (draft.identityVia === "bankid" || draft.identityVia === "document") setIdentityVia(draft.identityVia);
-    if (draft.seller === "company" || draft.seller === "private") setSeller(draft.seller);
-    if (typeof draft.companyForm === "string" && isCompanyFormId(draft.companyForm)) setCompanyForm(draft.companyForm);
-    if (typeof draft.org === "string") setOrg(draft.org);
-    if (draft.company && typeof draft.company === "object") {
-      const saved = draft.company as CompanyRecord;
-      setCompany(saved.source === "bolagsverket" && saved.name ? saved : null);
-      if (saved.fTax) setFtax(saved.fTax);
-    }
-    if (draft.fTax === "yes" || draft.fTax === "no" || draft.fTax === "unsure") setFtax(draft.fTax);
-    if (Array.isArray(draft.trades)) setTrades(draft.trades as ServiceId[]);
-    if (Array.isArray(draft.offers)) setOffers(draft.offers as Offer[]);
-    if (typeof draft.km === "number") setKm(draft.km);
-    if (draft.profileVisibility === "private" || draft.profileVisibility === "public") setVisibility(draft.profileVisibility);
-    if (typeof draft.place === "string" && draft.place) {
-      setArea({
-        id: "draft",
-        label: draft.place,
-        detail: typeof draft.detail === "string" ? draft.detail : "",
-        lat: typeof draft.lat === "number" ? draft.lat : undefined,
-        lng: typeof draft.lng === "number" ? draft.lng : undefined,
-      });
-    }
-  };
+  }, [step, identityVia, seller, companyForm, org, company, fTax, trades, offers, area, km, visibility, languages, saveSetupDraft]);
 
   const toggleTrade = (id: ServiceId) => {
     setTrades((current) => {
@@ -307,11 +378,29 @@ export function BusinessSetup() {
     };
   }, [org, seller]);
 
+  const previousTrades = useRef<ServiceId[]>(initial.trades);
   const goPrice = () => {
     if (!trades.length) return showToast("Välj minst en tjänst");
-    setOffers(
-      trades.flatMap((id) => presets[id].map((item) => ({ ...item, on: true, priceType: "fixed" as const }))),
-    );
+    // Keep prices the person already saved. Only newly chosen services get preset prices.
+    const next: Offer[] = trades.flatMap((id) => {
+      const existing = presets[id].flatMap((item) => offers.filter((offer) => offer.name === item.name));
+      if (existing.length) {
+        return presets[id].map((item): Offer => {
+          const saved = existing.find((offer) => offer.name === item.name);
+          return saved ?? { ...item, on: false, priceType: "fixed" };
+        });
+      }
+      if (offers.length && previousTrades.current.includes(id)) {
+        return presets[id].map((item): Offer => ({ ...item, on: false, priceType: "fixed" }));
+      }
+      return presets[id].map((item): Offer => ({ ...item, on: true, priceType: "fixed" }));
+    });
+    const presetNames = new Set(Object.values(presets).flat().map((item) => item.name));
+    for (const offer of offers) {
+      if (!presetNames.has(offer.name) && !next.some((item) => item.name === offer.name)) next.push(offer);
+    }
+    previousTrades.current = trades;
+    setOffers(next.filter((offer, i) => next.findIndex((item) => item.name === offer.name) === i));
     setStep("price");
   };
 
@@ -411,35 +500,6 @@ export function BusinessSetup() {
       profileVisibility: visibility === "private" ? "private" : "public",
     };
   })();
-
-  if (step === "welcome") {
-    return (
-      <div className="velio-biz absolute inset-0 z-40 flex flex-col bg-cream">
-        <div className="px-5 pt-4">
-          <button type="button" onClick={closeSheet} className="text-[1rem] font-semibold text-brown">
-            Stäng
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-6 pb-4">
-          <p className="text-[0.8125rem] font-semibold tracking-[0.22em] text-brown">BLI HJÄLPARE</p>
-          <h1 className="ios-title mt-3 text-[2.15rem] leading-none">Ta emot uppdrag. Beloppet syns i ditt saldo när kunden betalar.</h1>
-          <p className="mt-4 text-[1rem] leading-relaxed text-muted">
-            Några korta steg.
-          </p>
-        </div>
-        <div className="px-5 pt-2 pb-4">
-          <button type="button" onClick={() => setStep("identity")} className="h-14 w-full rounded-full bg-brown text-[1.0625rem] font-semibold text-paper">
-            Kom igång
-          </button>
-          {setupDraft && setupDraft.step !== "welcome" ? (
-            <button type="button" onClick={resumeSetup} className="mt-2 h-12 w-full rounded-full border border-line text-[1rem] font-semibold">
-              Fortsätt där du slutade
-            </button>
-          ) : null}
-        </div>
-      </div>
-    );
-  }
 
   if (step === "doc") {
     return (
