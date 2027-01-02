@@ -168,3 +168,19 @@ test("helper reminders and customer inactivity notices do not overlap; republish
   await late.tick(again + 14 * D);
   assert.equal(late.sent.at(-1).ids[0], "owner");
 });
+
+test("stale notices open the owner's mission and hourly runs send only one per stale period", async () => {
+  const { db, sent, push } = setup();
+  assert.equal((await checkStaleJobs(db, { now: T + 14 * D, push })).notified, 1);
+  for (let hour = 1; hour <= 96; hour++) {
+    const now = T + 14 * D + hour * H;
+    // A delayed duplicate from the first run must not create another notice either.
+    await Promise.all([checkStaleJobs(db, { now, push }), checkStaleJobs(db, { now, push })]);
+  }
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].data, { kind: "job", jobId: "j1", route: "mission-owner" });
+  const notes = await db.collection("users").doc("owner").collection("notifications").get();
+  assert.equal(notes.docs.length, 1);
+  assert.equal(notes.docs[0].data().route, "mission-owner");
+  assert.equal(db.raw("jobs", "j1").status, "archived");
+});

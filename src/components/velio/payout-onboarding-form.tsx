@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { AlertCircle, ArrowLeft, ArrowRight, Camera, Check, CheckCircle2, ChevronDown, CircleHelp, Clock, Globe, Landmark, Lock, ShieldCheck, UserRound } from "lucide-react";
 import { useVelio } from "@/lib/velio/store";
 import { openSupportChat } from "@/components/velio/support-sheet";
+import { VelioWordmark } from "@/components/velio/header";
 import { refreshWalletBalance } from "@/lib/velio/wallet-sync";
 import { BANK_ERRORS, normalizeBankAccount } from "@/lib/velio/se-bank-account";
 import { friendlyFailure } from "@/lib/velio/error-dialog";
@@ -77,7 +78,7 @@ export function payoutStatusOf(status: (PayoutVerification & { onboardingStatus?
 export function PayoutStatusBadge({ status }: { status: ReturnType<typeof payoutStatusOf> }) {
   if (status === "none") return null;
   const look = {
-    ready: { text: "Klar för utbetalning", className: "bg-[#EEF7F0] text-[#166534]", Icon: CheckCircle2 },
+    ready: { text: "Klar för utbetalning", className: "bg-ok-soft text-ok", Icon: CheckCircle2 },
     verifying: { text: "Verifieras", className: "bg-soft text-ink", Icon: Clock },
     needs_info: { text: "Behöver komplettering", className: "bg-[#FDF6E7] text-[#8A5A00]", Icon: AlertCircle },
     rejected: { text: "Stoppat", className: "bg-[#FDF2F2] text-[#9B2C2C]", Icon: AlertCircle },
@@ -109,7 +110,7 @@ export function PayoutConfirmation({ result, onDone, onUploadId }: { result: Hid
           needsInfo
             ? "mx-auto grid size-14 place-items-center rounded-full bg-[#FDF6E7] text-[#8A5A00]"
             : ready
-              ? "mx-auto grid size-14 place-items-center rounded-full bg-[#EEF7F0] text-[#166534]"
+              ? "mx-auto grid size-14 place-items-center rounded-full bg-ok-soft text-ok"
               : "mx-auto grid size-14 place-items-center rounded-full bg-soft text-ink"
         }
       >
@@ -834,16 +835,10 @@ export function HiddenPayoutForm({
           <button type="button" aria-label="Tillbaka" onClick={close} className="grid size-11 place-items-center justify-self-start rounded-full">
             <ArrowLeft className="size-6" strokeWidth={1.8} />
           </button>
-          <button
-            type="button"
-            onClick={() => {
+          <VelioWordmark onClick={() => {
               close();
               if (!busy) go("home");
-            }}
-            className="justify-self-center font-serif text-[1.7rem] leading-none font-medium tracking-[0.28em]"
-          >
-            VELIO
-          </button>
+            }} className="justify-self-center" />
           <button
             type="button"
             aria-label="Hjälp"

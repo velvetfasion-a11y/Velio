@@ -486,7 +486,7 @@ function AppleButton({ label, onClick, disabled }: { label: string; onClick: () 
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="flex h-12 w-full items-center justify-center gap-2.5 rounded-full bg-[#000000] px-4 text-[1rem] font-semibold text-white active:scale-[0.99] disabled:opacity-50"
+      className="flex h-12 w-full items-center justify-center gap-2.5 velio-keep-black rounded-full bg-[#000000] px-4 text-[1rem] font-semibold text-white active:scale-[0.99] disabled:opacity-50"
     >
       <svg viewBox="0 0 18 22" className="h-[17px] w-auto fill-current" aria-hidden="true">
         <path d="M14.7 11.6c0-2.1 1.7-3.2 1.8-3.3-1-1.5-2.5-1.7-3.1-1.7-1.3-.1-2.6.8-3.2.8-.7 0-1.7-.8-2.8-.8-1.4 0-2.8.8-3.5 2.1-1.5 2.6-.4 6.5 1.1 8.6.7 1 1.6 2.2 2.7 2.1 1.1 0 1.5-.7 2.8-.7 1.3 0 1.7.7 2.8.7 1.2 0 1.9-1 2.6-2.1.8-1.2 1.2-2.3 1.2-2.4-.1 0-2.4-.9-2.4-3.3zM12.5 5.1c.6-.7 1-1.7.9-2.7-.9 0-1.9.6-2.5 1.3-.5.6-1 1.6-.9 2.6 1 .1 1.9-.5 2.5-1.2z" />

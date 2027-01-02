@@ -21,6 +21,7 @@ import { customerRatingLabel } from "@/lib/velio/identity";
 import { badgeFor, bizPrice } from "@/lib/velio/category-badge";
 import { JobMap } from "@/components/velio/osm-map";
 import { isJobOpenToWorkers } from "@/lib/velio/job-availability";
+import { clearNotificationTarget, useNotificationNav } from "@/lib/velio/notification-nav";
 import { bucketTotal, completedWorkTimes, jobsWord, monthBuckets, weekBuckets } from "@/lib/velio/completed-jobs";
 
 const catalogIndex = (id: string) => {
@@ -257,6 +258,21 @@ export function BusinessHome() {
     }
     return () => window.removeEventListener("velio-open-job-from-alert", onAlert);
   }, []);
+  const notificationTarget = useNotificationNav((state) => state.target);
+  const notificationSeq = notificationTarget && notificationTarget.uid === accountId &&
+    (notificationTarget.stage === "helper" || notificationTarget.stage === "helper-home") ? notificationTarget.seq : 0;
+  const notificationJob = notificationSeq && notificationTarget?.stage === "helper" ? notificationTarget.jobId : "";
+  useEffect(() => {
+    if (!notificationSeq) return;
+    setEditing(false);
+    setAreaOpen(false);
+    setGoldOpen(false);
+    setMapFocus(null);
+    if (notificationJob) setSkipped((current) => current.filter((id) => id !== notificationJob));
+    else setFeedScope("all");
+    setConfirmFocus(notificationJob || null);
+    setOffersOpen(true);
+  }, [notificationSeq, notificationJob]);
   const [offers, setOffers] = useState<Offer[]>(seedOffers);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [schedule, setSchedule] = useState<WorkSchedule>(defaultSchedule());
@@ -318,10 +334,10 @@ export function BusinessHome() {
       type="button"
       aria-label={`Jobbområde: ${headerAreaLabel}`}
       onClick={() => setAreaOpen(true)}
-      className="velio-tap inline-flex h-10 max-w-[calc(100%-0.375rem)] items-center gap-1 rounded-full bg-white px-2 text-left text-[0.6875rem] leading-none font-medium text-ink shadow-[0_1px_2px_rgba(17,17,17,0.06)] ring-1 ring-[#ECEEF1]"
+      className="velio-tap inline-flex h-10 max-w-[calc(100%-0.375rem)] items-center gap-1 rounded-full bg-white px-2 py-1 text-left text-[0.6875rem] leading-[1.35] font-medium text-ink shadow-[0_1px_2px_rgba(17,17,17,0.06)] ring-1 ring-[#ECEEF1]"
     >
       <MapPin className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" />
-      <span className="truncate">{headerAreaLabel}</span>
+      <span className="velio-clip-safe truncate">{headerAreaLabel}</span>
     </button>
   ) : null;
   // Own missions belong only to Mina uppdrag.
@@ -365,6 +381,7 @@ export function BusinessHome() {
       <>
       {areaSheet}
       <OffersPage
+        key={notificationSeq || "offers"}
         areaChip={areaChip}
         offers={offers}
         posted={(confirmFocus && !listedJobs.some((job) => job.id === confirmFocus)
@@ -403,7 +420,10 @@ export function BusinessHome() {
           lng: job.lng,
           amount: jobOfferAmount(job),
         }))}
-        onBack={() => setOffersOpen(false)}
+        onBack={() => {
+          setOffersOpen(false);
+          if (notificationSeq) clearNotificationTarget();
+        }}
         onTake={async (id, amount) => {
           if (offers.some((offer) => offer.id === id)) {
             setOffers(offers.map((offer) => (offer.id === id ? { ...offer, status: "active" } : offer)));
@@ -421,6 +441,7 @@ export function BusinessHome() {
           }
           const ok = await takePostedJob(job, amount);
           if (ok) {
+            if (useNotificationNav.getState().target?.jobId === id) clearNotificationTarget();
             setSkipped((current) => [...current, id]);
             setOffersOpen(false);
           }
@@ -716,7 +737,7 @@ export function BusinessHome() {
                     {feedScope === "all" ? "Alla uppdrag i ditt område" : tradeNames.length === 1 ? `Uppdrag inom ${tradeNames[0]}` : "Uppdrag för dig"}
                   </h2>
                   <p className="mt-0.5 flex items-center gap-1.5 text-[0.8125rem] font-medium text-[#6B7280]">
-                    <span className="velio-live text-[#15803D]" />
+                    <span className="velio-live text-ok" />
                     Live · uppdateras automatiskt
                   </p>
                 </div>
@@ -1044,7 +1065,7 @@ function OffersPage({
               <JobPhotoCount photos={job.photos} />
               <span className="absolute top-3 left-3 grid size-11 place-items-center rounded-full text-[1.375rem] ring-[3px] ring-white shadow-md" style={{ background: badgeFor(job.serviceId).bg }} aria-hidden>{badgeFor(job.serviceId).emoji}</span>
               {tab === "new" ? <span className="absolute top-3.5 right-3 inline-flex items-center gap-1.5 rounded-full bg-[#0052FF] px-2.5 py-1 text-[0.8125rem] font-bold tracking-wide text-white"><span className="velio-live size-1.5 text-white" /> NY</span> : null}
-              {tab === "active" ? <span className="absolute top-3.5 right-3 rounded-full bg-[#E8F8EE] px-2.5 py-1 text-[0.8125rem] font-bold text-[#15803D]">Bekräftad</span> : null}
+              {tab === "active" ? <span className="absolute top-3.5 right-3 rounded-full bg-ok-soft px-2.5 py-1 text-[0.8125rem] font-bold text-ok">Bekräftad</span> : null}
             </div>
             <div className="p-4 sm:p-5">
               <div className="flex items-start justify-between gap-3">
@@ -1218,7 +1239,7 @@ function HoursEditor(props: {
                   type="button"
                   aria-pressed={day.on}
                   onClick={() => update(date, { on: !day.on })}
-                  className={cn("velio-tap relative h-7 w-12 shrink-0 rounded-full transition-colors duration-300", day.on ? "bg-[#16A34A]" : "bg-line")}
+                  className={cn("velio-tap relative h-7 w-12 shrink-0 rounded-full transition-colors duration-300", day.on ? "bg-ok" : "bg-line")}
                 >
                   <span className={cn("absolute top-0.5 left-0.5 size-6 rounded-full bg-white shadow-sm transition-transform duration-300 [transition-timing-function:var(--ease-pop)]", day.on ? "translate-x-5" : "translate-x-0")} />
                 </button>
@@ -1250,7 +1271,7 @@ function HoursEditor(props: {
             <span className="block font-semibold">Rast (valfritt)</span>
             <span className="block text-[0.8125rem] text-muted">Lägg till en rasttid som gäller dina arbetsdagar.</span>
           </span>
-          <button type="button" aria-pressed={props.breakOn} onClick={() => props.setBreakOn(!props.breakOn)} className={cn("velio-tap relative h-7 w-12 shrink-0 rounded-full transition-colors duration-300", props.breakOn ? "bg-[#16A34A]" : "bg-line")}>
+          <button type="button" aria-pressed={props.breakOn} onClick={() => props.setBreakOn(!props.breakOn)} className={cn("velio-tap relative h-7 w-12 shrink-0 rounded-full transition-colors duration-300", props.breakOn ? "bg-ok" : "bg-line")}>
             <span className={cn("absolute top-0.5 left-0.5 size-6 rounded-full bg-white shadow-sm transition-transform duration-300 [transition-timing-function:var(--ease-pop)]", props.breakOn ? "translate-x-5" : "translate-x-0")} />
           </button>
         </div>

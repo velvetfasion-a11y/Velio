@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { MapPin, Navigation, Search } from "lucide-react";
-import { locationErrorSv, resolveCurrentLocation, searchAddresses, type AddressHit } from "@/lib/velio/geo";
+import { Loader2, MapPin, Navigation, Search } from "lucide-react";
+import { locationErrorSv, locationFailure, resolveCurrentLocation, searchAddresses, type AddressHit, type LocationFailure } from "@/lib/velio/geo";
+import { LocationProblem } from "@/components/velio/location-status";
 import { useVelio } from "@/lib/velio/store";
 
 export function AddressSearch({
@@ -22,6 +23,7 @@ export function AddressSearch({
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState("");
+  const [failure, setFailure] = useState<LocationFailure | null>(null);
 
   useEffect(() => {
     setQuery(picked?.label ?? "");
@@ -57,6 +59,7 @@ export function AddressSearch({
   const useMine = () => {
     setLocating(true);
     setError("");
+    setFailure(null);
     void resolveCurrentLocation()
       .then((place) => {
         useVelio.setState({
@@ -65,12 +68,17 @@ export function AddressSearch({
           locationError: null,
           locationBusy: false,
           activeAddressId: null,
+          placeChoice: "free",
         });
+        useVelio.getState().showToast(`Plats: ${place.label}`);
         useVelio.getState().rememberAddress({ line: place.label, lat: place.lat, lng: place.lng });
         onPick({ id: "gps", label: place.label, detail: "Din plats just nu", lat: place.lat, lng: place.lng });
         setHits([]);
       })
-      .catch((error: unknown) => setError(locationErrorSv(error)))
+      .catch((error: unknown) => {
+        setError(locationErrorSv(error));
+        setFailure(locationFailure(error));
+      })
       .finally(() => setLocating(false));
   };
 
@@ -135,11 +143,11 @@ export function AddressSearch({
           disabled={locating}
           className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full border border-line bg-paper text-[1rem] font-semibold disabled:opacity-60"
         >
-          <Navigation className="size-4" />
+          {locating ? <Loader2 className="size-4 animate-spin" /> : <Navigation className="size-4" />}
           {locating ? "Hämtar plats…" : "Använd min plats"}
         </button>
       )}
-      {error ? <p className="mt-2 text-[1rem] text-red-800">{error}</p> : null}
+      {error ? <LocationProblem failure={failure} message={error} busy={locating} onRetry={useMine} /> : null}
       <p className="mt-2 text-[0.8125rem] text-muted">Adresser från OpenStreetMap.</p>
     </div>
   );

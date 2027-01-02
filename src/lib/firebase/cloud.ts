@@ -872,6 +872,7 @@ export function startCloudSession(uid: string) {
             title: asString(n.title),
             body: asString(n.body),
             ...(asString(n.jobId) ? { jobId: asString(n.jobId) } : {}),
+            ...(asString(n.route) ? { route: asString(n.route) } : {}),
             createdAt: asString(n.createdAt),
             read: n.read === true,
           };
@@ -1035,9 +1036,14 @@ export function startCloudSession(uid: string) {
       });
       const state = useVelio.getState();
       const still = addresses.some((item) => item.id === state.activeAddressId);
+      // The user picked the GPS position, a typed address or a Senaste address: keep it.
+      // Before this, every address sync (login, reconnect, saving an address) put Hem back.
+      const chosenFree = !still && state.activeAddressId == null && (state.placeChoice === "free" || (state.placeChoice == null && state.locationOn && Boolean(state.userLocation)));
       const nextActive = still
         ? state.activeAddressId
-        : addresses.find((item) => item.primary)?.id ?? addresses[0]?.id ?? null;
+        : chosenFree
+          ? null
+          : addresses.find((item) => item.primary)?.id ?? addresses[0]?.id ?? null;
       useVelio.setState({ addresses, activeAddressId: nextActive });
       const recents = useVelio.getState().recentAddresses;
       const pruned = mergeRecentAddresses([recents], { savedLines: addresses.map((item) => item.line) });

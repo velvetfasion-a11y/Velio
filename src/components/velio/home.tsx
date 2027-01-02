@@ -41,7 +41,7 @@ import { hasLiveIdentity } from "@/lib/velio/identity-label";
 import { useVelio } from "@/lib/velio/store";
 import { excludeOwnProviders } from "@/lib/velio/helper-avatar-privacy";
 import { jobPriceDetail, listingPriceUnit } from "@/lib/velio/price";
-import { AppHeader } from "@/components/velio/header";
+import { AppHeader, VelioWordmark } from "@/components/velio/header";
 import { markThreadRead, unreadCount } from "@/components/velio/chat-chrome";
 import { cn } from "@/lib/cn";
 import { ActiveMark, BottomSheet, Btn, GOLD_CARD_CLASS, GoldBadge, HIRING_COMPANY_CARD_CLASS, HiringCompanyBadge, RatingOrNew, SellerBadge, StepProgress, TrustNote } from "@/components/velio/ui";
@@ -436,7 +436,7 @@ export function Home() {
                   onClick={() => useVelio.getState().openProvider(provider.id)}
                   className={cn(
                     "velio-tap flex w-56 shrink-0 items-center gap-3 rounded-[1.3rem] border bg-white p-3 text-left shadow-[0_1px_2px_rgba(17,17,17,0.04)]",
-                    gold ? GOLD_CARD_CLASS : company ? HIRING_COMPANY_CARD_CLASS : "border-[#ECEEF1]",
+                    gold ? cn(GOLD_CARD_CLASS, "velio-guldram") : company ? HIRING_COMPANY_CARD_CLASS : "border-[#ECEEF1]",
                   )}
                 >
                   <HelperAvatar
@@ -586,7 +586,7 @@ function ProviderCard({
       style={{ ["--stagger" as string]: Math.min(index + 1, 8) }}
       className={cn(
         "velio-card-in velio-lift relative overflow-hidden rounded-[1.4rem] border bg-white shadow-[0_1px_2px_rgba(17,17,17,0.04)]",
-        gold ? GOLD_CARD_CLASS : company ? HIRING_COMPANY_CARD_CLASS : "border-[#ECEEF1]",
+        gold ? cn(GOLD_CARD_CLASS, "velio-guldram") : company ? HIRING_COMPANY_CARD_CLASS : "border-[#ECEEF1]",
       )}
     >
       <button type="button" onClick={onOpen} className="velio-tap group flex w-full items-center gap-3.5 p-3.5 pr-12 text-left">
@@ -694,11 +694,17 @@ function ProviderHits({ query, onOpen }: { query: string; onOpen: (id: string) =
           key={provider.id}
           type="button"
           onClick={() => onOpen(provider.id)}
-          className="flex w-full items-center justify-between rounded-2xl bg-paper px-4 py-3 text-left"
+          className={cn("flex w-full items-center justify-between rounded-2xl bg-paper px-4 py-3 text-left", isGoldActive(provider) && "velio-guldram")}
         >
-          <span>
+          {isGoldActive(provider) ? (
+            <span className="mr-3 shrink-0">
+              <HelperAvatar provider={provider} photo={provider.photo} className="size-11 rounded-full" imgClassName="size-11 rounded-full object-cover" />
+            </span>
+          ) : null}
+          <span className={cn(isGoldActive(provider) && "min-w-0 flex-1")}>
             <span className="block font-semibold">{providerTradeNames(provider).join(" · ") || serviceById(provider.serviceId)?.name}</span>
             <span className="text-[1rem] text-muted">{provider.name}</span>
+            {isGoldActive(provider) ? <span className="mt-1 block"><GoldBadge compact /></span> : null}
           </span>
           <RatingOrNew className="text-[1rem]" rating={provider.rating} reviews={provider.reviews} showCount={false} />
         </button>
@@ -809,7 +815,7 @@ export function InboxScreen() {
             const unread = readyToCount ? unreadCount(providerId, messages) : 0;
             const service = provider ? serviceById(provider.serviceId) : null;
             return (
-              <li key={providerId}>
+              <li key={providerId} className={cn(isGoldActive(provider) && "velio-guldram")}>
                 <button
                   type="button"
                   onClick={() => {
@@ -836,14 +842,14 @@ export function InboxScreen() {
                         {initials || "—"}
                       </span>
                     )}
-                    {active ? <span className="absolute right-0 bottom-3 size-3.5 rounded-full border-2 border-white bg-[#16A34A]" /> : null}
+                    {active ? <span className="absolute right-0 bottom-3 size-3.5 rounded-full border-2 border-white bg-ok" /> : null}
                   </span>
                   <span className="min-w-0 flex-1 border-b border-[#ECEEF1] py-3">
                     <span className="flex items-center justify-between gap-2">
                       <span className="flex min-w-0 items-center gap-1">
                         <span className={cn("truncate text-[1rem] text-[#0B0B0C]", unread ? "font-bold" : "font-semibold")}>{name}</span>
                         {provider && !provider.demo ? (
-                          <BadgeCheck aria-label="Verifierad" className="size-4 shrink-0 fill-[#0052FF] text-white" />
+                          <BadgeCheck aria-label="Verifierad" className="velio-guldram-check size-4 shrink-0 fill-[#0052FF] text-white" />
                         ) : null}
                       </span>
                       <span className={cn("shrink-0 text-[0.8125rem]", unread ? "font-semibold text-[#0052FF]" : "text-[#5B6168]")}>{last?.time ?? ""}</span>
@@ -861,7 +867,7 @@ export function InboxScreen() {
                       <span className="mt-0.5 block truncate text-[0.8125rem] text-[#5B6168]">
                         {service?.name}
                         {service && presence ? " · " : ""}
-                        {presence ? <span className="font-medium text-[#15803D]">{presence}</span> : null}
+                        {presence ? <span className="font-medium text-ok">{presence}</span> : null}
                       </span>
                     ) : null}
                   </span>
@@ -941,8 +947,11 @@ function pickedDayLabel(start: Date | null, timeWindow: TimeWindow) {
 function currentJobAddress(): AddressHit | null {
   const state = useVelio.getState();
   const active = state.addresses.find((item) => item.id === state.activeAddressId);
-  if (!active) return null;
-  return { id: active.id, label: active.line, detail: active.label, lat: active.lat, lng: active.lng };
+  if (active) return { id: active.id, label: active.line, detail: active.label, lat: active.lat, lng: active.lng };
+  // Current GPS position / typed / Senaste place chosen on Hem is the job address too.
+  const here = state.locationOn ? state.userLocation : null;
+  if (here?.label && here.label !== "Din plats") return { id: "current", label: here.label, detail: "Din plats", lat: here.lat, lng: here.lng };
+  return null;
 }
 
 function JobSheet() {
@@ -1117,7 +1126,7 @@ function JobSheet() {
           >
             <ArrowLeft className="size-5" />
           </button>
-          <p className="flex-1 text-center font-serif text-[1.7rem] tracking-[0.28em]">VELIO</p>
+          <VelioWordmark className="flex-1" />
           <span className="size-10" />
         </div>
       </div>

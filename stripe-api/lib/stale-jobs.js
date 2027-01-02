@@ -94,7 +94,7 @@ export async function checkStaleJobs(db, deps = {}) {
           const id = "mission-stale-" + jobId + "-" + now;
           tx.set(ref, { noticeSentAt: Timestamp.fromMillis(now) }, { merge: true });
           tx.set(db.collection("users").doc(job.ownerId).collection("notifications").doc(id), {
-            kind: "info", title, body, jobId, createdAt: new Date(now).toISOString(), read: false,
+            kind: "info", title, body, jobId, route: "mission-owner", createdAt: new Date(now).toISOString(), read: false,
           });
           return { action, title, body, ownerId: job.ownerId };
         }
@@ -109,7 +109,7 @@ export async function checkStaleJobs(db, deps = {}) {
           title: result.title,
           body: result.body,
           thread: jobId,
-          data: { kind: "job", jobId },
+          data: { kind: "job", jobId, route: "mission-owner" },
         });
       }
     } catch (error) {

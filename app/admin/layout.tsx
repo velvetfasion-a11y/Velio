@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function InternalLayout({ children }: { children: React.ReactNode }) {
-  return children;
+  return <div data-velio-admin="" style={{ display: "contents" }}>{children}</div>;
 }

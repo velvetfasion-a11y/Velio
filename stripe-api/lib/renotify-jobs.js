@@ -169,6 +169,7 @@ export async function renotifyOpenJobs(db, deps = {}) {
           title,
           body,
           jobId,
+          route: "mission-helper",
           createdAt: new Date(now).toISOString(),
           read: false,
         });
@@ -179,7 +180,7 @@ export async function renotifyOpenJobs(db, deps = {}) {
         body: title,
         actorUid: job.ownerId,
         thread: jobId,
-        data: { kind: "job", jobId },
+        data: { kind: "job", jobId, route: "mission-helper" },
       });
       summary.pushed += Number(result?.sent || 0);
     } catch (error) {

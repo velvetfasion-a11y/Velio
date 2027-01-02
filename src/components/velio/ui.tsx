@@ -77,7 +77,7 @@ export function ProfilePhoto({ large = false, prompt = false }: { large?: boolea
         aria-label={hasPhoto ? "Byt profilbild" : "Lägg upp profilbild"}
         onClick={() => inputRef.current?.click()}
         className={cn(
-          "grid place-items-center overflow-hidden rounded-full bg-[#111111] font-sans font-bold text-white",
+          "velio-guldram-own-photo grid place-items-center overflow-hidden rounded-full bg-[#111111] font-sans font-bold text-white",
           large ? "size-[6.6rem] text-3xl ring-[3px] ring-white" : "size-14 text-lg",
         )}
       >
@@ -350,7 +350,7 @@ export function ActiveMark({ label, recent = true }: { label: string | null; rec
   return (
     <span className="inline-flex items-center gap-1.5 text-[0.75rem] font-medium text-[#4B5563]">
       <span
-        className={cn("size-2 shrink-0 rounded-full", recent ? "bg-emerald-500" : "bg-neutral-300")}
+        className={cn("size-2 shrink-0 rounded-full", recent ? "bg-ok" : "bg-neutral-300")}
         aria-hidden="true"
       />
       <span>{label}</span>

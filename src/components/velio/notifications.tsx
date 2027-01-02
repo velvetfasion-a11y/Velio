@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ArrowLeft, Bell, CheckCircle2, CircleX, ClipboardList, Info } from "lucide-react";
 import { ownBusiness, useVelio, type AppNotification } from "@/lib/velio/store";
 import { openJobAlertSettings } from "@/lib/velio/job-alert-prefs";
@@ -5,6 +6,8 @@ import { PlaceLink } from "@/components/velio/header";
 import { cn } from "@/lib/cn";
 import { Btn } from "@/components/velio/ui";
 import { StaleMissionNotificationAction } from "@/components/velio/refresh-mission";
+import { resolveNotification } from "@/lib/velio/notification-route";
+import { openNotification } from "@/lib/velio/notification-nav";
 
 function iconFor(kind: AppNotification["kind"]) {
   if (kind === "booking_accepted") return CheckCircle2;
@@ -17,6 +20,25 @@ function toneFor(kind: AppNotification["kind"]) {
   if (kind === "booking_accepted") return "text-ok";
   if (kind === "booking_declined") return "text-red-800";
   return "text-bronze";
+}
+
+function NotificationContent({ onOpen, children }: { onOpen: (() => void) | null; children: ReactNode }) {
+  return onOpen ? (
+    <div
+      role="button"
+      tabIndex={0}
+      className="cursor-pointer"
+      onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpen();
+        }
+      }}
+    >
+      {children}
+    </div>
+  ) : <>{children}</>;
 }
 
 function timeLabel(iso: string) {
@@ -76,6 +98,14 @@ export function NotificationsScreen() {
         <div className="space-y-3">
           {sorted.map((note) => {
             const Icon = iconFor(note.kind);
+            const destination = resolveNotification(note);
+            const accountId = useVelio.getState().accountId;
+            const openNote = destination && accountId && !note.bookingId
+              ? () => {
+                  markNotificationRead(note.id);
+                  openNotification(accountId, note, note.id);
+                }
+              : null;
             return (
               <article
                 key={note.id}
@@ -89,14 +119,21 @@ export function NotificationsScreen() {
                     <Icon className="size-4" />
                   </span>
                   <div className="min-w-0 flex-1">
+                    <NotificationContent onOpen={openNote}>
                     <div className="flex items-start justify-between gap-2">
                       <h2 className="font-semibold leading-snug">{note.title}</h2>
                       {!note.read ? <span className="mt-1 size-2 shrink-0 rounded-full bg-gold" aria-label="Oläst" /> : null}
                     </div>
                     <p className="mt-1 text-[1rem] leading-relaxed text-muted">{note.body}</p>
                     <p className="mt-1.5 text-[0.8125rem] text-muted">{timeLabel(note.createdAt)}</p>
+                    </NotificationContent>
                     {note.id.startsWith("mission-stale-") && note.jobId ? (
                       <StaleMissionNotificationAction jobId={note.jobId} onDone={() => markNotificationRead(note.id)} />
+                    ) : null}
+                    {openNote ? (
+                      <button type="button" onClick={openNote} className="mt-3 mr-4 text-[1rem] font-semibold">
+                        {destination?.type === "mission" ? "Visa uppdrag" : "Öppna"}
+                      </button>
                     ) : null}
                     {note.bookingId ? (
                       <Btn

@@ -1,3 +1,5 @@
+import { LocationProblem } from "@/components/velio/location-status";
+import type { LocationFailure } from "@/lib/velio/geo";
 import { useEffect, useRef, useState } from "react";
 import {
   Briefcase,
@@ -108,6 +110,8 @@ export function OnboardSheet() {
   const userLocation = useVelio((state) => state.userLocation);
   const allowLocation = useVelio((state) => state.allowLocation);
   const locationBusy = useVelio((state) => state.locationBusy);
+  const locationError = useVelio((state) => state.locationError);
+  const locationFailure = useVelio((state) => state.locationFailure);
   const [km, setKm] = useState(saved?.km ?? 20);
   const [days, setDays] = useState(saved?.days?.length ? saved.days : [0, 1, 2, 3, 4, 5, 6]);
   const [from, setFrom] = useState(saved?.from ?? "08:00");
@@ -334,6 +338,8 @@ export function OnboardSheet() {
               gpsOn={locationOn}
               gpsLabel={userLocation?.label ?? ""}
               gpsBusy={locationBusy}
+              gpsError={locationError}
+              gpsFailure={locationFailure}
               days={days}
               from={from}
               to={to}
@@ -715,6 +721,8 @@ function StepArea(props: {
   gpsOn: boolean;
   gpsLabel: string;
   gpsBusy: boolean;
+  gpsError?: string | null;
+  gpsFailure?: LocationFailure | null;
   days: number[];
   from: string;
   to: string;
@@ -745,6 +753,9 @@ function StepArea(props: {
         <button type="button" onClick={props.onUseGps} className="w-full rounded-full border border-line bg-white py-2.5 text-[1rem] font-semibold">
           {props.gpsBusy ? "Hämtar plats…" : props.gpsOn && props.gpsLabel ? "Uppdatera min plats" : "Använd platstjänster för fler jobbalternativ"}
         </button>
+        {props.gpsError ? (
+          <LocationProblem failure={props.gpsFailure ?? null} message={props.gpsError} busy={props.gpsBusy} onRetry={props.onUseGps} />
+        ) : null}
         {pinOpen ? (
           <div className="mt-2 flex gap-2">
             <input value={pinDraft} onChange={(event) => setPinDraft(event.target.value)} placeholder="Önskad plats" className="min-w-0 flex-1 rounded-full border border-line px-3 py-2 text-[1rem] outline-none" />

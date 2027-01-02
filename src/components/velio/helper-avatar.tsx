@@ -8,6 +8,7 @@ import {
   type AvatarProvider,
 } from "@/lib/velio/helper-avatar-privacy";
 import { cn } from "@/lib/cn";
+import { isGoldActive } from "@/lib/velio/activity";
 
 /** Dark head-and-shoulders silhouette on pure white, with a hairline border so it reads on white cards. */
 export function SilhouetteAvatar({ className, iconClassName }: { className?: string; iconClassName?: string }) {
@@ -63,7 +64,12 @@ export function HelperAvatar({
 }) {
   const state = useHelperAvatarState();
   const silhouette = useSilhouetteAvatar(provider, state, photo);
-  if (silhouette) return <SilhouetteAvatar className={className} />;
-  if (photo) return <img src={photo} alt="" className={cn("object-cover", imgClassName ?? className)} />;
-  return <>{fallback ?? <SilhouetteAvatar className={className} />}</>;
+  let avatar: ReactNode;
+  if (silhouette) avatar = <SilhouetteAvatar className={className} />;
+  else if (photo) avatar = <img src={photo} alt="" className={cn("object-cover", imgClassName ?? className)} />;
+  else avatar = <>{fallback ?? <SilhouetteAvatar className={className} />}</>;
+  if (!isGoldActive(provider)) return avatar;
+  const shape = className ?? imgClassName ?? "";
+  const frame = shape.split(" ").filter((item) => /^(size-|w-|h-|rounded|shrink-)/.test(item)).join(" ");
+  return <span className={cn("velio-guldram-frame", frame)}>{avatar}</span>;
 }

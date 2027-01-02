@@ -13,6 +13,7 @@ import { userFromRequest as optionalUser } from "../../lib/firebase.js";
 import { accountAdultStatus } from "../../lib/adult-only.js";
 import { requireAdmin } from "../../lib/firebase.js";
 import { contextPatch, adminStartSupportChat, adminSupportThreadForUser, adminReplySupport } from "../../lib/support-chat.js";
+import { getGoldStatusForUser, handleAppleServerNotification, verifyApplePurchaseForUser } from "../../lib/apple-iap.js";
 
 function parts(req) {
   const value = req.query.p || req.query.path;
@@ -26,6 +27,23 @@ export default async function handler(req, res) {
   // Client error reports (VE-20), reached as /api/client-error via the rewrite in vercel.json. Sign-in optional.
   const urlPath = String(req.url || "").split("?")[0];
   if (parts(req)[0] === "client-error" || /(^|\/)client-error\/?$/.test(urlPath)) return handleClientError(req, res, { adminDb, userFromRequest: optionalUser });
+  // App Store Server Notifications v2 webhook (cryptographically JWS-verified; no Firebase user token).
+  if (parts(req)[0] === "iap-apple-notifications" || /(^|\/)iap\/apple-notifications\/?$/.test(urlPath)) {
+    if (root === "iap-status" || /(^|\/)iap\/status\/?$/.test(urlPath)) {
+      if (req.method !== "GET") return res.status(405).json({ error: "Method not allowed" });
+      const user = await userFromRequest(req);
+      const db = adminDb();
+      return res.status(200).json(await getGoldStatusForUser(db, user.uid));
+    }
+    if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
+    try {
+      const db = adminDb();
+      return res.status(200).json(await handleAppleServerNotification(db, req.body || {}));
+    } catch (error) {
+      const status = error.status || 500;
+      return res.status(status).json({ error: status < 500 && error.message ? error.message : "Ogiltig notis" });
+    }
+  }
   try {
     const [root, id, action] = parts(req);
     // Admin starts or continues a support chat with a user (Chatta button in the admin).
@@ -65,6 +83,10 @@ export default async function handler(req, res) {
     if (root === "identity" && id === "age") return res.status(200).json({ status: await accountAdultStatus(db, user.uid) });
     // Two-way ratings after a finished job (lib/ratings.js).
     if (root === "ratings" && id === "submit") return res.status(200).json(await submitRating(db, user.uid, req.body || {}));
+    // Apple In-App Purchase (Guldram weekly subscription) verification.
+    if (root === "iap-verify" || /(^|\/)iap\/verify\/?$/.test(urlPath)) {
+      return res.status(200).json(await verifyApplePurchaseForUser(db, user.uid, req.body || {}));
+    }
     if (root === "threads" && !id) {
       const text = String(req.body?.text || "").trim().slice(0, 4000);
       if (text.length < 2) return res.status(400).json({ error: "Skriv ett meddelande" });

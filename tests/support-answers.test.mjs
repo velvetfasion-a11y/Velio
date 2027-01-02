@@ -123,3 +123,42 @@ test("clock label shows the day when it is not today", () => {
   assert.equal(clockLabel(NOW + 5 * MIN, NOW), "kl 14:35");
   assert.match(clockLabel(NOW + 2 * 86400000, NOW), /jan/);
 });
+
+import { activeSupportRole as activeRole } from "../src/lib/velio/support-answers.ts";
+
+test("a helper whose only jobs are ones they posted still gets the helper answer", () => {
+  const jobs = [
+    { id: "own1", title: "Någon handlar mat, apoteksvaror", ownerId: helper, status: "open", updatedAt: NOW },
+    { id: "own2", title: "Plantering av träd", ownerId: helper, status: "open", updatedAt: NOW - MIN },
+  ];
+  for (const role of [undefined, "helper"]) {
+    const answer = supportAnswer("missing_payment", ctx({ jobs, ...(role ? { role } : {}) }));
+    assert.equal(answer.title, "Ingen betalning än");
+    assert.match(answer.lines.join(" "), /Kunden har inte betalat än/);
+    assert.doesNotMatch(answer.lines.join(" "), /Du har inte betalat/);
+    assert.deepEqual(answer.jobs, []);
+  }
+});
+
+test("each role gets its own payment wording", () => {
+  const jobs = [
+    { id: "mine", title: "Städning", ownerId: "me", status: "assigned", paymentStatus: "requires_payment", updatedAt: NOW },
+    { id: "work", title: "Trädgård", ownerId: "other", workerId: "me", status: "assigned", paymentStatus: "requires_payment", updatedAt: NOW - MIN },
+  ];
+  const asHelper = supportAnswer("missing_payment", ctx({ accountId: "me", jobs, role: "helper" }));
+  assert.match(asHelper.lines[0], /Kunden har inte betalat än/);
+  assert.deepEqual(asHelper.jobs.map((j) => j.id), ["work"]);
+
+  const asCustomer = supportAnswer("missing_payment", ctx({ accountId: "me", jobs, role: "customer" }));
+  assert.equal(asCustomer.lines[0], "Du har inte betalat det här jobbet än.");
+  assert.deepEqual(asCustomer.jobs.map((j) => j.id), ["mine"]);
+  assert.deepEqual(supportAnswer("job_problem", ctx({ accountId: "me", jobs, role: "customer" })).jobs.map((j) => j.id), ["mine"]);
+
+  const pureCustomer = supportAnswer("missing_payment", ctx({ accountId: "me", isHelper: false, jobs: [jobs[0]] }));
+  assert.equal(pureCustomer.lines[0], "Du har inte betalat det här jobbet än.");
+
+  assert.equal(activeRole({ accountMode: "business", isHelperAccount: true }), "helper");
+  assert.equal(activeRole({ accountMode: "customer", entry: "wallet", isHelperAccount: false }), "helper");
+  assert.equal(activeRole({ accountMode: "customer", isHelperAccount: true }), "helper");
+  assert.equal(activeRole({ accountMode: "customer", entry: "profile", isHelperAccount: false }), "customer");
+});

@@ -1,11 +1,13 @@
 import { JobPhotos } from "@/components/velio/job-photos";
-import { RefreshMission } from "@/components/velio/refresh-mission";
+import { notificationJobAccess } from "@/lib/velio/notification-access";
+import { openNotification, useNotificationNav } from "@/lib/velio/notification-nav";
 import { Sparkles } from "lucide-react";
+import { GoldBadge } from "@/components/velio/ui";
+import { RefreshMission } from "@/components/velio/refresh-mission";
 import { createPortal } from "react-dom";
 import { GoldUpgradeSheet } from "@/components/velio/gold-upgrade-sheet";
-import { GoldBadge } from "@/components/velio/ui";
 import { isGoldActive } from "@/lib/velio/activity";
-import { useHelperNotificationCount } from "@/components/velio/helper-notification-count";
+import { useHelperNotificationCount, useHelperNotificationCounts } from "@/components/velio/helper-notification-count";
 import { useProfileContacts } from "@/components/velio/profile-contacts-hook";
 import { useEffect, useRef, useState } from "react";
 import { Bell } from "lucide-react";
@@ -21,6 +23,7 @@ import {
   Headphones,
   HelpCircle,
   Layers,
+  Loader2,
   LogOut,
   Mail,
   MapPin,
@@ -53,7 +56,8 @@ import { liveIdentityLabel } from "@/lib/velio/identity-label";
 import { Btn, ProfilePhoto, RatingOrNew, ScreenHeader, SecurePayNote, SellerBadge } from "@/components/velio/ui";
 import { RateJobButton } from "@/components/velio/rating-prompt";
 import { asset } from "@/lib/velio/asset";
-import { locationErrorSv, resolveCurrentLocation, type AddressHit } from "@/lib/velio/geo";
+import { locationErrorSv, locationFailure, resolveCurrentLocation, type AddressHit, type LocationFailure } from "@/lib/velio/geo";
+import { LocationProblem } from "@/components/velio/location-status";
 import { AddressSearch } from "@/components/velio/address-search";
 import { RecentAddressList } from "@/components/velio/recent-addresses";
 import { JobEditSheet } from "@/components/velio/job-edit-sheet";
@@ -204,7 +208,7 @@ function ProfileCompleteness({
             <ChevronRight className="size-4 shrink-0 text-[#111111]" aria-hidden="true" />
           </button>
         )}
-        <span className={verified ? "rounded-full bg-[#E8F8EE] px-2 py-0.5 text-[0.8125rem] font-semibold text-[#15803D]" : "rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[0.8125rem] font-semibold text-[#92400E]"}>
+        <span className={verified ? "rounded-full bg-ok-soft px-2 py-0.5 text-[0.8125rem] font-semibold text-ok" : "rounded-full bg-soft px-2 py-0.5 text-[0.8125rem] font-semibold text-[#4B5563]"}>
           {verified ? "Verifierad" : pending ? "Granskas" : "Inte verifierad"}
         </span>
       </div>
@@ -293,6 +297,7 @@ function AddressScreen({
   const [editing, setEditing] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
   const [locateError, setLocateError] = useState("");
+  const [locateFailure, setLocateFailure] = useState<LocationFailure | null>(null);
   const showToast = useVelio((state) => state.showToast);
   const locationOn = useVelio((state) => state.locationOn);
   const userLocation = useVelio((state) => state.userLocation);
@@ -300,9 +305,13 @@ function AddressScreen({
   const useCurrentLocation = () => {
     setLocating(true);
     setLocateError("");
+    setLocateFailure(null);
     void resolveCurrentLocation()
       .then((place) => setPicked({ id: "gps", label: place.label, detail: "Din plats just nu", lat: place.lat, lng: place.lng }))
-      .catch((error: unknown) => setLocateError(locationErrorSv(error)))
+      .catch((error: unknown) => {
+        setLocateError(locationErrorSv(error));
+        setLocateFailure(locationFailure(error));
+      })
       .finally(() => setLocating(false));
   };
   const save = () => {
@@ -327,10 +336,10 @@ function AddressScreen({
           onClick={useCurrentLocation}
           className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-line bg-paper text-[1rem] font-semibold disabled:opacity-60"
         >
-          <Navigation className="size-4" />
+          {locating ? <Loader2 className="size-4 animate-spin" /> : <Navigation className="size-4" />}
           {locating ? "Hämtar din plats…" : "Använd min nuvarande plats"}
         </button>
-        {locateError ? <p className="mt-2 text-[1rem] text-red-800">{locateError}</p> : null}
+        {locateError ? <LocationProblem failure={locateFailure} message={locateError} busy={locating} onRetry={useCurrentLocation} /> : null}
         <div className="mt-3">
           <AddressSearch hideLocate placeholder="Ange en annan adress" picked={picked} onPick={setPicked} onClear={() => setPicked(null)} />
         </div>
@@ -366,7 +375,7 @@ function AddressScreen({
                 </div>
                 <span className="flex shrink-0 gap-1">
                   {item.id === activeId ? <span className="rounded-full bg-brown px-2 py-0.5 text-[0.8125rem] text-paper">Aktiv</span> : null}
-                  {item.primary ? <span className="rounded-full bg-ok/15 px-2 py-0.5 text-[0.8125rem] text-ok">Standard</span> : null}
+                  {item.primary ? <span className="rounded-full bg-ok-soft px-2 py-0.5 text-[0.8125rem] text-ok">Standard</span> : null}
                 </span>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -435,6 +444,8 @@ export function ProfileScreens() {
   const removePosted = useVelio((state) => state.removePosted);
   const setProfileVisibility = useVelio((state) => state.setProfileVisibility);
   const [openJobId, setOpenJobId] = useState<string | null>(null);
+  const notificationTarget = useNotificationNav((state) => state.target);
+  const helperCounts = useHelperNotificationCounts();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [reportJobId, setReportJobId] = useState<string | null>(null);
   const [editJobId, setEditJobId] = useState<string | null>(null);
@@ -481,6 +492,15 @@ export function ProfileScreens() {
   const [confirm, setConfirm] = useState<"business" | "account" | null>(null);
   const [deleteWord, setDeleteWord] = useState("");
   const [isAdminUser, setIsAdminUser] = useState(false);
+  const targetSeq = notificationTarget?.seq;
+  const targetStage = notificationTarget?.stage;
+  const targetJobId = notificationTarget?.jobId;
+  useEffect(() => {
+    if (!targetSeq) return;
+    setOpenJobId(targetStage === "owner" && targetJobId ? targetJobId : null);
+    setConfirmDeleteId(null);
+    setEditJobId(null);
+  }, [targetSeq, targetStage, targetJobId]);
   useEffect(() => {
     if (screen !== "settings") return;
     let alive = true;
@@ -563,7 +583,7 @@ export function ProfileScreens() {
         {people.length ? (
           <div className="space-y-3">
             {people.map((person) => (
-              <article key={person.id} className="flex items-center gap-3 rounded-[1.3rem] border border-line bg-paper/80 backdrop-blur-xl p-3">
+              <article key={person.id} className={cn("flex items-center gap-3 rounded-[1.3rem] border border-line bg-paper/80 backdrop-blur-xl p-3", isGoldActive(person) && "velio-guldram")}>
                 <button type="button" onClick={() => openProvider(person.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                   <HelperAvatar
                     provider={person}
@@ -574,7 +594,10 @@ export function ProfileScreens() {
                   />
                   <span className="min-w-0">
                     <span className="block truncate font-semibold">{providerTradeNames(person).join(" · ") || serviceById(person.serviceId)?.name}</span>
-                    <span className="mt-0.5 block truncate text-[1rem] text-muted">{person.name}</span>
+                    <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[1rem] text-muted">
+                      <span className="truncate">{person.name}</span>
+                      {isGoldActive(person) ? <GoldBadge compact /> : null}
+                    </span>
                     <span className="mt-0.5 block text-[1rem]">{formatListingFromPrice(person.price, person.offers)}</span>
                   </span>
                 </button>
@@ -612,23 +635,53 @@ export function ProfileScreens() {
   }
 
   if (screen === "posted") {
-    const mine = posted.filter((job) => !accountId || job.ownerId === accountId);
+    const target = notificationTarget && notificationTarget.uid === accountId && notificationTarget.kind === "mission" ? notificationTarget : null;
+    const targetJob = target ? posted.find((job) => job.id === target.jobId) : undefined;
+    const targetAccess = target && targetJob && accountId ? notificationJobAccess(targetJob, accountId, target.view, blockedIds) : null;
+    if (target) {
+      if (targetAccess === "assigned" && targetJob) {
+        return (
+          <div className="px-4 pt-4">
+            <ScreenHeader title="Uppdraget" />
+            <article data-mission-id={targetJob.id} className="rounded-[1.3rem] border border-line bg-paper p-4">
+              <h3 className="font-semibold">{targetJob.title || serviceById(targetJob.serviceId)?.name || "Uppdrag"}</h3>
+              <p className="mt-2 whitespace-pre-wrap">{targetJob.text}</p>
+              {targetJob.when ? <p className="mt-2 text-muted">{targetJob.when}</p> : null}
+              {targetJob.address ? <p className="mt-1 text-muted">{targetJob.address}</p> : null}
+              {targetJob.ownerId ? (
+                <Btn className="mt-4 w-full" onClick={() => useVelio.getState().openThread(targetJob.ownerId!)}>Meddelanden</Btn>
+              ) : null}
+            </article>
+          </div>
+        );
+      }
+      if (targetAccess !== "owner") {
+        const unavailable = target.stage === "unavailable" || targetAccess !== null && targetAccess !== "helper";
+        return (
+          <div className="px-4 pt-4">
+            <ScreenHeader title="Uppdraget" />
+            <p className="text-muted" role="status">{unavailable ? "Uppdraget är inte längre tillgängligt." : "Laddar…"}</p>
+          </div>
+        );
+      }
+    }
+    const mine = posted.filter((job) => (!accountId || job.ownerId === accountId) && (!target || job.id === target.jobId));
     return (
       <div className="px-4 pt-4">
-        <ScreenHeader title="Mina uppdrag" />
+        <ScreenHeader title={target ? "Uppdraget" : "Mina uppdrag"} />
         {mine.length ? (
           <div className="space-y-3">
             {mine.map((job) => {
               const service = serviceById(job.serviceId);
               const open = openJobId === job.id;
               return (
-                <article key={job.id} className="rounded-[1.3rem] border border-line bg-paper/80 backdrop-blur-xl p-3">
+                <article key={job.id} data-mission-id={job.id} className="rounded-[1.3rem] border border-line bg-paper/80 backdrop-blur-xl p-3">
                   <button type="button" onClick={() => { setOpenJobId(open ? null : job.id); setConfirmDeleteId(null); }} className="flex w-full gap-3 text-left">
                   <img src={job.photos?.[0] || service?.imageThumb || asset("/velio/categories/stad-thumb.webp")} alt="" className="size-16 shrink-0 rounded-xl object-cover" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <p className="font-semibold">{job.title || service?.name}</p>
-                      <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[0.8125rem]", job.status === "archived" ? "bg-sand text-muted" : "bg-ok/15 text-ok")}>
+                      <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[0.8125rem]", job.status === "archived" ? "bg-sand text-muted" : "bg-ok-soft text-ok")}>
                         {job.status === "assigned" ? "Tilldelat" : job.status === "completed" || job.status === "worker_completed" ? "Klart" : job.status === "cancelled" ? "Avbrutet" : job.status === "archived" ? "Arkiverat" : "Publicerad"}
                       </span>
                     </div>
@@ -775,12 +828,12 @@ export function ProfileScreens() {
     const unverified = !idVerified || Boolean(own?.demo || idMethod === "demo");
     const verifyLabel = unverified ? "Ej verifierad" : liveIdentityLabel(idMethod);
     const points = [
-      { icon: ShieldCheck, title: verifyLabel, text: unverified ? "Gör ID-kontrollen innan du publicerar." : "Kunder ser att du är på riktigt.", emoji: "🛡️", bg: "#EDF2FF" },
+      { icon: ShieldCheck, title: verifyLabel, text: unverified ? "Gör ID-kontrollen innan du publicerar." : "Kunder ser att du är på riktigt.", emoji: "🛡️", bg: "#E3F1E6" },
       { icon: Layers, title: "Få uppdrag direkt", text: "Nya jobb i ditt område landar i appen.", emoji: "⚡", bg: "#FEF9C3" },
-      { icon: TrendingUp, title: "Privatperson eller företag", text: "Börja enkelt som privatperson — eller lägg till företag när du vill.", emoji: "📈", bg: "#E8F8EE" },
+      { icon: TrendingUp, title: "Privatperson eller företag", text: "Börja enkelt som privatperson — eller lägg till företag när du vill.", emoji: "📈", bg: "var(--color-ok-soft)" },
     ];
     return (
-      <div className="px-4 pt-4 pb-6">
+      <div className={cn("px-4 pt-4 pb-6", loggedIn && isGoldActive(own) && "velio-guldram")}>
         <ScreenHeader title="Hjälparprofil" />
         <section className="velio-card-in relative overflow-hidden rounded-[1.5rem] bg-[#111111] px-5 pt-6 pb-5 text-white">
           <span aria-hidden className="absolute top-4 right-4 flex gap-1.5">
@@ -823,8 +876,8 @@ export function ProfileScreens() {
         {activeListing && listed ? (
           <div className="velio-card-in mt-4 rounded-[1.3rem] border border-[#ECEEF1] bg-white p-4" style={{ ["--stagger" as string]: 4 }}>
             <div className="flex flex-wrap items-center gap-2">
-              <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.8125rem] font-bold", own?.profileVisibility === "private" ? "bg-[#F3F4F6] text-[#374151]" : "bg-[#E8F8EE] text-[#15803D]")}>
-                <span className={cn("velio-live size-1.5", own?.profileVisibility === "private" ? "text-[#6B7280]" : "text-[#15803D]")} />
+              <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.8125rem] font-bold", own?.profileVisibility === "private" ? "bg-[#F3F4F6] text-[#374151]" : "bg-ok-soft text-ok")}>
+                <span className={cn("velio-live size-1.5", own?.profileVisibility === "private" ? "text-[#6B7280]" : "text-ok")} />
                 {own?.profileVisibility === "private" ? "PRIVAT" : "PUBLICERAD"}
               </span>
               {own ? <SellerBadge sellerKind={own.sellerKind} /> : null}
@@ -1334,7 +1387,7 @@ export function ProfileScreens() {
   ];
 
   return (
-    <div className="bg-cream px-4 pt-5 pb-8 sm:px-6">
+    <div className={cn("bg-cream px-4 pt-5 pb-8 sm:px-6", loggedIn && isGoldActive(own) && "velio-guldram")}>
       {own || listing || accountMode === "business" ? (
         <div className="sticky top-0 z-20 -mx-4 -mt-5 mb-2 bg-cream px-4 pt-5 pb-2 sm:-mx-6 sm:px-6">
           <div className="relative grid grid-cols-2 rounded-full bg-[#F3F4F6] p-1" role="group" aria-label="Byt mellan kund och hjälpare">
@@ -1364,8 +1417,12 @@ export function ProfileScreens() {
                   go("business");
                   return;
                 }
+                if (helperCounts.missions > 0 && accountId) {
+                  openNotification(accountId, { route: "helper-home" });
+                  return;
+                }
                 setAccountMode("business");
-                go("home");
+                go(helperCounts.chats > 0 ? "inbox" : "home");
               }}
               className={cn("velio-tap relative z-10 h-11 rounded-full text-[1rem] font-semibold transition-colors duration-300", accountMode === "business" ? "font-bold text-white" : "text-[#0B0B0C]")}
             >
@@ -1388,7 +1445,7 @@ export function ProfileScreens() {
           <div>
             <h2 className="font-sans text-[1.5rem] leading-tight font-bold tracking-[-0.02em]">{publicDisplayName(profile.name) || "Din profil"}</h2>
             {idVerified ? (
-              <p className="mt-2 flex items-center gap-1 text-[1rem] font-semibold text-[#0052FF]">
+              <p className={cn("mt-2 flex items-center gap-1 text-[1rem] font-semibold text-[#0052FF]", isGoldActive(own) && "w-fit rounded-full px-2 py-0.5 velio-guldram-verified")}>
                 <ShieldCheck className="size-4" />
                 {verifyLabel}
               </p>
@@ -1534,41 +1591,69 @@ function ModeSwitch({
       <div className="mt-5 flex items-center gap-4">
         <ProfilePhoto large />
         <div className="min-w-0">
-          <h3 className="font-serif text-[1.85rem] leading-tight">{name}</h3>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="font-serif text-[1.85rem] leading-tight">{name}</h3>
+            {activeGold ? <GoldBadge /> : null}
+          </div>
           <p className="mt-1 text-[1rem]">Medlem sedan nov 2026</p>
-          <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-ok/15 px-3 py-1 text-[1rem] text-ok">
+          <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-ok-soft px-3 py-1 text-[1rem] text-ok">
             <span className="grid size-4 place-items-center rounded-full bg-ok text-[0.8125rem] text-white">✓</span>
             {badge}
           </span>
         </div>
       </div>
+      {activeGold ? (
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p className="velio-guldram-text text-[0.8125rem] font-medium">
+            Guldram aktiv till {new Date(own!.goldUntil!).toLocaleDateString("sv-SE", { day: "numeric", month: "short", year: "numeric" })}
+          </p>
+          <button
+            type="button"
+            onClick={() => setGoldOpen(true)}
+            className="text-[0.8125rem] font-medium text-[#6B7280] underline underline-offset-2 active:opacity-70"
+          >
+            Hantera prenumeration
+          </button>
+        </div>
+      ) : (
       <div className="velio-gold-upsell">
         <div className="velio-gold-upsell-left" aria-hidden="true">
-          <span className="velio-gold-preview-avatar font-serif">
-            {avatar ? <img src={avatar} alt="" className="size-full object-cover" /> : (publicDisplayName(name) || name || "V").slice(0, 1)}
-          </span>
-          <span className="velio-gold-preview-name font-serif">{publicDisplayName(name) || name}</span>
-          <GoldBadge compact />
+          <div className="velio-gold-preview-back" />
+          <div className="velio-gold-preview">
+            <div className="velio-gold-preview-person">
+              <span className="velio-gold-preview-avatar font-serif">
+                {avatar ? <img src={avatar} alt="" className="size-full object-cover" /> : (publicDisplayName(name) || name || "V").slice(0, 1)}
+              </span>
+              <span className="velio-gold-preview-name font-serif">{publicDisplayName(name) || name}</span>
+            </div>
+            <GoldBadge compact />
+          </div>
         </div>
         <svg className="velio-gold-upsell-divider" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-          <line x1="45" y1="0" x2="40" y2="100" stroke="#C7A450" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+          <polygon points="52.5,0 53.5,0 42.5,100 41.5,100" fill="#FFFDF6" />
+          <line x1="52.5" y1="0" x2="41.5" y2="100" stroke="#C6A354" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+          <line x1="53.5" y1="0" x2="42.5" y2="100" stroke="#E6D3A6" strokeWidth="0.75" vectorEffect="non-scaling-stroke" />
         </svg>
         <div className="velio-gold-upsell-right">
-          <h3 className="velio-gold-upsell-title font-serif">
-            {activeGold ? "Din Guldram är aktiv" : <>Stå ut med <span>Guldram</span></>}
-          </h3>
+          <div>
+            <h3 className="velio-gold-upsell-title font-serif">
+              {activeGold ? "Din Guldram är aktiv" : <>Stå ut med <span>Guldram</span></>}
+            </h3>
+            <p className="velio-gold-upsell-subtitle">Syns först med en guldig ram</p>
+          </div>
           {!activeGold ? (
             <button
               type="button"
               onClick={() => setGoldOpen(true)}
               className="velio-tap velio-gold-upsell-button"
             >
-              <Sparkles className="size-3.5 shrink-0 text-[#E8C86A]" aria-hidden />
+              <Sparkles className="size-4 shrink-0 text-[#E8C86A]" aria-hidden />
               <span>Köp Guldram</span>
             </button>
           ) : null}
         </div>
       </div>
+      )}
       {goldOpen ? createPortal(<GoldUpgradeSheet open={goldOpen} onClose={() => setGoldOpen(false)} />, document.body) : null}
     </div>
   );
@@ -1640,7 +1725,7 @@ function ContactRow({
 
 function SettingSwitch({ on }: { on: boolean }) {
   return (
-    <span className={cn("relative h-7 w-12 shrink-0 rounded-full transition", on ? "bg-[#2f7a3c]" : "bg-[#e7e0d8]")} aria-hidden>
+    <span className={cn("relative h-7 w-12 shrink-0 rounded-full transition", on ? "bg-ok" : "bg-[#e7e0d8]")} aria-hidden>
       <span className={cn("absolute top-0.5 size-6 rounded-full bg-white shadow-sm transition", on ? "left-5" : "left-0.5")} />
     </span>
   );

@@ -4,7 +4,9 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type R
 import { chatKeyboardViewportLayout, shouldResetDocumentScroll } from "@/lib/velio/chat-keyboard-viewport";
 import { ArrowLeft, BadgeCheck, ChevronDown, Ellipsis, Phone, Plus, Send } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { isGoldActive } from "@/lib/velio/activity";
 import { HelperAvatar } from "@/components/velio/helper-avatar";
+import { GoldBadge } from "@/components/velio/ui";
 import type { AvatarProvider } from "@/lib/velio/helper-avatar-privacy";
 
 
@@ -170,7 +172,7 @@ export function ChatHeader({
       </button>
       <Person
         {...(onProfile ? { type: "button" as const, onClick: onProfile } : {})}
-        className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+        className={cn("flex min-w-0 flex-1 items-center gap-2.5 text-left", isGoldActive(provider) && "velio-guldram")}
       >
         <span className="relative shrink-0">
           {provider ? (
@@ -186,17 +188,18 @@ export function ChatHeader({
           ) : (
             <span className="grid size-10 place-items-center rounded-full bg-[#111111] text-[0.8125rem] font-semibold text-white">{initials}</span>
           )}
-          {online ? <span className="absolute right-0 bottom-0 size-3 rounded-full border-2 border-white bg-[#16A34A]" /> : null}
+          {online ? <span className="absolute right-0 bottom-0 size-3 rounded-full border-2 border-white bg-ok" /> : null}
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1">
             <span className="truncate text-[1rem] leading-tight font-semibold text-[#0B0B0C]">{name}</span>
-            {verified ? <BadgeCheck aria-label="Verifierad" className="size-4 shrink-0 fill-[#0052FF] text-white" /> : null}
+            {verified ? <BadgeCheck aria-label="Verifierad" className="velio-guldram-check size-4 shrink-0 fill-[#0052FF] text-white" /> : null}
+            {isGoldActive(provider) ? <GoldBadge compact /> : null}
           </span>
           <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[0.8125rem] leading-tight text-[#5B6168]">
             {subtitle ? <span className="truncate">{subtitle}</span> : null}
             {subtitle && status ? <span aria-hidden="true">·</span> : null}
-            {status ? <span className={cn("shrink-0", statusTone === "ok" ? "font-medium text-[#15803D]" : "text-[#5B6168]")}>{status}</span> : null}
+            {status ? <span className={cn("shrink-0", statusTone === "ok" ? "font-medium text-ok" : "text-[#5B6168]")}>{status}</span> : null}
           </span>
         </span>
       </Person>
@@ -256,7 +259,7 @@ export function PinnedJobStrip({
         <span
           className={cn(
             "shrink-0 rounded-full px-2 py-0.5 text-[0.8125rem] font-semibold",
-            tone === "done" ? "bg-[#E8F8EE] text-[#166534]" : tone === "muted" ? "bg-[#ECEEF1] text-[#4B5563]" : tone === "waiting" ? "bg-[#FEF3C7] text-[#92400E]" : "bg-[#111111] text-white",
+            tone === "done" ? "bg-ok-soft text-ok" : tone === "muted" ? "bg-[#ECEEF1] text-[#4B5563]" : tone === "waiting" ? "bg-soft text-[#4B5563]" : "bg-[#111111] text-white",
           )}
         >
           {status}

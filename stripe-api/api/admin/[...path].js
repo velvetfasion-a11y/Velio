@@ -1,16 +1,40 @@
 import { FieldValue } from "firebase-admin/firestore";
+import { addOfferPrices, enrichAlerts, getJobDetail } from "../../lib/admin-details.js";
 import { applyCors } from "../../lib/cors.js";
 import { adminAuth, adminDb, requireAdmin } from "../../lib/firebase.js";
 import { writeAudit } from "../../lib/audit.js";
+import { notifySupportReply } from "../../lib/support-chat.js";
 import { workerPartOfRefundOre } from "../../lib/money.js";
 import { scheduleOrTransfer } from "../../lib/payouts.js";
 import { stripeClient } from "../../lib/stripe.js";
 import { clientError } from "../../lib/api-errors.js";
+import {
+  buildCaseExport,
+  buildDac7Report,
+  buildRevenueReport,
+  caseExportToCsv,
+  dac7ToCsv,
+  getChatMessages,
+  getOverview,
+  getUserChats,
+  getUserTimelineAndLinks,
+  globalSearch,
+  resolveNationalId,
+} from "../../lib/admin-tools.js";
 
-function parts(req) {
-  const value = req.query.path;
-  if (Array.isArray(value)) return value;
-  return String(value || "").split("/").filter(Boolean);
+export function parts(req) {
+  const query = req.query || {};
+  const route = query.path ?? query["...path"];
+  // Multi-segment admin URLs are rewritten to /api/admin/multi?p=... in vercel.json.
+  const rewritten = route === "multi" || (Array.isArray(route) && route.length === 1 && route[0] === "multi");
+  const value = rewritten && query.p ? query.p : route ?? query.p;
+  if (Array.isArray(value) && value.length) return value;
+  if (typeof value === "string" && value.trim()) return value.split("/").filter(Boolean);
+  const urlPath = String(req.url || "").split("?")[0];
+  const marker = "/api/admin/";
+  const at = urlPath.indexOf(marker);
+  if (at === -1) return [];
+  return urlPath.slice(at + marker.length).split("/").filter(Boolean).map((part) => decodeURIComponent(part));
 }
 
 function stamp(value) {
@@ -60,6 +84,70 @@ export default async function handler(req, res) {
     const path = parts(req);
     const [root, id, action] = path;
 
+    if (req.method === "GET" && root === "overview") {
+      return res.status(200).json(await getOverview(db));
+    }
+
+    if (req.method === "GET" && root === "search") {
+      const q = String(req.query.q || "").trim();
+      return res.status(200).json(await globalSearch(db, q));
+    }
+
+    if (req.method === "GET" && root === "revenue") {
+      const range = String(req.query.range || "month");
+      const appleRate = req.query.appleRate !== undefined ? Number(req.query.appleRate) : 15;
+      let stripe = null;
+      try {
+        stripe = stripeClient();
+      } catch {
+        stripe = null;
+      }
+      const report = await buildRevenueReport(db, stripe, { range, appleRate });
+      return res.status(200).json(report);
+    }
+
+    if (req.method === "GET" && root === "dac7") {
+      const year = Number(req.query.year) || new Date().getUTCFullYear();
+      const reveal = req.query.reveal === "1";
+      const format = String(req.query.format || "json").toLowerCase();
+      let stripe = null;
+      try {
+        stripe = stripeClient();
+      } catch {
+        stripe = null;
+      }
+      const report = await buildDac7Report(db, stripe, { year, reveal });
+      await writeAudit(db, admin.uid, format === "csv" ? "dac7.export_csv" : "dac7.view", "dac7", String(year), {
+        year,
+        reveal,
+        sellers: report.summary.sellerCount,
+      });
+      if (reveal) {
+        await writeAudit(db, admin.uid, "user.reveal_national_id", "dac7", String(year), { count: report.summary.sellerCount });
+      }
+      if (format === "csv") {
+        const csv = dac7ToCsv(report);
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
+        res.setHeader("Content-Disposition", 'attachment; filename="velio-dac7-ku90-' + year + '.csv"');
+        return res.status(200).send(csv);
+      }
+      return res.status(200).json(report);
+    }
+
+    if (req.method === "GET" && root === "chats" && id && action === "messages") {
+      const result = await getChatMessages(db, id);
+      await writeAudit(db, admin.uid, "chat.access", "chat", id, { jobId: result.chat.jobId || "" });
+      return res.status(200).json(result);
+    }
+
+    if (req.method === "GET" && root === "alerts" && id && !action) {
+      const snap = await db.collection("alerts").doc(id).get();
+      if (!snap.exists) return res.status(404).json({ error: "Larmet finns inte" });
+      const [alert] = await enrichAlerts(db, [{ id: snap.id, ...snap.data() }], adminAuth, true);
+      await writeAudit(db, admin.uid, "alert.view", "alert", id, { jobId: alert.jobId || "", userId: alert.userId || "" });
+      return res.status(200).json({ alert });
+    }
+
     if (req.method === "GET" && root === "alerts") {
       const snap = await db.collection("alerts").limit(80).get();
       const status = String(req.query.status || "open");
@@ -67,7 +155,7 @@ export default async function handler(req, res) {
         .map((doc) => ({ id: doc.id, ...doc.data(), createdAt: stamp(doc.data().createdAt) }))
         .filter((item) => !status || item.status === status)
         .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
-      return res.status(200).json({ alerts });
+      return res.status(200).json({ alerts: await enrichAlerts(db, alerts) });
     }
 
     if (req.method === "POST" && root === "alerts" && id && action === "ack") {
@@ -92,6 +180,32 @@ export default async function handler(req, res) {
       return res.status(200).json({ users });
     }
 
+    if (req.method === "GET" && root === "users" && id && action === "timeline") {
+      const result = await getUserTimelineAndLinks(db, id);
+      await writeAudit(db, admin.uid, "user.investigation_view", "user", id, { linked: result.linkedAccounts.length });
+      return res.status(200).json(result);
+    }
+
+    if (req.method === "GET" && root === "users" && id && action === "chats") {
+      const chats = await getUserChats(db, id);
+      return res.status(200).json({ chats });
+    }
+
+    if (req.method === "GET" && root === "users" && id && action === "export") {
+      const reveal = req.query.reveal === "1";
+      const format = String(req.query.format || "json").toLowerCase();
+      const data = await buildCaseExport(db, id, reveal);
+      await writeAudit(db, admin.uid, "user.case_export", "user", id, { format, reveal });
+      if (reveal) await writeAudit(db, admin.uid, "user.reveal_national_id", "user", id, { context: "case_export" });
+      if (format === "csv") {
+        const csv = caseExportToCsv(data);
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
+        res.setHeader("Content-Disposition", 'attachment; filename="velio-case-' + id + '.csv"');
+        return res.status(200).send(csv);
+      }
+      return res.status(200).json(data);
+    }
+
     if (req.method === "GET" && root === "users" && id && !action) {
       const userSnap = await db.collection("users").doc(id).get();
       if (!userSnap.exists) return res.status(404).json({ error: "Användaren finns inte" });
@@ -105,8 +219,15 @@ export default async function handler(req, res) {
         db.collection("reports").where("targetId", "==", id).limit(20).get(),
         db.collection("supportThreads").where("customerId", "==", id).limit(20).get(),
       ]);
+      const idInfo = await resolveNationalId(db, id, userSnap.data(), reveal);
+      const userObj = {
+        ...publicUser(id, userSnap.data(), reveal),
+        nationalIdMasked: idInfo.nationalIdMasked,
+        ...(reveal && idInfo.nationalId ? { nationalId: idInfo.nationalId } : {}),
+        ...(idInfo.dob ? { dob: idInfo.dob } : {}),
+      };
       return res.status(200).json({
-        user: publicUser(id, userSnap.data(), reveal),
+        user: userObj,
         profile: profile.exists ? profile.data() : null,
         business: business.exists ? business.data() : null,
         jobs: jobs.docs.map((doc) => ({ id: doc.id, title: doc.data().title, status: doc.data().status, paymentStatus: doc.data().paymentStatus || "" })),
@@ -141,8 +262,14 @@ export default async function handler(req, res) {
 
     if (req.method === "GET" && root === "jobs" && !id) {
       const docs = await listJobs(db);
-      const jobs = docs.map((doc) => ({ id: doc.id, ...doc.data(), createdAt: stamp(doc.data().createdAt), paidAt: stamp(doc.data().paidAt) }));
+      const jobs = await addOfferPrices(db, docs.map((doc) => ({ id: doc.id, ...doc.data(), createdAt: stamp(doc.data().createdAt), paidAt: stamp(doc.data().paidAt) })));
       return res.status(200).json({ jobs });
+    }
+
+    if (req.method === "GET" && root === "jobs" && id && action === "detail") {
+      const result = await getJobDetail(db, id, adminAuth);
+      await writeAudit(db, admin.uid, "job.detail_view", "job", id, { ownerId: result.job.ownerId || "" });
+      return res.status(200).json(result);
     }
 
     if (req.method === "GET" && root === "jobs" && id && action === "chat") {
@@ -195,7 +322,8 @@ export default async function handler(req, res) {
 
     if (req.method === "POST" && root === "jobs" && id && action === "retry-payout") {
       const result = await scheduleOrTransfer(id);
-      await writeAudit(db, admin.uid, "payout.retry", "job", id, { payoutStatus: result.payoutStatus || "" });
+      const reason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 500) : "";
+      await writeAudit(db, admin.uid, "payout.retry", "job", id, { payoutStatus: result.payoutStatus || "", ...(reason ? { reason } : {}) });
       return res.status(200).json(result);
     }
 
@@ -258,6 +386,7 @@ export default async function handler(req, res) {
       });
       await ref.set({ lastMessageAt: FieldValue.serverTimestamp(), lastMessagePreview: text.slice(0, 140), updatedAt: FieldValue.serverTimestamp(), status: "pending" }, { merge: true });
       await writeAudit(db, admin.uid, "support.reply", "support", id, { length: text.length });
+      await notifySupportReply(db, id, text);
       return res.status(200).json({ ok: true });
     }
 

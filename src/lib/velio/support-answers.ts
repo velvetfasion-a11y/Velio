@@ -58,6 +58,8 @@ export type SupportContext = {
   accountId: string | null;
   /** True when the person works as a helper (VELIO Business) or has taken jobs. */
   isHelper: boolean;
+  /** Role whose point of view the answer uses. Defaults from isHelper. */
+  role?: "helper" | "customer";
   jobs: SupportJob[];
   wallet: SupportWallet;
   idVerified: boolean;
@@ -104,6 +106,19 @@ export function isPaid(job: SupportJob) {
 
 function jobTime(job: SupportJob) {
   return job.paidAt || job.completedAt || job.workerCompletedAt || job.updatedAt || 0;
+}
+
+/** Wallet and VELIO Business always answer as a helper. A helper account also gets helper answers
+ *  when the app opened on the customer homepage, unless the account is a customer only. */
+export function supportRole(ctx: Pick<SupportContext, "role" | "isHelper" | "accountId" | "jobs">): "helper" | "customer" {
+  if (ctx.role) return ctx.role;
+  if (ctx.isHelper) return "helper";
+  return ownJobs(ctx).some((item) => item.role === "helper") ? "helper" : "customer";
+}
+
+export function activeSupportRole(input: { accountMode: "customer" | "business"; entry?: SupportEntry; isHelperAccount: boolean }): "helper" | "customer" {
+  if (input.entry === "wallet" || input.accountMode === "business") return "helper";
+  return input.isHelperAccount ? "helper" : "customer";
 }
 
 export function jobRole(job: SupportJob, accountId: string | null): "helper" | "customer" | null {
@@ -197,16 +212,16 @@ function rows(list: { job: SupportJob; role: "helper" | "customer" }[], now: num
 function missingPayment(ctx: SupportContext, now: number): SupportAnswer {
   const mine = ownJobs(ctx);
   const helperJobs = mine.filter((item) => item.role === "helper");
-  const asHelper = ctx.isHelper || helperJobs.length > 0;
-  const list = asHelper && helperJobs.length ? helperJobs : mine;
+  const asHelper = supportRole(ctx) === "helper";
+  const list = asHelper ? helperJobs : mine.filter((item) => item.role === "customer");
   const base = { chip: "missing_payment" as const, jobs: rows(list, now) };
   if (!list.length) {
     return {
       ...base,
       tone: "info",
       emoji: "📭",
-      title: asHelper ? "Inga jobb än" : "Inga betalningar än",
-      lines: asHelper ? ["När en kund betalar kommer pengarna automatiskt till ditt VELIO-konto."] : ["Här syns dina jobb när du har bokat något."],
+      title: asHelper ? "Ingen betalning än" : "Inga betalningar än",
+      lines: asHelper ? ["Kunden har inte betalat än. Pengarna kommer automatiskt till ditt VELIO-konto när kunden betalar."] : ["Här syns dina jobb när du har bokat något."],
     };
   }
   const latest = list[0];
@@ -235,7 +250,7 @@ function withdrawWhen(ctx: SupportContext, now: number): SupportAnswer {
   const wallet = ctx.wallet;
   const helperJobs = ownJobs(ctx).filter((item) => item.role === "helper");
   const rule = "30 min efter att kunden betalat. Betalningen är godkännandet.";
-  if (!ctx.isHelper && !helperJobs.length) {
+  if (supportRole(ctx) === "customer") {
     return { chip: "withdraw_when", tone: "info", emoji: "⏱️", title: "Gäller hjälpare", lines: ["Som kund betalar du i appen.", "Hjälparen kan ta ut pengarna 30 min efter att du betalat."], jobs: [] };
   }
   const lines: string[] = [rule];
@@ -275,13 +290,14 @@ function withdrawWhen(ctx: SupportContext, now: number): SupportAnswer {
 }
 
 function jobProblem(ctx: SupportContext, now: number): SupportAnswer {
-  const mine = ownJobs(ctx);
+  const role = ctx.role;
+  const mine = ownJobs(ctx).filter((item) => !role || item.role === role);
   return {
     chip: "job_problem",
     tone: "info",
     emoji: "🧰",
     title: mine.length ? "Vilket jobb gäller det?" : "Inga jobb än",
-    lines: mine.length ? ["Tryck på jobbet så ser VELIO vilket det gäller."] : ["Chatta med VELIO så hjälper vi dig."],
+    lines: mine.length ? ["Tryck på jobbet och skriv vad som hänt."] : [role === "customer" ? "Skriv här så hjälper vi dig med jobbet du bokat." : "Skriv här så hjälper vi dig med ditt uppdrag."],
     jobs: rows(mine, now, 5),
   };
 }

@@ -384,6 +384,7 @@ export function ServiceScreen() {
                 id={`map-card-${person.id}`}
                 className={cn(
                   "velio-tap w-[80%] max-w-[22rem] shrink-0 rounded-[1.3rem] bg-white p-3 shadow-[0_10px_28px_rgba(0,0,0,0.18)] transition-shadow duration-200",
+                  isGoldActive(person) && "velio-guldram",
                   focusId === person.id && "ring-2 ring-[#111111]",
                 )}
               >
@@ -403,7 +404,8 @@ export function ServiceScreen() {
                         <span className="block truncate text-[1rem] font-semibold">{service.name}</span>
                         <span className="mt-0.5 flex items-center gap-1.5 text-[0.8125rem] text-muted">
                           <span className="truncate">{person.name}</span>
-                          {person.demo ? null : <BadgeCheck className="size-3.5 shrink-0 fill-gold text-paper" aria-label="Verifierad" />}
+                          {person.demo ? null : <BadgeCheck className="velio-guldram-check size-3.5 shrink-0 fill-gold text-paper" aria-label="Verifierad" />}
+                          {isGoldActive(person) ? <GoldBadge compact /> : null}
                           <SellerBadge sellerKind={person.sellerKind} />
                         </span>
                         <span className="mt-0.5 flex items-center gap-1 text-[0.8125rem] text-muted">
@@ -506,7 +508,7 @@ export function ServiceScreen() {
                 style={{ ["--stagger" as string]: Math.min(index, 8) }}
                 className={cn(
                   "velio-card-in velio-lift rounded-[1.35rem] border bg-paper p-3 shadow-soft",
-                  gold ? GOLD_CARD_CLASS : company ? HIRING_COMPANY_CARD_CLASS : "border-line",
+                  gold ? cn(GOLD_CARD_CLASS, "velio-guldram") : company ? HIRING_COMPANY_CARD_CLASS : "border-line",
                 )}
               >
                 <div className="flex gap-3">
@@ -530,7 +532,7 @@ export function ServiceScreen() {
                         <span className="mt-0.5 flex items-center gap-1.5 text-[0.8125rem] text-muted">
                           <span className="truncate">{person.name}</span>
                           {person.demo ? null : (
-                            <BadgeCheck className="size-4 shrink-0 fill-gold text-paper" aria-label="Verifierad" />
+                            <BadgeCheck className="velio-guldram-check size-4 shrink-0 fill-gold text-paper" aria-label="Verifierad" />
                           )}
                           {gold ? <GoldBadge compact /> : null}
                           {company ? <HiringCompanyBadge compact /> : <SellerBadge sellerKind={person.sellerKind} />}

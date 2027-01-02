@@ -119,7 +119,10 @@ test("deep links and push taps still open their target after boot", () => {
   const app = read("src/components/velio/VelioApp.tsx");
   assert.match(app, /if \(deepLink\) useVelio\.getState\(\)\.openService\(deepLink\);/);
   assert.match(app, /if \(connectReturn && useVelio\.getState\(\)\.loggedIn\) useVelio\.getState\(\)\.go\("business"\);/);
-  assert.match(store, /if \(data\.peer && get\(\)\.accountId === user\.uid\) get\(\)\.openThread\(data\.peer\);/);
+  assert.match(store, /startNativePush\(user\.uid, \(data\) => openNotification\(user\.uid, data\)\)/);
+  const notifications = read("src/lib/velio/notification-nav.ts");
+  assert.match(notifications, /if \(s\.accountId && s\.accountId !== uid\) return;/);
+  assert.match(notifications, /if \(destination\.type === "chat"\) \{\s*s\.openThread\(destination\.peer\);/);
 });
 
 const MIN = 60_000;

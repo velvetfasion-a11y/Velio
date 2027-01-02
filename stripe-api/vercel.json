@@ -20,12 +20,32 @@
       "destination": "/api/support/multi?p=:a/:b"
     },
     {
+      "source": "/api/admin/:a/:b/:c",
+      "destination": "/api/admin/multi?p=:a/:b/:c"
+    },
+    {
+      "source": "/api/admin/:a/:b",
+      "destination": "/api/admin/multi?p=:a/:b"
+    },
+    {
       "source": "/api/client-error",
       "destination": "/api/support/client-error"
     },
     {
       "source": "/api/cron/renotify-jobs",
       "destination": "/api/cron/release-payouts?task=renotify"
+    },
+    {
+      "source": "/api/iap/verify",
+      "destination": "/api/support/iap-verify"
+    },
+    {
+      "source": "/api/iap/apple-notifications",
+      "destination": "/api/support/iap-apple-notifications"
+    },
+    {
+      "source": "/api/iap/status",
+      "destination": "/api/support/iap-status"
     }
   ],
   "schedules": {

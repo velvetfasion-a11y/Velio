@@ -121,3 +121,15 @@ export async function adminReplySupport(db, adminUid, threadId, body = {}, deps 
   if (uid) await notifyUser(db, uid, ref.id, text, deps);
   return { ok: true };
 }
+
+/** Mer > Support "Svara": same in-app notification and push as an admin-started chat.
+ *  The reply is already saved, so a notification problem must not fail the request. */
+export async function notifySupportReply(db, threadId, text, deps = {}) {
+  try {
+    const thread = await db.collection("supportThreads").doc(threadId).get();
+    const uid = thread.exists ? thread.data()?.customerId : null;
+    if (uid) await notifyUser(db, uid, threadId, text, deps);
+  } catch (error) {
+    console.warn("VELIO support: notification skipped", error?.message || error);
+  }
+}

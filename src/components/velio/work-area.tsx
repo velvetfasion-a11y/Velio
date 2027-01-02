@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, Loader2, LocateFixed, MapPin, Search, X } from "lucide-react";
 import { distanceKm, publicAreaLabel } from "@/lib/velio/data";
-import { capturePosition, reverseGeocode, searchAddresses, type AddressHit } from "@/lib/velio/geo";
+import { capturePosition, locationErrorSv, locationFailure, reverseGeocode, reverseGeocodePlace, searchAddresses, cleanPlaceName, type AddressHit, type LocationFailure } from "@/lib/velio/geo";
+import { LocationProblem } from "@/components/velio/location-status";
 import { useVelio } from "@/lib/velio/store";
 import { cn } from "@/lib/cn";
 
@@ -43,9 +44,12 @@ async function locationDenied() {
 
 /** City or district for a point (Photon / BigDataCloud / Nominatim, no API key). Empty when unknown. */
 export async function placeNameFor(lat: number, lng: number) {
+  const place = await reverseGeocodePlace(lat, lng);
+  if (place) return place;
   try {
     const label = await reverseGeocode(lat, lng);
-    return publicAreaLabel(label) || (/\d/.test(label) ? "" : label.split(",")[0]?.trim() || "");
+    if (!label || label === "Din plats") return "";
+    return cleanPlaceName(publicAreaLabel(label) || (/\d/.test(label) ? "" : label.split(",")[0]?.trim() || ""));
   } catch {
     return "";
   }
@@ -133,9 +137,9 @@ export function OutsideAreaBanner({ areaLabel, outside, radiusKm, onDismiss, onS
     onSwitched();
   };
   return (
-    <div role="status" className="velio-scale-in mt-4 rounded-[1.4rem] border border-[#DCE5FF] bg-[#EDF2FF] p-4">
+    <div role="status" className="velio-scale-in mt-4 rounded-[1.4rem] border border-[#E5E7EB] bg-[#F7F7F8] p-4">
       <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#0052FF] shadow-sm">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#111111] shadow-sm">
           <MapPin className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
@@ -166,12 +170,12 @@ export function WorkAreaChip({ label, radiusKm, onOpen, className }: { label: st
       onClick={onOpen}
       aria-label={"Jobbområde: " + (label || "inte valt") + ". Ändra"}
       className={cn(
-        "velio-tap inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[#111111] bg-white px-3 text-[0.8125rem] font-bold text-[#111111]",
+        "velio-tap inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[#111111] bg-white px-3 py-1 text-[0.8125rem] leading-[1.35] font-bold text-[#111111]",
         className,
       )}
     >
       <MapPin className="size-3.5" />
-      <span className="max-w-[11rem] truncate">{label ? label + (radiusKm > 0 ? " · " + radiusKm + " km" : "") : "Välj jobbområde"}</span>
+      <span className="velio-clip-safe max-w-[11rem] truncate">{label ? label + (radiusKm > 0 ? " · " + radiusKm + " km" : "") : "Välj jobbområde"}</span>
       <ChevronDown className="size-3.5" />
     </button>
   );
@@ -215,19 +219,36 @@ export function WorkAreaSheet({ label, radiusKm, onClose }: { label: string; rad
     };
   }, [query]);
 
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const [failure, setFailure] = useState<LocationFailure | null>(null);
+
   const locateMe = async () => {
     setLocating(true);
     setNote(null);
+    setFailure(null);
     try {
       const here = await capturePosition(12_000);
-      const place = await placeNameFor(here.lat, here.lng);
-      setPick({ lat: here.lat, lng: here.lng, place: place || "Min plats" });
+      const place = (await placeNameFor(here.lat, here.lng)) || "Min plats";
+      const next = { lat: here.lat, lng: here.lng, place };
+      setPick(next);
       setQuery("");
       setHits([]);
-    } catch {
-      setNote("Platsen kunde inte hämtas. Sök efter en ort i stället.");
+      // Set the job area right away, keeping the chosen radius.
+      setSaving(true);
+      const ok = await setWorkArea({ place, lat: here.lat, lng: here.lng, radiusKm: km });
+      setSaving(false);
+      if (!ok) {
+        setNote("Kunde inte spara. Tryck Spara jobbområde.");
+        return;
+      }
+      showToast("Jobbområdet är nu " + (publicAreaLabel(place) || place) + " · " + km + " km");
+      onClose();
+    } catch (error) {
+      setFailure(locationFailure(error));
+      setNote(locationErrorSv(error));
     } finally {
       setLocating(false);
+      setSaving(false);
     }
   };
 
@@ -264,11 +285,24 @@ export function WorkAreaSheet({ label, radiusKm, onClose }: { label: string; rad
           {locating ? <Loader2 className="size-4 animate-spin" /> : <LocateFixed className="size-4" />}
           {locating ? "Hämtar plats…" : "Använd min nuvarande plats"}
         </button>
-        {note ? <p className="mt-2 text-[0.8125rem] text-[#B91C1C]">{note}</p> : null}
+        {note ? (
+          failure ? (
+            <LocationProblem
+              failure={failure}
+              message={note}
+              busy={locating}
+              onRetry={() => void locateMe()}
+              onSearch={() => searchRef.current?.focus()}
+            />
+          ) : (
+            <p className="mt-2 text-[0.8125rem] text-[#B91C1C]">{note}</p>
+          )
+        ) : null}
 
         <label className="mt-4 flex h-12 items-center gap-2 rounded-full bg-[#F3F4F6] px-4">
           <Search className="size-4 shrink-0 text-[#6B7280]" />
           <input
+            ref={searchRef}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Sök ort eller adress"
@@ -301,8 +335,8 @@ export function WorkAreaSheet({ label, radiusKm, onClose }: { label: string; rad
         ) : null}
 
         {pick ? (
-          <div className="velio-scale-in mt-4 flex items-center gap-3 rounded-[1.1rem] bg-[#EDF2FF] px-4 py-3">
-            <MapPin className="size-4 shrink-0 text-[#0052FF]" />
+          <div className="velio-scale-in mt-4 flex items-center gap-3 rounded-[1.1rem] bg-[#F3F4F6] px-4 py-3">
+            <MapPin className="size-4 shrink-0 text-[#111111]" />
             <span className="min-w-0 flex-1 truncate text-[1rem] font-bold">{publicAreaLabel(pick.place) || pick.place}</span>
           </div>
         ) : null}
@@ -329,7 +363,7 @@ export function WorkAreaSheet({ label, radiusKm, onClose }: { label: string; rad
           type="button"
           disabled={!pick || saving}
           onClick={() => void save()}
-          className="velio-tap mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#0052FF] text-[1rem] font-bold text-white transition-colors hover:bg-[#0046E0] active:bg-[#0046E0] disabled:opacity-40"
+          className="velio-tap mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#111111] text-[1rem] font-bold text-white transition-colors disabled:bg-[#E5E7EB] disabled:text-[#6B7280]"
         >
           {saving ? <Loader2 className="size-4 animate-spin" /> : null}
           {pick ? "Spara jobbområde" : "Välj en plats ovan"}

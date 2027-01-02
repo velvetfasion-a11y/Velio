@@ -63,6 +63,12 @@ test("reminders go only to matching helpers, once at 24 hours and once at 72 hou
   assert.equal(db.raw("jobs", "j1").renotifyCount, 2);
   await renotifyOpenJobs(db, { now: T + 200 * H, push });
   assert.equal(sent.length, 2);
+  for (const item of sent) assert.deepEqual(item.note.data, { kind: "job", jobId: "j1", route: "mission-helper" });
+  for (const stage of [1, 2]) {
+    const note = db.raw("users/good/notifications", "job-reminder-j1-" + stage);
+    assert.equal(note.jobId, "j1");
+    assert.equal(note.route, "mission-helper");
+  }
 });
 
 test("taken, cancelled, direct and private missions do not send reminders", async () => {
