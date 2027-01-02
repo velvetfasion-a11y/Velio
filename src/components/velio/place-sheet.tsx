@@ -22,6 +22,7 @@ export function PlaceSheet() {
   const activeAddressId = useVelio((state) => state.activeAddressId);
   const selectAddress = useVelio((state) => state.selectAddress);
   const locationOn = useVelio((state) => state.locationOn);
+  const placeChoice = useVelio((state) => state.placeChoice);
   const userLocation = useVelio((state) => state.userLocation);
   const go = useVelio((state) => state.go);
   const recents = useVisibleRecentAddresses();
@@ -84,13 +85,12 @@ export function PlaceSheet() {
 
   const useCurrent = () => {
     void allowLocation().then(() => {
-      if (useVelio.getState().locationOn) useVelio.setState({ activeAddressId: null, placeChoice: "free" });
+      if (useVelio.getState().locationOn) useVelio.setState({ activeAddressId: null, placeChoice: "gps" });
     });
   };
 
   const currentKey = !activeAddressId && locationOn && userLocation ? normalizeAddressLine(userLocation.label) : null;
-  const currentIsRecent = currentKey != null && recents.some((item) => normalizeAddressLine(item.line) === currentKey);
-  const currentIsGps = currentKey != null && !currentIsRecent;
+  const currentIsGps = currentKey != null && placeChoice === "gps";
   const searchingNow = query.trim().length >= 2;
 
   const chipIcon = (label: string) => {
@@ -110,8 +110,8 @@ export function PlaceSheet() {
       >
         <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-[#E5E7EB]" />
         <div className="mb-2.5 flex items-center justify-between">
-          <h2 className="text-[1.125rem] font-extrabold leading-[1.3] tracking-[-0.01em] text-[#111111]">Välj plats</h2>
-          <button type="button" aria-label="Stäng" onClick={closeSheet} className="velio-tap grid size-8 place-items-center rounded-full bg-[#F3F4F6] text-[#111111]">
+          <h2 className="text-[1.125rem] font-extrabold leading-[1.3] tracking-[-0.01em] text-[#1F3D2B]">Välj plats</h2>
+          <button type="button" aria-label="Stäng" onClick={closeSheet} className="velio-tap grid size-8 place-items-center rounded-full bg-[#F3F4F6] text-[#1F3D2B]">
             <X className="size-4" />
           </button>
         </div>
@@ -148,7 +148,7 @@ export function PlaceSheet() {
                     <MapPin className="size-4" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="velio-clip-safe block truncate text-[0.9375rem] font-semibold leading-[1.35] text-[#111111]">{hit.label}</span>
+                    <span className="velio-clip-safe block truncate text-[0.9375rem] font-semibold leading-[1.35] text-[#1F3D2B]">{hit.label}</span>
                     {hit.detail ? <span className="velio-clip-safe block truncate text-[0.8125rem] leading-[1.35] text-[#6B7280]">{hit.detail.replace(/\b(\p{L}+) County\b/gu, "$1 län")}</span> : null}
                   </span>
                 </button>
@@ -199,7 +199,7 @@ export function PlaceSheet() {
                       }}
                       className={cn(
                         "velio-tap inline-flex h-9 max-w-full items-center gap-1.5 rounded-full border px-3 text-[0.875rem] font-semibold leading-[1.35]",
-                        active ? "border-[#1F3D2B] bg-[#1F3D2B] text-white" : "border-[#E5E7EB] bg-white text-[#111111]",
+                        active ? "border-[#1F3D2B] bg-[#1F3D2B] text-white" : "border-[#E5E7EB] bg-white text-[#1F3D2B]",
                       )}
                     >
                       {chipIcon(item.label)}
@@ -216,7 +216,7 @@ export function PlaceSheet() {
                 <p className="mb-0.5 px-1 text-[0.8125rem] font-semibold leading-[1.35] text-[#6B7280]">Senaste</p>
                 <ul className="divide-y divide-[#F0F1F3]">
                   {recents.map((item) => {
-                    const active = currentKey != null && normalizeAddressLine(item.line) === currentKey;
+                    const active = currentKey != null && placeChoice !== "gps" && normalizeAddressLine(item.line) === currentKey;
                     const open = menuId === item.id;
                     return (
                       <li key={item.id} className="relative">
@@ -230,7 +230,7 @@ export function PlaceSheet() {
                             className="velio-tap flex min-w-0 flex-1 items-center gap-3 px-1 py-2.5 text-left"
                           >
                             <Clock className="size-4 shrink-0 text-[#6B7280]" />
-                            <span className="velio-clip-safe min-w-0 flex-1 truncate text-[0.9375rem] leading-[1.35] text-[#111111]">{item.line}</span>
+                            <span className="velio-clip-safe min-w-0 flex-1 truncate text-[0.9375rem] leading-[1.35] text-[#1F3D2B]">{item.line}</span>
                             {active ? <Check className="size-5 shrink-0" style={{ color: GREEN }} aria-label="Vald" /> : null}
                           </button>
                           <button
@@ -258,7 +258,7 @@ export function PlaceSheet() {
                                   useVelio.getState().saveRecentAddressAs(item.id, label);
                                   setMenuId(null);
                                 }}
-                                className="velio-tap flex w-full items-center gap-2.5 border-b border-[#F0F1F3] px-3 py-2.5 text-left text-[0.9375rem] leading-[1.35] text-[#111111]"
+                                className="velio-tap flex w-full items-center gap-2.5 border-b border-[#F0F1F3] px-3 py-2.5 text-left text-[0.9375rem] leading-[1.35] text-[#1F3D2B]"
                               >
                                 <span aria-hidden="true">{emoji}</span> {text}
                               </button>

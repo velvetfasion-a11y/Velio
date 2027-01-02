@@ -3487,7 +3487,7 @@ export function LocationSheet() {
             busy={locationBusy}
             onRetry={() => {
               void allowLocation().then(() => {
-                if (useVelio.getState().locationOn) useVelio.setState({ activeAddressId: null, placeChoice: "free" });
+                if (useVelio.getState().locationOn) useVelio.setState({ activeAddressId: null, placeChoice: "gps" });
               });
             }}
             onSearch={() => {
