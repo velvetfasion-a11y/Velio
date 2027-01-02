@@ -826,6 +826,7 @@ export function startCloudSession(uid: string) {
     conversationByProvider: {},
     addresses: [],
     wallet: emptyWallet(),
+    helperEarnings: [],
   });
   const database = db();
 
@@ -1080,6 +1081,16 @@ export function startCloudSession(uid: string) {
         .sort((left, right) => right.at - left.at)
         .map((row) => row.tx);
       useVelio.setState({ wallet: { ...normalizeWallet(useVelio.getState().wallet), txs } });
+      // Tax notice: money credited to this helper, with its date. Reversed or canceled transfers are left out.
+      const helperEarnings = snap.docs.flatMap((item) => {
+        const data = item.data();
+        if (asString(data.kind) === "withdrawal") return [];
+        if (["reversed", "canceled", "failed"].includes(asString(data.status))) return [];
+        const amountKr = Math.round(asNumber(data.amount)) / 100;
+        const atMs = stamp(data.createdAt);
+        return amountKr > 0 && atMs > 0 ? [{ id: item.id, amountKr, atMs }] : [];
+      });
+      useVelio.setState({ helperEarnings });
       void import("@/lib/velio/wallet-sync").then((m) => m.refreshWalletBalance());
     }),
   );

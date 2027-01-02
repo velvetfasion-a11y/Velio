@@ -40,6 +40,7 @@ import { bookingMessage } from "@/lib/velio/booking-message";
 import { lastSection } from "@/lib/velio/threads";
 import { isCloudActive, setPreferCustomer } from "@/lib/firebase/session";
 import { emptyWallet, type WalletState } from "@/lib/velio/wallet";
+import type { HelperEarning } from "@/lib/velio/tax-notice";
 import { isPersonnummerShaped, type CompanyFormId } from "@/lib/velio/company";
 import { hasLiveIdentity, liveIdentityPublishToast } from "@/lib/velio/identity-label";
 import { useRatings } from "@/lib/velio/ratings";
@@ -626,6 +627,8 @@ type VelioState = {
   kycPending: { document: "passport" | "national-id" | "driving-licence"; submittedAt: string; reference: string } | null;
   markKycPending: (input: { document: "passport" | "national-id" | "driving-licence"; reference: string }) => void;
   wallet: WalletState;
+  /** Money credited to this helper (payouts/ transfers, kr + ms). Used by the tax notice. Never persisted. */
+  helperEarnings: HelperEarning[];
   /** Resolves true once the worker profile is saved in the cloud. */
   publishDemoBusiness: (listing: Listing) => Promise<boolean>;
   /** In memory only. A completed BankID collect can set this. Never persisted. */
@@ -920,6 +923,7 @@ export const useVelio = create<VelioState>()(
       bankIdGate: false,
       kycPending: null,
       wallet: emptyWallet(),
+                      helperEarnings: [],
       bankIdPersonalNumber: null,
       profile: {
         name: "",
@@ -1135,6 +1139,7 @@ export const useVelio = create<VelioState>()(
                       dismissedRecentAddresses: [],
                       recentAddressesOwner: null,
                       wallet: emptyWallet(),
+                      helperEarnings: [],
                       listing: null,
                       accountMode: "customer",
                     });
@@ -2525,6 +2530,7 @@ export const useVelio = create<VelioState>()(
               screen: "business",
               providerId: id,
               wallet: emptyWallet(),
+                      helperEarnings: [],
             });
             get().showToast(
               verified
@@ -2901,6 +2907,7 @@ export const useVelio = create<VelioState>()(
           peers: {},
           conversationByProvider: {},
           wallet: emptyWallet(),
+                      helperEarnings: [],
           cart: [],
           notifications: saved.notifications === true && notificationsAllowed,
         };

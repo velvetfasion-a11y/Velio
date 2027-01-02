@@ -24,6 +24,7 @@ import { badgeFor, bizPrice } from "@/lib/velio/category-badge";
 import { JobMap } from "@/components/velio/osm-map";
 import { isJobOpenToWorkers } from "@/lib/velio/job-availability";
 import { clearNotificationTarget, useNotificationNav } from "@/lib/velio/notification-nav";
+import { TaxNoticeCard } from "@/components/velio/tax-notice";
 import { bucketTotal, completedWorkTimes, jobsWord, monthBuckets, weekBuckets } from "@/lib/velio/completed-jobs";
 
 const catalogIndex = (id: string) => {
@@ -561,6 +562,9 @@ export function BusinessHome() {
                 </p>
               ) : null}
             </button>
+
+            {/* Tax notice: shown once earnings in a calendar year reach 1 000 kr */}
+            <TaxNoticeCard />
 
             <div className="mt-3.5 grid grid-cols-2 gap-3.5">
               <button

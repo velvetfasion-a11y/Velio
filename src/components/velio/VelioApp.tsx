@@ -40,6 +40,7 @@ const HistoryScreen = dynamic(() => loadHistory().then((m) => m.HistoryScreen), 
 const NotificationsScreen = dynamic(() => loadNotifications().then((m) => m.NotificationsScreen), { ssr: false });
 const ServiceScreen = dynamic(() => loadService().then((m) => m.ServiceScreen), { ssr: false });
 const ProfileScreens = dynamic(() => loadProfile().then((m) => m.ProfileScreens), { ssr: false });
+const TaxGuideHost = dynamic(() => import("@/components/velio/tax-notice").then((m) => m.TaxGuideHost), { ssr: false });
 const HelperStatus = dynamic(() => import("@/components/velio/helper-status").then((m) => m.HelperStatus), { ssr: false });
 const BusinessSetup = dynamic(() => loadBusinessSetup().then((m) => m.BusinessSetup), { ssr: false });
 const WalletScreen = dynamic(() => loadWallet().then((m) => m.WalletScreen), { ssr: false });
@@ -463,6 +464,7 @@ export function VelioApp() {
             {needsFirstName && loggedIn ? <FirstNameSheet /> : null}
             {sheet === "onboard" ? <BusinessSetup /> : null}
             {sheet === "helper-status" ? <HelperStatus /> : null}
+            <TaxGuideHost />
             <HomeSheets />
             <CallHost />
             <RatingHost />
