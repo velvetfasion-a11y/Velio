@@ -95,7 +95,13 @@ export default async function handler(req, res) {
     }
     if (action === "save_payout_bank") {
       // "Ta ut pengar": save bank details for future withdrawals. Sent to Stripe only; Velio stores last4, bank name, external id.
-      return res.status(200).json({ ...(await savePayoutBank({ db, stripe, user, body: req.body || {} })), livemode });
+      try {
+        return res.status(200).json({ ...(await savePayoutBank({ db, stripe, user, body: req.body || {} })), livemode });
+      } catch (error) {
+        const failure = clientError(error, "Bankkontot kunde inte sparas. Försök igen.", { where: "connect/account" });
+        const code = typeof error?.code === "string" && /^[a-z_]+$/.test(error.code) && failure.status < 500 ? error.code : undefined;
+        return res.status(failure.status).json({ error: failure.message, ...(code ? { code } : {}) });
+      }
     }
     if (action === "balance") {
       return res.status(200).json({ ...(await walletBalance({ db, stripe, uid: user.uid })), livemode });
