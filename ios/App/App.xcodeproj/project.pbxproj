@@ -22,6 +22,7 @@
 		9575E84F30268405004C1ED7 /* VelioPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E84E30268404004C1ED7 /* VelioPush.swift */; };
 		9575E85230268408004C1ED7 /* VelioStripePay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E85130268407004C1ED7 /* VelioStripePay.swift */; };
 		9575E85B30268401004C1ED7 /* VelioAppleAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E85A30268400004C1ED7 /* VelioAppleAuth.swift */; };
+		9575E85D30268403004C1ED7 /* VelioStoreKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E85C30268402004C1ED7 /* VelioStoreKit.swift */; };
 		9575E8553026840B004C1ED7 /* StripePaymentSheet in Frameworks */ = {isa = PBXBuildFile; productRef = 9575E8543026840A004C1ED7 /* StripePaymentSheet */; };
 		9575E8573026840D004C1ED7 /* StripeApplePay in Frameworks */ = {isa = PBXBuildFile; productRef = 9575E8563026840C004C1ED7 /* StripeApplePay */; };
 /* End PBXBuildFile section */
@@ -43,6 +44,7 @@
 		9575E84E30268404004C1ED7 /* VelioPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VelioPush.swift; sourceTree = "<group>"; };
 		9575E85130268407004C1ED7 /* VelioStripePay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VelioStripePay.swift; sourceTree = "<group>"; };
 		9575E85A30268400004C1ED7 /* VelioAppleAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VelioAppleAuth.swift; sourceTree = "<group>"; };
+		9575E85C30268402004C1ED7 /* VelioStoreKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VelioStoreKit.swift; sourceTree = "<group>"; };
 		9575E85030268406004C1ED7 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -85,6 +87,7 @@
 				9575E84E30268404004C1ED7 /* VelioPush.swift */,
 				9575E85130268407004C1ED7 /* VelioStripePay.swift */,
 				9575E85A30268400004C1ED7 /* VelioAppleAuth.swift */,
+				9575E85C30268402004C1ED7 /* VelioStoreKit.swift */,
 				9575E85030268406004C1ED7 /* App.entitlements */,
 				9575E844302683A6004C1ED7 /* App.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
@@ -187,6 +190,7 @@
 				9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */,
 				9575E84B30268401004C1ED7 /* VelioGoogleAuth.swift in Sources */,
 				9575E85B30268401004C1ED7 /* VelioAppleAuth.swift in Sources */,
+				9575E85D30268403004C1ED7 /* VelioStoreKit.swift in Sources */,
 				9575E84D30268403004C1ED7 /* VelioImagePicker.swift in Sources */,
 				9575E84F30268405004C1ED7 /* VelioPush.swift in Sources */,
 				9575E85230268408004C1ED7 /* VelioStripePay.swift in Sources */,

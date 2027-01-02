@@ -20,6 +20,7 @@ final class VelioBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(VelioImagePickerPlugin())
         bridge?.registerPluginInstance(VelioPushPlugin())
         bridge?.registerPluginInstance(VelioStripePayPlugin())
+        bridge?.registerPluginInstance(VelioStoreKitPlugin())
     }
 
     /// SwiftUI's .ignoresSafeArea() also zeroes the safe area the web view sees, so the page's

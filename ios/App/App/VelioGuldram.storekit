@@ -1,0 +1,58 @@
+{
+  "identifier": "9E4C1B2A-7D3F-4F8B-A123-8B7C6D5E4F01",
+  "nonRenewingSubscriptions": [],
+  "products": [],
+  "settings": {
+    "_applicationInternalID": "velio-local",
+    "_developerTeamID": "VELIO",
+    "_failTransactionsEnabled": false,
+    "_locale": "sv_SE",
+    "_storefront": "SWE",
+    "_storeKitErrors": []
+  },
+  "subscriptionGroups": [
+    {
+      "id": "21590001",
+      "localizations": [
+        {
+          "description": "Guldig profilram och prioriterad placering i VELIO.",
+          "displayName": "Guldram",
+          "locale": "sv"
+        }
+      ],
+      "name": "Guldram",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "49",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "67400001",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "Guldig profilram och prioriterad placering högre upp i VELIO. Förnyas varje vecka, ingen bindningstid.",
+              "displayName": "Guldram",
+              "locale": "sv"
+            },
+            {
+              "description": "Gold profile frame and priority placement in VELIO. Renews weekly, cancel anytime.",
+              "displayName": "Gold Frame",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "nu.velio.app.guldram.weekly",
+          "recurringSubscriptionPeriod": "P1W",
+          "referenceName": "Guldram Vecka",
+          "subscriptionGroupID": "21590001",
+          "type": "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}
