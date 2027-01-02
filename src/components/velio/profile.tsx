@@ -1,3 +1,4 @@
+import { InviteNeighbours } from "@/components/velio/invite-neighbours";
 import { openBecomeHelper, openHelperFirstStep } from "@/lib/velio/helper-entry";
 import { JobPhotos } from "@/components/velio/job-photos";
 import { notificationJobAccess } from "@/lib/velio/notification-access";
@@ -1548,15 +1549,16 @@ export function ProfileScreens() {
       </button>
 
       <h3 className="ios-section mt-6 text-[1.45rem]">Konto och inställningar</h3>
-      <div className="mt-3 overflow-hidden rounded-[1.4rem] border border-line bg-paper/80 backdrop-blur-xl">
-        {rows.map((item, index) => {
+      <div className="mt-3 overflow-hidden rounded-[1.4rem] border border-line bg-white backdrop-blur-xl">
+        <InviteNeighbours />
+        {rows.map((item) => {
           const Icon = item.icon;
           return (
             <button
               key={item.label}
               type="button"
               onClick={item.onClick}
-              className={index === 0 ? "flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors duration-150 active:bg-[#F3F4F6]" : "flex w-full items-center gap-3 border-t border-line px-4 py-3.5 text-left transition-colors duration-150 active:bg-[#F3F4F6]"}
+              className="flex w-full items-center gap-3 border-t border-line px-4 py-3.5 text-left transition-colors duration-150 active:bg-[#F3F4F6]"
             >
               <Icon className="size-5 shrink-0" strokeWidth={1.6} />
               <span className="min-w-0 flex-1">
