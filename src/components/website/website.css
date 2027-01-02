@@ -811,27 +811,7 @@
 @media(max-width:900px){.velio-site .nearCountyList>div{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:420px){.velio-site .nearCountyList button{padding:9px 10px;font-size:12px;gap:5px}.velio-site .nearCountyList b{padding:2px 6px}}
 
-.velio-site .heroActions,.velio-site .roles{display:flex;flex-wrap:wrap;gap:14px}
-.velio-site .heroActions{margin-top:26px}
-.velio-site .roles{margin:8px 0 24px}
-.velio-site .heroActions button,.velio-site .roles button,.velio-site .nearJoin,.velio-site .aboutHelper{min-height:54px;padding:13px 28px;border-radius:40px;font-size:18px;font-weight:600;line-height:1.2;justify-content:center;box-sizing:border-box}
-.velio-site .heroActions .choicePrimary,.velio-site .roles button:first-child,.velio-site .nearJoin,.velio-site .aboutHelper{background:#007853;border:2px solid #007853;color:#fff;box-shadow:0 6px 16px #00785024}
-.velio-site .heroActions .choiceSecondary,.velio-site .roles button:nth-child(2){background:#053e31;border:2px solid #053e31;color:#fff;box-shadow:0 6px 16px #053e3120}
 .velio-site .nearTitle svg,.velio-site .nearCounts svg{color:var(--green)}
-.velio-site .nearJoin svg{color:#fff}
-.velio-site .heroActions button:hover,.velio-site .roles button:hover,.velio-site .nearJoin:hover,.velio-site .aboutHelper:hover{color:#fff;background:#003f2e;border-color:#003f2e}
-.velio-site .roles button{flex:1 1 180px}
-.velio-site .roles button[aria-pressed=true],.velio-site .roles button[aria-pressed=true]:hover{box-shadow:0 0 0 3px #fff,0 0 0 6px #007853}
-.velio-site .heroActions button:focus-visible,.velio-site .roles button:focus-visible,.velio-site .nearJoin:focus-visible,.velio-site .aboutHelper:focus-visible{outline:3px solid #102a22;outline-offset:4px}
-.velio-site #om .aboutHelper{margin-top:20px}
-@media(max-width:700px){
- .velio-site .hero img{height:clamp(120px,34vw,150px)}
- .velio-site .hero{gap:16px}
- .velio-site .heroActions,.velio-site .roles{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:12px;width:100%}
- .velio-site .heroActions button,.velio-site .roles button,.velio-site .nearJoin,.velio-site .aboutHelper{display:flex;width:100%;flex:none;min-height:54px;padding:12px 20px;font-size:17px}
- .velio-site .nearJoin{margin:18px 0 4px}
-}
-
 .velio-site .pinTag.countyPin{box-sizing:border-box;padding:0 5px 0 9px;gap:5px}
 .velio-site .pinTag.countyPin span{overflow:visible;text-overflow:clip}
 .velio-site .pinTag.countyPin b{flex-shrink:0}
@@ -882,7 +862,6 @@
 .velio-site .swedenSection .swGrid button[aria-pressed=true]{border-color:#194f3e;box-shadow:0 0 0 1px #194f3e;background:#efeee3}
 .velio-site .swedenSection .swGrid b{flex:none;min-width:30px;padding:4px 8px;border-radius:20px;text-align:center;background:#f0ebe0;color:#5f6256;font-size:14px;font-weight:600}
 .velio-site .swedenSection .swGrid b.active{background:#194f3e;color:#fff}
-.velio-site .swedenSection .swJoin{align-self:center;margin:30px 0 22px}
 .velio-site .swedenSection .swNote{color:#6d6c5f;font-size:11px;line-height:1.7}
 .velio-site .swedenSection .swNote span{display:block}
 .velio-site .swedenSection .swNote a{color:inherit;text-decoration:underline}
@@ -911,7 +890,6 @@
  .velio-site .swedenSection .swGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
  .velio-site .swedenSection .swGrid button{min-height:52px;padding:9px 9px 9px 11px;gap:5px;font-size:13px;line-height:1.25;border-radius:12px}
  .velio-site .swedenSection .swGrid b{min-width:25px;padding:3px 5px}
- .velio-site .swedenSection .swJoin{width:100%;margin:26px 0 20px}
 }
 @media(max-width:350px){
  .velio-site .swedenSection .swGrid{grid-template-columns:1fr}

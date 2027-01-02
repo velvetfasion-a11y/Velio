@@ -1,6 +1,5 @@
 'use client'
 import {useEffect,useRef,useState} from 'react'
-import {ArrowRight} from 'lucide-react'
 import countyData from './counties.json'
 import geometry from './sweden-county-shapes.json'
 import {paymentsApiBase} from '@/lib/stripe/config'
@@ -166,7 +165,6 @@ export default function Neighbours({join,refresh=0}:{join:(role:string)=>void,re
   </div>
   {stats&&<p className="swUnknown">Registrerade utan känt område: <b>{display(stats.unknown)}</b></p>}
 
-  <button type="button" className="nearJoin swJoin" onClick={()=>join('help')}>Bli hjälpare <ArrowRight size={18}/></button>
   <small className="swNote">Varje registrerad person räknas en gång, utifrån föranmälan eller sparat område. <span>Länsgränser: <a href="https://github.com/okfse/sweden-geojson">sweden-geojson</a> · Ortsdata: <a href="https://www.geonames.org/">GeoNames</a> <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span></small>
  </section>
 }
