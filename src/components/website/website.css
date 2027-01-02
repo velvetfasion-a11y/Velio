@@ -1,0 +1,787 @@
+/* Julia's velio.nu website (pre-registration site). Every rule is scoped to .velio-site so /app and /admin are untouched. */
+.velio-site .leaflet-pane,.velio-site .leaflet-tile,.velio-site .leaflet-marker-icon,.velio-site .leaflet-marker-shadow,.velio-site .leaflet-tile-container,.velio-site .leaflet-pane > svg,.velio-site .leaflet-pane > canvas,.velio-site .leaflet-zoom-box,.velio-site .leaflet-image-layer,.velio-site .leaflet-layer{
+	position: absolute;
+	left: 0;
+	top: 0;
+	}
+.velio-site .leaflet-container{
+	overflow: hidden;
+	}
+.velio-site .leaflet-tile,.velio-site .leaflet-marker-icon,.velio-site .leaflet-marker-shadow{
+	-webkit-user-select: none;
+	   -moz-user-select: none;
+	        user-select: none;
+	  -webkit-user-drag: none;
+	}
+.velio-site .leaflet-tile::selection{
+	background: transparent;
+}
+.velio-site .leaflet-safari .leaflet-tile{
+	image-rendering: -webkit-optimize-contrast;
+	}
+.velio-site .leaflet-safari .leaflet-tile-container{
+	width: 1600px;
+	height: 1600px;
+	-webkit-transform-origin: 0 0;
+	}
+.velio-site .leaflet-marker-icon,.velio-site .leaflet-marker-shadow{
+	display: block;
+	}
+.velio-site .leaflet-container .leaflet-overlay-pane svg{
+	max-width: none !important;
+	max-height: none !important;
+	}
+.velio-site .leaflet-container .leaflet-marker-pane img,.velio-site .leaflet-container .leaflet-shadow-pane img,.velio-site .leaflet-container .leaflet-tile-pane img,.velio-site .leaflet-container img.leaflet-image-layer,.velio-site .leaflet-container .leaflet-tile{
+	max-width: none !important;
+	max-height: none !important;
+	width: auto;
+	padding: 0;
+	}
+.velio-site .leaflet-container img.leaflet-tile{
+	
+	mix-blend-mode: plus-lighter;
+}
+.velio-site .leaflet-container.leaflet-touch-zoom{
+	-ms-touch-action: pan-x pan-y;
+	touch-action: pan-x pan-y;
+	}
+.velio-site .leaflet-container.leaflet-touch-drag{
+	-ms-touch-action: pinch-zoom;
+	
+	touch-action: none;
+	touch-action: pinch-zoom;
+}
+.velio-site .leaflet-container.leaflet-touch-drag.leaflet-touch-zoom{
+	-ms-touch-action: none;
+	touch-action: none;
+}
+.velio-site .leaflet-container{
+	-webkit-tap-highlight-color: transparent;
+}
+.velio-site .leaflet-container a{
+	-webkit-tap-highlight-color: rgba(51, 181, 229, 0.4);
+}
+.velio-site .leaflet-tile{
+	filter: inherit;
+	visibility: hidden;
+	}
+.velio-site .leaflet-tile-loaded{
+	visibility: inherit;
+	}
+.velio-site .leaflet-zoom-box{
+	width: 0;
+	height: 0;
+	-moz-box-sizing: border-box;
+	     box-sizing: border-box;
+	z-index: 800;
+	}
+.velio-site .leaflet-overlay-pane svg{
+	-moz-user-select: none;
+	}
+.velio-site .leaflet-pane{ z-index: 400; }
+.velio-site .leaflet-tile-pane{ z-index: 200; }
+.velio-site .leaflet-overlay-pane{ z-index: 400; }
+.velio-site .leaflet-shadow-pane{ z-index: 500; }
+.velio-site .leaflet-marker-pane{ z-index: 600; }
+.velio-site .leaflet-tooltip-pane{ z-index: 650; }
+.velio-site .leaflet-popup-pane{ z-index: 700; }
+.velio-site .leaflet-map-pane canvas{ z-index: 100; }
+.velio-site .leaflet-map-pane svg{ z-index: 200; }
+.velio-site .leaflet-vml-shape{
+	width: 1px;
+	height: 1px;
+	}
+.velio-site .lvml{
+	behavior: url(#default#VML);
+	display: inline-block;
+	position: absolute;
+	}
+.velio-site .leaflet-control{
+	position: relative;
+	z-index: 800;
+	pointer-events: visiblePainted; 
+	pointer-events: auto;
+	}
+.velio-site .leaflet-top,.velio-site .leaflet-bottom{
+	position: absolute;
+	z-index: 1000;
+	pointer-events: none;
+	}
+.velio-site .leaflet-top{
+	top: 0;
+	}
+.velio-site .leaflet-right{
+	right: 0;
+	}
+.velio-site .leaflet-bottom{
+	bottom: 0;
+	}
+.velio-site .leaflet-left{
+	left: 0;
+	}
+.velio-site .leaflet-control{
+	float: left;
+	clear: both;
+	}
+.velio-site .leaflet-right .leaflet-control{
+	float: right;
+	}
+.velio-site .leaflet-top .leaflet-control{
+	margin-top: 10px;
+	}
+.velio-site .leaflet-bottom .leaflet-control{
+	margin-bottom: 10px;
+	}
+.velio-site .leaflet-left .leaflet-control{
+	margin-left: 10px;
+	}
+.velio-site .leaflet-right .leaflet-control{
+	margin-right: 10px;
+	}
+.velio-site .leaflet-fade-anim .leaflet-popup{
+	opacity: 0;
+	-webkit-transition: opacity 0.2s linear;
+	   -moz-transition: opacity 0.2s linear;
+	        transition: opacity 0.2s linear;
+	}
+.velio-site .leaflet-fade-anim .leaflet-map-pane .leaflet-popup{
+	opacity: 1;
+	}
+.velio-site .leaflet-zoom-animated{
+	-webkit-transform-origin: 0 0;
+	    -ms-transform-origin: 0 0;
+	        transform-origin: 0 0;
+	}
+.velio-site svg.leaflet-zoom-animated{
+	will-change: transform;
+}
+.velio-site .leaflet-zoom-anim .leaflet-zoom-animated{
+	-webkit-transition: -webkit-transform 0.25s cubic-bezier(0,0,0.25,1);
+	   -moz-transition:    -moz-transform 0.25s cubic-bezier(0,0,0.25,1);
+	        transition:         transform 0.25s cubic-bezier(0,0,0.25,1);
+	}
+.velio-site .leaflet-zoom-anim .leaflet-tile,.velio-site .leaflet-pan-anim .leaflet-tile{
+	-webkit-transition: none;
+	   -moz-transition: none;
+	        transition: none;
+	}
+.velio-site .leaflet-zoom-anim .leaflet-zoom-hide{
+	visibility: hidden;
+	}
+.velio-site .leaflet-interactive{
+	cursor: pointer;
+	}
+.velio-site .leaflet-grab{
+	cursor: -webkit-grab;
+	cursor:    -moz-grab;
+	cursor:         grab;
+	}
+.velio-site .leaflet-crosshair,.velio-site .leaflet-crosshair .leaflet-interactive{
+	cursor: crosshair;
+	}
+.velio-site .leaflet-popup-pane,.velio-site .leaflet-control{
+	cursor: auto;
+	}
+.velio-site .leaflet-dragging .leaflet-grab,.velio-site .leaflet-dragging .leaflet-grab .leaflet-interactive,.velio-site .leaflet-dragging .leaflet-marker-draggable{
+	cursor: move;
+	cursor: -webkit-grabbing;
+	cursor:    -moz-grabbing;
+	cursor:         grabbing;
+	}
+.velio-site .leaflet-marker-icon,.velio-site .leaflet-marker-shadow,.velio-site .leaflet-image-layer,.velio-site .leaflet-pane > svg path,.velio-site .leaflet-tile-container{
+	pointer-events: none;
+	}
+.velio-site .leaflet-marker-icon.leaflet-interactive,.velio-site .leaflet-image-layer.leaflet-interactive,.velio-site .leaflet-pane > svg path.leaflet-interactive,.velio-site svg.leaflet-image-layer.leaflet-interactive path{
+	pointer-events: visiblePainted; 
+	pointer-events: auto;
+	}
+.velio-site .leaflet-container{
+	background: #ddd;
+	outline-offset: 1px;
+	}
+.velio-site .leaflet-container a{
+	color: #0078A8;
+	}
+.velio-site .leaflet-zoom-box{
+	border: 2px dotted #38f;
+	background: rgba(255,255,255,0.5);
+	}
+.velio-site .leaflet-container{
+	font-family: "Helvetica Neue", Arial, Helvetica, sans-serif;
+	font-size: 12px;
+	font-size: 0.75rem;
+	line-height: 1.5;
+	}
+.velio-site .leaflet-bar{
+	box-shadow: 0 1px 5px rgba(0,0,0,0.65);
+	border-radius: 4px;
+	}
+.velio-site .leaflet-bar a{
+	background-color: #fff;
+	border-bottom: 1px solid #ccc;
+	width: 26px;
+	height: 26px;
+	line-height: 26px;
+	display: block;
+	text-align: center;
+	text-decoration: none;
+	color: black;
+	}
+.velio-site .leaflet-bar a,.velio-site .leaflet-control-layers-toggle{
+	background-position: 50% 50%;
+	background-repeat: no-repeat;
+	display: block;
+	}
+.velio-site .leaflet-bar a:hover,.velio-site .leaflet-bar a:focus{
+	background-color: #f4f4f4;
+	}
+.velio-site .leaflet-bar a:first-child{
+	border-top-left-radius: 4px;
+	border-top-right-radius: 4px;
+	}
+.velio-site .leaflet-bar a:last-child{
+	border-bottom-left-radius: 4px;
+	border-bottom-right-radius: 4px;
+	border-bottom: none;
+	}
+.velio-site .leaflet-bar a.leaflet-disabled{
+	cursor: default;
+	background-color: #f4f4f4;
+	color: #bbb;
+	}
+.velio-site .leaflet-touch .leaflet-bar a{
+	width: 30px;
+	height: 30px;
+	line-height: 30px;
+	}
+.velio-site .leaflet-touch .leaflet-bar a:first-child{
+	border-top-left-radius: 2px;
+	border-top-right-radius: 2px;
+	}
+.velio-site .leaflet-touch .leaflet-bar a:last-child{
+	border-bottom-left-radius: 2px;
+	border-bottom-right-radius: 2px;
+	}
+.velio-site .leaflet-control-zoom-in,.velio-site .leaflet-control-zoom-out{
+	font: bold 18px 'Lucida Console', Monaco, monospace;
+	text-indent: 1px;
+	}
+.velio-site .leaflet-touch .leaflet-control-zoom-in,.velio-site .leaflet-touch .leaflet-control-zoom-out{
+	font-size: 22px;
+	}
+.velio-site .leaflet-control-layers{
+	box-shadow: 0 1px 5px rgba(0,0,0,0.4);
+	background: #fff;
+	border-radius: 5px;
+	}
+.velio-site .leaflet-control-layers-toggle{
+	background-image: url(/website/images/layers.png);
+	width: 36px;
+	height: 36px;
+	}
+.velio-site .leaflet-retina .leaflet-control-layers-toggle{
+	background-image: url(/website/images/layers-2x.png);
+	background-size: 26px 26px;
+	}
+.velio-site .leaflet-touch .leaflet-control-layers-toggle{
+	width: 44px;
+	height: 44px;
+	}
+.velio-site .leaflet-control-layers .leaflet-control-layers-list,.velio-site .leaflet-control-layers-expanded .leaflet-control-layers-toggle{
+	display: none;
+	}
+.velio-site .leaflet-control-layers-expanded .leaflet-control-layers-list{
+	display: block;
+	position: relative;
+	}
+.velio-site .leaflet-control-layers-expanded{
+	padding: 6px 10px 6px 6px;
+	color: #333;
+	background: #fff;
+	}
+.velio-site .leaflet-control-layers-scrollbar{
+	overflow-y: scroll;
+	overflow-x: hidden;
+	padding-right: 5px;
+	}
+.velio-site .leaflet-control-layers-selector{
+	margin-top: 2px;
+	position: relative;
+	top: 1px;
+	}
+.velio-site .leaflet-control-layers label{
+	display: block;
+	font-size: 13px;
+	font-size: 1.08333em;
+	}
+.velio-site .leaflet-control-layers-separator{
+	height: 0;
+	border-top: 1px solid #ddd;
+	margin: 5px -10px 5px -6px;
+	}
+.velio-site .leaflet-default-icon-path{ 
+	background-image: url(/website/images/marker-icon.png);
+	}
+.velio-site .leaflet-container .leaflet-control-attribution{
+	background: #fff;
+	background: rgba(255, 255, 255, 0.8);
+	margin: 0;
+	}
+.velio-site .leaflet-control-attribution,.velio-site .leaflet-control-scale-line{
+	padding: 0 5px;
+	color: #333;
+	line-height: 1.4;
+	}
+.velio-site .leaflet-control-attribution a{
+	text-decoration: none;
+	}
+.velio-site .leaflet-control-attribution a:hover,.velio-site .leaflet-control-attribution a:focus{
+	text-decoration: underline;
+	}
+.velio-site .leaflet-attribution-flag{
+	display: inline !important;
+	vertical-align: baseline !important;
+	width: 1em;
+	height: 0.6669em;
+	}
+.velio-site .leaflet-left .leaflet-control-scale{
+	margin-left: 5px;
+	}
+.velio-site .leaflet-bottom .leaflet-control-scale{
+	margin-bottom: 5px;
+	}
+.velio-site .leaflet-control-scale-line{
+	border: 2px solid #777;
+	border-top: none;
+	line-height: 1.1;
+	padding: 2px 5px 1px;
+	white-space: nowrap;
+	-moz-box-sizing: border-box;
+	     box-sizing: border-box;
+	background: rgba(255, 255, 255, 0.8);
+	text-shadow: 1px 1px #fff;
+	}
+.velio-site .leaflet-control-scale-line:not(:first-child){
+	border-top: 2px solid #777;
+	border-bottom: none;
+	margin-top: -2px;
+	}
+.velio-site .leaflet-control-scale-line:not(:first-child):not(:last-child){
+	border-bottom: 2px solid #777;
+	}
+.velio-site .leaflet-touch .leaflet-control-attribution,.velio-site .leaflet-touch .leaflet-control-layers,.velio-site .leaflet-touch .leaflet-bar{
+	box-shadow: none;
+	}
+.velio-site .leaflet-touch .leaflet-control-layers,.velio-site .leaflet-touch .leaflet-bar{
+	border: 2px solid rgba(0,0,0,0.2);
+	background-clip: padding-box;
+	}
+.velio-site .leaflet-popup{
+	position: absolute;
+	text-align: center;
+	margin-bottom: 20px;
+	}
+.velio-site .leaflet-popup-content-wrapper{
+	padding: 1px;
+	text-align: left;
+	border-radius: 12px;
+	}
+.velio-site .leaflet-popup-content{
+	margin: 13px 24px 13px 20px;
+	line-height: 1.3;
+	font-size: 13px;
+	font-size: 1.08333em;
+	min-height: 1px;
+	}
+.velio-site .leaflet-popup-content p{
+	margin: 17px 0;
+	margin: 1.3em 0;
+	}
+.velio-site .leaflet-popup-tip-container{
+	width: 40px;
+	height: 20px;
+	position: absolute;
+	left: 50%;
+	margin-top: -1px;
+	margin-left: -20px;
+	overflow: hidden;
+	pointer-events: none;
+	}
+.velio-site .leaflet-popup-tip{
+	width: 17px;
+	height: 17px;
+	padding: 1px;
+
+	margin: -10px auto 0;
+	pointer-events: auto;
+
+	-webkit-transform: rotate(45deg);
+	   -moz-transform: rotate(45deg);
+	    -ms-transform: rotate(45deg);
+	        transform: rotate(45deg);
+	}
+.velio-site .leaflet-popup-content-wrapper,.velio-site .leaflet-popup-tip{
+	background: white;
+	color: #333;
+	box-shadow: 0 3px 14px rgba(0,0,0,0.4);
+	}
+.velio-site .leaflet-container a.leaflet-popup-close-button{
+	position: absolute;
+	top: 0;
+	right: 0;
+	border: none;
+	text-align: center;
+	width: 24px;
+	height: 24px;
+	font: 16px/24px Tahoma, Verdana, sans-serif;
+	color: #757575;
+	text-decoration: none;
+	background: transparent;
+	}
+.velio-site .leaflet-container a.leaflet-popup-close-button:hover,.velio-site .leaflet-container a.leaflet-popup-close-button:focus{
+	color: #585858;
+	}
+.velio-site .leaflet-popup-scrolled{
+	overflow: auto;
+	}
+.velio-site .leaflet-oldie .leaflet-popup-content-wrapper{
+	-ms-zoom: 1;
+	}
+.velio-site .leaflet-oldie .leaflet-popup-tip{
+	width: 24px;
+	margin: 0 auto;
+
+	-ms-filter: "progid:DXImageTransform.Microsoft.Matrix(M11=0.70710678, M12=0.70710678, M21=-0.70710678, M22=0.70710678)";
+	filter: progid:DXImageTransform.Microsoft.Matrix(M11=0.70710678, M12=0.70710678, M21=-0.70710678, M22=0.70710678);
+	}
+.velio-site .leaflet-oldie .leaflet-control-zoom,.velio-site .leaflet-oldie .leaflet-control-layers,.velio-site .leaflet-oldie .leaflet-popup-content-wrapper,.velio-site .leaflet-oldie .leaflet-popup-tip{
+	border: 1px solid #999;
+	}
+.velio-site .leaflet-div-icon{
+	background: #fff;
+	border: 1px solid #666;
+	}
+.velio-site .leaflet-tooltip{
+	position: absolute;
+	padding: 6px;
+	background-color: #fff;
+	border: 1px solid #fff;
+	border-radius: 3px;
+	color: #222;
+	white-space: nowrap;
+	-webkit-user-select: none;
+	-moz-user-select: none;
+	-ms-user-select: none;
+	user-select: none;
+	pointer-events: none;
+	box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+	}
+.velio-site .leaflet-tooltip.leaflet-interactive{
+	cursor: pointer;
+	pointer-events: auto;
+	}
+.velio-site .leaflet-tooltip-top:before,.velio-site .leaflet-tooltip-bottom:before,.velio-site .leaflet-tooltip-left:before,.velio-site .leaflet-tooltip-right:before{
+	position: absolute;
+	pointer-events: none;
+	border: 6px solid transparent;
+	background: transparent;
+	content: "";
+	}
+.velio-site .leaflet-tooltip-bottom{
+	margin-top: 6px;
+}
+.velio-site .leaflet-tooltip-top{
+	margin-top: -6px;
+}
+.velio-site .leaflet-tooltip-bottom:before,.velio-site .leaflet-tooltip-top:before{
+	left: 50%;
+	margin-left: -6px;
+	}
+.velio-site .leaflet-tooltip-top:before{
+	bottom: 0;
+	margin-bottom: -12px;
+	border-top-color: #fff;
+	}
+.velio-site .leaflet-tooltip-bottom:before{
+	top: 0;
+	margin-top: -12px;
+	margin-left: -6px;
+	border-bottom-color: #fff;
+	}
+.velio-site .leaflet-tooltip-left{
+	margin-left: -6px;
+}
+.velio-site .leaflet-tooltip-right{
+	margin-left: 6px;
+}
+.velio-site .leaflet-tooltip-left:before,.velio-site .leaflet-tooltip-right:before{
+	top: 50%;
+	margin-top: -6px;
+	}
+.velio-site .leaflet-tooltip-left:before{
+	right: 0;
+	margin-right: -12px;
+	border-left-color: #fff;
+	}
+.velio-site .leaflet-tooltip-right:before{
+	left: 0;
+	margin-left: -12px;
+	border-right-color: #fff;
+	}
+@media print{.velio-site .leaflet-control{
+		-webkit-print-color-adjust: exact;
+		print-color-adjust: exact;
+		}}
+@font-face{font-family:Inter;src:url(/website/inter.woff2)}
+.velio-site,.velio-site *{box-sizing:border-box}
+.velio-site{scroll-behavior:smooth;--green:#017851;--ink:#101d19}
+.velio-site{margin:0;color:var(--ink);font:15px Inter,Arial,sans-serif}
+.velio-site a,.velio-site button{color:inherit;text-decoration:none;cursor:pointer}
+.velio-site button,.velio-site input,.velio-site textarea{font:inherit}
+.velio-site button{background:none;border:none;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:10px;font-weight:550;transition:.3s}
+.velio-site button:hover,.velio-site a:hover{color:var(--green)}
+.velio-site button:active{scale:.98}
+.velio-site header,.velio-site main{width:min(1160px,90%);margin:auto}
+.velio-site header,.velio-site nav,.velio-site footer,.velio-site .tag,.velio-site .stats,.velio-site .stats span,.velio-site .legend,.velio-site .roles{display:flex;align-items:center}
+.velio-site header{height:88px;justify-content:space-between;position:relative;z-index:4}
+.velio-site .logo{font:550 32px Georgia;letter-spacing:3px}
+.velio-site nav{gap:38px;font-weight:500;font-size:14px}
+.velio-site .top{border:1px solid #bac5c1;padding:12px 20px;border-radius:32px;font-size:14px}
+.velio-site .menu{display:none}
+.velio-site .hero{display:grid;grid-template-columns:46% 54%;align-items:center;padding-top:16px}
+.velio-site .hero img{width:100%;height:clamp(335px,29vw,396px);object-fit:cover;border-radius:26px}
+.velio-site .hero>div{padding-right:22px}
+.velio-site .tag{gap:11px;color:var(--green);font-size:12px;font-weight:650;letter-spacing:1.55px;text-transform:uppercase}
+.velio-site i{display:inline-block;width:9px;height:9px;background:#05cb80;border-radius:50%;box-shadow:0 0 0 5px #def9ec}
+.velio-site h1{font-size:clamp(46px,5.25vw,72px);line-height:1.01;margin:23px 0 18px;font-weight:620;letter-spacing:-.061em}
+.velio-site em{color:var(--green);font:italic 1.14em/.98 Georgia,serif;letter-spacing:-.055em}
+.velio-site p{color:#53615d;line-height:1.62;font-size:17px;margin:0;max-width:435px;text-wrap:pretty}
+.velio-site .launch{text-align:center;padding:38px 0 48px}
+.velio-site .launch h3{margin:0;font-size:16px;font-weight:540}
+.velio-site .timer{display:flex;justify-content:center;margin:15px auto 26px}
+.velio-site .timer div{position:relative;width:113px;font-size:13px;color:#58635f}
+.velio-site .timer strong{display:block;color:var(--ink);font-size:52px;line-height:1.16;font-weight:560;font-variant-numeric:tabular-nums;letter-spacing:-.045em;margin-bottom:5px}
+.velio-site .timer div+div:before{content:":";position:absolute;left:-4px;top:3px;font-size:35px;color:#93a69f}
+.velio-site .stats{justify-content:center;margin:0 auto 25px;gap:23px;font-size:14px;color:#48534f}
+.velio-site .stats span{gap:6px}
+.velio-site .stats span+span{border-left:1px solid #d6dfdb;padding-left:23px}
+.velio-site .stats b{color:var(--ink)}
+.velio-site .stats svg,.velio-site .grid svg{width:19px;height:19px;color:var(--green);margin-right:3px}
+.velio-site .primary{background:#007853;color:white;border-radius:40px;padding:18px 28px;gap:24px;box-shadow:0 6px 16px #00785018}
+.velio-site .primary svg{transition:.4s;width:20px;height:20px}
+.velio-site .primary:hover{color:white;background:#005f40;transform:translateY(-2px)}
+.velio-site .fold{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .72s cubic-bezier(.22,1,.36,1),opacity .45s}
+.velio-site .fold.open{grid-template-rows:1fr;opacity:1}
+.velio-site .fold>div{overflow:hidden}
+.velio-site form{background:#f5f8f6;padding:36px;border-radius:24px;margin:0 auto 48px;max-width:950px;text-align:center}
+.velio-site .roles{justify-content:center;gap:10px}
+.velio-site .roles button,.velio-site .grid button{background:white;border:1px solid #dae2dd;padding:14px;border-radius:14px;font-size:14px}
+.velio-site button[aria-pressed=true]{background:#dcf7ea;border-color:var(--green);color:#006143}
+.velio-site .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.velio-site .grid button{justify-content:start;text-align:left}
+.velio-site .fields{max-width:540px;margin:28px auto;text-align:left;animation:vs-enter .5s}
+.velio-site .fields label,.velio-site .fields strong{display:block;margin:20px 0 10px;font-weight:550}
+.velio-site .fields .primary{margin:20px 0}
+.velio-site .fields small{display:block}
+.velio-site .fields input,.velio-site textarea,.velio-site .search{width:100%;border:1px solid #cad7d1;border-radius:13px;padding:15px;font-weight:400;background:white;margin:10px 0}
+.velio-site textarea{height:106px}
+.velio-site .search{display:flex;position:relative;gap:10px;margin:20px 0}
+.velio-site .search input{padding:0;border:none;outline:none;width:100%;margin:0;min-width:0}
+.velio-site .search:focus-within{border-color:var(--green)}
+.velio-site .options{position:absolute;top:100%;left:0;right:0;background:white;z-index:3;box-shadow:0 12px 30px #152b2422;max-height:215px;overflow:auto;padding:10px;border-radius:14px}
+.velio-site .options button{display:block;padding:10px;text-align:left;width:100%}
+.velio-site .options button:hover{background:#effaf4}
+.velio-site #karta,.velio-site #sa,.velio-site #om,.velio-site footer{border-top:1px solid #dce5e0;padding:64px 0}
+.velio-site #karta{display:grid;grid-template-columns:42% 52%;justify-content:space-between;align-items:center;padding:30px 0}
+.velio-site h2{font-size:clamp(30px,3vw,44px);letter-spacing:-.048em;font-weight:590;margin:20px 0}
+.velio-site small{font-size:12px;line-height:1.55;color:#66746f}
+.velio-site small a{text-decoration:underline}
+.velio-site .earth{position:relative}
+.velio-site canvas{width:100%;height:min(45vw,540px);touch-action:none;cursor:grab}
+.velio-site .legend{gap:10px;margin:24px 4px;font-size:13px}
+.velio-site .legend i+i{margin-left:10px;background:#9baaa6;box-shadow:none}
+.velio-site aside{position:absolute;right:0;bottom:10%;display:grid;gap:6px}
+.velio-site aside button{border:1px solid #dce4df;background:white;border-radius:50%;width:40px;height:40px}
+.velio-site #sa>div{display:grid;grid-template-columns:repeat(3,1fr);gap:36px;margin-top:35px}
+.velio-site article b{color:var(--green)}
+.velio-site article p{font-size:15px}
+.velio-site #om{text-align:center;background:#eff8f3;border-radius:25px;border:0}
+.velio-site #om p{margin:0 auto 24px;max-width:550px}
+.velio-site footer{gap:22px;margin-top:60px;font-size:14px}
+.velio-site footer span{margin-right:auto}
+.velio-site .done{position:fixed;inset:0;background:white;z-index:9;text-align:center;padding:45vh 20px 0;overflow:auto}
+.velio-site .tick{width:92px;height:92px;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);animation:vs-up .6s .95s forwards;color:var(--green);display:grid;place-items:center}
+.velio-site .tick:before{content:"";position:absolute;inset:0;border-radius:50%;border:3px solid #ccf7df;border-top-color:var(--green);animation:vs-spin .85s forwards}
+.velio-site .tick svg{animation:vs-enter .4s .72s backwards}
+.velio-site .done p{margin:12px auto 25px}
+.velio-site .done>div:last-child{animation:vs-enter .55s}
+@keyframes vs-spin{to{transform:rotate(360deg);border-color:#00b976}}
+@keyframes vs-enter{from{opacity:0;transform:translateY(12px)}}
+@keyframes vs-up{to{top:33%}}
+@media(max-width:850px){.velio-site .hero{grid-template-columns:50% 50%}
+.velio-site .grid{grid-template-columns:repeat(2,1fr)}
+.velio-site nav{gap:15px}
+.velio-site .hero p{font-size:15px}}
+@media(max-width:700px){.velio-site header{height:67px}
+.velio-site .logo{font-size:25px}
+.velio-site .menu{display:flex}
+.velio-site .top{padding:9px 13px;font-size:13px}
+.velio-site header .top{margin-left:auto;margin-right:18px}
+.velio-site nav{display:none;position:absolute;top:100%;background:white;width:100%;padding:20px;box-shadow:0 14px 20px #0001}
+.velio-site nav.visible{display:grid}
+.velio-site .hero,.velio-site #karta,.velio-site #sa>div{grid-template-columns:1fr}
+.velio-site .hero{padding-top:7px;gap:22px}
+.velio-site .hero img{grid-row:1;height:clamp(166px,48vw,255px);border-radius:18px}
+.velio-site .hero>div{text-align:center;padding:0}
+.velio-site .tag{justify-content:center;font-size:10px}
+.velio-site .hero p{margin:auto;line-height:1.48}
+.velio-site h1{font-size:11.2vw;margin:12px 0}
+.velio-site h1 br{display:none}
+.velio-site h1 em:before{content:' '}
+.velio-site .launch{padding:23px 0 30px}
+.velio-site .launch h3{font-size:14px}
+.velio-site .timer{margin:9px auto 18px}
+.velio-site .timer div{font-size:11px;width:23%}
+.velio-site .timer strong{font-size:38px}
+.velio-site .timer div+div:before{font-size:24px}
+.velio-site .stats{gap:9px;font-size:11px;margin-bottom:19px}
+.velio-site .stats span{gap:3px}
+.velio-site .stats span+span{padding-left:9px}
+.velio-site .stats svg{width:14px;margin:0}
+.velio-site .primary{font-size:13px;padding:16px 10px;gap:9px;width:100%}
+.velio-site form{padding:19px 10px}
+.velio-site .grid button,.velio-site .roles button{padding:10px 7px;font-size:12px;gap:4px}
+.velio-site .grid svg{flex-shrink:0}
+.velio-site #karta{text-align:center}
+.velio-site #karta p{margin:auto}
+.velio-site .legend{justify-content:center}
+.velio-site canvas{height:88vw;margin-top:24px}
+.velio-site #om{padding:22px}
+.velio-site p{font-size:15px}
+.velio-site footer{flex-wrap:wrap;font-size:12px;gap:15px}
+.velio-site footer span{width:100%}}
+@media(prefers-reduced-motion:reduce){.velio-site,.velio-site *{animation-duration:.01s!important;transition:none!important}}
+.velio-site #form{scroll-margin:54px}
+.velio-site .progress{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:#51665e}
+.velio-site .progress span{margin-left:auto}
+.velio-site .bar{height:3px;background:#dfe9e4;margin:16px 0 25px;border-radius:4px}
+.velio-site .bar div{height:100%;background:#008960;transition:width .38s}
+.velio-site .slide{animation:vs-next .38s ease-out}
+.velio-site .reverse{animation-name:vs-prev}
+@keyframes vs-next{from{transform:translateX(38px);opacity:0}}
+@keyframes vs-prev{from{transform:translateX(-38px);opacity:0}}
+.velio-site form{overflow:hidden}
+.velio-site .fields{margin:0 auto;animation:none}
+.velio-site .fields h2{font-size:clamp(23px,3vw,32px)}
+.velio-site .fields input,.velio-site .fields textarea{font-size:16px}
+.velio-site .price,.velio-site .suggest{display:grid;gap:8px;margin-top:12px}
+.velio-site .price button,.velio-site .suggest button{justify-content:start;padding:14px;border:1px solid #d5e0dc;border-radius:13px;text-align:left}
+.velio-site .price button:before{content:'';border:1px solid #7e9e91;border-radius:50%;width:14px;height:14px}
+.velio-site .price button[aria-pressed=true]:before{background:#007853;box-shadow:inset 0 0 0 3px white}
+.velio-site .postal{display:grid;gap:12px;grid-template-columns:37% 1fr}
+.velio-site .suggest{max-height:160px;overflow:auto;background:white}
+.velio-site .fields .adult,.velio-site .verify{display:flex;align-items:center;gap:9px}
+.velio-site .fields .adult input{width:18px;height:18px;accent-color:#007853}
+.velio-site .fields .primary{display:flex;width:100%;margin-bottom:4px}
+.velio-site .switch,.velio-site .verify{font-size:14px;color:#007853}
+.velio-site .verify{margin:20px auto;justify-content:center}
+.velio-site [role=alert]{color:#a12924;margin-top:10px}
+.velio-site .earth .tiles{position:absolute;inset:0;visibility:hidden;border-radius:22px;overflow:hidden}
+.velio-site .earth aside{z-index:2;bottom:15%;right:10px}
+.velio-site .earth canvas{border-radius:20px}
+.velio-site .tiles canvas{margin:0}
+.velio-site .earth{margin-top:24px}
+.velio-site .earth>canvas{display:block;margin:0}
+.velio-site #sa{text-align:center}
+.velio-site #sa>div{grid-template-columns:repeat(3,1fr);gap:10px}
+.velio-site #sa article{position:relative}
+.velio-site #sa span{display:inline-grid;place-items:center;width:86px;height:86px;border-radius:50%;background:#e5f7ef;color:#007853}
+.velio-site #sa h3{font-size:17px;font-weight:550;line-height:1.45;text-wrap:balance}
+.velio-site #sa article+article:before{position:absolute;content:'→';left:-12px;top:24px;color:#87a699;font-size:25px}
+@media(max-width:700px){.velio-site #sa h3{font-size:13px}
+.velio-site #sa span{height:60px;width:60px}
+.velio-site #sa svg{width:29px}
+.velio-site #sa article+article:before{top:16px;font-size:18px}
+.velio-site .earth>canvas{height:118vw;max-height:540px}
+.velio-site .fields{padding:0 6px}
+.velio-site .progress{font-size:11px}
+.velio-site .price button{font-size:14px}
+.velio-site .fields label{margin:10px 0 4px}
+.velio-site .fields input{padding:12px}
+.velio-site .grid button{min-height:44px}}
+.velio-site .earth .tiles{z-index:1;background:#f4f8f8}
+.velio-site .tiles .leaflet-tile-pane{filter:grayscale(1) contrast(.82) brightness(1.13)}
+.velio-site .tiles .leaflet-control-attribution{font-size:10px}
+.velio-site .tiles .borderSE{filter:drop-shadow(0 0 3px #00ea87)}
+.velio-site .tiles .light{filter:drop-shadow(0 0 6px #00f985)}
+.velio-site .tiles .leaflet-control a{color:#245e49}
+.velio-site .login{max-width:400px;margin:0 auto;text-align:center;padding:0 6px 12px}
+.velio-site .login h2{margin-bottom:26px}
+.velio-site .provider{width:100%;height:56px;border-radius:16px;border:1px solid #d5dfda;background:#fff;margin-bottom:12px;position:relative;font-size:16px}
+.velio-site .provider svg,.velio-site .google{position:absolute;left:19px;width:23px}
+.velio-site .google{font:bold 25px Arial;color:transparent;background:conic-gradient(from -45deg,#ea4335 0 25%,#4285f4 25% 52%,#34a853 52% 80%,#fbbc05 80% 93%,#ea4335 93%);background-clip:text}
+.velio-site .provider:hover,.velio-site .provider:focus-visible{border-color:var(--green);box-shadow:0 4px 12px #164c3610}
+.velio-site .login [role=status]{font-size:14px;line-height:1.55;color:#465b52;margin:10px auto}
+.velio-site .multi-tools{display:flex;align-items:center;justify-content:space-between;font-size:14px;color:#51665e;gap:8px;margin:-10px 0 8px}
+.velio-site .multi-tools button{color:var(--green);min-height:44px;font-weight:650}
+.velio-site .multi-next{margin:22px auto 0;min-width:215px}
+.velio-site .multi-next:disabled{background:#dce5e1;color:#586962;cursor:default;transform:none;box-shadow:none}
+.velio-site .grid button[aria-pressed=true] svg{flex-shrink:0}
+@media(max-width:700px){.velio-site .multi-tools{font-size:13px;margin:0 4px 6px}
+.velio-site .multi-next{margin-top:16px}}
+.velio-site #karta.neighbours{padding:52px 0;grid-template-columns:41% 54%;gap:16px 5%}
+.velio-site .nearPanel h2{line-height:1.08;font-size:clamp(34px,3.8vw,52px);max-width:440px;margin-bottom:26px}
+.velio-site .nearPanel .search{z-index:5;align-items:center;margin-bottom:30px;border-radius:30px;padding:16px 20px}
+.velio-site .nearPanel input{font-size:16px}
+.velio-site .nearPanel .options button{display:flex;justify-content:space-between}
+.velio-site .nearPanel .options b{color:var(--green)}
+.velio-site .nearTitle,.velio-site .nearKey{display:flex;align-items:center;gap:8px}
+.velio-site .nearTitle{font-size:18px;font-weight:600}
+.velio-site .nearTitle svg,.velio-site .nearCounts svg,.velio-site .nearJoin{color:var(--green)}
+.velio-site .nearTitle button{margin-left:auto;font-size:13px;text-decoration:underline;text-underline-offset:4px}
+.velio-site .nearCounts{display:grid;grid-template-columns:repeat(3,1fr);margin:22px 0;font-size:13px;color:#51665e}
+.velio-site .nearCounts>div{display:grid;gap:7px;justify-items:center}
+.velio-site .nearCounts>div+div{border-left:1px solid #dfe7e3}
+.velio-site .nearCounts strong{color:#102a22;font-weight:580;font-size:34px;letter-spacing:-.05em}
+.velio-site .nearSummary p{font-size:14px}
+.velio-site .nearJoin{margin-top:16px}
+.velio-site .nearFrame{isolation:isolate;position:relative;overflow:hidden;border-radius:26px;height:565px;background:#eff7f4}
+.velio-site .nearMap{height:100%;width:100%;z-index:0;background:#f4f9f7;font-family:Inter,Arial,sans-serif}
+.velio-site .nearMap .leaflet-tile-pane{filter:grayscale(.95) contrast(.86) brightness(1.08)}
+.velio-site .nearMap .leaflet-overlay-pane{z-index:150}
+.velio-site .nearMap .leaflet-tile-pane{z-index:200}
+.velio-site .nearFrame aside{right:14px;bottom:32px}
+.velio-site .nearFrame aside button{box-shadow:0 2px 6px #003d2010}
+.velio-site .nearKey{position:absolute;top:15px;left:15px;font-size:12px;font-weight:600;background:white;padding:9px 13px;border-radius:30px;color:#105943;pointer-events:none}
+.velio-site .nearFrame small{position:absolute;bottom:0;right:0;font-size:9px;background:#ffffffd9;padding:2px 9px}
+.velio-site .nearNote{grid-column:1/-1;text-align:center}
+.velio-site .pinTag{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:580;box-shadow:0 2px 9px #0a463421;border:1px solid #d2e3dc;border-radius:18px;background:white;color:#133a30;width:100%;height:100%;padding:0 4px 0 10px;justify-content:space-between}
+.velio-site .pinTag span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.velio-site .pinTag b{background:#e2f6ec;min-width:22px;border-radius:30px;text-align:center;padding:2px 5px;color:#006248}
+.velio-site .pinTag:before{content:'';position:absolute;left:-15px;top:11px;width:7px;height:7px;background:white;box-shadow:0 0 0 2px #18785b;border-radius:100%}
+.velio-site .pinTag.west:before{left:auto;right:-15px}
+.velio-site .pinTag.selected,.velio-site .pinTag:hover{background:#053e31;color:white}
+.velio-site .pinTag.selected b{background:#62f5b0}
+.velio-site .nearFrame .leaflet-container a{color:inherit}
+@media(max-width:700px){.velio-site #karta.neighbours{grid-template-columns:1fr;padding:32px 0;gap:16px}
+.velio-site .nearPanel h2{margin:14px auto 18px;font-size:32px}
+.velio-site .nearPanel .search{margin:0 0 18px}
+.velio-site .nearCounts{margin:15px 0;font-size:12px}
+.velio-site .nearCounts strong{font-size:27px}
+.velio-site .nearCounts>div{gap:4px}
+.velio-site .nearTitle{font-size:16px}
+.velio-site .nearJoin{margin:10px 0 2px}
+.velio-site .nearFrame{height:clamp(400px,120vw,510px);border-radius:20px}
+.velio-site .nearKey{top:9px;left:9px;font-size:11px}
+.velio-site .nearFrame aside{right:9px;bottom:26px}
+.velio-site .nearNote{font-size:11px}}
+
+.velio-site{scroll-behavior:smooth;--green:#017851;--ink:#101d19;margin:0;color:var(--ink);font:15px Inter,Arial,sans-serif;background:#fff;min-height:100dvh;overflow-x:clip}
+.velio-site img{max-width:100%}
+.velio-site header .account{display:flex;align-items:center;gap:10px;margin-left:auto;margin-right:14px}
+.velio-site .loginBtn,.velio-site .logout{font-size:14px;font-weight:600;min-height:44px;padding:0 6px}
+.velio-site .who{display:inline-flex;align-items:center;gap:4px;font-size:14px;font-weight:650;color:var(--green);white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.velio-site .login .signed{margin:0 auto 18px;font-size:15px}
+.velio-site .done .verify{margin:6px auto}
+.velio-site .done button.verify{display:flex}
+@media(max-width:700px){.velio-site header .account{margin-right:8px;gap:6px}.velio-site .who{max-width:96px}.velio-site header .top{margin-right:8px;padding:10px 12px}}
