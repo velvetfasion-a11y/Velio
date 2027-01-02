@@ -850,7 +850,7 @@ html[data-velio-native] {
    panels, badges, avatars, bubbles — uses the signature green. Defined once here.
    Black text stays dark. Semi-transparent scrims (bg-black/30 etc.) stay.
    Apple's own buttons (Sign in with Apple, Apple Pay) keep Apple's black.
-   Admin (/admin) is excluded via [data-velio-admin]. */
+   Includes /admin. Only the blue-accent replacement below leaves /admin as it was. */
 :root {
   --velio-green: #1f3d2b;
   --velio-green-pressed: #173021;
@@ -864,20 +864,20 @@ html[data-velio-native] {
   .bg-\[\#111111\], .bg-brown, .bg-bronze, .bg-ink,
   .bg-\[\#0B0B0C\], .bg-\[\#1A1A1A\], .bg-\[\#000000\], .bg-black,
   .velio-own-tag, .velio-gold-preview-avatar
-):not(.velio-keep-black):not([data-velio-admin] *) {
+):not(.velio-keep-black) {
   background-color: var(--velio-green);
 }
 /* Black gradient card "Skapa ett uppdrag" and the black Guldram upsell button. */
-:root :is(.from-\[\#111111\], .velio-gold-upsell-button):not([data-velio-admin] *) {
+:root :is(.from-\[\#111111\], .velio-gold-upsell-button) {
   background-image: none;
   background-color: var(--velio-green);
 }
 /* Pressed state for green buttons. */
-:root :is(button, a, label, [role="button"]):is(.bg-\[\#111111\], .bg-brown, .bg-bronze, .bg-ink, .bg-\[\#0B0B0C\], .bg-\[\#1A1A1A\], .bg-\[\#000000\]):not(.velio-keep-black):not([data-velio-admin] *):active {
+:root :is(button, a, label, [role="button"]):is(.bg-\[\#111111\], .bg-brown, .bg-bronze, .bg-ink, .bg-\[\#0B0B0C\], .bg-\[\#1A1A1A\], .bg-\[\#000000\]):not(.velio-keep-black):active {
   background-color: var(--velio-green-pressed);
 }
 /* Black borders/rings that sit on a black fill follow the fill. */
-:root :is(.bg-\[\#111111\], .bg-brown, .bg-bronze, .bg-ink, .bg-\[\#0B0B0C\]):is(.border-\[\#111111\], .border-brown, .border-bronze, .border-ink, .border-\[\#0B0B0C\]):not([data-velio-admin] *) {
+:root :is(.bg-\[\#111111\], .bg-brown, .bg-bronze, .bg-ink, .bg-\[\#0B0B0C\]):is(.border-\[\#111111\], .border-brown, .border-bronze, .border-ink, .border-\[\#0B0B0C\]) {
   border-color: var(--velio-green);
 }
 
