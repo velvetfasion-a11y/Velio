@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { AppGate } from "@/components/public/app-gate";
-import { HomePage } from "@/components/marketing/home";
+import Website from "@/components/website/site";
 import { JsonLd } from "@/components/public/chrome";
 import { DEFAULT_DESCRIPTION, DEFAULT_TITLE, organizationJsonLd, SITE_URL, websiteJsonLd } from "@/lib/velio/seo";
 
@@ -45,7 +45,7 @@ export default async function Page() {
         ]}
       />
       <AppGate>
-        <HomePage />
+        <Website />
       </AppGate>
     </>
   );
