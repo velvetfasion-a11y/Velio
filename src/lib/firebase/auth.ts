@@ -155,6 +155,27 @@ type NativeAppleAuthPlugin = {
   signIn: () => Promise<NativeAppleAuthResult>;
 };
 
+/**
+ * "Fortsätt med Apple" is offered only inside the native iOS app.
+ * The web flow (Firebase OAuthProvider popup/redirect) needs an Apple Services ID and a
+ * Sign in with Apple key configured in Firebase; without them Firebase answers
+ * auth/operation-not-allowed ("Code flow is not enabled for Apple"). The native app uses
+ * ASAuthorizationController and signs in with the Apple ID token instead, which works.
+ * Flip APPLE_WEB_SIGN_IN_ENABLED to true once the web Apple credentials are in Firebase.
+ */
+export const APPLE_WEB_SIGN_IN_ENABLED = false;
+
+export function appleSignInAvailable() {
+  if (isNativeApp()) return true;
+  return APPLE_WEB_SIGN_IN_ENABLED;
+}
+
+function isNativeApp() {
+  if (typeof window === "undefined") return false;
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  return Boolean(cap?.isNativePlatform?.());
+}
+
 function nativeApplePlugin(): NativeAppleAuthPlugin | null {
   if (typeof window === "undefined") return null;
   const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean; Plugins?: Record<string, unknown> } }).Capacitor;
@@ -172,6 +193,12 @@ function nativeApplePlugin(): NativeAppleAuthPlugin | null {
 export function signInWithApple() {
   const auth = firebaseAuth();
   const native = nativeApplePlugin();
+  if (!native && !APPLE_WEB_SIGN_IN_ENABLED) {
+    // Never start the web Apple popup while it cannot succeed.
+    const unavailable = new Error("Apple-inloggning fungerar i VELIO-appen. Logga in med Google eller e-post här.");
+    (unavailable as { code?: string }).code = "auth/apple-web-unavailable";
+    return Promise.reject(unavailable);
+  }
   if (native) {
     return native
       .signIn()
@@ -299,6 +326,9 @@ export function authErrorSv(error: unknown) {
   }
   if (code === "auth/operation-not-supported-in-this-environment") {
     return "Den här webbläsaren stöder inte Google-inloggning. Öppna velio.nu i Safari och logga in där, eller logga in med e-post.";
+  }
+  if (code === "auth/apple-web-unavailable" || code === "auth/operation-not-allowed") {
+    return "Apple-inloggning fungerar i VELIO-appen. Logga in med Google eller e-post här.";
   }
   if (code === "auth/unauthorized-domain") return "Den här adressen är inte godkänd för inloggning i Firebase.";
   if (code === "auth/web-storage-unsupported") {

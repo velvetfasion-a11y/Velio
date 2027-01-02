@@ -1,7 +1,7 @@
 import { friendlyFailure } from "@/lib/velio/error-dialog";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, X } from "lucide-react";
-import { authErrorSv, sendReset, signInWithApple, signInWithEmail, signInWithGoogle, signUpWithEmail, rememberSignupAdultConfirmation, warmAuthPopup } from "@/lib/firebase/auth";
+import { appleSignInAvailable, authErrorSv, sendReset, signInWithApple, signInWithEmail, signInWithGoogle, signUpWithEmail, rememberSignupAdultConfirmation, warmAuthPopup } from "@/lib/firebase/auth";
 import { useVelio } from "@/lib/velio/store";
 import { firstNameOf } from "@/lib/velio/identity";
 import { isProductionHost, useBankIdConfigured } from "@/lib/velio/bankid-gate";
@@ -38,9 +38,13 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
   // Embedded browsers (Instagram, TikTok, Grok, ...) block Google sign-in. Detected after mount so the
   // static HTML and the first client render match.
   const [inAppBrowser, setInAppBrowser] = useState(false);
+  // Apple sign-in only works in the native iOS app until web Apple sign-in is configured in Firebase.
+  // Detected after mount so the static HTML and the first client render match (hidden on web).
+  const [showApple, setShowApple] = useState(false);
   const [inAppTaps, setInAppTaps] = useState(0);
   useEffect(() => {
     setInAppBrowser(isInAppBrowser());
+    setShowApple(appleSignInAvailable());
     // Load the Google/Apple helper iframe now, so the first tap can open the popup
     // while Safari still treats it as part of that tap.
     warmAuthPopup();
@@ -156,7 +160,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
           <>
             <h1 className="mt-8 text-center font-serif text-[2.7rem] leading-none font-medium text-ink">Logga in</h1>
             <p className="mx-auto mt-3 max-w-[19rem] text-center text-[1rem] leading-snug text-[#4A4038]">
-              {showBankId ? "Har du redan ett konto? Logga in." : "Har du redan ett konto? Logga in med Apple, Google eller e-post."}
+              {showBankId ? "Har du redan ett konto? Logga in." : showApple ? "Har du redan ett konto? Logga in med Apple, Google eller e-post." : "Har du redan ett konto? Logga in med Google eller e-post."}
             </p>
             {bankIdAfterLogin && bankIdConfigured !== true ? (
               <p className="mx-auto mt-3 max-w-[19rem] rounded-2xl bg-sand px-3 py-2.5 text-center text-[1rem] leading-snug">
@@ -188,7 +192,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
                     {bankIdSandbox ? <span className="rounded-full bg-white/20 px-2 py-0.5 text-[0.8125rem] font-semibold">Sandbox</span> : null}
                   </button>
                 ) : null}
-                <AppleButton label="Fortsätt med Apple" onClick={() => void onApple()} disabled={busy} />
+                {showApple ? <AppleButton label="Fortsätt med Apple" onClick={() => void onApple()} disabled={busy} /> : null}
                 <Method label="Fortsätt med Google" onClick={() => void onGoogle()} icon={<GoogleMark />} disabled={busy} />
                 {inAppBrowser ? <InAppGoogleNotice attention={inAppTaps} /> : null}
                 <Method label="Logga in med e-post" onClick={() => { setLocalError(null); setStep("email"); }} icon={<MailMark />} disabled={busy} />
@@ -253,7 +257,7 @@ export function LoginScreen({ start = "methods", onClose }: { start?: Step; onCl
                 />
                 <span>Jag har fyllt 18 år</span>
               </label>
-              <AppleButton label="Fortsätt med Apple" onClick={() => void onApple()} disabled={busy || !adultConfirmed} />
+              {showApple ? <AppleButton label="Fortsätt med Apple" onClick={() => void onApple()} disabled={busy || !adultConfirmed} /> : null}
               <Method label="Skapa konto med Google" onClick={() => void onGoogle()} icon={<GoogleMark />} disabled={busy || !adultConfirmed} />
               {inAppBrowser ? <InAppGoogleNotice attention={inAppTaps} /> : null}
               <p className="text-center text-[1rem] text-[#4A4038]">eller med e-post</p>
