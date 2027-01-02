@@ -34,6 +34,18 @@
     {
       "source": "/api/cron/renotify-jobs",
       "destination": "/api/cron/release-payouts?task=renotify"
+    },
+    {
+      "source": "/api/iap/verify",
+      "destination": "/api/support/iap-verify"
+    },
+    {
+      "source": "/api/iap/apple-notifications",
+      "destination": "/api/support/iap-apple-notifications"
+    },
+    {
+      "source": "/api/iap/status",
+      "destination": "/api/support/iap-status"
     }
   ],
   "schedules": {

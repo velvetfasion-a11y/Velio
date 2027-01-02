@@ -1596,9 +1596,18 @@ function ModeSwitch({
         </div>
       </div>
       {activeGold ? (
-        <p className="velio-guldram-text mt-3 text-[0.8125rem] font-medium">
-          Guldram aktiv till {new Date(own!.goldUntil!).toLocaleDateString("sv-SE", { day: "numeric", month: "short", year: "numeric" })}
-        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p className="velio-guldram-text text-[0.8125rem] font-medium">
+            Guldram aktiv till {new Date(own!.goldUntil!).toLocaleDateString("sv-SE", { day: "numeric", month: "short", year: "numeric" })}
+          </p>
+          <button
+            type="button"
+            onClick={() => setGoldOpen(true)}
+            className="text-[0.8125rem] font-medium text-[#6B7280] underline underline-offset-2 active:opacity-70"
+          >
+            Hantera prenumeration
+          </button>
+        </div>
       ) : (
       <div className="velio-gold-upsell">
         <div className="velio-gold-upsell-left" aria-hidden="true">

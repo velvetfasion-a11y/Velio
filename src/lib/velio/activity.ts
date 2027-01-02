@@ -10,8 +10,8 @@ export const INACTIVE_DEMOTE_DAYS = 30;
 export const INACTIVE_HIDE_DAYS = 90;
 /** Minimum interval between automatic lastActiveAt writes on app open / login. */
 export const ACTIVITY_THROTTLE_MS = 6 * 60 * 60 * 1000;
-/** Weekly price in SEK for Guldram (display only until purchase method is finalized). */
-export const GOLD_PRICE_WEEK_KR = 79;
+/** Weekly price in SEK for Guldram (Apple auto-renewable weekly subscription). */
+export const GOLD_PRICE_WEEK_KR = 49;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
