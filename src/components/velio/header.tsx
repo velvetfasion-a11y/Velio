@@ -72,6 +72,20 @@ export function PlaceLink({ tone = "cream", compact = false }: { tone?: "cream" 
   );
 }
 
+/**
+ * The one VELIO wordmark, identical to the customer Hem wordmark (spaced Cormorant Garamond serif,
+ * 1.6rem, 0.2em tracking, deep green). Every header that shows VELIO uses this component.
+ */
+export function VelioWordmark({ onClick, onDark = false, className }: { onClick?: () => void; onDark?: boolean; className?: string }) {
+  const cls = cn("velio-wordmark", onDark && "velio-wordmark-on-dark", className);
+  if (!onClick) return <span className={cls}>VELIO</span>;
+  return (
+    <button type="button" onClick={onClick} className={cls}>
+      VELIO
+    </button>
+  );
+}
+
 export function AppHeader({ tone = "cream", onBack, leftSlot }: { tone?: "cream" | "glass" | "home"; onBack?: () => void; leftSlot?: ReactNode }) {
   const go = useVelio((state) => state.go);
   const goBack = useVelio((state) => state.goBack);
@@ -131,19 +145,14 @@ export function AppHeader({ tone = "cream", onBack, leftSlot }: { tone?: "cream"
         </button>
         )}
 
-        <button
-          type="button"
+        <VelioWordmark
           onClick={() => {
             if (sheet === "onboard" || sheet === "job") return;
             go("home");
           }}
-          className={cn(
-            "justify-self-center text-center font-serif text-[1.7rem] leading-none font-medium tracking-[0.28em]",
-            glass && "text-paper",
-          )}
-        >
-          VELIO
-        </button>
+          onDark={glass}
+          className="justify-self-center"
+        />
 
         <button
           type="button"

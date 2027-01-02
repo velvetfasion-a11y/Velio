@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { AlertCircle, ArrowLeft, ArrowRight, Camera, Check, CheckCircle2, ChevronDown, CircleHelp, Clock, Globe, Landmark, Lock, ShieldCheck, UserRound } from "lucide-react";
 import { useVelio } from "@/lib/velio/store";
 import { openSupportChat } from "@/components/velio/support-sheet";
+import { VelioWordmark } from "@/components/velio/header";
 import { refreshWalletBalance } from "@/lib/velio/wallet-sync";
 import { BANK_ERRORS, normalizeBankAccount } from "@/lib/velio/se-bank-account";
 import { friendlyFailure } from "@/lib/velio/error-dialog";
@@ -834,16 +835,10 @@ export function HiddenPayoutForm({
           <button type="button" aria-label="Tillbaka" onClick={close} className="grid size-11 place-items-center justify-self-start rounded-full">
             <ArrowLeft className="size-6" strokeWidth={1.8} />
           </button>
-          <button
-            type="button"
-            onClick={() => {
+          <VelioWordmark onClick={() => {
               close();
               if (!busy) go("home");
-            }}
-            className="justify-self-center font-serif text-[1.7rem] leading-none font-medium tracking-[0.28em]"
-          >
-            VELIO
-          </button>
+            }} className="justify-self-center" />
           <button
             type="button"
             aria-label="Hjälp"

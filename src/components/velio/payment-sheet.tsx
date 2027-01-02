@@ -38,7 +38,7 @@ type Phase = "form" | "processing" | "failed" | "success";
 const appearance: Appearance = {
   theme: "stripe",
   variables: {
-    colorPrimary: "#111111",
+    colorPrimary: "#1F3D2B",
     colorBackground: "#ffffff",
     colorText: "#1A1A1A",
     colorDanger: "#9B2C2C",
@@ -948,7 +948,7 @@ function WalletButton({ brand, onClick }: { brand: "apple" | "google"; onClick: 
       aria-label={apple ? "Apple Pay" : "Google Pay"}
       className={
         apple
-          ? "flex h-[52px] items-center justify-center gap-1.5 rounded-[14px] bg-black text-[1rem] font-semibold text-white active:scale-[0.98]"
+          ? "flex h-[52px] items-center justify-center gap-1.5 velio-keep-black rounded-[14px] bg-black text-[1rem] font-semibold text-white active:scale-[0.98]"
           : "flex h-[52px] items-center justify-center gap-1.5 rounded-[14px] border border-[#E6E1DB] bg-white text-[1rem] font-semibold text-[#1A1A1A] active:scale-[0.98]"
       }
     >
@@ -960,7 +960,7 @@ function WalletButton({ brand, onClick }: { brand: "apple" | "google"; onClick: 
 function MethodMark({ method }: { method: Method }) {
   if (method === "apple") {
     return (
-      <span className="grid h-7 w-10 place-items-center rounded-md bg-black text-white">
+      <span className="grid h-7 w-10 place-items-center velio-keep-black rounded-md bg-black text-white">
         <AppleMark />
       </span>
     );

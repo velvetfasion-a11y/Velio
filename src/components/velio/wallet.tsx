@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, CircleHelp, Eye, EyeOff, Globe, History, Landmark, Lock } from "lucide-react";
 import { INSTANT_FEE_LABEL, WITHDRAW_LOCK_NOTE, normalizeWallet, payoutFee, unlockInLabel, type PayoutSpeed } from "@/lib/velio/wallet";
 import { refreshWalletBalance } from "@/lib/velio/wallet-sync";
+import { VelioWordmark } from "@/components/velio/header";
 import { useVelio } from "@/lib/velio/store";
 import { PayoutAccountCard } from "@/components/velio/payout-account";
 import { openSupportChat } from "@/components/velio/support-sheet";
@@ -209,9 +210,7 @@ export function WalletScreen() {
         <button type="button" aria-label="Tillbaka" onClick={() => goBack()} className="grid size-11 place-items-center justify-self-start rounded-full">
           <ArrowLeft className="size-6" strokeWidth={1.8} />
         </button>
-        <button type="button" onClick={() => go("home")} className="justify-self-center font-serif text-[1.7rem] leading-none font-medium tracking-[0.28em]">
-          VELIO
-        </button>
+        <VelioWordmark onClick={() => go("home")} className="justify-self-center" />
         <button
           type="button"
           aria-label="Hjälp"
