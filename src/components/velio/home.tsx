@@ -45,6 +45,7 @@ import { jobPriceDetail, listingPriceUnit } from "@/lib/velio/price";
 import { AppHeader, VelioWordmark } from "@/components/velio/header";
 import { markThreadRead, unreadCount } from "@/components/velio/chat-chrome";
 import { cn } from "@/lib/cn";
+import { FSkattBadge } from "@/components/velio/fskatt";
 import { ActiveMark, BottomSheet, Btn, GOLD_CARD_CLASS, GoldBadge, HIRING_COMPANY_CARD_CLASS, HiringCompanyBadge, RatingOrNew, SellerBadge, StepProgress, TrustNote } from "@/components/velio/ui";
 import { activityLabel, compareProviderPriority, isDemotedByInactivity, isGoldActive, isHiringCompany, isVisibleInDiscovery } from "@/lib/velio/activity";
 import { HelperAvatar } from "@/components/velio/helper-avatar";
@@ -452,6 +453,7 @@ export function Home() {
                     <span className="flex items-center gap-1">
                       <span className="truncate text-[0.9375rem] font-bold text-[#111111]">{provider.name}</span>
                       {gold ? <GoldBadge compact /> : null}
+                      <FSkattBadge show={provider.hasFSkatt} compact />
                     </span>
                     <span className="block truncate text-[0.75rem] text-[#6B7280]">
                       {providerTradeNames(provider)[0] ?? serviceById(provider.serviceId)?.name ?? "Hjälpare"}

@@ -147,6 +147,8 @@ export type Provider = {
   /** Aktiebolag, enskild firma, handelsbolag, kommanditbolag, or ekonomisk förening. */
   companyForm?: CompanyFormId;
   fTax?: "yes" | "no" | "unsure";
+  /** Helper says they are approved for F-skatt (businesses/{uid}.fSkatt). Shows the green F-skatt badge. */
+  hasFSkatt?: boolean;
   /** Private people have no company block on the public profile. */
   sellerKind?: "company" | "private";
   /** Shown instead of a verified badge. Not an identity check. */

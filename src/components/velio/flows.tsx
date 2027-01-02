@@ -4,6 +4,7 @@ import { DEMO_TIP_PICKERS } from "@/lib/velio/flags";
 import { FileText, Star, Bell, Heart, BadgeCheck, Shield, Calendar, MessageCircle, Clock, ChevronDown, ChevronRight, MapPin, Camera, Wrench, Navigation, ClipboardCheck, Car, Check, Coins, CreditCard, Send, Briefcase, Pencil, Ban, ClipboardList, Headphones, Loader2, X, ShieldCheck, Receipt, UserX, type LucideIcon } from "lucide-react";
 import { formatPublicName, shownName } from "@/lib/velio/person-name";
 import { ActiveMark, GoldBadge, HiringCompanyBadge } from "@/components/velio/ui";
+import { FSkattBadge, FSkattVerifyLink } from "@/components/velio/fskatt";
 import { activityLabel, isDemotedByInactivity, isGoldActive, isHiringCompany } from "@/lib/velio/activity";
 import { HelperAvatar, SilhouetteAvatar, useCanShowHelperPhoto } from "@/components/velio/helper-avatar";
 import { isCompanyHelper } from "@/lib/velio/helper-avatar-privacy";
@@ -531,7 +532,9 @@ export function ProviderSheet({ preview }: { preview?: Provider } = {}) {
                 </span>
               ) : null}
               {isHiringCompany(provider) ? <HiringCompanyBadge label="Företag" /> : <SellerBadge sellerKind={provider.sellerKind} />}
+              <FSkattBadge show={provider.hasFSkatt} />
             </div>
+            {preview ? null : <FSkattVerifyLink show={provider.hasFSkatt} />}
             {(provider.title && provider.title !== "Privatperson") || provider.experience ? (
               <p className="mt-3 text-[1rem] font-medium">
                 {[provider.title === "Privatperson" ? "" : provider.title, provider.experience].filter(Boolean).join(" · ")}
@@ -1473,7 +1476,10 @@ function PendingOfferBar({ peerId, peerName }: { peerId: string; peerName: strin
   const { work, total } = quoteBreakdown(offer.amount);
   return (
     <div className="border-b border-[#FDE68A] bg-[#FFFBEB] px-4 py-3">
-      <p className="text-[1.0625rem] font-semibold text-[#111111]">Offert från {peerName}: {sek(work)}</p>
+      <p className="flex flex-wrap items-center gap-1.5 text-[1.0625rem] font-semibold text-[#111111]">
+        <span>Offert från {peerName}: {sek(work)}</span>
+        <FSkattBadge show={worker?.hasFSkatt} compact />
+      </p>
       {worker && worker.reviews > 0 && worker.rating > 0 ? <p className="mt-0.5 text-[1rem] font-semibold"><RatingOrNew rating={worker.rating} reviews={worker.reviews} /></p> : null}
       <p className="mt-1 text-[1rem] leading-snug text-[#4B5563]">
         Totalt {sek(total)}

@@ -37,6 +37,7 @@ import { cn } from "@/lib/cn";
 import { formatPublicName } from "@/lib/velio/person-name";
 const ProviderPreview = dynamic(() => import("@/components/velio/flows").then((mod) => mod.ProviderSheet), { ssr: false });
 import { ProfileVisibilityChoice, type ProfileVisibility } from "@/components/velio/profile-visibility";
+import { FSkattToggle } from "@/components/velio/fskatt";
 import { existingHelperProfile, helperSetupReady, leaveHelperEntry, prepareHelperSetup } from "@/lib/velio/helper-entry";
 
 function presetPrice(min?: number, max?: number) {
@@ -261,6 +262,26 @@ function BusinessSetupForm() {
   const accountId = useVelio((state) => state.accountId);
   const directory = useVelio((state) => state.directory);
   const myIdentity = useVelio((state) => state.myIdentity);
+  const [hasFSkatt, setHasFSkatt] = useState(initial.fTax === "yes");
+  const [fSkattOrgNr, setFSkattOrgNr] = useState(initial.org ? formatOrg(initial.org) : "");
+  const fSkattTouched = useRef(false);
+  useEffect(() => {
+    if (!accountId) return;
+    let cancelled = false;
+    void import("@/lib/firebase/cloud")
+      .then((m) => m.loadOwnFSkatt())
+      .then((saved) => {
+        if (cancelled) return;
+        if (!fSkattTouched.current) {
+          if (saved.fSkatt !== null) setHasFSkatt(saved.fSkatt);
+          if (saved.orgNr) setFSkattOrgNr(saved.orgNr);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId]);
   const flow = stepsFor(seller, idVerified);
   const [stepCheck, setStepCheck] = useState(0);
   useEffect(() => {
@@ -434,6 +455,8 @@ function BusinessSetupForm() {
       radiusKm: km,
       ...(typeof area?.lat === "number" && typeof area?.lng === "number" ? { lat: area.lat, lng: area.lng } : {}),
       profileVisibility: visibility,
+      hasFSkatt,
+      fSkattOrgNr,
       languages,
       sellerKind: seller === "private" ? "private" : "company",
       demo: !idVerified,
@@ -492,6 +515,7 @@ function BusinessSetupForm() {
       photos: photos.filter((src) => src.startsWith("data:")),
       languages,
       sellerKind: privateSeller ? "private" : "company",
+      hasFSkatt,
       companyName: privateSeller ? undefined : name,
       companyForm: privateSeller ? undefined : companyForm || undefined,
       hiringCompany: !privateSeller,
@@ -758,6 +782,18 @@ function BusinessSetupForm() {
             <section aria-label="Så ser kunder din profil" className="space-y-5">
               <p className="text-[0.875rem] font-medium text-muted">Så ser kunder din profil</p>
               <ProviderPreview preview={previewProvider} />
+              <FSkattToggle
+                on={hasFSkatt}
+                number={fSkattOrgNr}
+                onToggle={(value) => {
+                  fSkattTouched.current = true;
+                  setHasFSkatt(value);
+                }}
+                onNumber={(value) => {
+                  fSkattTouched.current = true;
+                  setFSkattOrgNr(value);
+                }}
+              />
               <div className="space-y-3 rounded-2xl border border-line bg-paper p-4">
                 <ProfileVisibilityChoice value={visibility} onChange={setVisibility} />
                 <p className="flex items-start gap-2 border-t border-line pt-3 text-[0.9375rem] leading-snug text-muted">

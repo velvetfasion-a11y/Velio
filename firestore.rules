@@ -391,7 +391,7 @@ service cloud.firestore {
 
     function isValidUser(data) {
       return hasRequiredFields(['uid', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'companyForm', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'stripeVerificationSessionId', 'verifiedName', 'verifiedNameSource', 'firstName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'guardian', 'youthApproval', 'guardianApproval', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'termsVersion', 'termsAcceptedAt', 'preregistration', 'adultVerified', 'adultConfirmed', 'adultConfirmedAt', 'ageConfirmationRequired', 'isGoldActive', 'goldExpiresAt', 'goldUntil', 'goldProductId', 'goldOriginalTransactionId', 'goldEnvironment', 'goldUpdatedAt', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'companyForm', 'nationalId', 'fSkatt', 'fSkattOrgNr', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'stripeVerificationSessionId', 'verifiedName', 'verifiedNameSource', 'firstName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'guardian', 'youthApproval', 'guardianApproval', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'termsVersion', 'termsAcceptedAt', 'preregistration', 'adultVerified', 'adultConfirmed', 'adultConfirmedAt', 'ageConfirmationRequired', 'isGoldActive', 'goldExpiresAt', 'goldUntil', 'goldProductId', 'goldOriginalTransactionId', 'goldEnvironment', 'goldUpdatedAt', 'createdAt', 'updatedAt']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         isValidTimestamp(data.createdAt) &&
@@ -408,6 +408,7 @@ service cloud.firestore {
         (!('companyForm' in data) || data.companyForm in ['aktiebolag', 'enskild_firma', 'handelsbolag', 'kommanditbolag', 'ekonomisk_forening']) &&
         isValidOptionalString(data, 'nationalId', 0, 32) &&
         (!('fSkatt' in data) || data.fSkatt is bool) &&
+        isValidOptionalString(data, 'fSkattOrgNr', 0, 16) &&
         isValidOptionalString(data, 'stripeAccountId', 1, 64) &&
         (!('stripeOnboardingStatus' in data) || data.stripeOnboardingStatus in ['none', 'pending', 'complete']) &&
         (!('status' in data) || data.status in ['active', 'suspended', 'blocked']) &&
@@ -606,7 +607,7 @@ service cloud.firestore {
     function isValidBusiness(data) {
       return hasRequiredFields(['uid', 'companyName', 'published', 'createdAt', 'updatedAt']) &&
         carriesPublicName(data.companyName) && mayPublish(data) &&
-        hasOnlyAllowedFields(['uid', 'companyName', 'companyForm', 'description', 'services', 'serviceArea', 'photoURL', 'published', 'profileVisibility', 'online', 'createdAt', 'updatedAt', 'lat', 'lng', 'radiusKm', 'idVerified', 'goldUntil', 'lastActiveAt', 'languages', 'selfEmployed', 'hiringCompany']) &&
+        hasOnlyAllowedFields(['uid', 'companyName', 'companyForm', 'description', 'services', 'serviceArea', 'photoURL', 'published', 'profileVisibility', 'online', 'createdAt', 'updatedAt', 'lat', 'lng', 'radiusKm', 'idVerified', 'goldUntil', 'lastActiveAt', 'languages', 'selfEmployed', 'hiringCompany', 'fSkatt']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         data.companyName is string &&
@@ -628,6 +629,8 @@ service cloud.firestore {
         (!('languages' in data) || isStringList(data.languages, 10, 40)) &&
         (!('selfEmployed' in data) || data.selfEmployed is bool) &&
         (!('hiringCompany' in data) || data.hiringCompany is bool) &&
+        // Self-reported F-skatt (green badge). The org/person number stays private on users/{uid}.fSkattOrgNr.
+        (!('fSkatt' in data) || data.fSkatt is bool) &&
         isValidPublicGeo(data);
     }
 

@@ -5,6 +5,7 @@ import { notificationJobAccess } from "@/lib/velio/notification-access";
 import { openNotification, useNotificationNav } from "@/lib/velio/notification-nav";
 import { Sparkles } from "lucide-react";
 import { GoldBadge } from "@/components/velio/ui";
+import { FSkattBadge } from "@/components/velio/fskatt";
 import { RefreshMission } from "@/components/velio/refresh-mission";
 import { createPortal } from "react-dom";
 import { GoldUpgradeSheet } from "@/components/velio/gold-upgrade-sheet";
@@ -598,6 +599,7 @@ export function ProfileScreens() {
                     <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[1rem] text-muted">
                       <span className="truncate">{person.name}</span>
                       {isGoldActive(person) ? <GoldBadge compact /> : null}
+                      <FSkattBadge show={person.hasFSkatt} compact />
                     </span>
                     <span className="mt-0.5 block text-[1rem]">{formatListingFromPrice(person.price, person.offers)}</span>
                   </span>
