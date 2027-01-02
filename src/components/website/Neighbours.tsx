@@ -4,6 +4,7 @@ import {ArrowRight} from 'lucide-react'
 import countyData from './counties.json'
 import geometry from './sweden-county-shapes.json'
 import {paymentsApiBase} from '@/lib/stripe/config'
+import RestoredNeighbours from './RestoredNeighbours'
 
 type CountyRow={id:string,name:string,count:number}
 type Stats={total:number,counties:CountyRow[],unknown:number}
@@ -98,15 +99,12 @@ export default function Neighbours({join,refresh=0}:{join:(role:string)=>void,re
  const internal=['Norrbotten','Västerbotten','Jämtland','Västernorrland','Dalarna','Västra Götaland'].filter(k=>!labeled.includes(k)&&count(k)===0)
 
  return <section id="karta" className="neighbours swedenSection">
-  <div className="swHeader">
-   <div className="tag"><i/>Velio nära dig</div>
-   <h2>Hur många har gått med?</h2>
-   {!stats&&<div className="swTotal nearSummary" aria-live="polite">
-    {failed?
-     <p>Antalet registrerade kunde inte hämtas. <button type="button" className="swLink" onClick={()=>setAttempt(a=>a+1)}>Försök igen</button></p>:
-     <p>Hämtar antal registrerade…</p>}
-   </div>}
-  </div>
+  <RestoredNeighbours join={join} refresh={refresh}/>
+  {!stats&&<div className="swTotal nearSummary" aria-live="polite">
+   {failed?
+    <p>Antalet registrerade kunde inte hämtas. <button type="button" className="swLink" onClick={()=>setAttempt(a=>a+1)}>Försök igen</button></p>:
+    <p>Hämtar antal registrerade…</p>}
+  </div>}
 
   <div className="swCanvas" ref={stage} style={{height:h}}>
    {width>0&&<>

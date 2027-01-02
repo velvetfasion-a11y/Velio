@@ -47,6 +47,12 @@ export default async function handler(req, res) {
     if (root === "registration-map" && !id) {
       if (req.method !== "GET") return res.status(405).json({ error: "Method not allowed" });
       const stats = await getPublicRegistrationMap(adminDb());
+      if (req.query?.legacy === "1") {
+        const { getWebsiteNeighbourStats } = await import("../../lib/website-neighbour-stats.js");
+        const neighbours = await getWebsiteNeighbourStats(adminDb());
+        res.setHeader("Cache-Control", "public, max-age=60, s-maxage=300, stale-while-revalidate=300");
+        return res.status(200).json({ ...stats, neighbours });
+      }
       res.setHeader("Cache-Control", "public, max-age=60, s-maxage=300, stale-while-revalidate=300");
       return res.status(200).json(stats);
     }
