@@ -30,12 +30,6 @@ export default async function handler(req, res) {
   if (parts(req)[0] === "client-error" || /(^|\/)client-error\/?$/.test(urlPath)) return handleClientError(req, res, { adminDb, userFromRequest: optionalUser });
   // App Store Server Notifications v2 webhook (cryptographically JWS-verified; no Firebase user token).
   if (parts(req)[0] === "iap-apple-notifications" || /(^|\/)iap\/apple-notifications\/?$/.test(urlPath)) {
-    if (root === "iap-status" || /(^|\/)iap\/status\/?$/.test(urlPath)) {
-      if (req.method !== "GET") return res.status(405).json({ error: "Method not allowed" });
-      const user = await userFromRequest(req);
-      const db = adminDb();
-      return res.status(200).json(await getGoldStatusForUser(db, user.uid));
-    }
     if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
     try {
       const db = adminDb();
@@ -55,6 +49,12 @@ export default async function handler(req, res) {
       if (req.method === "GET" && id === "user" && action) return res.status(200).json(await adminSupportThreadForUser(db, action));
       if (req.method === "POST" && id === "threads" && action) return res.status(200).json(await adminReplySupport(db, admin.uid, action, req.body || {}));
       return res.status(404).json({ error: "Okänd väg" });
+    }
+    if (root === "iap-status" || /(^|\/)iap\/status\/?$/.test(urlPath)) {
+      if (req.method !== "GET") return res.status(405).json({ error: "Method not allowed" });
+      const user = await userFromRequest(req);
+      const db = adminDb();
+      return res.status(200).json(await getGoldStatusForUser(db, user.uid));
     }
     if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
     const user = await userFromRequest(req);
