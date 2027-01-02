@@ -38,11 +38,18 @@ function mapView(L:any,el:HTMLElement,select:(k:string)=>void){
    const pos=position(k),p=m.latLngToContainerPoint(pos)
    if(p.x<5||p.x>size.x-5||p.y<14||p.y>size.y-14)continue
    const count=stats?display(counts.get(k)):''
-   const label=size.x<480?k:counties[k].name
-   const width=Math.round(24+label.length*6.3+count.length*7)
+   const label=k
+   const context=document.createElement('canvas').getContext('2d')
+   let width=Math.round(30+label.length*7.2+count.length*8)
+   if(context){
+    context.font="580 12px Inter, Arial, sans-serif"
+    const labelWidth=context.measureText(label).width
+    context.font="700 12px Inter, Arial, sans-serif"
+    width=Math.ceil(labelWidth+Math.max(22,context.measureText(count).width+10)+24)
+   }
    const left=p.x>size.x*.55
    let x=0,y=p.y,ok=false
-   for(const dy of [0,-33,33,-66,66]){
+   for(const dy of [0,-32,32]){
     for(const side of [left,!left]){
      const cx=side?p.x-width-6:p.x+6,cy=p.y+dy
      if(cx<3||cx+width>size.x-3||cy<16||cy>size.y-24)continue
