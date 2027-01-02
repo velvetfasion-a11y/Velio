@@ -246,7 +246,7 @@ service cloud.firestore {
     // Identity fields written only by the BankID API with the Admin SDK.
     function serverIdentityFields() {
       return ['idVerified', 'idMethod', 'idStatus', 'stripeVerificationSessionId', 'verifiedName', 'verifiedNameSource', 'idVerifiedAt', 'personnummerHash',
-        'ageBand', 'dob', 'guardian', 'youthApproval', 'guardianApproval', 'dac7Status', 'fSkattStatus', 'isGoldActive', 'goldExpiresAt', 'goldUntil', 'goldProductId', 'goldOriginalTransactionId', 'goldEnvironment', 'goldUpdatedAt'];
+        'ageBand', 'dob', 'guardian', 'youthApproval', 'guardianApproval', 'dac7Status', 'fSkattStatus', 'adultVerified', 'isGoldActive', 'goldExpiresAt', 'goldUntil', 'goldProductId', 'goldOriginalTransactionId', 'goldEnvironment', 'goldUpdatedAt'];
     }
 
     function omitsServerIdentityFields() {
@@ -391,7 +391,7 @@ service cloud.firestore {
 
     function isValidUser(data) {
       return hasRequiredFields(['uid', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'companyForm', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'stripeVerificationSessionId', 'verifiedName', 'verifiedNameSource', 'firstName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'guardian', 'youthApproval', 'guardianApproval', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'termsVersion', 'termsAcceptedAt', 'preregistration', 'isGoldActive', 'goldExpiresAt', 'goldUntil', 'goldProductId', 'goldOriginalTransactionId', 'goldEnvironment', 'goldUpdatedAt', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(['uid', 'email', 'phone', 'displayName', 'accountType', 'orgNumber', 'companyForm', 'nationalId', 'fSkatt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'idVerified', 'idMethod', 'idStatus', 'stripeVerificationSessionId', 'verifiedName', 'verifiedNameSource', 'firstName', 'personnummerHash', 'idVerifiedAt', 'ageBand', 'dob', 'guardian', 'youthApproval', 'guardianApproval', 'dac7Status', 'fSkattStatus', 'emailLower', 'phoneE164', 'termsVersion', 'termsAcceptedAt', 'preregistration', 'adultVerified', 'adultConfirmed', 'adultConfirmedAt', 'ageConfirmationRequired', 'isGoldActive', 'goldExpiresAt', 'goldUntil', 'goldProductId', 'goldOriginalTransactionId', 'goldEnvironment', 'goldUpdatedAt', 'createdAt', 'updatedAt']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         isValidTimestamp(data.createdAt) &&
@@ -420,7 +420,10 @@ service cloud.firestore {
         isValidOptionalString(data, 'stripeVerificationSessionId', 1, 255) &&
         isValidOptionalString(data, 'verifiedName', 1, 80) &&
         isValidOptionalString(data, 'personnummerHash', 64, 64) &&
-        (!('ageBand' in data) || data.ageBand in ['adult', 'youth_16_17', 'minor_13_15', 'under_13']) &&
+        (!('ageBand' in data) || data.ageBand in ['adult', 'under_18', 'youth_16_17', 'minor_13_15', 'under_13']) &&
+        (!('adultConfirmed' in data) || data.adultConfirmed == true) &&
+        (!('adultConfirmedAt' in data) || isValidTimestamp(data.adultConfirmedAt)) &&
+        (!('ageConfirmationRequired' in data) || data.ageConfirmationRequired is bool) &&
         (!('disabledAt' in data) || isValidTimestamp(data.disabledAt)) &&
         (!('stripeRequirements' in data) || data.stripeRequirements is list) &&
         (!('preregistration' in data) || isValidPreregistration(data.preregistration)) &&
@@ -1063,6 +1066,7 @@ service cloud.firestore {
       allow update: if isOwner(userId) &&
         isValidUser(request.resource.data) &&
         nationalIdOnlyRemoved() &&
+        areImmutableFieldsUnchanged(['ageConfirmationRequired']) &&
         areImmutableFieldsUnchanged(['uid', 'createdAt', 'stripeAccountId', 'stripeOnboardingStatus', 'stripeAccountState', 'stripeRequirements', 'stripeEntityType', 'status', 'statusReason', 'disabledAt', 'emailLower', 'phoneE164']) &&
         areImmutableFieldsUnchanged(serverIdentityFields());
     }
@@ -1311,7 +1315,8 @@ service cloud.firestore {
           // worker_completed starts the 48 h auto-release; only the payments API sets it.
           !(resource.data.status != 'worker_completed' && request.resource.data.status == 'worker_completed') &&
           !(resource.data.status != 'cancelled' && request.resource.data.status == 'cancelled') &&
-          !(resource.data.status in ['pending_review', 'rejected'] && request.resource.data.status == 'open') &&
+          // Only velio-api may change the status of a job awaiting or rejected by moderation.
+          !(resource.data.status in ['pending_review', 'rejected'] && request.resource.data.status != resource.data.status) &&
           ownerContentChangeAllowed(request.resource.data.diff(resource.data).affectedKeys()) &&
           workerIdOk() &&
           areImmutableFieldsUnchanged(['ownerId', 'createdAt', 'photos', 'paymentStatus', 'paymentIntentId', 'paidAt', 'payoutStatus', 'transferId', 'offerId', 'amountOre', 'feeOre', 'workOre', 'currency', 'refundedOre', 'disputeId', 'disputeStatus', 'problemReported', 'problemReportStatus', 'problemReportId', 'problemReportedAt', 'payoutHoldReason', 'releaseAt', 'workerCompletedAt', 'autoReleased'])
