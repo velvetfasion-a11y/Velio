@@ -385,7 +385,7 @@ export function VelioApp() {
                 </button>
               </div>
             ) : null}
-            {showChrome && sheet !== "onboard" && sheet !== "job" ? <AppHeader /> : null}
+            {showChrome && sheet !== "onboard" && sheet !== "job" && screen !== "wallet" ? <AppHeader /> : null}
 
             <main
               key={`${screen}-${accountMode}`}

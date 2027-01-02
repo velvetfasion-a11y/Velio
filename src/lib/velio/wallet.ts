@@ -15,7 +15,7 @@ export type PayoutAccountState = "none" | "pending" | "connected";
 export type WalletState = {
   available: number;
   pending: number;
-  account: { state: PayoutAccountState; last4: string; kind: "bank" | "card" | "" };
+  account: { state: PayoutAccountState; last4: string; kind: "bank" | "card" | ""; bankName?: string };
   txs: WalletTx[];
   /** Paid jobs credited to the worker but not yet moved to the connected account (kr). */
   credited: number;
@@ -55,7 +55,7 @@ export function normalizeWallet(value: Partial<WalletState> | null | undefined):
     credited: typeof value.credited === "number" ? value.credited : 0,
     locked: typeof value.locked === "number" ? value.locked : 0,
     lockedUntil: typeof value.lockedUntil === "number" ? value.lockedUntil : null,
-    account: { ...base.account, ...(value.account ?? {}) },
+    account: { ...base.account, ...(value.account ?? {}), bankName: String(value.account?.bankName ?? "") },
     txs: Array.isArray(value.txs) ? value.txs : [],
   };
 }

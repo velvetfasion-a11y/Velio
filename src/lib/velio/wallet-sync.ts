@@ -18,7 +18,12 @@ export async function refreshWalletBalance() {
         credited: typeof balance.credited === "number" ? balance.credited : 0,
         locked: typeof balance.locked === "number" ? balance.locked : 0,
         lockedUntil: typeof balance.lockedUntil === "number" ? balance.lockedUntil : null,
-        account: { state, last4: balance.last4, kind: balance.accountKind === "card" ? "card" : balance.accountKind === "bank" ? "bank" : "" },
+        account: {
+          state,
+          last4: balance.last4,
+          kind: balance.accountKind === "card" ? "card" : balance.accountKind === "bank" ? "bank" : "",
+          bankName: typeof balance.bankName === "string" ? balance.bankName : "",
+        },
       },
     });
   } catch {

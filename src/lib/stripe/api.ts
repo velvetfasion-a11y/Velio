@@ -193,6 +193,17 @@ export function withdraw(amountSek: number, method: "standard" | "instant", requ
   return post<WithdrawalResult>("/api/connect/account", { action: "payout", amountSek, method, requestId });
 }
 
+export type SavedPayoutBank = HiddenOnboardingResult & { bankName?: string; saved?: boolean };
+
+/**
+ * "Ta ut pengar": save the bank account for future withdrawals. The numbers go to velio-api, which forwards them
+ * to Stripe; only last4, bank name and the Stripe external account id are kept. Errors carry code
+ * "payout_setup_required" (finish payout registration first) or "bank_change_external" (change it on the Stripe page).
+ */
+export function savePayoutBank(bank: { iban: string } | { clearing: string; account: string }) {
+  return post<SavedPayoutBank>("/api/connect/account", { ...bank, action: "save_payout_bank" });
+}
+
 /** Stripe dashboard link to change the payout account or card, or { inApp: true } for in-app accounts. */
 export function manageConnectAccount() {
   return post<{ url?: string; inApp?: boolean }>("/api/connect/account", { action: "manage" });
