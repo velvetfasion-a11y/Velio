@@ -43,7 +43,7 @@ export default async function handler(req, res) {
   }
   try {
     const [root, id, action] = parts(req);
-    // Public aggregate only; small counts are suppressed before leaving the server.
+    // Public aggregate only; exact counts without personal data.
     if (root === "registration-map" && !id) {
       if (req.method !== "GET") return res.status(405).json({ error: "Method not allowed" });
       const stats = await getPublicRegistrationMap(adminDb());

@@ -1,10 +1,12 @@
 import data from "./sweden-counties.js";
+import boundaries from "./sweden-county-boundaries.js";
 
 export const CACHE_MS = 5 * 60 * 1000;
 const norm = (s) => typeof s === "string" ? s.normalize("NFC").trim().toLowerCase() : "";
 const countyByChar = (ch) => ch && /^[0-9A-Z]$/.test(ch) && ch !== "X" ? (data.order[parseInt(ch, 36)] || null) : null;
 // The postcode index uses "x" for missing prefixes.
 function postcodeCounty(value) {
+  if (typeof value === "number" && Number.isInteger(value)) value = String(value);
   if (typeof value !== "string") return null;
   const pc = value.replace(/\s/g, "").replace(/^SE-?/i, "");
   if (!/^[1-9][0-9]{4}$/.test(pc)) return null;
@@ -24,17 +26,49 @@ function cityCounty(value) {
   return null;
 }
 
+function coordinateCounty(address) {
+  if (!address || typeof address !== "object") return null;
+  const lat = address.lat ?? address.latitude ?? address.fuzzLat;
+  const lng = address.lng ?? address.longitude ?? address.fuzzLng;
+  if (typeof lat !== "number" || typeof lng !== "number" || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  let nearest = null, distance = Infinity;
+  for (const [id, polygons] of Object.entries(boundaries)) {
+    for (const polygon of polygons) {
+      let inside = false;
+      for (const ring of polygon) {
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const [ax, ay] = ring[j], [bx, by] = ring[i];
+          if ((ay > lat) !== (by > lat) && lng < (bx - ax) * (lat - ay) / (by - ay) + ax) inside = !inside;
+          // Only nearby coastal points need a fallback; the simplified coastline may omit small islands.
+          const scale = Math.cos(lat * Math.PI / 180);
+          const px = (lng - ax) * scale, py = lat - ay, dx = (bx - ax) * scale, dy = by - ay;
+          const length = dx * dx + dy * dy;
+          const t = length ? Math.max(0, Math.min(1, (px * dx + py * dy) / length)) : 0;
+          const dist = Math.hypot(px - t * dx, py - t * dy);
+          if (dist < distance) { distance = dist; nearest = id; }
+        }
+      }
+      if (inside) return id;
+    }
+  }
+  return distance <= 0.2 ? nearest : null;
+}
+
 function first(...values) {
   for (const v of values) if (v) return v;
   return null;
 }
 
 function addressCounty(address) {
+  if (typeof address === "string") address = { line: address };
   if (!address || typeof address !== "object") return null;
-  const direct = postcodeCounty(address.zip) || postcodeCounty(address.postcode) || cityCounty(address.city);
+  const direct = postcodeCounty(address.zip) || postcodeCounty(address.postcode) || postcodeCounty(address.postalCode) || cityCounty(address.city);
   if (direct) return direct;
-  const text = typeof address.formattedAddress === "string" ? address.formattedAddress :
-    typeof address.line === "string" ? address.line : "";
+  return addressTextCounty(address) || coordinateCounty(address);
+}
+
+function addressTextCounty(address) {
+  const text = [address.formattedAddress, address.line, address.areaLabel].find((v) => typeof v === "string" && v.trim()) || "";
   if (!text) return null;
   const segments = text.split(/[,·]/).map((s) => s.trim()).filter(Boolean);
   for (let i = segments.length - 1; i >= 0; i--) {
@@ -54,10 +88,11 @@ function placeCounty(value) {
   return first(...value.split(/[,·/]/).map((s) => cityCounty(s)));
 }
 
-export function userCounty(user, { addresses = [], profile = null, business = null } = {}) {
+export function userCounty(user, { addresses = [], profile = null, business = null, fallbacks = [] } = {}) {
   const pre = user.preregistration;
   if (pre && typeof pre === "object") {
-    const c = postcodeCounty(pre.zip) || cityCounty(pre.city);
+    const c = postcodeCounty(pre.zip) || cityCounty(pre.city) ||
+      (typeof pre.area === "string" && /^[1-9][0-9]{2}$/.test(pre.area) ? postcodeCounty(pre.area + "00") : placeCounty(pre.area));
     if (c) return { county: c, source: "preregistration" };
   }
   const sorted = [...addresses].sort((a, b) => Number(b.isDefault === true) - Number(a.isDefault === true));
@@ -65,7 +100,10 @@ export function userCounty(user, { addresses = [], profile = null, business = nu
     postcodeCounty(user.zip), cityCounty(user.city),
     ...sorted.map(addressCounty),
     cityCounty(profile?.city),
+    cityCounty(profile?.postalCity), addressCounty(profile?.address),
     cityCounty(business?.city), placeCounty(business?.serviceArea),
+    ...fallbacks.map(addressCounty),
+    coordinateCounty(profile), coordinateCounty(business),
   );
   return c ? { county: c, source: "account" } : { county: null, source: "unknown" };
 }
@@ -79,7 +117,9 @@ function millis(v) {
   return Number.isFinite(n) ? n : 0;
 }
 
-export function aggregateRegistrations({ users, addresses = [], profiles = [], businesses = [] }, now = Date.now()) {
+const excluded = (user) => !user || user.reviewAccount === true || ["deleted", "blocked", "disabled"].includes(user.status);
+
+export function aggregateRegistrations({ users, addresses = [], profiles = [], businesses = [], fallbacks = new Map() }, now = Date.now()) {
   const byAddress = new Map();
   for (const a of addresses) {
     if (!a.ownerId) continue;
@@ -95,9 +135,9 @@ export function aggregateRegistrations({ users, addresses = [], profiles = [], b
   const unknown = { id: "unknown", name: "Okänt område", total: 0, preregistered: 0, full: 0, customers: 0, helpers: 0, both: 0, last7Days: 0, last30Days: 0 };
   let total = 0;
   for (const user of users) {
-    if (!user || user.reviewAccount === true || ["deleted", "blocked", "disabled"].includes(user.status)) continue;
+    if (excluded(user)) continue;
     const business = businessMap.get(user.id) || null;
-    const { county } = userCounty(user, { addresses: byAddress.get(user.id) || [], profile: profileMap.get(user.id) || null, business });
+    const { county } = userCounty(user, { addresses: byAddress.get(user.id) || [], profile: profileMap.get(user.id) || null, business, fallbacks: fallbacks.get(user.id) || [] });
     const row = county ? counties[county] : unknown;
     const pre = user.preregistration && typeof user.preregistration === "object" ? user.preregistration : null;
     const helper = Boolean(business) || user.accountType === "company" || user.accountType === "business" ||
@@ -117,28 +157,12 @@ export function aggregateRegistrations({ users, addresses = [], profiles = [], b
   return { total, counties: Object.values(counties), unknown };
 }
 
-export function protect(n) {
-  return n > 0 && n < 5 ? "<5" : n;
-}
-
+// Julia decided that the public map shows exact aggregate counts, including small ones.
 export function publicRegistrationMap(stats) {
-  const rows = [...stats.counties.map((c) => ({ id: c.id, name: c.name, count: c.total })),
-    { id: "unknown", name: "Okänt område", count: stats.unknown.total }];
-  const hidden = rows.filter((r) => r.count > 0 && r.count < 5);
-  const hiddenSum = hidden.reduce((s, r) => s + r.count, 0);
-  // Prevent subtracting the displayed counties from the total to recover a small group.
-  if (stats.total >= 5 && hidden.length > 0 && hiddenSum < 5) {
-    const additional = rows.filter((r) => r.count >= 5).sort((a, b) => a.count - b.count)[0];
-    if (additional) additional.suppressed = true;
-  }
-  const out = rows.map((r) => ({
-    id: r.id, name: r.name,
-    count: r.suppressed ? "hidden" : protect(r.count),
-  }));
   return {
-    total: protect(stats.total),
-    counties: out.slice(0, -1),
-    unknown: out[out.length - 1].count,
+    total: stats.total,
+    counties: stats.counties.map((c) => ({ id: c.id, name: c.name, count: c.total })),
+    unknown: stats.unknown.total,
   };
 }
 
@@ -147,14 +171,66 @@ async function readAll(db, collection, fields) {
   return snap.docs.map((d) => ({ ...d.data(), id: d.id }));
 }
 
+async function readDocuments(db, refs, fieldMask) {
+  const out = [];
+  for (let i = 0; i < refs.length; i += 200) {
+    const batch = refs.slice(i, i + 200);
+    if (typeof db.getAll === "function") out.push(...await db.getAll(...batch, { fieldMask }));
+    else out.push(...await Promise.all(batch.map((ref) => ref.get())));
+  }
+  return out;
+}
+
+function add(map, id, value) {
+  if (!id || !value) return;
+  if (!map.has(id)) map.set(id, []);
+  map.get(id).push(value);
+}
+
 export async function loadRegistrationStats(db) {
   const [users, addresses, profiles, businesses] = await Promise.all([
-    readAll(db, "users", ["preregistration.zip", "preregistration.city", "preregistration.role", "city", "zip", "accountType", "createdAt", "status", "reviewAccount"]),
-    readAll(db, "addresses", ["ownerId", "formattedAddress", "line", "zip", "postcode", "city", "isDefault"]),
-    readAll(db, "profiles", ["city"]),
-    readAll(db, "businesses", ["city", "serviceArea"]),
+    readAll(db, "users", ["preregistration.zip", "preregistration.city", "preregistration.area", "preregistration.role", "city", "zip", "accountType", "createdAt", "status", "reviewAccount"]),
+    readAll(db, "addresses", ["ownerId", "formattedAddress", "line", "zip", "postcode", "postalCode", "city", "isDefault", "lat", "lng"]),
+    readAll(db, "profiles", ["city", "lat", "lng"]),
+    readAll(db, "businesses", ["city", "serviceArea", "lat", "lng"]),
   ]);
-  return aggregateRegistrations({ users, addresses, profiles, businesses });
+  const profileMap = new Map(profiles.map((p) => [p.id, p]));
+  const businessMap = new Map(businesses.map((b) => [b.id, b]));
+  const addressMap = new Map();
+  for (const a of addresses) add(addressMap, a.ownerId, a);
+  let missing = users.filter((u) => !excluded(u) && !userCounty(u, {
+    addresses: addressMap.get(u.id) || [], profile: profileMap.get(u.id) || null, business: businessMap.get(u.id) || null,
+  }).county);
+  const fallbacks = new Map();
+
+  // Private location history is used only to derive aggregate county counts.
+  if (missing.length) {
+    const refs = missing.map((u) => db.collection("users").doc(u.id).collection("private").doc("recentAddresses"));
+    const recent = await readDocuments(db, refs, ["items"]);
+    recent.forEach((snap, i) => {
+      const items = snap.exists ? snap.data()?.items : null;
+      if (!Array.isArray(items)) return;
+      for (const item of [...items].sort((a, b) => Number(b?.usedAt || 0) - Number(a?.usedAt || 0))) add(fallbacks, missing[i].id, item);
+    });
+    missing = missing.filter((u) => !(fallbacks.get(u.id) || []).some(addressCounty));
+  }
+
+  if (missing.length) {
+    const ids = new Set(missing.map((u) => u.id));
+    const jobs = (await readAll(db, "jobs", ["ownerId", "createdAt", "areaLabel", "fuzzLat", "fuzzLng"]))
+      .filter((j) => ids.has(j.ownerId))
+      .sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
+    if (jobs.length) {
+      const refs = jobs.map((j) => db.collection("jobs").doc(j.id).collection("private").doc("address"));
+      const locations = await readDocuments(db, refs, ["formattedAddress", "lat", "lng"]);
+      locations.forEach((snap, i) => {
+        const job = jobs[i];
+        if (snap.exists) add(fallbacks, job.ownerId, snap.data());
+        add(fallbacks, job.ownerId, { areaLabel: job.areaLabel, fuzzLat: job.fuzzLat, fuzzLng: job.fuzzLng });
+      });
+    }
+  }
+  return aggregateRegistrations({ users, addresses, profiles, businesses, fallbacks });
 }
 
 let cached = null;

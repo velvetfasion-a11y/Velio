@@ -837,3 +837,98 @@
 .velio-site .pinTag.countyPin b{flex-shrink:0}
 .velio-site .nearCounts.nearCountyCounts>div{grid-template-columns:auto auto;justify-content:start;align-items:center;column-gap:12px;row-gap:4px}
 .velio-site .nearCountyCounts svg{grid-row:1/3;color:var(--green)}
+
+
+/* Registration map: county choropleth */
+.velio-site #karta.swedenSection{display:flex;flex-direction:column;align-items:stretch;box-sizing:border-box;width:100%;padding:52px 48px 32px;margin:52px 0;gap:0;background:#f7f3ea;border:1px solid #e8e0d1;border-radius:32px;color:#23352c;text-align:center;scroll-margin-top:20px}
+.velio-site .swedenSection .swHeader{width:100%;text-align:center}
+.velio-site .swedenSection .swHeader .tag{display:flex;justify-content:center;align-items:center;color:#526b5b;font-size:11px;letter-spacing:1.8px}
+.velio-site .swedenSection h2{margin:14px 0 24px;font-size:clamp(30px,3.2vw,42px);line-height:1.1;text-align:center}
+.velio-site .swedenSection .swTotal{display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:22px;border-top:1px solid #e4dccb;width:min(100%,300px);margin:0 auto 12px}
+.velio-site .swedenSection .swTotal strong{font-family:Georgia,'Times New Roman',serif;font-size:88px;font-weight:400;line-height:1;letter-spacing:-.04em;color:#194f3e}
+.velio-site .swedenSection .swTotal span{font-size:15px;color:#596357;line-height:1.4}
+.velio-site .swedenSection .swCanvas{position:relative;width:100%;max-width:900px;margin:12px auto 0}
+.velio-site .swedenSection .swSvg{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;overflow:visible}
+.velio-site .swedenSection .swCounty{stroke:#fbf8f1;stroke-width:1.5;stroke-linejoin:round;cursor:pointer;transition:fill .2s;outline:none}
+.velio-site .swedenSection .swCounty:hover,.velio-site .swedenSection .swCounty.hovered{filter:brightness(.94);stroke:#294f40;stroke-width:1.5}
+.velio-site .swedenSection .swCounty:focus-visible{stroke:#142e25;stroke-width:3}
+.velio-site .swedenSection .swOutline{stroke:#142e25;stroke-width:2.2;stroke-linejoin:round}
+.velio-site .swedenSection .swInternal{font:500 12px Inter,Arial,sans-serif;fill:#596052;pointer-events:none}
+.velio-site .swedenSection .swLeader{fill:none;stroke:#8b8878;stroke-width:1;stroke-linejoin:round}
+.velio-site .swedenSection .swBadge{cursor:pointer}
+.velio-site .swedenSection .swBadge rect{fill:#153f32;stroke:#fffdf7;stroke-width:2.5}
+.velio-site .swedenSection .swBadge text{fill:#fff;font:650 15px Inter,Arial,sans-serif;pointer-events:none}
+.velio-site .swedenSection .swCallout{position:absolute;transform:translateY(-50%);display:flex;align-items:center;min-height:40px;padding:0;border:0;background:transparent;color:#263b30;font-size:15px;font-weight:600;line-height:1.2;overflow-wrap:break-word}
+.velio-site .swedenSection .swCallout.left{justify-content:flex-end;text-align:right;padding-right:8px}
+.velio-site .swedenSection .swCallout.right{justify-content:flex-start;text-align:left;padding-left:8px}
+.velio-site .swedenSection .swCallout span{background:#f7f3ea;border-radius:6px;padding:3px 4px}
+.velio-site .swedenSection .swLegend{display:flex;align-items:center;justify-content:center;gap:4px;margin:20px 0 18px;font-size:12px;color:#62685d}
+.velio-site .swedenSection .swLegend i{display:block;width:28px;height:10px;border-radius:2px}
+.velio-site .swedenSection .swLegend span:first-child{margin-right:5px}
+.velio-site .swedenSection .swLegend span:last-child{margin-left:5px}
+.velio-site .swedenSection .swDetail{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px 16px;min-height:28px;font-size:15px;color:#3e4d42}
+.velio-site .swedenSection .swLink{font-size:13px;text-decoration:underline;text-underline-offset:4px;color:#194f3e}
+.velio-site .swedenSection .swUnknown{margin:8px 0 0;font-size:13px;color:#62685d}
+.velio-site .swedenSection .swList{margin-top:36px;padding-top:30px;border-top:1px solid #e4dccb;text-align:left}
+.velio-site .swedenSection .swListHead{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
+.velio-site .swedenSection .swListHead h3{margin:0;font-size:22px;letter-spacing:-.025em;color:#23352c}
+.velio-site .swedenSection .swSearch{display:flex;align-items:center;gap:9px;width:280px;max-width:100%;box-sizing:border-box;padding:0 16px;min-height:46px;background:#fffdf8;border:1px solid #ded5c4;border-radius:30px;color:#62685d}
+.velio-site .swedenSection .swSearch:focus-within{border-color:#477e61;box-shadow:0 0 0 2px #477e6120}
+.velio-site .swedenSection .swSearch svg{flex:none}
+.velio-site .swedenSection .swSearch input{width:100%;min-width:0;border:0;outline:0;background:transparent;padding:10px 0;margin:0;font-size:16px;color:#23352c}
+.velio-site .swedenSection .swGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.velio-site .swedenSection .swGrid button{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;padding:10px 14px;border:1px solid #e5ddce;border-radius:14px;background:#fffdf8;color:#354137;font-size:14px;text-align:left;font-weight:450}
+.velio-site .swedenSection .swGrid button:hover{border-color:#8da48d}
+.velio-site .swedenSection .swGrid button[aria-pressed=true]{border-color:#194f3e;box-shadow:0 0 0 1px #194f3e;background:#efeee3}
+.velio-site .swedenSection .swGrid b{flex:none;min-width:30px;padding:4px 8px;border-radius:20px;text-align:center;background:#f0ebe0;color:#5f6256;font-size:14px;font-weight:600}
+.velio-site .swedenSection .swGrid b.active{background:#194f3e;color:#fff}
+.velio-site .swedenSection .swJoin{align-self:center;margin:30px 0 22px}
+.velio-site .swedenSection .swNote{color:#6d6c5f;font-size:11px;line-height:1.7}
+.velio-site .swedenSection .swNote span{display:block}
+.velio-site .swedenSection .swNote a{color:inherit;text-decoration:underline}
+@media(max-width:850px){
+ .velio-site #karta.swedenSection{padding:40px 24px 28px}
+ .velio-site .swedenSection .swGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:700px){
+ .velio-site #karta.swedenSection{width:calc(100% / .9 - 16px);margin:28px 0 28px calc((100% - (100% / .9 - 16px)) / 2);padding:30px 12px 22px;border-radius:24px}
+ .velio-site .swedenSection h2{font-size:29px;margin:12px 0 20px}
+ .velio-site .swedenSection .swTotal{padding-top:18px;width:min(100%,230px)}
+ .velio-site .swedenSection .swTotal strong{font-size:72px}
+ .velio-site .swedenSection .swTotal span{font-size:14px}
+ .velio-site .swedenSection .swCanvas{margin-top:4px}
+ .velio-site .swedenSection .swInternal{font-size:10px}
+ .velio-site .swedenSection .swBadge text{font-size:14px}
+ .velio-site .swedenSection .swCallout{font-size:12px;min-height:36px}
+ .velio-site .swedenSection .swCallout.left{padding-right:4px}
+ .velio-site .swedenSection .swCallout.right{padding-left:4px}
+ .velio-site .swedenSection .swLegend{margin:14px 0}
+ .velio-site .swedenSection .swDetail{font-size:14px}
+ .velio-site .swedenSection .swList{margin-top:26px;padding-top:24px}
+ .velio-site .swedenSection .swListHead{flex-direction:column;align-items:stretch;gap:14px}
+ .velio-site .swedenSection .swListHead h3{font-size:21px}
+ .velio-site .swedenSection .swSearch{width:100%}
+ .velio-site .swedenSection .swGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .velio-site .swedenSection .swGrid button{min-height:52px;padding:9px 9px 9px 11px;gap:5px;font-size:13px;line-height:1.25;border-radius:12px}
+ .velio-site .swedenSection .swGrid b{min-width:25px;padding:3px 5px}
+ .velio-site .swedenSection .swJoin{width:100%;margin:26px 0 20px}
+}
+@media(max-width:350px){
+ .velio-site .swedenSection .swGrid{grid-template-columns:1fr}
+}
+
+.velio-site .swedenSection .swCounty{stroke:#fffaf0;stroke-width:1.6}
+.velio-site .swedenSection .swInternal{fill:#41483e;font-size:11px}
+.velio-site .swedenSection .swLegend i{box-shadow:inset 0 0 0 1px #514b3d22}
+.velio-site .swedenSection .swLeader{stroke:#b7ae9c;stroke-width:.8}
+.velio-site .swedenSection .swLeader.active{stroke:#194f3e;stroke-width:1.2}
+.velio-site .swedenSection .swDot{fill:#756f60}
+.velio-site .swedenSection .swCallout{font-size:13px;font-weight:450;color:#5f6256;min-height:28px}
+.velio-site .swedenSection .swCallout.active{font-size:15px;font-weight:650;color:#153f32}
+.velio-site .swedenSection .swShort{display:none}
+@media(max-width:700px){
+ .velio-site .swedenSection .swFull{display:none}
+ .velio-site .swedenSection .swShort{display:inline}
+ .velio-site .swedenSection .swCallout{font-size:12px}
+ .velio-site .swedenSection .swCallout.active{font-size:12px}
+}
