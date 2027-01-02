@@ -4,6 +4,17 @@ import { normalizeText, sha256Hex } from "./moderation-core.js";
 
 export * from "./moderation-core.js";
 
+export async function assertModerationJobOwner(db, jobId, uid) {
+  const forbidden = () => Object.assign(new Error("Du kan bara granska dina egna uppdrag"), { status: 403 });
+  if (
+    typeof jobId !== "string" || !jobId || jobId.length > 128 ||
+    jobId.includes("/") || jobId === "." || jobId === ".." ||
+    /^__.*__$/.test(jobId) || !uid
+  ) throw forbidden();
+  const job = await db.collection("jobs").doc(jobId).get();
+  if (!job.exists || job.data()?.ownerId !== uid) throw forbidden();
+}
+
 export async function recordModerationReport(db, {
   type,
   uid,

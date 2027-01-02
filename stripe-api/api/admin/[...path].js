@@ -2,6 +2,8 @@ import { FieldValue } from "firebase-admin/firestore";
 import { addOfferPrices, enrichAlerts, getJobDetail } from "../../lib/admin-details.js";
 import { applyCors } from "../../lib/cors.js";
 import { adminAuth, adminDb, requireAdmin } from "../../lib/firebase.js";
+import { reviewModeratedReport, validId, jobContent } from "../../lib/moderation-publish.js";
+import { jobContentHash } from "../../lib/moderation-core.js";
 import { writeAudit } from "../../lib/audit.js";
 import { notifySupportReply } from "../../lib/support-chat.js";
 import { workerPartOfRefundOre } from "../../lib/money.js";
@@ -397,10 +399,36 @@ export default async function handler(req, res) {
     }
 
     if (req.method === "GET" && root === "moderation" && !id) {
-      const snap = await db.collection("moderationReports").limit(60).get();
-      const rawItems = snap.docs
-        .map((doc) => ({ id: doc.id, ...doc.data(), createdAt: stamp(doc.data().createdAt), updatedAt: stamp(doc.data().updatedAt) }))
-        .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+      const collection = db.collection("moderationReports");
+      const [pendingSnap, blockedSnap, recentSnap] = await Promise.all([
+        collection.where("status", "==", "pending").limit(100).get(),
+        collection.where("status", "==", "blocked").limit(40).get(),
+        collection.orderBy("createdAt", "desc").limit(60).get(),
+      ]);
+      const selected = new Map();
+      for (const doc of [...pendingSnap.docs, ...blockedSnap.docs, ...recentSnap.docs]) selected.set(doc.id, doc);
+      const rawItems = await Promise.all([...selected.values()].map(async (doc) => {
+        const item = { id: doc.id, ...doc.data(), createdAt: stamp(doc.data().createdAt), updatedAt: stamp(doc.data().updatedAt) };
+        if (item.enforcement && !item.csamSuspected) {
+          if (item.jobId && validId(item.jobId)) {
+            const jobSnap = await db.collection("jobs").doc(item.jobId).get();
+            const job = jobSnap.exists ? jobSnap.data() : null;
+            if (job && job.ownerId === item.uid && jobContentHash(job) === item.contentHash) {
+              const content = jobContent(job);
+              item.textSnippet = content.text;
+              item.imagePreviews = content.images.filter((img) => typeof img === "string" && img.startsWith("data:image/"));
+              item.imagePreview = item.imagePreviews[0] || null;
+            }
+          } else if (item.media) {
+            const media = item.media;
+            item.imagePreviews = [media.avatar, ...(Array.isArray(media.work) ? media.work : []), media.image]
+              .filter((img) => typeof img === "string" && img.startsWith("data:image/"));
+            item.imagePreview = item.imagePreviews[0] || null;
+          }
+        }
+        return item;
+      }));
+      rawItems.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
       const uids = [...new Set(rawItems.map((it) => it.uid).filter(Boolean))].slice(0, 40);
       const userDocs = await Promise.all(uids.map((u) => db.collection("users").doc(u).get().catch(() => null)));
       const userMap = new Map();
@@ -429,6 +457,8 @@ export default async function handler(req, res) {
           provider: it.provider || "",
           textSnippet: it.textSnippet || "",
           imagePreview: it.csamSuspected ? null : (it.imagePreview || null),
+        imagePreviews: it.csamSuspected ? [] : (Array.isArray(it.imagePreviews) ? it.imagePreviews : []),
+        reason: it.reason || "",
           imageSha256: it.imageSha256 || null,
           createdAt: it.createdAt,
         };
@@ -437,37 +467,12 @@ export default async function handler(req, res) {
       return res.status(200).json({ items, pendingCount });
     }
 
-    if (req.method === "POST" && root === "moderation" && id && action === "approve") {
-      const ref = db.collection("moderationReports").doc(id);
-      const snap = await ref.get();
-      if (!snap.exists) return res.status(404).json({ error: "Ärendet finns inte" });
-      const data = snap.data() || {};
-      await ref.set({ status: "approved", reviewedBy: admin.uid, reviewedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-      if (data.jobId) {
-        const jobRef = db.collection("jobs").doc(String(data.jobId));
-        const jobSnap = await jobRef.get();
-        if (jobSnap.exists && (jobSnap.data()?.status === "pending_review" || jobSnap.data()?.status === "rejected")) {
-          await jobRef.set({ status: "open", updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-        }
+    if (req.method === "POST" && root === "moderation" && id && (action === "approve" || action === "reject")) {
+      const data = await reviewModeratedReport(db, { id, adminUid: admin.uid, action });
+      if (data.supersededLegacy) {
+        return res.status(409).json({ error: "Det nuvarande innehållet har lagts i granskningskön. Granska det nya ärendet." });
       }
-      await writeAudit(db, admin.uid, "moderation.approve", "moderation", id, { jobId: data.jobId || null, uid: data.uid || null });
-      return res.status(200).json({ ok: true });
-    }
-
-    if (req.method === "POST" && root === "moderation" && id && action === "reject") {
-      const ref = db.collection("moderationReports").doc(id);
-      const snap = await ref.get();
-      if (!snap.exists) return res.status(404).json({ error: "Ärendet finns inte" });
-      const data = snap.data() || {};
-      await ref.set({ status: "rejected", reviewedBy: admin.uid, reviewedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-      if (data.jobId) {
-        const jobRef = db.collection("jobs").doc(String(data.jobId));
-        const jobSnap = await jobRef.get();
-        if (jobSnap.exists) {
-          await jobRef.set({ status: "rejected", updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-        }
-      }
-      await writeAudit(db, admin.uid, "moderation.reject", "moderation", id, { jobId: data.jobId || null, uid: data.uid || null });
+      await writeAudit(db, admin.uid, "moderation." + action, "moderation", id, { jobId: data.jobId || null, uid: data.uid || null });
       return res.status(200).json({ ok: true });
     }
 
@@ -478,8 +483,14 @@ export default async function handler(req, res) {
       const data = snap.data() || {};
       const reason = String(req.body?.reason || "Otillåtet sexuellt explicit eller olagligt innehåll").slice(0, 300);
       await ref.set({ status: "rejected", userBlocked: true, reviewedBy: admin.uid, reviewedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-      if (data.jobId) {
-        await db.collection("jobs").doc(String(data.jobId)).set({ status: "rejected", updatedAt: FieldValue.serverTimestamp() }, { merge: true }).catch(() => undefined);
+      if (data.jobId && validId(data.jobId)) {
+        const jobRef = db.collection("jobs").doc(data.jobId);
+        await db.runTransaction(async (tx) => {
+          const job = await tx.get(jobRef);
+          if (job.exists && data.uid && job.data()?.ownerId === data.uid) {
+            tx.set(jobRef, { status: "rejected", updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+          }
+        });
       }
       if (data.uid) {
         await db.collection("users").doc(String(data.uid)).set({ status: "blocked", statusReason: reason, updatedAt: FieldValue.serverTimestamp() }, { merge: true });

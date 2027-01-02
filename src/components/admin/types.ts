@@ -192,6 +192,7 @@ export interface AdminModerationItem {
   provider?: string;
   textSnippet?: string;
   imagePreview?: string | null;
+  imagePreviews?: string[];
   imageSha256?: string | null;
   createdAt?: string | null;
 }

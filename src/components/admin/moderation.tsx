@@ -17,6 +17,13 @@ import type { ConfirmActionConfig } from "@/components/admin/confirm";
 import type { AdminModerationItem } from "@/components/admin/types";
 
 function categoryMeta(item: AdminModerationItem) {
+  if (item.category === "unavailable") {
+    return {
+      label: "Behöver granskas",
+      Icon: AlertTriangle,
+      pill: "bg-[#F3F4F6] text-[#374151]",
+    };
+  }
   if (item.csamSuspected || item.category === "sexual_minors") {
     return {
       label: "CSAM",
@@ -226,8 +233,15 @@ export function ModerationSection({
                 ) : null}
 
                 {/* Text snippet if present */}
+                {!item.csamSuspected && item.imagePreviews && item.imagePreviews.length > 1 ? (
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    {item.imagePreviews.slice(1).map((img, index) => (
+                      <img key={index} src={img} alt={"Bild " + (index + 2)} className={"h-32 w-full rounded-xl object-cover " + (revealed ? "" : "blur-xl")} />
+                    ))}
+                  </div>
+                ) : null}
                 {item.textSnippet ? (
-                  <p className="mt-2.5 line-clamp-3 rounded-xl bg-[#F9FAFB] px-3 py-2 text-[0.8125rem] leading-[1.35] text-[#374151]">
+                  <p className={"mt-2.5 whitespace-pre-wrap rounded-xl bg-[#F9FAFB] px-3 py-2 text-[0.8125rem] leading-[1.35] text-[#374151] " + (isActionable ? "" : "line-clamp-3")}>
                     {item.textSnippet}
                   </p>
                 ) : null}

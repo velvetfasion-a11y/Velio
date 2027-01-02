@@ -109,3 +109,68 @@ export async function attachModerationJobId(reportId: string, jobId: string): Pr
     // Non-blocking
   }
 }
+
+export const PUBLISHING_MESSAGE = "Publiceras…";
+export const QUEUED_JOB_MESSAGE = "Granskas – publiceras snart";
+export const REJECTED_JOB_MESSAGE = "Avvisat – uppdraget har inte publicerats.";
+
+export type ServerModeration = ModerationResponse & { jobStatus?: string; messageId?: string | null };
+
+export async function requestModeration(body: Record<string, unknown>): Promise<ServerModeration> {
+  const user = firebaseAuth()?.currentUser;
+  const base = paymentsApiBase();
+  if (!user || !base) throw new Error("Logga in igen för att publicera.");
+  const token = await user.getIdToken();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  try {
+    const res = await fetch(`${base}/api/support/moderate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || !["allow", "review", "block"].includes(data.decision)) {
+      throw new Error(data?.error || "Granskningen kunde inte slutföras.");
+    }
+    return data as ServerModeration;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const publication = new Map<string, string>();
+export function publishingJobStatus(id: string): string | undefined {
+  return publication.get(id);
+}
+
+export function clearPublishingJobStatus(id: string) {
+  publication.delete(id);
+}
+
+export async function publishCloudJob(jobId: string): Promise<string> {
+  publication.set(jobId, "publishing");
+  const store = (await import("@/lib/velio/store")).useVelio;
+  store.getState().showToast(PUBLISHING_MESSAGE);
+  let status = "pending_review";
+  try {
+    const result = await requestModeration({ type: "job", jobId, publish: true });
+    const { firebaseDb } = await import("@/lib/firebase/client");
+    const { doc, getDocFromServer } = await import("firebase/firestore");
+    const snap = await getDocFromServer(doc(firebaseDb(), "jobs", jobId));
+    status = snap.exists() ? String(snap.data().status || "pending_review") : "pending_review";
+    if (result.decision === "block") status = snap.exists() ? status : "rejected";
+  } catch {
+    // The job was created as pending_review and remains hidden if the check fails.
+    status = "pending_review";
+  }
+  publication.set(jobId, status);
+  return status;
+}
+
+export function jobPublicationMessage(status: string): string {
+  if (status === "open") return "Uppdraget är publicerat";
+  if (status === "rejected") return "Uppdraget avvisades och har inte publicerats. Vi accepterar inte sexuellt explicit eller olagligt innehåll.";
+  return QUEUED_JOB_MESSAGE;
+}

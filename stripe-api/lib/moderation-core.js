@@ -37,6 +37,23 @@ export function sha256Hex(value) {
   return crypto.createHash("sha256").update(String(value || "")).digest("hex");
 }
 
+// Hash only user-visible content; timestamps and payment fields may change independently.
+function stable(value) {
+  if (Array.isArray(value)) return value.map(stable);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, stable(value[key])]));
+  }
+  return value ?? null;
+}
+
+export function jobContentHash(job = {}) {
+  const content = {};
+  for (const key of ["title", "description", "category", "locationLabel", "areaLabel", "schedule", "photos", "images", "photoUrls", "imageUrls"]) {
+    content[key] = stable(job[key]);
+  }
+  return crypto.createHash("sha256").update(JSON.stringify(content)).digest("hex");
+}
+
 export function normalizeText(text) {
   return String(text || "")
     .normalize("NFKC")

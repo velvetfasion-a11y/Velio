@@ -55,7 +55,7 @@ import type { AddressHit } from "@/lib/velio/geo";
 import { AddressSearch } from "@/components/velio/address-search";
 import { JobPhotoPicker, JobPhotos } from "@/components/velio/job-photos";
 import { ModerationNotice, ModerationResultSheet } from "@/components/velio/moderation-ui";
-import { attachModerationJobId, moderateUpload, type ModerationDecision } from "@/lib/velio/moderation";
+import { precheckTextLocally, type ModerationDecision } from "@/lib/velio/moderation";
 import { jobPhotosFromData, resolveJobWizardContext, resumedJobCategory, type JobWizardContext } from "@/lib/velio/job-wizard";
 
 const icons: Record<ServiceIcon, LucideIcon> = {
@@ -977,6 +977,7 @@ function JobSheet() {
   const [photoReviewReportId, setPhotoReviewReportId] = useState<string | null>(null);
   const [moderationSheet, setModerationSheet] = useState<Exclude<ModerationDecision, "allow"> | null>(null);
   const [publishing, setPublishing] = useState(false);
+  const [publishedStatus, setPublishedStatus] = useState("open");
   const publishingRef = useRef(false);
   const [jobTitle, setJobTitle] = useState("");
   const [text, setText] = useState("");
@@ -1094,16 +1095,11 @@ function JobSheet() {
     publishingRef.current = true;
     setPublishing(true);
     void (async () => {
-      const mod = await moderateUpload({
-        type: "job",
-        text: [needsDetail ? jobTitle.trim() : "", text.trim()].filter(Boolean).join("\n"),
-        images: photos,
-      });
-      if (mod.decision === "block") {
+      const local = precheckTextLocally([needsDetail ? jobTitle.trim() : "", text.trim()].filter(Boolean).join("\n"));
+      if (local.decision === "block") {
         setModerationSheet("block");
         return;
       }
-      const needsReview = mod.decision === "review" || Boolean(photoReviewReportId);
       const created = await addPosted({
         serviceId,
         ...(photos.length ? { photos } : {}),
@@ -1117,16 +1113,12 @@ function JobSheet() {
         priceType,
         ...(hours ? { estHours: hours } : {}),
         ...(typeof pickedAddress.lat === "number" && typeof pickedAddress.lng === "number" ? { lat: pickedAddress.lat, lng: pickedAddress.lng } : {}),
-        ...(needsReview ? { initialStatus: "pending_review" as const } : {}),
+        initialStatus: "pending_review" as const,
       });
       if (!created) return;
-      const reportToAttach = mod.reportId || photoReviewReportId;
-      if (needsReview && reportToAttach && typeof created === "string" && created !== "ok") {
-        void attachModerationJobId(reportToAttach, created);
-      }
-      if (needsReview) {
-        setModerationSheet("review");
-      }
+      const { publishingJobStatus } = await import("@/lib/velio/moderation");
+      const publication = typeof created === "string" ? (publishingJobStatus(created) || "open") : "open";
+      setPublishedStatus(publication);
       setDone(true);
       saveJobDraft(null);
     })().finally(() => {
@@ -1461,18 +1453,22 @@ function JobSheet() {
           </button>
         ) : (
           <button type="button" onClick={() => runWithBankId(publish)} disabled={publishing || photosBusy || !serviceId} className="velio-tap h-12 flex-1 rounded-full bg-[#111111] text-[1.0625rem] font-semibold text-white disabled:opacity-40">
-            Publicera uppdrag
+            {publishing ? "Publiceras…" : "Publicera uppdrag"}
           </button>
         )}
       </div>
       {done ? (
-        <div role="dialog" aria-label="Uppdraget är publicerat" className="absolute inset-0 z-10 flex flex-col justify-center bg-cream px-6">
+        <div role="dialog" aria-label={publishedStatus === "open" ? "Uppdraget är publicerat" : publishedStatus === "rejected" ? "Uppdraget avvisades" : "Granskas – publiceras snart"} className="absolute inset-0 z-10 flex flex-col justify-center bg-cream px-6">
           <div className="velio-klart flex flex-col items-center gap-3 text-center">
             <span className="grid size-20 place-items-center rounded-full bg-brown text-white shadow-lg">
               <Check className="size-10" strokeWidth={2.4} />
             </span>
-            <h2 className="font-serif text-3xl">Uppdraget är publicerat</h2>
-            <p className="text-[1rem] leading-snug text-ink">Du får ett meddelande när någon svarar.</p>
+            <h2 className="font-serif text-3xl">{publishedStatus === "open" ? "Uppdraget är publicerat" : publishedStatus === "rejected" ? "Uppdraget avvisades" : "Granskas – publiceras snart"}</h2>
+            <p className="text-[1rem] leading-snug text-ink">{publishedStatus === "open"
+              ? "Du får ett meddelande när någon svarar."
+              : publishedStatus === "rejected"
+                ? "Uppdraget har inte publicerats. Vi accepterar inte sexuellt explicit eller olagligt innehåll."
+                : "Uppdraget visas för andra när granskningen är klar."}</p>
           </div>
           <div className="mt-5 rounded-2xl border border-line bg-white px-4 py-3 text-[1rem]">
             <p className="font-semibold">{needsDetail && jobTitle.trim() ? jobTitle.trim() : serviceName}</p>

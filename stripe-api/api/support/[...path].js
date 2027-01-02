@@ -14,7 +14,8 @@ import { accountAdultStatus } from "../../lib/adult-only.js";
 import { requireAdmin } from "../../lib/firebase.js";
 import { contextPatch, adminStartSupportChat, adminSupportThreadForUser, adminReplySupport } from "../../lib/support-chat.js";
 import { getGoldStatusForUser, handleAppleServerNotification, verifyApplePurchaseForUser } from "../../lib/apple-iap.js";
-import { recordModerationReport, runModerationCheck } from "../../lib/moderation.js";
+import { assertModerationJobOwner, recordModerationReport, runModerationCheck } from "../../lib/moderation.js";
+import { publishModeratedJob, moderateProfilePhotos, moderateChatImage } from "../../lib/moderation-publish.js";
 
 function parts(req) {
   const value = req.query.p || req.query.path;
@@ -66,6 +67,17 @@ export default async function handler(req, res) {
     // Content moderation check for job text/photos, chat images & profile photos.
     if (root === "moderate" && !id) {
       const body = req.body || {};
+      const hasJobId = body.jobId !== undefined && body.jobId !== null && body.jobId !== "";
+      if (hasJobId) await assertModerationJobOwner(db, body.jobId, user.uid);
+      if (hasJobId && body.publish === true) {
+        return res.status(200).json(await publishModeratedJob(db, { jobId: body.jobId, uid: user.uid }));
+      }
+      if (body.purpose === "profile_photos") {
+        return res.status(200).json(await moderateProfilePhotos(db, { uid: user.uid, avatar: body.avatar, work: body.work }));
+      }
+      if (body.purpose === "chat_image") {
+        return res.status(200).json(await moderateChatImage(db, { uid: user.uid, chatId: body.chatId, image: body.image, jobId: null }));
+      }
       const type = String(body.type || "job").slice(0, 40);
       const text = typeof body.text === "string" ? body.text.slice(0, 8000) : "";
       const images = Array.isArray(body.images)
@@ -77,7 +89,7 @@ export default async function handler(req, res) {
         reportId = await recordModerationReport(db, {
           type,
           uid: user.uid,
-          jobId: body.jobId || null,
+          jobId: hasJobId ? body.jobId : null,
           messageId: body.messageId || null,
           conversationId: body.conversationId || null,
           text,
@@ -96,11 +108,15 @@ export default async function handler(req, res) {
     }
     if (root === "moderate-attach" && !id) {
       const reportId = String(req.body?.reportId || "").trim().slice(0, 128);
-      const jobId = String(req.body?.jobId || "").trim().slice(0, 128);
+      const jobId = req.body?.jobId;
       if (!reportId || !jobId) return res.status(400).json({ error: "Saknar reportId eller jobId" });
       const ref = db.collection("moderationReports").doc(reportId);
       const snap = await ref.get();
       if (!snap.exists || snap.data()?.uid !== user.uid) return res.status(404).json({ error: "Rapporten finns inte" });
+      await assertModerationJobOwner(db, jobId, user.uid);
+      if (snap.data()?.enforcement && snap.data()?.jobId !== jobId) {
+        return res.status(409).json({ error: "Ärendet kan inte flyttas till ett annat uppdrag" });
+      }
       await ref.set({ jobId, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
       return res.status(200).json({ ok: true });
     }
