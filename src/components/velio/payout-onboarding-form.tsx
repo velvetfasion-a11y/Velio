@@ -1,7 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { AlertCircle, Camera, CheckCircle2, Clock, Landmark, Lock } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
+import { AlertCircle, ArrowLeft, ArrowRight, Camera, Check, CheckCircle2, ChevronDown, CircleHelp, Clock, Globe, Landmark, Lock, ShieldCheck, UserRound } from "lucide-react";
+import { useVelio } from "@/lib/velio/store";
+import { openSupportChat } from "@/components/velio/support-sheet";
+import { refreshWalletBalance } from "@/lib/velio/wallet-sync";
+import { BANK_ERRORS, normalizeBankAccount } from "@/lib/velio/se-bank-account";
 import { friendlyFailure } from "@/lib/velio/error-dialog";
 import { safeError } from "@/lib/velio/safe-error";
 import {
@@ -46,12 +51,12 @@ type Mode = "onboard" | "bank" | "document";
 type BankKind = "clearing" | "iban";
 
 const inputClass =
-  "w-full rounded-2xl border border-line bg-white px-3.5 py-3 text-[1.0625rem] outline-none focus:border-[#111111] aria-[invalid=true]:border-[#9B2C2C]";
+  "h-12 w-full min-w-0 rounded-[0.8rem] border border-[#D9DCDA] bg-white px-3 text-[1rem] outline-none focus:border-[#1F3D2B] aria-[invalid=true]:border-[#9B2C2C]";
 
 function Input({ label, hint, invalid, ...props }: { label: string; hint?: string; invalid?: boolean } & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
-    <label className="mb-3.5 block">
-      <span className="mb-1.5 block text-[0.9375rem] font-semibold">{label}</span>
+    <label className="mb-3 block min-w-0">
+      <span className="mb-1 block text-[0.9375rem] font-semibold">{label}</span>
       <input className={inputClass} aria-invalid={invalid ? "true" : undefined} {...props} />
       {hint ? <span className={invalid ? "mt-1 block text-[0.8125rem] text-[#9B2C2C]" : "mt-1 block text-[0.8125rem] text-muted"}>{hint}</span> : null}
     </label>
@@ -330,6 +335,24 @@ export function IdDocumentForm({
   );
 }
 
+function parseSavedAddress(line: string) {
+  const parts = line.split(",").map((part) => part.trim()).filter((part) => part && !/^(sverige|sweden|se)$/i.test(part));
+  const street = parts[0] && /\d/.test(parts[0]) ? parts[0] : "";
+  let postalCode = "";
+  let city = "";
+  for (const part of parts.slice(1)) {
+    const match = part.match(/^(?:(\d{3})\s?(\d{2})\s+)?([^\d]+)$/);
+    if (match) {
+      postalCode = match[1] ? match[1] + " " + match[2] : "";
+      city = match[3].trim();
+      break;
+    }
+    if (/^\d{3}\s?\d{2}$/.test(part)) postalCode = part.replace(/\s/g, "").replace(/^(\d{3})(\d{2})$/, "$1 $2");
+  }
+  return { line1: street, postalCode, city };
+}
+
+/** One payout setup page for every entry point, in the same design as "Ta ut pengar". */
 export function HiddenPayoutForm({
   mode = "onboard",
   onDone,
@@ -341,32 +364,46 @@ export function HiddenPayoutForm({
   onCancel?: () => void;
   initialResult?: HiddenOnboardingResult | null;
 }) {
+  const go = useVelio((state) => state.go);
   const countries = useMemo(countryOptions, []);
-  const [form, setForm] = useState({
-    givenName: "",
-    middleName: "",
-    surname: "",
-    personalNumber: "",
-    nationality: "SE",
-    line1: "",
-    postalCode: "",
-    city: "",
-    phone: "",
-    clearing: "",
-    account: "",
-    iban: "",
+  const id = useId();
+  const [target, setTarget] = useState<HTMLElement | null>(null);
+  const [form, setForm] = useState(() => {
+    const state = useVelio.getState();
+    const home =
+      (state.addresses || []).find((address) => address.primary) ||
+      (state.addresses || []).find((address) => /^(hem|home)$/i.test(address.label || ""));
+    const address = home ? parseSavedAddress(home.line || "") : { line1: "", postalCode: "", city: "" };
+    const names = String(state.verifiedName || "").trim().split(/\s+/).filter(Boolean);
+    const bankId = state.bankIdPersonalNumber ? formatPersonnummerInput(state.bankIdPersonalNumber) : "";
+    return {
+      givenNames: names.length > 1 ? names.slice(0, -1).join(" ") : "",
+      surname: names.length > 1 ? names[names.length - 1] : "",
+      personalNumber: validatePayoutPersonnummer(bankId).ok ? bankId : "",
+      nationality: "SE",
+      ...address,
+      phone: state.profile?.phone || "",
+      clearing: "",
+      account: "",
+      iban: "",
+    };
   });
+  const touched = useRef<Set<string>>(new Set());
+  const nameParts = useRef<{ combined: string; givenName: string; middleName: string } | null>(null);
   const [bankKind, setBankKind] = useState<BankKind>("clearing");
+  const [bankOpen, setBankOpen] = useState(false);
+  const [bankConfirmed, setBankConfirmed] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [sheet, setSheet] = useState<"bank" | "submit" | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<HiddenOnboardingResult | null>(initialResult);
-  // VE-36: the ID step comes after the details when the payment partner asks for it (or straight away in "document" mode).
   const [documentStep, setDocumentStep] = useState(mode === "document");
-  // VE-27: review step. The name from BankID is split automatically, and double surnames ("Johansson Berg")
-  // or particles ("af Klint") can come out wrong, so the helper checks the three name fields before saving.
-  const [reviewing, setReviewing] = useState(false);
-  const [verified, setVerified] = useState(false);
+
+  useEffect(() => {
+    setTarget((document.querySelector(".velio-frame") as HTMLElement | null) || document.body);
+  }, []);
 
   useEffect(() => {
     if (mode !== "onboard") return;
@@ -374,15 +411,15 @@ export function HiddenPayoutForm({
     hiddenOnboardingPrefill()
       .then((prefill) => {
         if (!alive) return;
+        const combined = [prefill.givenName, prefill.middleName].filter(Boolean).join(" ");
+        if (combined) nameParts.current = { combined, givenName: prefill.givenName || "", middleName: prefill.middleName || "" };
         setForm((current) => ({
           ...current,
-          givenName: current.givenName || prefill.givenName || "",
-          middleName: current.middleName || prefill.middleName || "",
-          surname: current.surname || prefill.surname || "",
-          phone: current.phone || prefill.phone || "",
-          nationality: current.nationality || prefill.nationality || "SE",
+          givenNames: !touched.current.has("givenNames") && combined ? combined : current.givenNames,
+          surname: !touched.current.has("surname") && prefill.surname ? prefill.surname : current.surname,
+          phone: !touched.current.has("phone") && prefill.phone ? prefill.phone : current.phone,
+          nationality: !touched.current.has("nationality") && prefill.nationality ? prefill.nationality : current.nationality,
         }));
-        setVerified(Boolean(prefill.verified));
       })
       .catch(() => undefined);
     return () => {
@@ -390,37 +427,109 @@ export function HiddenPayoutForm({
     };
   }, [mode]);
 
-  const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setForm((current) => ({ ...current, [key]: key === "personalNumber" ? formatPersonnummerInput(event.target.value) : event.target.value }));
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || busy) return;
+      if (sheet) setSheet(null);
+      else if (!result && !documentStep) onCancel?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sheet, busy, result, documentStep, onCancel]);
+
+  const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    touched.current.add(key);
+    const value = key === "personalNumber" ? formatPersonnummerInput(event.target.value) : event.target.value;
+    setForm((current) => ({ ...current, [key]: value }));
+    setError("");
+  };
+
   const pnCheck = validatePayoutPersonnummer(form.personalNumber);
   const pnDigits = form.personalNumber.replace(/\D/g, "");
-  // Shown once all 12 digits are typed, so the helper is not told off while typing.
   const pnError = pnDigits.length >= 12 && !pnCheck.ok ? pnCheck.message : "";
 
-  const bankFields: Record<string, string> = bankKind === "iban" ? { iban: form.iban } : { clearing: form.clearing, account: form.account };
-  const bankFilled = bankKind === "iban" ? form.iban.trim().length > 0 : form.clearing.trim().length > 0 && form.account.trim().length > 0;
-  const personFilled =
-    ["givenName", "surname", "line1", "postalCode", "city", "phone"].every((key) => form[key as keyof typeof form].trim().length > 0) && pnCheck.ok;
-  const canSubmit = !busy && bankFilled && (mode === "bank" || (personFilled && accepted));
+  const bankFields: Record<string, string> =
+    bankKind === "iban"
+      ? { iban: form.iban.replace(/\s/g, "").toUpperCase() }
+      : { clearing: form.clearing.replace(/[\s.-]/g, ""), account: form.account.replace(/[\s.-]/g, "") };
 
-  const submit = async (event?: FormEvent) => {
-    event?.preventDefault();
-    if (!canSubmit) return;
-    if (mode === "onboard" && !reviewing) {
-      setReviewing(true);
-      setError("");
-      return;
+  let bank: { ok: boolean; last4: string; message: string } = { ok: false, last4: "", message: "Fyll i ditt bankkonto." };
+  try {
+    const normalized =
+      bankKind === "iban"
+        ? form.iban.trim()
+          ? normalizeBankAccount({ iban: form.iban })
+          : null
+        : form.clearing.trim() && form.account.trim()
+          ? normalizeBankAccount({ clearing: form.clearing, account: form.account })
+          : null;
+    if (normalized) bank = { ok: true, last4: normalized.last4, message: "" };
+  } catch (reason) {
+    bank = { ok: false, last4: "", message: reason instanceof Error ? reason.message : BANK_ERRORS.account };
+  }
+  const bankMask = bankKind === "iban" ? "SE•• •••• " + bank.last4 : "•••• " + bank.last4;
+  const detailsReady =
+    pnCheck.ok &&
+    Boolean(form.nationality) &&
+    Boolean(form.line1.trim()) &&
+    /^\d{5}$/.test(form.postalCode.replace(/\s/g, "")) &&
+    Boolean(form.city.trim());
+
+  const validate = () => {
+    if (mode === "onboard") {
+      if (!form.givenNames.trim()) {
+        setError("Fyll i för- och mellannamn.");
+        return false;
+      }
+      if (!form.surname.trim()) {
+        setError("Fyll i ditt efternamn.");
+        return false;
+      }
+      if (!accepted) {
+        setError("Godkänn villkoren för att fortsätta.");
+        return false;
+      }
+      if (!detailsReady) {
+        setDetailsOpen(true);
+        setError(!pnCheck.ok ? pnCheck.message || "Fyll i ditt personnummer." : "Fyll i gatuadress, postnummer och ort.");
+        return false;
+      }
+      if (!form.phone.trim()) {
+        setError("Fyll i ditt mobilnummer.");
+        return false;
+      }
     }
+    if (!bank.ok) {
+      setBankOpen(true);
+      setError(bank.message);
+      return false;
+    }
+    setError("");
+    return true;
+  };
+
+  const scrollMessage = () => {
+    setTimeout(() => document.getElementById(id + "-error")?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+  };
+
+  const save = async () => {
+    if (busy || !validate()) return;
     setBusy(true);
     setError("");
+    const words = form.givenNames.trim().split(/\s+/).filter(Boolean);
+    const original = nameParts.current;
+    // First word = first name, the rest = middle names (existing backend contract; Stripe gets the first name only).
+    const keep = original && original.combined === form.givenNames;
+    const givenName = keep && original ? original.givenName : words[0] || "";
+    const middleName = keep && original ? original.middleName : words.slice(1).join(" ");
     try {
       const done =
         mode === "bank"
           ? await updateHiddenBank(bankFields)
           : await submitHiddenOnboarding({
-              givenName: form.givenName,
-              middleName: form.middleName,
-              surname: form.surname,
+              givenName,
+              middleName,
+              surname: form.surname.trim(),
               personalNumber: pnCheck.ok ? pnCheck.digits : form.personalNumber,
               nationality: form.nationality,
               line1: form.line1,
@@ -430,19 +539,44 @@ export function HiddenPayoutForm({
               acceptTerms: accepted ? "1" : "",
               ...bankFields,
             });
+      setForm((current) => ({ ...current, clearing: "", account: "", iban: "", personalNumber: "" }));
+      setSheet(null);
       setResult(done);
       if (mode === "onboard" && (done.needs || []).includes("document")) setDocumentStep(true);
+      void refreshWalletBalance();
     } catch (reason) {
-      setError(friendlyFailure(reason, safeError(reason, "Uppgifterna kunde inte sparas. Försök igen.", "payout"), { retry: () => submit(), source: "payout-form" }));
+      setSheet(null);
+      setError(friendlyFailure(reason, safeError(reason, "Uppgifterna kunde inte sparas. Försök igen.", "payout"), { source: "payout-form" }));
+      scrollMessage();
     } finally {
       setBusy(false);
     }
   };
 
+  const submit = (event?: FormEvent) => {
+    event?.preventDefault();
+    if (busy) return;
+    if (!validate()) {
+      scrollMessage();
+      return;
+    }
+    setBankOpen(false);
+    // The bank was already confirmed and no full number has been shown since: send it.
+    if (bankConfirmed) void save();
+    else setSheet("submit");
+  };
+
+  const close = () => {
+    if (busy) return;
+    if (result) onDone(result);
+    else onCancel?.();
+  };
+
+  let body: React.ReactNode;
   if (documentStep) {
-    return (
+    body = (
       <IdDocumentForm
-        reasons={result ? (result.verificationErrors || []) : initialResult?.verificationErrors || []}
+        reasons={result ? result.verificationErrors || [] : initialResult?.verificationErrors || []}
         onCancel={() => (mode !== "document" && result ? setDocumentStep(false) : onCancel?.())}
         onDone={(done) => {
           setResult(done);
@@ -450,161 +584,320 @@ export function HiddenPayoutForm({
         }}
       />
     );
-  }
-  if (result) return <PayoutConfirmation result={result} onDone={() => onDone(result)} onUploadId={() => setDocumentStep(true)} />;
-
-  return (
-    <form onSubmit={(event) => void submit(event)} className="rounded-[1.3rem] border border-line bg-white p-4" aria-label="Utbetalningsuppgifter" noValidate>
-      <div className="mb-4 flex items-start gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-soft">
-          <Landmark className="size-5" />
-        </span>
-        <div>
-          <h3 className="text-[1.125rem] font-bold tracking-[-0.01em]">
-            {mode === "bank" ? "Byt bankkonto" : reviewing ? "Kontrollera ditt namn" : "Dina uppgifter för utbetalning"}
-          </h3>
-          <p className="mt-0.5 text-[0.9375rem] leading-snug text-muted">
-            {mode === "bank"
-              ? "Nya utbetalningar går till kontot du anger här."
-              : reviewing
-                ? "Stämmer förnamn, mellannamn och efternamn med din legitimation? Ändra om något är fel, till exempel ett dubbelt efternamn."
-                : "Uppgifterna behövs enligt lag för att vi ska kunna betala ut till dig."}
-          </p>
+  } else if (result) {
+    body = <PayoutConfirmation result={result} onDone={() => onDone(result)} onUploadId={() => setDocumentStep(true)} />;
+  } else {
+    body = (
+      <form onSubmit={submit} aria-label="Utbetalningsuppgifter" noValidate autoComplete="off">
+        <div className="relative mb-5 overflow-hidden rounded-[1.25rem] bg-[#1F3D2B] px-5 py-5 text-white">
+          <svg aria-hidden className="pointer-events-none absolute inset-y-0 right-0 h-full w-[62%]" viewBox="0 0 240 130" preserveAspectRatio="none" fill="none">
+            {Array.from({ length: 12 }).map((_, i) => (
+              <path
+                key={i}
+                d={"M" + (-10 + i * 3) + " " + (120 - i * 2) + " C " + (70 + i * 2) + " " + (130 - i * 6) + ", " + (120 + i * 2) + " " + (20 + i * 5) + ", 250 " + (10 + i * 7)}
+                stroke="#7FD1A0"
+                strokeOpacity={0.16 + (i % 4) * 0.05}
+              />
+            ))}
+          </svg>
+          <div className="relative flex items-center gap-3">
+            <ShieldCheck className="size-9 shrink-0" strokeWidth={1.6} />
+            <div className="min-w-0">
+              <h1 className="text-[1.65rem] leading-tight font-extrabold tracking-[-0.02em]">{mode === "bank" ? "Byt bankkonto" : "Koppla bankkonto"}</h1>
+              <p className="mt-1 flex items-center gap-1.5 text-[0.875rem] text-white/80">
+                <Lock className="size-3.5" /> Krypterat
+              </p>
+            </div>
+          </div>
         </div>
+
+        {mode === "onboard" ? (
+          <>
+            <Input label="För- och mellannamn" autoComplete="given-name" maxLength={121} value={form.givenNames} onChange={set("givenNames")} />
+            <Input
+              label="Efternamn"
+              autoComplete="family-name"
+              maxLength={60}
+              value={form.surname}
+              onChange={set("surname")}
+              hint="Skriv hela dubbla efternamn, t.ex. Johansson Berg."
+            />
+            <label className="mb-5 flex items-start gap-3 rounded-[1rem] bg-[#F5F6F5] px-3.5 py-3">
+              <input
+                type="checkbox"
+                checked={accepted}
+                onChange={(event) => {
+                  setAccepted(event.target.checked);
+                  setError("");
+                }}
+                className="mt-0.5 size-5 shrink-0 accent-[#1F3D2B]"
+                data-setup-terms
+              />
+              <span className="text-[0.9375rem] leading-snug">
+                Jag godkänner{" "}
+                <a href="/terms" target="_blank" rel="noreferrer" className="font-semibold underline">
+                  Velios villkor för hjälpare
+                </a>
+                , som inkluderar vår betalpartners{" "}
+                <a href="https://stripe.com/legal/connect-account" target="_blank" rel="noreferrer" className="underline">
+                  avtal för anslutna konton
+                </a>
+                .
+              </span>
+            </label>
+
+            <div className="mb-4 overflow-hidden rounded-[1rem] border border-[#E3E5E4] bg-white">
+              <button
+                type="button"
+                aria-expanded={detailsOpen}
+                aria-controls={id + "-details"}
+                onClick={() => setDetailsOpen((value) => !value)}
+                className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left"
+                data-setup-details-toggle
+              >
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#E3F1E6] text-[#1F3D2B]">
+                  {detailsReady ? <Check className="size-5" /> : <UserRound className="size-5" strokeWidth={1.8} />}
+                </span>
+                <span className="min-w-0 flex-1 text-[0.9375rem] leading-snug font-semibold">Fler uppgifter (krävs för utbetalning)</span>
+                <ChevronDown className={"size-5 shrink-0 text-[#5B6168] transition-transform " + (detailsOpen ? "rotate-180" : "")} />
+              </button>
+              {detailsOpen ? (
+                <div id={id + "-details"} className="border-t border-[#ECEEED] px-4 pt-3 pb-1">
+                  <Input
+                    label="Personnummer"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    placeholder="ÅÅÅÅMMDD-XXXX"
+                    maxLength={13}
+                    value={form.personalNumber}
+                    onChange={set("personalNumber")}
+                    invalid={Boolean(pnError)}
+                    hint={pnError || "Skickas krypterat till vår betalpartner. Velio sparar det inte."}
+                  />
+                  <label className="mb-3 block">
+                    <span className="mb-1 block text-[0.9375rem] font-semibold">Medborgarskap</span>
+                    <select className={inputClass} value={form.nationality} onChange={set("nationality")}>
+                      {countries.map((country) => (
+                        <option key={country.code} value={country.code}>
+                          {country.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <Input label="Gatuadress" autoComplete="street-address" value={form.line1} onChange={set("line1")} />
+                  <div className="grid grid-cols-2 gap-3">
+                    <Input label="Postnummer" inputMode="numeric" autoComplete="postal-code" placeholder="114 32" value={form.postalCode} onChange={set("postalCode")} />
+                    <Input label="Ort" autoComplete="address-level2" value={form.city} onChange={set("city")} />
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            <Input label="Mobilnummer" type="tel" inputMode="tel" autoComplete="tel" placeholder="070 123 45 67" value={form.phone} onChange={set("phone")} />
+          </>
+        ) : null}
+
+        <div className="mt-5 overflow-hidden rounded-[1rem] border border-[#E3E5E4] bg-white">
+          <button
+            type="button"
+            aria-expanded={bankOpen}
+            aria-controls={id + "-bank"}
+            disabled={busy}
+            onClick={() => setBankOpen((value) => !value)}
+            className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left"
+            data-setup-bank-toggle
+          >
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#E3F1E6] text-[#1F3D2B]">
+              <Landmark className="size-5" strokeWidth={1.8} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[1.0625rem] font-bold tabular-nums" data-setup-bank-label>
+                {bank.ok && !bankOpen ? bankMask : "Bankkonto eller IBAN"}
+              </span>
+              <span className="flex items-center gap-1 text-[0.875rem] text-[#5B6168]">
+                <Lock className="size-3.5" />
+                {bank.ok && bankConfirmed ? "Bekräftat" : "Kontot ska stå i ditt namn."}
+              </span>
+            </span>
+            <ChevronDown className={"size-5 shrink-0 text-[#5B6168] transition-transform " + (bankOpen ? "rotate-180" : "")} />
+          </button>
+
+          {bankOpen ? (
+            <div id={id + "-bank"} className="border-t border-[#ECEEED] px-4 pt-3 pb-4">
+              {bankConfirmed && bank.ok ? (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="min-w-0 text-[1rem] font-semibold tabular-nums">{bankMask}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBankConfirmed(false);
+                      setForm((current) => ({ ...current, clearing: "", account: "", iban: "" }));
+                    }}
+                    className="h-10 shrink-0 rounded-full border border-[#D9DCDA] px-4 text-[0.9375rem] font-semibold text-[#1F3D2B]"
+                  >
+                    Byt konto
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="mb-4 grid grid-cols-2 gap-1 rounded-[0.9rem] bg-[#F1F2F2] p-1" role="tablist" aria-label="Kontotyp">
+                    {(["clearing", "iban"] as const).map((kind) => {
+                      const active = bankKind === kind;
+                      const Icon = kind === "clearing" ? Landmark : Globe;
+                      return (
+                        <button
+                          key={kind}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => {
+                            setBankKind(kind);
+                            setError("");
+                          }}
+                          className={
+                            "flex h-12 items-center justify-center gap-2 rounded-[0.7rem] text-[1rem] font-semibold transition " +
+                            (active ? "bg-white text-[#1F3D2B] shadow-[0_1px_4px_rgba(17,17,17,0.10)]" : "text-[#4B5563]")
+                          }
+                        >
+                          <Icon className="size-5" strokeWidth={1.8} />
+                          {kind === "clearing" ? "Bankkonto" : "IBAN"}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {bankKind === "clearing" ? (
+                    <div className="grid grid-cols-2 gap-3">
+                      <Input label="Clearingnummer" inputMode="numeric" autoComplete="off" placeholder="XXXX" value={form.clearing} onChange={set("clearing")} />
+                      <Input label="Kontonummer" inputMode="numeric" autoComplete="off" placeholder="XXX XXX XXXX" value={form.account} onChange={set("account")} />
+                    </div>
+                  ) : (
+                    <Input label="IBAN" autoCapitalize="characters" autoComplete="off" placeholder="SEXX XXXX XXXX XXXX XXXX XXXX" value={form.iban} onChange={set("iban")} />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!bank.ok) {
+                        setError(bank.message);
+                        return;
+                      }
+                      setError("");
+                      setSheet("bank");
+                    }}
+                    className="flex h-11 w-full items-center justify-center gap-2 rounded-[0.8rem] bg-[#E3F1E6] text-[0.9375rem] font-semibold text-[#1F3D2B]"
+                    data-setup-bank-done
+                  >
+                    <Check className="size-4" /> Klar
+                  </button>
+                </>
+              )}
+            </div>
+          ) : null}
+        </div>
+        {error ? (
+          <p id={id + "-error"} className="mt-3 rounded-2xl bg-[#FDF2F2] px-3.5 py-3 text-[0.9375rem] text-[#9B2C2C]" role="alert">
+            {error}
+          </p>
+        ) : null}
+
+        <button
+          type="submit"
+          disabled={busy}
+          className="velio-tap mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-[0.9rem] bg-[#1F3D2B] text-[1.0625rem] font-bold text-white"
+          data-setup-submit
+        >
+          {busy ? "Sparar…" : "Spara bankuppgifter"} <ArrowRight className="size-5" />
+        </button>
+        {onCancel ? (
+          <button type="button" disabled={busy} onClick={onCancel} className="mt-2 h-11 w-full rounded-full text-[1rem] font-semibold text-[#5B6168]">
+            Avbryt
+          </button>
+        ) : null}
+      </form>
+    );
+  }
+
+  if (!target) return null;
+  return createPortal(
+    <div
+      className={
+        (target === document.body ? "fixed velio-safe-top" : "absolute") +
+        " inset-0 z-[65] overflow-x-hidden overflow-y-auto overscroll-contain bg-white pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pb-[calc(2rem+env(safe-area-inset-bottom))] text-left text-[#111111]"
+      }
+      role="dialog"
+      aria-modal="true"
+      aria-label={mode === "bank" ? "Byt bankkonto" : "Koppla bankkonto"}
+      data-payout-setup-page
+      onSubmit={(event) => event.stopPropagation()}
+    >
+      <div className="mx-auto w-full max-w-lg pt-2">
+        <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center pt-1">
+          <button type="button" aria-label="Tillbaka" onClick={close} className="grid size-11 place-items-center justify-self-start rounded-full">
+            <ArrowLeft className="size-6" strokeWidth={1.8} />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              if (!busy) go("home");
+            }}
+            className="justify-self-center font-serif text-[1.7rem] leading-none font-medium tracking-[0.28em]"
+          >
+            VELIO
+          </button>
+          <button
+            type="button"
+            aria-label="Hjälp"
+            onClick={() => openSupportChat({ entry: "wallet" })}
+            className="grid size-11 place-items-center justify-self-end rounded-full"
+          >
+            <CircleHelp className="size-7" strokeWidth={1.6} />
+          </button>
+        </div>
+        {body}
       </div>
 
-      {mode === "onboard" ? (
-        <>
-          <Input label="Förnamn" autoComplete="given-name" value={form.givenName} onChange={set("givenName")} />
-          <Input
-            label="Mellannamn (valfritt)"
-            autoComplete="additional-name"
-            value={form.middleName}
-            onChange={set("middleName")}
-            hint={reviewing ? "Mellannamn skickas inte till vår betalpartner." : undefined}
-          />
-          <Input
-            label="Efternamn"
-            autoComplete="family-name"
-            value={form.surname}
-            onChange={set("surname")}
-            hint="Har du ett dubbelt efternamn, till exempel Johansson Berg, skriv hela efternamnet här."
-          />
-          {reviewing && verified ? (
-            <p className="-mt-1 mb-3.5 text-[0.8125rem] text-muted">Namnet är hämtat från din verifierade identitet.</p>
-          ) : null}
-        </>
-      ) : null}
-
-      {reviewing ? null : (
-        <>
-      {mode === "onboard" ? (
-        <>
-          <Input
-            label="Personnummer"
-            inputMode="numeric"
-            autoComplete="off"
-            placeholder="ÅÅÅÅMMDD-XXXX"
-            maxLength={13}
-            value={form.personalNumber}
-            onChange={set("personalNumber")}
-            invalid={Boolean(pnError)}
-            hint={pnError || "Skickas krypterat till vår betalpartner för att bekräfta vem du är. Velio sparar det inte."}
-          />
-          <label className="mb-3.5 block">
-            <span className="mb-1.5 block text-[0.9375rem] font-semibold">Medborgarskap</span>
-            <select className={inputClass} value={form.nationality} onChange={set("nationality")}>
-              {countries.map((country) => (
-                <option key={country.code} value={country.code}>
-                  {country.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Input label="Gatuadress" autoComplete="street-address" value={form.line1} onChange={set("line1")} />
-          <div className="grid grid-cols-[2fr_3fr] gap-3">
-            <Input label="Postnummer" inputMode="numeric" autoComplete="postal-code" placeholder="114 32" value={form.postalCode} onChange={set("postalCode")} />
-            <Input label="Ort" autoComplete="address-level2" value={form.city} onChange={set("city")} />
+      {sheet ? (
+        <div className="fixed inset-0 z-10 flex items-end justify-center" role="dialog" aria-modal="true" aria-label="Spara bankuppgifter">
+          <button type="button" aria-label="Stäng" disabled={busy} onClick={() => setSheet(null)} className="absolute inset-0 bg-black/40" />
+          <div className="relative w-full max-w-lg rounded-t-[1.5rem] bg-white px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-center">
+            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-[#D9DCDA]" />
+            <span className="mx-auto grid size-14 place-items-center rounded-full bg-[#E3F1E6] text-[#1F3D2B]">
+              <Landmark className="size-7" strokeWidth={1.8} />
+            </span>
+            <p className="mt-3 text-[1.25rem] font-bold tabular-nums" data-setup-confirm-question>
+              Spara kontot •••• {bank.last4} för framtida uttag?
+            </p>
+            {sheet === "submit" && mode === "onboard" ? (
+              <p className="mt-2 text-[0.9375rem] break-words text-[#5B6168]">
+                {form.givenNames.trim()} {form.surname.trim()}
+              </p>
+            ) : null}
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              <button type="button" disabled={busy} onClick={() => setSheet(null)} className="min-h-12 rounded-full border border-[#D9DCDA] text-[1rem] font-semibold">
+                Avbryt
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  if (sheet === "bank") {
+                    setBankConfirmed(true);
+                    setBankOpen(false);
+                    setSheet(null);
+                  } else {
+                    void save();
+                  }
+                }}
+                className="min-h-12 rounded-full bg-[#1F3D2B] text-[1rem] font-semibold text-white"
+                data-setup-confirm
+              >
+                {busy ? "Sparar…" : "Spara"}
+              </button>
+            </div>
           </div>
-          <Input label="Mobilnummer" type="tel" inputMode="tel" autoComplete="tel" placeholder="070 123 45 67" value={form.phone} onChange={set("phone")} />
-        </>
-      ) : null}
-
-      <fieldset className="mb-3.5">
-        <legend className="mb-1.5 text-[0.9375rem] font-semibold">Bankkonto</legend>
-        <div className="mb-3 grid grid-cols-2 gap-1 rounded-full bg-soft p-1" role="tablist" aria-label="Typ av kontonummer">
-          {(["clearing", "iban"] as const).map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              role="tab"
-              aria-selected={bankKind === kind}
-              onClick={() => setBankKind(kind)}
-              className={
-                bankKind === kind
-                  ? "h-9 rounded-full bg-white text-[0.9375rem] font-semibold shadow-[0_1px_3px_rgba(0,0,0,0.12)]"
-                  : "h-9 rounded-full text-[0.9375rem] font-semibold text-muted"
-              }
-            >
-              {kind === "clearing" ? "Clearing + konto" : "IBAN"}
-            </button>
-          ))}
         </div>
-        {bankKind === "clearing" ? (
-          <div className="grid grid-cols-[2fr_3fr] gap-3">
-            <Input label="Clearingnummer" inputMode="numeric" placeholder="8327-9" value={form.clearing} onChange={set("clearing")} />
-            <Input label="Kontonummer" inputMode="numeric" placeholder="123 456 789-0" value={form.account} onChange={set("account")} />
-          </div>
-        ) : (
-          <Input label="IBAN" autoCapitalize="characters" placeholder="SE12 3456 7890 1234 5678 9012" value={form.iban} onChange={set("iban")} />
-        )}
-        <p className="-mt-1 text-[0.8125rem] text-muted">Kontot ska stå i ditt namn. Du hittar numret i din bankapp.</p>
-      </fieldset>
-
-      {mode === "onboard" ? (
-        <label className="mb-4 flex items-start gap-3 rounded-2xl bg-soft px-3.5 py-3">
-          <input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} className="mt-1 size-5 shrink-0 accent-[#111111]" />
-          <span className="text-[0.9375rem] leading-snug">
-            Jag godkänner{" "}
-            <a href="/terms" target="_blank" rel="noreferrer" className="font-semibold underline">
-              Velios villkor för hjälpare
-            </a>
-            , som inkluderar vår betalpartners{" "}
-            <a href="https://stripe.com/legal/connect-account" target="_blank" rel="noreferrer" className="underline">
-              avtal för anslutna konton
-            </a>
-            .
-          </span>
-        </label>
       ) : null}
-        </>
-      )}
-
-      {error ? (
-        <p className="mb-3 rounded-2xl bg-[#FDF2F2] px-3.5 py-2.5 text-[0.9375rem] text-[#9B2C2C]" role="alert">
-          {error}
-        </p>
-      ) : null}
-
-      <button
-        type="submit"
-        disabled={!canSubmit}
-        className="velio-tap h-12 w-full rounded-full bg-[#111111] text-[1rem] font-semibold text-white disabled:opacity-40"
-      >
-        {busy ? "Sparar…" : mode === "bank" ? "Spara bankkonto" : reviewing ? "Bekräfta och spara" : "Granska namnet"}
-      </button>
-      {reviewing ? (
-        <button type="button" onClick={() => setReviewing(false)} className="mt-2 h-11 w-full rounded-full text-[1rem] font-semibold text-muted">
-          Tillbaka
-        </button>
-      ) : onCancel ? (
-        <button type="button" onClick={onCancel} className="mt-2 h-11 w-full rounded-full text-[1rem] font-semibold text-muted">
-          Avbryt
-        </button>
-      ) : null}
-      <p className="mt-3 flex items-center justify-center gap-1.5 text-[0.8125rem] text-muted">
-        <Lock className="size-3.5" /> Krypterat. Velio sparar inte ditt kontonummer.
-      </p>
-    </form>
+    </div>,
+    target,
   );
 }

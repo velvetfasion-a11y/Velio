@@ -113,7 +113,7 @@ export function GetPaidCard() {
         appearance: {
           overlays: "dialog",
           variables: {
-            colorPrimary: "#6B4226",
+            colorPrimary: "#1F3D2B",
             colorText: "#1A1A1A",
             buttonBorderRadius: "999px",
             fontFamily: "Inter, -apple-system, sans-serif",
@@ -143,7 +143,7 @@ export function GetPaidCard() {
     <section id={GET_PAID_ANCHOR_ID} className="mt-5 scroll-mt-4 rounded-[1.2rem] border border-line bg-white p-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[0.8125rem] font-semibold tracking-wide text-[#6B4226]">FÅ BETALT</p>
+          <p className="text-[0.8125rem] font-semibold tracking-wide text-[#1F3D2B]">FÅ BETALT</p>
           <h3 className="mt-1 text-lg font-semibold">Utbetalning till ditt konto</h3>
         </div>
         {hiddenState !== "none" ? <PayoutStatusBadge status={hiddenState} /> : null}
@@ -207,7 +207,7 @@ export function GetPaidCard() {
               type="button"
               disabled={busy}
               onClick={() => void openHosted()}
-              className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-full bg-brown text-[1.0625rem] font-semibold text-paper disabled:opacity-50"
+              className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-full bg-[#1F3D2B] text-[1.0625rem] font-semibold text-white disabled:opacity-50"
             >
               <Wallet className="size-4" />
               {busy ? "Öppnar…" : "Komplettera på den säkra sidan"}
@@ -221,7 +221,7 @@ export function GetPaidCard() {
             type="button"
             disabled={busy}
             onClick={() => void start()}
-            className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-full bg-brown text-[1.0625rem] font-semibold text-paper disabled:opacity-50"
+            className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-full bg-[#1F3D2B] text-[1.0625rem] font-semibold text-white disabled:opacity-50"
           >
             <Wallet className="size-4" />
             {busy

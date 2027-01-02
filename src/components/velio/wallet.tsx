@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, CircleHelp, Eye, EyeOff, Globe, History, Landmark, Lock, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, CircleHelp, Eye, EyeOff, Globe, History, Landmark, Lock } from "lucide-react";
 import { INSTANT_FEE_LABEL, WITHDRAW_LOCK_NOTE, normalizeWallet, payoutFee, unlockInLabel, type PayoutSpeed } from "@/lib/velio/wallet";
 import { refreshWalletBalance } from "@/lib/velio/wallet-sync";
 import { useVelio } from "@/lib/velio/store";
@@ -42,8 +42,6 @@ export function WalletScreen() {
   const go = useVelio((state) => state.go);
   const goBack = useVelio((state) => state.goBack);
   const stored = useVelio((state) => state.wallet);
-  const profile = useVelio((state) => state.profile);
-  const verifiedName = useVelio((state) => state.verifiedName);
   const showToast = useVelio((state) => state.showToast);
   const wallet = normalizeWallet(stored);
   const [speed, setSpeed] = useState<PayoutSpeed>("standard");
@@ -115,8 +113,6 @@ export function WalletScreen() {
 
   const canReview = connected && !busy && numeric > 0 && !tooHigh && !tooLow && accepted && !changing;
   const destinationOk = connected && !changing;
-
-  const personName = (verifiedName || profile.name || "").trim();
 
   const confirm = async () => {
     if (!canReview || !destinationOk) return;
@@ -275,26 +271,12 @@ export function WalletScreen() {
         </div>
       </section>
 
-      {/* Personal details */}
-      <section className="mt-4 flex items-center gap-3 rounded-[1.1rem] bg-[#F5F6F5] px-4 py-3" aria-label="Personuppgifter">
-        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-[#E3F1E6]" style={{ color: GREEN }}>
-          <UserRound className="size-6" strokeWidth={1.8} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[1.0625rem] font-bold">Personuppgifter</p>
-          <p className="truncate text-[0.9375rem] text-[#5B6168]">{personName ? personName : "Hämtade från din profil"}</p>
-          {personName ? <p className="text-[0.8125rem] text-[#5B6168]">Hämtade från din profil</p> : null}
-        </div>
-        <button type="button" onClick={() => go("edit")} className="shrink-0 px-1 text-[1rem] font-semibold" style={{ color: GREEN }}>
-          Ändra
-        </button>
-      </section>
-
-      <Divider />
+      <div className="h-5" />
 
       {/* Payout account: collapsed by default */}
       <section aria-label="Utbetalningskonto">
         <h2 className="text-[1.5rem] font-extrabold tracking-[-0.02em]">Utbetalningskonto</h2>
+        {(connected && !setupNeeded) || justSaved ? (
         <div className="mt-3 overflow-hidden rounded-[1rem] border border-[#E3E5E4] bg-white">
           <button
             type="button"
@@ -459,10 +441,11 @@ export function WalletScreen() {
             </div>
           </div>
         </div>
+        ) : null}
         {!connected || setupNeeded ? (
-          setupOpen || setupNeeded ? (
+          setupOpen ? (
             <div className="mt-3">
-              <PayoutAccountCard account={wallet.account} />
+              <PayoutAccountCard account={wallet.account} autoStart onClose={() => setSetupOpen(false)} />
             </div>
           ) : (
             <button
@@ -485,7 +468,8 @@ export function WalletScreen() {
         ) : null}
       </section>
 
-      {/* Save bank details: directly above Belopp */}
+      {/* Save bank details: directly above Belopp. During registration the setup page has its own single save action. */}
+      {(connected && !setupNeeded) || justSaved ? (
       <button
         type="button"
         role="switch"
@@ -514,6 +498,7 @@ export function WalletScreen() {
           />
         </span>
       </button>
+      ) : null}
       {saveError ? (
         <p className="mt-2 text-[0.875rem] text-[#9B2C2C]" role="alert">
           {saveError}
@@ -643,9 +628,27 @@ export function WalletScreen() {
 
           <button
             type="button"
-            disabled={!canReview || !destinationOk}
-            onClick={() => setReview(true)}
-            className="mt-4 flex h-14 w-full items-center justify-center gap-3 rounded-[0.9rem] text-[1.125rem] font-bold text-white transition active:scale-[0.99] disabled:opacity-60"
+            disabled={busy}
+            onClick={() => {
+              if (!canReview || !destinationOk) {
+                showToast(
+                  !connected
+                    ? "Koppla ett bankkonto först."
+                    : changing
+                      ? "Spara det nya bankkontot först."
+                      : numeric <= 0
+                        ? "Ange ett belopp."
+                        : tooHigh
+                          ? "Högre än tillgängligt belopp."
+                          : tooLow
+                            ? "Beloppet måste vara högre än avgiften."
+                            : "Godkänn villkoren först.",
+                );
+                return;
+              }
+              setReview(true);
+            }}
+            className="mt-4 flex h-14 w-full items-center justify-center gap-3 rounded-[0.9rem] text-[1.125rem] font-bold text-white transition active:scale-[0.99]"
             style={{ background: GREEN }}
             data-payout-review
           >
