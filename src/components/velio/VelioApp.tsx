@@ -2,6 +2,7 @@ import { useHelperNotificationCount } from "@/components/velio/helper-notificati
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Home, MessageCircle, User } from "lucide-react";
 import { AdultGate } from "@/components/velio/adult-gate";
+import { PreregistrationEffect } from "@/components/velio/preregistration-effect";
 import { cn } from "@/lib/cn";
 import { ownBusiness, useVelio, type Screen } from "@/lib/velio/store";
 import { Home as HomeScreen, HomeSheets, InboxScreen, SearchScreen } from "@/components/velio/home";
@@ -366,6 +367,7 @@ export function VelioApp() {
     <div key="app" className="flex min-h-dvh justify-center bg-stage md:items-center md:p-4">
       <div className={cn("velio-frame relative flex h-dvh w-full max-w-phone flex-col overflow-hidden bg-cream md:h-[calc(100dvh-2rem)] md:rounded-[2rem] md:shadow-2xl lg:max-w-5xl lg:rounded-[1.75rem] lg:shadow-[0_24px_60px_rgba(17,17,17,0.10)] xl:max-w-6xl", accountMode === "business" && "velio-biz")}>
         <LegalHost />
+        <PreregistrationEffect />
         {!loggedIn && loginOpen ? (
           <LoginScreen key={loginOpen} start={loginOpen} onClose={closeLogin} />
         ) : (
