@@ -608,9 +608,18 @@ service cloud.firestore {
         areImmutableFieldsUnchanged(['uid', 'createdAt', 'idVerified', 'goldUntil']);
     }
 
+    function isValidJobPhotos(photos) {
+      return photos is list && photos.size() <= 5 &&
+        (photos.size() < 1 || isPhotoData(photos[0])) &&
+        (photos.size() < 2 || isPhotoData(photos[1])) &&
+        (photos.size() < 3 || isPhotoData(photos[2])) &&
+        (photos.size() < 4 || isPhotoData(photos[3])) &&
+        (photos.size() < 5 || isPhotoData(photos[4]));
+    }
+
     function isValidJob(data) {
       return hasRequiredFields(['ownerId', 'title', 'category', 'status', 'createdAt', 'updatedAt']) &&
-        hasOnlyAllowedFields(['ownerId', 'title', 'category', 'description', 'locationLabel', 'areaLabel', 'fuzzLat', 'fuzzLng', 'fuzzRadiusM', 'lat', 'lng', 'schedule', 'budget', 'price', 'priceType', 'estHours', 'status', 'completedAt', 'paymentStatus', 'paymentIntentId', 'paidAt', 'payoutStatus', 'transferId', 'offerId', 'workerId', 'amountOre', 'feeOre', 'workOre', 'currency', 'refundedOre', 'disputeId', 'disputeStatus', 'problemReported', 'problemReportStatus', 'problemReportId', 'problemReportedAt', 'payoutHoldReason', 'releaseAt', 'workerCompletedAt', 'autoReleased', 'cancelledBy', 'cancelReason', 'cancelledAt', 'workerLat', 'workerLng', 'workerEtaMin', 'renotifiedAt', 'renotifyCount', 'reopenedAt', 'noticeSentAt', 'archivedAt', 'paymentMethod', 'createdAt', 'updatedAt', 'lastActiveAt']) &&
+        hasOnlyAllowedFields(['ownerId', 'title', 'category', 'description', 'locationLabel', 'areaLabel', 'fuzzLat', 'fuzzLng', 'fuzzRadiusM', 'lat', 'lng', 'schedule', 'photos', 'budget', 'price', 'priceType', 'estHours', 'status', 'completedAt', 'paymentStatus', 'paymentIntentId', 'paidAt', 'payoutStatus', 'transferId', 'offerId', 'workerId', 'amountOre', 'feeOre', 'workOre', 'currency', 'refundedOre', 'disputeId', 'disputeStatus', 'problemReported', 'problemReportStatus', 'problemReportId', 'problemReportedAt', 'payoutHoldReason', 'releaseAt', 'workerCompletedAt', 'autoReleased', 'cancelledBy', 'cancelReason', 'cancelledAt', 'workerLat', 'workerLng', 'workerEtaMin', 'renotifiedAt', 'renotifyCount', 'reopenedAt', 'noticeSentAt', 'archivedAt', 'paymentMethod', 'createdAt', 'updatedAt', 'lastActiveAt']) &&
         data.ownerId is string &&
         data.title is string &&
         data.title.size() >= 1 &&
@@ -1258,6 +1267,7 @@ service cloud.firestore {
       allow create: if isAuthenticated() && accountIsOpen() && isIdVerified() && isNotUnderage(request.auth.uid) &&
         request.resource.data.ownerId == request.auth.uid &&
         isValidJob(request.resource.data) &&
+        (!('photos' in request.resource.data) || isValidJobPhotos(request.resource.data.photos)) &&
         request.resource.data.status == 'open' &&
         omitsServerPaymentFields() &&
         !request.resource.data.keys().hasAny(legacyPrivateFields());
@@ -1284,7 +1294,7 @@ service cloud.firestore {
             ((request.resource.data.get('workerId', '') != '' &&
               !(request.resource.data.get('paymentStatus', '') in ['requires_payment', 'failed', 'canceled'])) ||
              request.resource.data.get('paymentStatus', '') in ['processing', 'succeeded', 'partially_refunded', 'refunded', 'disputed', 'dispute_lost'])) &&
-          areImmutableFieldsUnchanged(['ownerId', 'createdAt', 'paymentStatus', 'paymentIntentId', 'paidAt', 'payoutStatus', 'transferId', 'offerId', 'amountOre', 'feeOre', 'workOre', 'currency', 'refundedOre', 'disputeId', 'disputeStatus', 'problemReported', 'problemReportStatus', 'problemReportId', 'problemReportedAt', 'payoutHoldReason', 'releaseAt', 'workerCompletedAt', 'autoReleased', 'renotifiedAt', 'renotifyCount', 'reopenedAt', 'noticeSentAt', 'archivedAt', 'paymentMethod'])
+          areImmutableFieldsUnchanged(['ownerId', 'createdAt', 'photos', 'paymentStatus', 'paymentIntentId', 'paidAt', 'payoutStatus', 'transferId', 'offerId', 'amountOre', 'feeOre', 'workOre', 'currency', 'refundedOre', 'disputeId', 'disputeStatus', 'problemReported', 'problemReportStatus', 'problemReportId', 'problemReportedAt', 'payoutHoldReason', 'releaseAt', 'workerCompletedAt', 'autoReleased', 'renotifiedAt', 'renotifyCount', 'reopenedAt', 'noticeSentAt', 'archivedAt', 'paymentMethod'])
         )
       );
       // A paid (or payout-started) job is kept for receipts, disputes and DAC7.

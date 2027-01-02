@@ -2,6 +2,7 @@ import { ADULT_ONLY_MESSAGE, type AgeBand } from "@/lib/velio/adult-only";
 import { routeToast } from "@/lib/velio/error-dialog";
 import { bootAccountMode, readBootContext, shouldResumePlace } from "@/lib/velio/startup-nav";
 import { create } from "zustand";
+import { resolveJobWizardContext, type JobWizardContext } from "@/lib/velio/job-wizard";
 import { createJSONStorage, persist } from "zustand/middleware";
 import {
   areaCoords,
@@ -319,6 +320,8 @@ export type PostedJob = {
   subcategoryId?: string;
   title?: string;
   text: string;
+  /** Optional compressed photos of the work, stored on jobs/{id}. */
+  photos?: string[];
   when: string;
   address: string;
   rate: "hour" | "fixed";
@@ -653,7 +656,9 @@ type VelioState = {
   openProvider: (providerId: string) => void;
   openThread: (peerKey: string, opts?: { accountId?: string }) => void;
   closeSheet: () => void;
-  setSheet: (sheet: Sheet) => void;
+  setSheet: (sheet: Sheet, context?: JobWizardContext) => void;
+  /** Entry context for the current create-job wizard. Never persisted. */
+  jobWizardContext: JobWizardContext | null;
   setSearch: (search: string) => void;
   setMapMode: (mapMode: boolean) => void;
   setSort: (sort: SortKey) => void;
@@ -1059,7 +1064,14 @@ export const useVelio = create<VelioState>()(
         })();
       },
       closeSheet: () => set({ sheet: null, sheetParked: false }),
-      setSheet: (sheet) => set({ sheet }),
+      jobWizardContext: null,
+      setSheet: (sheet, context) => {
+        if (sheet === "job") {
+          set({ sheet, jobWizardContext: resolveJobWizardContext(context, { screen: get().screen, serviceId: get().serviceId }) });
+          return;
+        }
+        set({ sheet });
+      },
       setSearch: (search) => set({ search }),
       setMapMode: (mapMode) => set({ mapMode }),
       setSort: (sort) => set({ sort, sheet: null }),
@@ -2754,7 +2766,12 @@ export const useVelio = create<VelioState>()(
         conversationByProvider: state.conversationByProvider,
         appNotifications: state.appNotifications,
         bookings: state.bookings,
-        posted: state.posted,
+        // Job photos live in Firestore and reload with the job listeners; keep the local cache small.
+        posted: state.posted.map((job) => {
+          if (!job.photos) return job;
+          const { photos: _photos, ...rest } = job;
+          return rest;
+        }),
         directory: state.directory,
         listing: state.listing,
         profile: state.profile,

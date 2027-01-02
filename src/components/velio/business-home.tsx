@@ -8,6 +8,7 @@ import { jobOfferAmount, jobPriceCard, jobPriceDetail } from "@/lib/velio/price"
 import { defaultSchedule, hoursOn, loadSchedule, sameLocalDay, saveSchedule, weekDates, withDateHours, type DayHours, type WorkSchedule } from "@/lib/velio/schedule";
 import { ownBusiness, useVelio, type PostedJob } from "@/lib/velio/store";
 import { AppHeader } from "@/components/velio/header";
+import { JobPhotoCount, JobPhotos } from "@/components/velio/job-photos";
 import { GoldBadge, HIRING_COMPANY_CARD_CLASS, HiringCompanyBadge, ProfilePhoto } from "@/components/velio/ui";
 import { GoldUpgradeSheet } from "@/components/velio/gold-upgrade-sheet";
 import { computeProfileStrength } from "@/lib/velio/profile-strength";
@@ -39,6 +40,7 @@ type Offer = {
   category?: string;
   serviceId?: string;
   image: string;
+  photos?: string[];
   status: "new" | "active" | "done";
   ownerId?: string;
   /** Approximate (~500 m grid) job position, when the job has one. */
@@ -393,6 +395,7 @@ export function BusinessHome() {
           priceDetail: jobPriceDetail(job),
           category: serviceById(job.serviceId)?.name ?? "Uppdrag",
           image: jobImage(job.serviceId),
+          ...(job.photos?.length ? { photos: job.photos } : {}),
           serviceId: job.serviceId,
           status: "new" as const,
           ownerId: job.ownerId,
@@ -810,7 +813,8 @@ function JobFeedCard({ job, index, onOpen }: { job: PostedJob; index: number; on
       )}
     >
       <button type="button" onClick={onOpen} className="velio-tap group relative block h-40 w-full overflow-hidden text-left">
-        <img src={jobImage(job.serviceId)} alt="" className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" />
+        <img src={job.photos?.[0] || jobImage(job.serviceId)} alt={job.photos?.length ? "Bild på arbetet" : ""} className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" />
+        <JobPhotoCount photos={job.photos} />
         <span className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/35 to-transparent" />
         <span className="absolute top-3 left-3 grid size-11 place-items-center rounded-full text-[1.375rem] shadow-md ring-[3px] ring-white" style={{ background: badge.bg }} aria-hidden>
           {badge.emoji}
@@ -970,7 +974,7 @@ function OffersPage({
             <article key={preview.id} className="velio-sheet-up absolute inset-x-3 bottom-3 z-[500] overflow-hidden rounded-[1.4rem] bg-white shadow-[0_12px_32px_rgba(0,0,0,0.22)]">
               <div className="flex gap-3.5 p-3.5">
                 <div className="relative shrink-0">
-                  <img src={preview.image} alt="" className="size-[5.25rem] rounded-2xl object-cover" />
+                  <img src={preview.photos?.[0] || preview.image} alt={preview.photos?.length ? "Bild på arbetet" : ""} className="size-[5.25rem] rounded-2xl object-cover" />
                   <span className="absolute -top-1.5 -left-1.5 grid size-9 place-items-center rounded-full text-[1.0625rem] shadow-md ring-[3px] ring-white" style={{ background: badgeFor(preview.serviceId).bg }} aria-hidden>{badgeFor(preview.serviceId).emoji}</span>
                 </div>
                 <div className="min-w-0 flex-1">
@@ -1036,7 +1040,8 @@ function OffersPage({
         {list.length ? list.map((job, index) => (
           <article key={`${tab}-${filter}-${job.id}`} style={{ ["--stagger" as string]: Math.min(index, 8) }} className="velio-card-in velio-lift overflow-hidden rounded-[1.4rem] border border-[#ECEEF1] bg-white shadow-[0_1px_2px_rgba(17,17,17,0.04)]">
             <div className="relative h-40 w-full">
-              <img src={job.image} alt="" className="h-full w-full object-cover" />
+              <img src={job.photos?.[0] || job.image} alt={job.photos?.length ? "Bild på arbetet" : ""} className="h-full w-full object-cover" />
+              <JobPhotoCount photos={job.photos} />
               <span className="absolute top-3 left-3 grid size-11 place-items-center rounded-full text-[1.375rem] ring-[3px] ring-white shadow-md" style={{ background: badgeFor(job.serviceId).bg }} aria-hidden>{badgeFor(job.serviceId).emoji}</span>
               {tab === "new" ? <span className="absolute top-3.5 right-3 inline-flex items-center gap-1.5 rounded-full bg-[#0052FF] px-2.5 py-1 text-[0.8125rem] font-bold tracking-wide text-white"><span className="velio-live size-1.5 text-white" /> NY</span> : null}
               {tab === "active" ? <span className="absolute top-3.5 right-3 rounded-full bg-[#E8F8EE] px-2.5 py-1 text-[0.8125rem] font-bold text-[#15803D]">Bekräftad</span> : null}
@@ -1109,6 +1114,7 @@ function JobSheet({ job, canAct, onClose, onTake }: { job: Offer; canAct: boolea
         </div>
         <h2 className="mt-1 text-[1.5rem] leading-tight font-extrabold tracking-[-0.02em]">{job.category || "Uppdrag"}</h2>
         <p className="mt-2 text-[1rem] leading-relaxed text-[#111111]">{job.title}</p>
+        <JobPhotos photos={job.photos} />
         <div className="mt-4 space-y-2 rounded-[1.2rem] border border-line bg-white px-4 py-3 text-[1rem]">
           <p className="flex items-start gap-2"><MapPin className="mt-0.5 size-4 shrink-0" /> <span><span className="font-semibold">Plats:</span> {job.place || "Visas när du är bokad"}</span></p>
           <p className="flex items-start gap-2"><Clock className="mt-0.5 size-4 shrink-0" /> <span><span className="font-semibold">När:</span> {job.when || "Bestäms i chatten"}</span></p>

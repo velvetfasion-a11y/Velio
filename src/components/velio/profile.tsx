@@ -1,3 +1,4 @@
+import { JobPhotos } from "@/components/velio/job-photos";
 import { RefreshMission } from "@/components/velio/refresh-mission";
 import { Sparkles } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -623,7 +624,7 @@ export function ProfileScreens() {
               return (
                 <article key={job.id} className="rounded-[1.3rem] border border-line bg-paper/80 backdrop-blur-xl p-3">
                   <button type="button" onClick={() => { setOpenJobId(open ? null : job.id); setConfirmDeleteId(null); }} className="flex w-full gap-3 text-left">
-                  <img src={service?.imageThumb ?? asset("/velio/categories/stad-thumb.webp")} alt="" className="size-16 rounded-xl object-cover" />
+                  <img src={job.photos?.[0] || service?.imageThumb || asset("/velio/categories/stad-thumb.webp")} alt="" className="size-16 shrink-0 rounded-xl object-cover" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <p className="font-semibold">{job.title || service?.name}</p>
@@ -640,6 +641,7 @@ export function ProfileScreens() {
                     ) : null}
                   </div>
                   </button>
+                  {open ? <JobPhotos photos={job.photos} /> : null}
                   <div className="mt-2 pl-[4.75rem]">
                     <RefreshMission job={job} />
                     {open ? (

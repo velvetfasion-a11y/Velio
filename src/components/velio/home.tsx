@@ -1,5 +1,5 @@
 import { chatRoleForPeer, chatVisibleInMode } from "@/lib/velio/chat-roles";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { applyHiddenForMe } from "@/lib/velio/chat-actions";
 import { chatListPreview } from "@/lib/velio/chat-preview";
 import {
@@ -52,6 +52,8 @@ import "./customer-home.css";
 import { badgeFor } from "@/lib/velio/category-badge";
 import type { AddressHit } from "@/lib/velio/geo";
 import { AddressSearch } from "@/components/velio/address-search";
+import { JobPhotoPicker, JobPhotos } from "@/components/velio/job-photos";
+import { jobPhotosFromData, resolveJobWizardContext, resumedJobCategory, type JobWizardContext } from "@/lib/velio/job-wizard";
 
 const icons: Record<ServiceIcon, LucideIcon> = {
   zap: Zap,
@@ -142,6 +144,9 @@ export function Home() {
   const openAddressSheet = useVelio((state) => state.openAddressSheet);
   const [showAll, setShowAll] = useState(false);
   const query = search.trim().toLowerCase();
+  // A search that narrows Hem to one category is the current context for the lower create buttons.
+  const searchCategories = query ? services.filter((service) => matchesService(query, service.id)) : [];
+  const searchContext: JobWizardContext = { serviceId: searchCategories.length === 1 ? searchCategories[0].id : null };
   const cards = popular.filter((item) => !query || matchesService(query, item.id));
   const extra = services.filter((service) => !service.popular && service.id !== "annat");
   const annat = services.find((service) => service.id === "annat");
@@ -234,7 +239,7 @@ export function Home() {
           </label>
           <button
             type="button"
-            onClick={() => setSheet("job")}
+            onClick={() => setSheet("job", { serviceId: null })}
             className="velio-tap velio-nudge-parent vh-home-create"
           >
             Skapa uppdrag <span aria-hidden className="velio-nudge inline-block">→</span>
@@ -318,7 +323,7 @@ export function Home() {
       <section className="px-4 pt-7 sm:px-6">
         <button
           type="button"
-          onClick={() => setSheet("job")}
+          onClick={() => setSheet("job", searchContext)}
           className="velio-card-in velio-tap velio-lift relative block w-full overflow-hidden rounded-[1.6rem] bg-gradient-to-br from-[#111111] via-[#1C1917] to-[#292524] p-5 text-left text-white shadow-[0_10px_28px_rgba(17,17,17,0.18)]"
         >
           <div className="flex items-start justify-between gap-3">
@@ -363,7 +368,7 @@ export function Home() {
           <NearbyEmpty
             filtered={Boolean(query)}
             onAll={() => setSearch("")}
-            onJob={() => setSheet("job")}
+            onJob={() => setSheet("job", searchContext)}
             onProfile={() => go("profile")}
           />
         ) : (
@@ -405,7 +410,7 @@ export function Home() {
                   <span className="block font-bold text-[#111111]">Fler proffs ansluter varje vecka</span>
                   Posta ditt uppdrag så hör de av sig till dig.
                 </p>
-                <button type="button" onClick={() => setSheet("job")} className="velio-tap h-11 w-full shrink-0 rounded-full bg-[#111111] px-5 text-[1rem] font-bold text-white sm:w-auto">
+                <button type="button" onClick={() => setSheet("job", searchContext)} className="velio-tap h-11 w-full shrink-0 rounded-full bg-[#111111] px-5 text-[1rem] font-bold text-white sm:w-auto">
                   Skapa uppdrag
                 </button>
               </div>
@@ -946,8 +951,20 @@ function JobSheet() {
   const addPosted = useVelio((state) => state.addPosted);
   const saveJobDraft = useVelio((state) => state.saveJobDraft);
   const jobDraft = useVelio((state) => state.jobDraft);
-  const [serviceId, setServiceId] = useState<ServiceId>("stad");
-  const [subcategoryId, setSubcategoryId] = useState<string | null>(null);
+  const [entryContext] = useState<JobWizardContext>(() => {
+    const state = useVelio.getState();
+    const context = state.jobWizardContext ?? resolveJobWizardContext(undefined, { screen: state.screen, serviceId: state.serviceId });
+    const service = resolveServiceId(context.serviceId);
+    if (!service) return { serviceId: null, subcategoryId: null };
+    const sub = subcategoryById(service.id, context.subcategoryId);
+    return { serviceId: service.id, subcategoryId: sub?.id ?? (service.id === "annat" ? "annat" : null) };
+  });
+  const [serviceId, setServiceId] = useState<ServiceId | null>(() => (entryContext.serviceId as ServiceId | null));
+  const [subcategoryId, setSubcategoryId] = useState<string | null>(() => entryContext.subcategoryId ?? null);
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [photosBusy, setPhotosBusy] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const publishingRef = useRef(false);
   const [jobTitle, setJobTitle] = useState("");
   const [text, setText] = useState("");
   const [whenMode, setWhenMode] = useState<WhenMode>("asap");
@@ -968,13 +985,15 @@ function JobSheet() {
   const needsIdCheck = loggedIn && !hasLiveIdentity(idVerified, idMethod);
   const chosenWhen = whenSummary(whenMode, startDate, timeWindow, clock);
   useEffect(() => {
-    if (step === 0 && text.trim().length < 3) return;
+    if (done) return;
+    if (step === 0 && text.trim().length < 3 && photos.length === 0) return;
     saveJobDraft({
       step,
       serviceId,
       subcategoryId,
       jobTitle,
       text,
+      photos,
       whenMode,
       start: startDate ? startDate.toISOString() : null,
       end: endDate ? endDate.toISOString() : null,
@@ -985,24 +1004,36 @@ function JobSheet() {
       priceMode,
       estHours,
     });
-  }, [step, serviceId, subcategoryId, jobTitle, text, whenMode, startDate, endDate, timeWindow, clock, pickedAddress, budget, priceMode, estHours, saveJobDraft]);
+  }, [step, done, serviceId, subcategoryId, jobTitle, text, photos, whenMode, startDate, endDate, timeWindow, clock, pickedAddress, budget, priceMode, estHours, saveJobDraft]);
   const resumeJob = () => {
     const draft = jobDraft;
-    if (!draft) return;
-    if (typeof draft.step === "number") setStep(draft.step);
-    if (typeof draft.serviceId === "string") setServiceId((resolveServiceId(draft.serviceId)?.id ?? "stad") as ServiceId);
-    if (typeof draft.subcategoryId === "string") setSubcategoryId(draft.subcategoryId);
-    if (typeof draft.jobTitle === "string") setJobTitle(draft.jobTitle);
-    if (typeof draft.text === "string") setText(draft.text);
+    if (!draft || photosBusy) return;
+    const draftService = typeof draft.serviceId === "string" ? resolveServiceId(draft.serviceId)?.id ?? null : null;
+    const draftSub = draftService && typeof draft.subcategoryId === "string" ? subcategoryById(draftService, draft.subcategoryId)?.id ?? null : null;
+    const current = serviceId ? { serviceId, subcategoryId } : entryContext;
+    const restored = resumedJobCategory(current, { serviceId: draftService, subcategoryId: draftSub });
+    setServiceId(restored.serviceId as ServiceId | null);
+    setSubcategoryId(restored.subcategoryId ?? (restored.serviceId === "annat" ? "annat" : null));
+    if (typeof draft.step === "number") {
+      const restoredStep = Math.max(0, Math.min(5, draft.step));
+      setStep(!restored.serviceId ? 0 : !restored.sameCategory ? 1 : restoredStep);
+    }
+    if (restored.sameCategory) {
+      if (typeof draft.jobTitle === "string") setJobTitle(draft.jobTitle);
+      if (typeof draft.text === "string") setText(draft.text);
+      setPhotos(jobPhotosFromData(draft));
+    }
     if (typeof draft.whenMode === "string") setWhenMode(draft.whenMode === "asap" ? "asap" : typeof draft.start === "string" ? "day" : "asap");
     if (typeof draft.start === "string") setStartDate(new Date(draft.start));
     if (typeof draft.end === "string") setEndDate(new Date(draft.end));
     if (typeof draft.timeWindow === "string") setTimeWindow(draft.timeWindow as TimeWindow);
     if (typeof draft.clock === "string") setClock(draft.clock);
     if (draft.address && typeof draft.address === "object") setPickedAddress(draft.address as AddressHit);
-    if (typeof draft.budget === "string") setBudget(draft.budget);
-    if (draft.priceMode === "fixed" || draft.priceMode === "hourly" || draft.priceMode === "quote" || draft.priceMode === "budget") setPriceMode(draft.priceMode);
-    if (typeof draft.estHours === "string") setEstHours(draft.estHours);
+    if (restored.sameCategory) {
+      setBudget(typeof draft.budget === "string" ? draft.budget : "");
+      if (draft.priceMode === "fixed" || draft.priceMode === "hourly" || draft.priceMode === "quote" || draft.priceMode === "budget") setPriceMode(draft.priceMode);
+      if (typeof draft.estHours === "string") setEstHours(draft.estHours);
+    }
   };
   // Two wide tiles per row with large text; the list scrolls instead of shrinking the text to fit.
   const catCols = 2;
@@ -1017,6 +1048,11 @@ function JobSheet() {
 
   const needsDetail = serviceId === "annat" || subcategoryId === "annat";
   const advance = () => {
+    if (photosBusy) return;
+    if (!serviceId) {
+      setStep(0);
+      return showToast("Välj en tjänst");
+    }
     if (step === 1 && !subcategoryId) return showToast("Välj vad som ska göras");
     if (step === 1 && needsDetail && jobTitle.trim().length < 3) return showToast("Skriv en kort titel");
     if (step === 1 && text.trim().length < 8) return showToast(needsDetail ? "Beskriv vad du behöver hjälp med" : "Beskriv uppdraget lite till");
@@ -1030,6 +1066,11 @@ function JobSheet() {
   };
 
   const publish = () => {
+    if (publishingRef.current || photosBusy) return;
+    if (!serviceId) {
+      setStep(0);
+      return showToast("Välj en tjänst");
+    }
     if (needsDetail && jobTitle.trim().length < 3) return showToast("Skriv en kort titel");
     if (text.trim().length < 8) return showToast(needsDetail ? "Beskriv vad du behöver hjälp med" : "Beskriv uppdraget lite till");
     if (!chosenWhen) return showToast("Välj när uppdraget ska göras");
@@ -1037,8 +1078,11 @@ function JobSheet() {
     const priceType = priceMode ?? "quote";
     const price = priceType === "quote" ? 0 : Number(budget);
     const hours = priceType === "hourly" && estHours ? Number(estHours.replace(",", ".")) : undefined;
+    publishingRef.current = true;
+    setPublishing(true);
     void addPosted({
       serviceId,
+      ...(photos.length ? { photos } : {}),
       subcategoryId: subcategoryId ?? undefined,
       title: needsDetail ? jobTitle.trim() : undefined,
       text: text.trim(),
@@ -1053,6 +1097,9 @@ function JobSheet() {
       if (!ok) return;
       setDone(true);
       saveJobDraft(null);
+    }).finally(() => {
+      publishingRef.current = false;
+      setPublishing(false);
     });
   };
 
@@ -1199,6 +1246,7 @@ function JobSheet() {
             </div>
           </div>
           <textarea value={text} onChange={(event) => setText(event.target.value)} rows={4} placeholder={needsDetail ? "Beskriv vad du behöver hjälp med" : "T.ex. flyttstädning av 3 rum och kök."} className="w-full rounded-2xl border border-line px-3 py-3 text-[1rem] outline-none" />
+          <JobPhotoPicker photos={photos} onChange={setPhotos} busy={photosBusy} onBusy={setPhotosBusy} />
         </section>
         ) : null}
 
@@ -1364,6 +1412,7 @@ function JobSheet() {
             <ReviewRow label="Tjänst" value={serviceName} />
             {needsDetail ? <ReviewRow label="Titel" value={jobTitle.trim()} /> : null}
             <ReviewRow label="Beskrivning" value={text.trim()} />
+            <JobPhotos photos={photos} />
             <ReviewRow label="När" value={chosenWhen || "—"} />
             <ReviewRow label="Plats" value={pickedAddress?.label || "—"} />
             <ReviewRow label="Pris" value={priceMode ? jobPriceDetail({ priceType: priceMode, price: priceMode === "quote" ? 0 : Number(budget) || 0, estHours: estHours ? Number(estHours.replace(",", ".")) : undefined }) : "Inte valt"} />
@@ -1375,11 +1424,11 @@ function JobSheet() {
         className="flex gap-2 border-t border-line bg-cream/95 px-4 py-3 backdrop-blur-xl"
       >
         {step < 5 ? (
-          <button type="button" onClick={advance} className="velio-tap h-12 flex-1 rounded-full bg-brown text-[1.0625rem] font-semibold text-paper">
+          <button type="button" onClick={advance} disabled={(step === 0 && !serviceId) || photosBusy} className="velio-tap h-12 flex-1 rounded-full bg-[#111111] text-[1.0625rem] font-semibold text-white disabled:opacity-40">
             Nästa
           </button>
         ) : (
-          <button type="button" onClick={() => runWithBankId(publish)} className="velio-tap h-12 flex-1 rounded-full bg-brown text-[1.0625rem] font-semibold text-paper">
+          <button type="button" onClick={() => runWithBankId(publish)} disabled={publishing || photosBusy || !serviceId} className="velio-tap h-12 flex-1 rounded-full bg-[#111111] text-[1.0625rem] font-semibold text-white disabled:opacity-40">
             Publicera uppdrag
           </button>
         )}
