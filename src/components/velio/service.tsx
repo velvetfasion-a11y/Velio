@@ -13,6 +13,7 @@ import {
   MapPin,
   Shuffle,
   MessageCircle,
+  Plus,
   SlidersHorizontal,
 } from "lucide-react";
 import {
@@ -147,6 +148,8 @@ export function ServiceScreen() {
   if (!service) return null;
   const hero = service.image;
 
+  const createJob = () => setSheet("job", { serviceId: service.id, subcategoryId: subId });
+
   const book = (id: string) => {
     useVelio.setState({ providerId: id, sheet: "book" });
   };
@@ -182,6 +185,14 @@ export function ServiceScreen() {
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          data-testid="category-create-job"
+          onClick={createJob}
+          className="velio-tap mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#111111] px-4 text-[1rem] font-bold text-white"
+        >
+          <Plus className="size-5" aria-hidden /> Skapa uppdrag
+        </button>
       </div>
       <div className="relative px-4 pt-4 sm:px-6">
         <div className="flex items-center gap-3">
@@ -447,7 +458,7 @@ export function ServiceScreen() {
                   </p>
                   <button
                     type="button"
-                    onClick={() => setSheet("job")}
+                    onClick={createJob}
                     className="mt-3 h-12 w-full rounded-full bg-ink px-4 text-[1rem] font-semibold text-paper"
                   >
                     Lägg upp ett uppdrag
@@ -466,7 +477,7 @@ export function ServiceScreen() {
                   <p className="mt-1 text-[1rem] leading-relaxed text-ink">Lägg upp ditt uppdrag så får du pris från hjälpare nära dig.</p>
                   <button
                     type="button"
-                    onClick={() => setSheet("job")}
+                    onClick={createJob}
                     className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[1rem] font-bold text-white"
                   >
                     Lägg upp ett uppdrag

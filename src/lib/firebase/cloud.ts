@@ -1,3 +1,4 @@
+import { jobPhotosFromData, photosForNewJob } from "@/lib/velio/job-wizard";
 import { resolveProfileContacts } from "@/lib/velio/profile-contacts";
 import type { User } from "firebase/auth";
 import {
@@ -464,9 +465,11 @@ function jobFromDoc(id: string, data: DocumentData): PostedJob {
     rate: schedule.rate === "hour" ? "hour" : null,
     estHours: typeof data.estHours === "number" ? data.estHours : null,
   });
+  const jobPhotos = jobPhotosFromData(data);
   return {
     id,
     serviceId,
+    ...(jobPhotos.length ? { photos: jobPhotos } : {}),
     ...(subcategoryId ? { subcategoryId } : {}),
     ...(jobTitle ? { title: jobTitle } : {}),
     text: asString(data.description) || asString(data.title),
@@ -1392,6 +1395,7 @@ export async function createCloudJob(input: {
   subcategoryId?: string;
   title?: string;
   text: string;
+  photos?: string[];
   when: string;
   address: string;
   rate: "hour" | "fixed";
@@ -1437,6 +1441,8 @@ export async function createCloudJob(input: {
     payload.budget = input.price;
   }
   if (kind === "hourly" && input.estHours && input.estHours > 0) payload.estHours = input.estHours;
+  const photos = photosForNewJob(input.photos);
+  if (photos.length) payload.photos = photos;
   const ref = await addDoc(collection(db(), "jobs"), payload);
   if (exactAddress || hasPoint) {
     const address: Record<string, unknown> = {

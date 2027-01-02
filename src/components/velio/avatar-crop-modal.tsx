@@ -29,18 +29,18 @@ function midpoint(a: Point, b: Point): Point {
 }
 
 /** Draw the visible square of the image onto a 480x480 JPEG. */
-export function renderCrop(img: HTMLImageElement, transform: CropTransform, viewport: number): string {
+export function renderCrop(img: HTMLImageElement, transform: CropTransform, viewport: number, outputSize = CROP_OUTPUT_SIZE): string {
   const rect = sourceRect(transform, img.naturalWidth, img.naturalHeight, viewport);
   const canvas = document.createElement("canvas");
-  canvas.width = CROP_OUTPUT_SIZE;
-  canvas.height = CROP_OUTPUT_SIZE;
+  canvas.width = outputSize;
+  canvas.height = outputSize;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("canvas");
   ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, CROP_OUTPUT_SIZE, CROP_OUTPUT_SIZE);
+  ctx.fillRect(0, 0, outputSize, outputSize);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(img, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, CROP_OUTPUT_SIZE, CROP_OUTPUT_SIZE);
+  ctx.drawImage(img, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, outputSize, outputSize);
   return canvas.toDataURL("image/jpeg", 0.86);
 }
 
@@ -48,10 +48,12 @@ export function AvatarCropModal({
   file,
   onCancel,
   onSave,
+  forJob = false,
 }: {
   file: File;
   onCancel: () => void;
   onSave: (dataUrl: string) => void;
+  forJob?: boolean;
 }) {
   const [src, setSrc] = useState<string | null>(null);
   const [imageSize, setImageSize] = useState<{ w: number; h: number } | null>(null);
@@ -231,12 +233,12 @@ export function AvatarCropModal({
     if (!img || !imageSize || saving) return;
     setSaving(true);
     try {
-      onSave(renderCrop(img, transformRef.current, viewport));
+      onSave(renderCrop(img, transformRef.current, viewport, forJob ? 900 : CROP_OUTPUT_SIZE));
     } catch {
       setSaving(false);
       setFailed(true);
     }
-  }, [imageSize, onSave, saving, viewport]);
+  }, [imageSize, onSave, saving, viewport, forJob]);
 
   if (typeof document === "undefined") return null;
 
@@ -246,7 +248,7 @@ export function AvatarCropModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Justera profilbild"
+      aria-label={forJob ? "Justera bild" : "Justera profilbild"}
       className="fixed inset-0 z-[300] flex flex-col bg-white text-[#111111]"
       style={{ paddingTop: "var(--velio-safe-top, env(safe-area-inset-top, 0px))" }}
     >
@@ -254,7 +256,7 @@ export function AvatarCropModal({
         <button type="button" onClick={onCancel} className="min-h-11 px-1 text-[1.0625rem] font-medium text-[#111111]">
           Avbryt
         </button>
-        <h2 className="text-[1.0625rem] font-semibold">Justera profilbild</h2>
+        <h2 className="text-[1.0625rem] font-semibold">{forJob ? "Justera bild" : "Justera profilbild"}</h2>
         <span className="min-w-[4.2rem]" aria-hidden="true" />
       </div>
 
@@ -291,6 +293,7 @@ export function AvatarCropModal({
           ) : null}
           </div>
           {/* Dark mask outside the circle, with a crisp white ring. */}
+          {!forJob ? <>
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0"
@@ -304,6 +307,7 @@ export function AvatarCropModal({
             className="pointer-events-none absolute inset-0 rounded-full"
             style={{ boxShadow: "inset 0 0 0 2px #ffffff, 0 0 0 1px rgba(17,17,17,0.14)" }}
           />
+          </> : null}
           {!imageSize && !failed ? (
             <div className="absolute inset-0 grid place-items-center bg-[#F3F4F6] text-[0.9375rem] text-[#4B5563]">Laddar bild…</div>
           ) : null}
