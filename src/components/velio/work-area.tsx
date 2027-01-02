@@ -175,7 +175,12 @@ export function WorkAreaChip({ label, radiusKm, onOpen, className }: { label: st
       )}
     >
       <MapPin className="size-3.5 shrink-0" />
-      <span className="velio-clip-safe velio-place-oneline max-w-[11rem] truncate">{label ? shortPlaceLabel(label, true) + (radiusKm > 0 ? " · " + radiusKm + " km" : "") : "Välj jobbområde"}</span>
+      {label ? (
+        <span className="velio-business-area-label max-w-[11rem]">
+          <span className="velio-clip-safe velio-place-oneline velio-business-area-town">{shortPlaceLabel(label, true)}</span>
+          {radiusKm > 0 ? <span className="velio-clip-safe velio-business-area-radius">&nbsp;·&nbsp;{radiusKm}&nbsp;km</span> : null}
+        </span>
+      ) : <span className="velio-clip-safe velio-place-oneline max-w-[11rem] truncate">Välj jobbområde</span>}
       <ChevronDown className="size-3.5 shrink-0" />
     </button>
   );

@@ -8,6 +8,8 @@ import { Btn } from "@/components/velio/ui";
 import { StaleMissionNotificationAction } from "@/components/velio/refresh-mission";
 import { resolveNotification } from "@/lib/velio/notification-route";
 import { openNotification } from "@/lib/velio/notification-nav";
+import { isTaxNoteId } from "@/lib/velio/tax-notice";
+import { openTaxGuide } from "@/components/velio/tax-notice";
 
 function iconFor(kind: AppNotification["kind"]) {
   if (kind === "booking_accepted") return CheckCircle2;
@@ -100,7 +102,13 @@ export function NotificationsScreen() {
             const Icon = iconFor(note.kind);
             const destination = resolveNotification(note);
             const accountId = useVelio.getState().accountId;
-            const openNote = destination && accountId && !note.bookingId
+            const taxNote = isTaxNoteId(note.id);
+            const openNote = taxNote
+              ? () => {
+                  markNotificationRead(note.id);
+                  openTaxGuide(Number(note.id.slice("tax-notice-".length)) || undefined);
+                }
+              : destination && accountId && !note.bookingId
               ? () => {
                   markNotificationRead(note.id);
                   openNotification(accountId, note, note.id);
@@ -127,10 +135,19 @@ export function NotificationsScreen() {
                     <p className="mt-1 text-[1rem] leading-relaxed text-muted">{note.body}</p>
                     <p className="mt-1.5 text-[0.8125rem] text-muted">{timeLabel(note.createdAt)}</p>
                     </NotificationContent>
+                    {taxNote ? (
+                      <button
+                        type="button"
+                        onClick={openNote ?? undefined}
+                        className="mt-3 inline-flex min-h-10 items-center rounded-full border-2 border-[#1F3D2B] px-4 text-[0.9375rem] leading-[1.3] font-bold text-[#1F3D2B]"
+                      >
+                        Visa hur jag deklarerar
+                      </button>
+                    ) : null}
                     {note.id.startsWith("mission-stale-") && note.jobId ? (
                       <StaleMissionNotificationAction jobId={note.jobId} onDone={() => markNotificationRead(note.id)} />
                     ) : null}
-                    {openNote ? (
+                    {openNote && !taxNote ? (
                       <button type="button" onClick={openNote} className="mt-3 mr-4 text-[1rem] font-semibold">
                         {destination?.type === "mission" ? "Visa uppdrag" : "Öppna"}
                       </button>

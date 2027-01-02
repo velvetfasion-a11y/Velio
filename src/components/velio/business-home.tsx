@@ -24,6 +24,7 @@ import { badgeFor, bizPrice } from "@/lib/velio/category-badge";
 import { JobMap } from "@/components/velio/osm-map";
 import { isJobOpenToWorkers } from "@/lib/velio/job-availability";
 import { clearNotificationTarget, useNotificationNav } from "@/lib/velio/notification-nav";
+import { TaxNoticeCard } from "@/components/velio/tax-notice";
 import { bucketTotal, completedWorkTimes, jobsWord, monthBuckets, weekBuckets } from "@/lib/velio/completed-jobs";
 
 const catalogIndex = (id: string) => {
@@ -336,10 +337,13 @@ export function BusinessHome() {
       type="button"
       aria-label={`Jobbområde: ${headerAreaLabel}`}
       onClick={() => setAreaOpen(true)}
-      className="velio-tap inline-flex h-10 max-w-[min(11rem,calc(100%-0.375rem))] whitespace-nowrap items-center gap-1 rounded-full bg-white px-2 py-1 text-left text-[0.6875rem] leading-[1.35] font-medium text-ink shadow-[0_1px_2px_rgba(17,17,17,0.06)] ring-1 ring-[#ECEEF1]"
+      className="velio-tap velio-business-area inline-flex h-10 whitespace-nowrap items-center gap-1 rounded-full bg-white px-2 py-1 text-left text-[0.6875rem] leading-[1.35] font-medium text-[#1F3D2B] shadow-[0_1px_2px_rgba(17,17,17,0.06)] ring-1 ring-[#ECEEF1]"
     >
       <MapPin className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" />
-      <span className="velio-clip-safe velio-place-oneline truncate">{headerAreaLabel}</span>
+      <span className="velio-business-area-label">
+        <span className="velio-clip-safe velio-place-oneline velio-business-area-town">{shortArea || "Välj område"}</span>
+        {shortArea && radiusKm > 0 ? <span className="velio-clip-safe velio-business-area-radius">&nbsp;·&nbsp;{radiusKm}&nbsp;km</span> : null}
+      </span>
     </button>
   ) : null;
   // Own missions belong only to Mina uppdrag.
@@ -561,6 +565,9 @@ export function BusinessHome() {
                 </p>
               ) : null}
             </button>
+
+            {/* Tax notice: shown once earnings in a calendar year reach 1 000 kr */}
+            <TaxNoticeCard />
 
             <div className="mt-3.5 grid grid-cols-2 gap-3.5">
               <button

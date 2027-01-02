@@ -1,3 +1,4 @@
+import { InviteRefCapture } from "@/components/velio/invite-ref-capture";
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { ErrorDialogHost } from "@/components/velio/error-dialog";
@@ -56,6 +57,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         {children}
+        <InviteRefCapture />
         <ErrorDialogHost />
       </body>
     </html>
