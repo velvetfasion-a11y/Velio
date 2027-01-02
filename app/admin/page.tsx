@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { AdminDetails, SearchJobResult } from "@/components/admin/details";
 import { firebaseAuth } from "@/lib/firebase/client";
+import { CountyRegistrations } from "@/components/admin/county-registrations";
 import { paymentsApiBase } from "@/lib/stripe/config";
 import {
   DEMO_AUDIT,
@@ -926,7 +927,10 @@ function AdminPageContent() {
                   onUnsuspendUser={handleUnsuspendUser}
                 />
               ) : (
-                <UsersSection users={users} onSelectUser={openUser} />
+                <div className="space-y-5">
+                  <CountyRegistrations load={() => apiFetch("registrations/by-county")} />
+                  <UsersSection users={users} onSelectUser={openUser} />
+                </div>
               )
             ) : null}
 

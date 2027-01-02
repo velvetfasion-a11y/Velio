@@ -16,6 +16,7 @@ import { contextPatch, adminStartSupportChat, adminSupportThreadForUser, adminRe
 import { getGoldStatusForUser, handleAppleServerNotification, verifyApplePurchaseForUser } from "../../lib/apple-iap.js";
 import { assertModerationJobOwner, recordModerationReport, runModerationCheck } from "../../lib/moderation.js";
 import { publishModeratedJob, moderateProfilePhotos, moderateChatImage } from "../../lib/moderation-publish.js";
+import { getPublicRegistrationMap } from "../../lib/registration-map.js";
 
 function parts(req) {
   const value = req.query.p || req.query.path;
@@ -42,6 +43,13 @@ export default async function handler(req, res) {
   }
   try {
     const [root, id, action] = parts(req);
+    // Public aggregate only; small counts are suppressed before leaving the server.
+    if (root === "registration-map" && !id) {
+      if (req.method !== "GET") return res.status(405).json({ error: "Method not allowed" });
+      const stats = await getPublicRegistrationMap(adminDb());
+      res.setHeader("Cache-Control", "public, max-age=60, s-maxage=300, stale-while-revalidate=300");
+      return res.status(200).json(stats);
+    }
     // Admin starts or continues a support chat with a user (Chatta button in the admin).
     if (root === "admin") {
       const admin = await requireAdmin(req);
