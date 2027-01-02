@@ -42,7 +42,7 @@ import { hasLiveIdentity } from "@/lib/velio/identity-label";
 import { useVelio } from "@/lib/velio/store";
 import { excludeOwnProviders } from "@/lib/velio/helper-avatar-privacy";
 import { jobPriceDetail, listingPriceUnit } from "@/lib/velio/price";
-import { AppHeader } from "@/components/velio/header";
+import { AppHeader, VelioWordmark } from "@/components/velio/header";
 import { markThreadRead, unreadCount } from "@/components/velio/chat-chrome";
 import { cn } from "@/lib/cn";
 import { ActiveMark, BottomSheet, Btn, GOLD_CARD_CLASS, GoldBadge, HIRING_COMPANY_CARD_CLASS, HiringCompanyBadge, RatingOrNew, SellerBadge, StepProgress, TrustNote } from "@/components/velio/ui";
@@ -1126,7 +1126,7 @@ function JobSheet() {
           >
             <ArrowLeft className="size-5" />
           </button>
-          <p className="flex-1 text-center font-serif text-[1.7rem] tracking-[0.28em]">VELIO</p>
+          <VelioWordmark className="flex-1" />
           <span className="size-10" />
         </div>
       </div>

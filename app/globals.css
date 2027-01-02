@@ -844,3 +844,89 @@ html[data-velio-native] {
   padding-block: 2px;
   margin-block: -2px;
 }
+
+/* ───────────── VELIO signature green (Julia, 2 Jan 2027) ─────────────
+   Every solid black fill in the app — buttons, selected chips/toggles, cards,
+   panels, badges, avatars, bubbles — uses the signature green. Defined once here.
+   Black text stays dark. Semi-transparent scrims (bg-black/30 etc.) stay.
+   Apple's own buttons (Sign in with Apple, Apple Pay) keep Apple's black.
+   Admin (/admin) is excluded via [data-velio-admin]. */
+:root {
+  --velio-green: #1f3d2b;
+  --velio-green-pressed: #173021;
+  --velio-green-disabled: #1f3d2b;
+  --velio-green-soft: #e3f1e6;
+  --velio-green-soft-line: #c9dccf;
+  --velio-wordmark: #1f3423;
+}
+
+:root :is(
+  .bg-\[\#111111\], .bg-brown, .bg-bronze, .bg-ink,
+  .bg-\[\#0B0B0C\], .bg-\[\#1A1A1A\], .bg-\[\#000000\], .bg-black,
+  .velio-own-tag, .velio-gold-preview-avatar
+):not(.velio-keep-black):not([data-velio-admin] *) {
+  background-color: var(--velio-green);
+}
+/* Black gradient card "Skapa ett uppdrag" and the black Guldram upsell button. */
+:root :is(.from-\[\#111111\], .velio-gold-upsell-button):not([data-velio-admin] *) {
+  background-image: none;
+  background-color: var(--velio-green);
+}
+/* Pressed state for green buttons. */
+:root :is(button, a, label, [role="button"]):is(.bg-\[\#111111\], .bg-brown, .bg-bronze, .bg-ink, .bg-\[\#0B0B0C\], .bg-\[\#1A1A1A\], .bg-\[\#000000\]):not(.velio-keep-black):not([data-velio-admin] *):active {
+  background-color: var(--velio-green-pressed);
+}
+/* Black borders/rings that sit on a black fill follow the fill. */
+:root :is(.bg-\[\#111111\], .bg-brown, .bg-bronze, .bg-ink, .bg-\[\#0B0B0C\]):is(.border-\[\#111111\], .border-brown, .border-bronze, .border-ink, .border-\[\#0B0B0C\]):not([data-velio-admin] *) {
+  border-color: var(--velio-green);
+}
+
+/* Leftover blue accents become signature green (Julia dislikes blue). */
+:root:not(:has([data-velio-admin])) {
+  --color-accent: var(--velio-green);
+  --color-accent-hover: var(--velio-green-pressed);
+  --color-accent-soft: var(--velio-green-soft);
+  --color-accent-soft-line: var(--velio-green-soft-line);
+  --color-gold: var(--velio-green);
+}
+.velio-biz:not([data-velio-admin] *) {
+  --color-accent: var(--velio-green);
+  --color-accent-hover: var(--velio-green-pressed);
+  --color-accent-soft: var(--velio-green-soft);
+  --color-accent-soft-line: var(--velio-green-soft-line);
+  --color-gold: var(--velio-green);
+  --biz-blue: var(--velio-green);
+}
+:root :is(.text-\[\#0052FF\], .text-\[\#0052ff\]):not([data-velio-admin] *) { color: var(--velio-green); }
+:root :is(.bg-\[\#0052FF\], .bg-\[\#0052ff\]):not([data-velio-admin] *) { background-color: var(--velio-green); }
+:root :is(.fill-\[\#0052FF\], .fill-\[\#0052ff\]):not([data-velio-admin] *) { fill: var(--velio-green); }
+:root :is(.bg-\[\#EDF2FF\], .bg-\[\#edf2ff\]):not([data-velio-admin] *) { background-color: var(--velio-green-soft); }
+:root .border-\[\#DCE5FF\]:not([data-velio-admin] *) { border-color: var(--velio-green-soft-line); }
+:root :is(.hover\:bg-\[\#0046E0\]:hover, .active\:bg-\[\#0046E0\]:active):not([data-velio-admin] *) { background-color: var(--velio-green-pressed); }
+:root .group:hover .group-hover\:bg-\[\#C3D2FF\]:not([data-velio-admin] *) { background-color: var(--velio-green-soft-line); }
+:root :is(.focus-visible\:ring-\[\#0052FF\]):not([data-velio-admin] *):focus-visible { --tw-ring-color: var(--velio-green); }
+
+/* One shared VELIO wordmark: identical to the customer Hem wordmark. */
+.velio-wordmark,
+.velio-biz .velio-wordmark {
+  font-family: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  font-size: 1.6rem;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  padding-left: 0.2em;
+  line-height: 1;
+  color: var(--velio-wordmark);
+  text-align: center;
+}
+.velio-wordmark.velio-wordmark-on-dark,
+.velio-biz .velio-wordmark.velio-wordmark-on-dark {
+  color: #ffffff;
+}
+@media (max-width: 380px) {
+  .velio-wordmark,
+  .velio-biz .velio-wordmark {
+    font-size: 1.4rem;
+    letter-spacing: 0.16em;
+    padding-left: 0.16em;
+  }
+}
