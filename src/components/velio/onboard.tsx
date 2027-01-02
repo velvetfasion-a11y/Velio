@@ -382,7 +382,10 @@ export function OnboardSheet() {
               onFTax={setFTax}
               onPayout={setPayout}
               onTerms={setTerms}
-              onBank={() => showToast("Inget utbetalningskonto är kopplat ännu")}
+              onBank={() => {
+                  closeSheet();
+                  useVelio.getState().go("wallet");
+                }}
               onVerify={() => {
                 closeSheet();
                 useVelio.getState().go("verify-id");

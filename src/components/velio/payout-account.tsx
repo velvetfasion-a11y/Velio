@@ -1,7 +1,7 @@
 "use client";
 
 import { friendlyFailure } from "@/lib/velio/error-dialog";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Landmark } from "lucide-react";
 import { connectOnboardingLink, createAccountSession, createConnectAccount, manageConnectAccount } from "@/lib/stripe/api";
 import { paymentsMode, stripePublishableKey } from "@/lib/stripe/config";
@@ -14,11 +14,12 @@ import { HiddenPayoutForm } from "@/components/velio/payout-onboarding-form";
  * "Utbetalningskonto & kort". Three states:
  * none (Lägg till) and pending (Fortsätt) open Stripe Connect onboarding, connected (Ändra) opens the Stripe dashboard.
  */
-export function PayoutAccountCard({ account }: { account: WalletState["account"] }) {
+export function PayoutAccountCard({ account, autoStart = false, onClose }: { account: WalletState["account"]; autoStart?: boolean; onClose?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [panel, setPanel] = useState<ReactNode>(null);
   const mode = paymentsMode();
+  const started = useRef(false);
 
   const onboard = async () => {
     const created = await createConnectAccount();
@@ -36,7 +37,10 @@ export function PayoutAccountCard({ account }: { account: WalletState["account"]
         <HiddenPayoutForm
           mode={onlyDocument ? "document" : "onboard"}
           initialResult={onlyDocument ? created : null}
-          onCancel={() => setPanel(null)}
+          onCancel={() => {
+            setPanel(null);
+            onClose?.();
+          }}
           onDone={closeAndRefresh}
         />,
       );
@@ -56,7 +60,7 @@ export function PayoutAccountCard({ account }: { account: WalletState["account"]
       fetchClientSecret: async () => (await createAccountSession()).clientSecret,
       appearance: {
         overlays: "dialog",
-        variables: { colorPrimary: "#111111", colorText: "#111111", buttonBorderRadius: "999px", fontFamily: "Inter, -apple-system, sans-serif" },
+        variables: { colorPrimary: "#1F3D2B", colorText: "#111111", buttonBorderRadius: "999px", fontFamily: "Inter, -apple-system, sans-serif" },
       },
     });
     const { ConnectComponentsProvider, ConnectAccountOnboarding } = kit;
@@ -75,6 +79,7 @@ export function PayoutAccountCard({ account }: { account: WalletState["account"]
   const closeAndRefresh = () => {
     setPanel(null);
     void refreshWalletBalance();
+    onClose?.();
   };
 
   const act = async () => {
@@ -89,7 +94,16 @@ export function PayoutAccountCard({ account }: { account: WalletState["account"]
         const { url, inApp } = await manageConnectAccount();
         if (inApp) {
           // Accounts made with the in-app form change their bank account here, not in a Stripe dashboard.
-          setPanel(<HiddenPayoutForm mode="bank" onCancel={() => setPanel(null)} onDone={closeAndRefresh} />);
+          setPanel(
+            <HiddenPayoutForm
+              mode="bank"
+              onCancel={() => {
+                setPanel(null);
+                onClose?.();
+              }}
+              onDone={closeAndRefresh}
+            />,
+          );
           return;
         }
         if (!url) throw new Error("Stripe-länken kunde inte skapas");
@@ -104,6 +118,15 @@ export function PayoutAccountCard({ account }: { account: WalletState["account"]
     }
   };
 
+  // From the wallet's "Kom igång" row: open the setup page directly.
+  useEffect(() => {
+    if (!autoStart || started.current) return;
+    started.current = true;
+    void act();
+    // Only when mounted.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart]);
+
   const connected = account.state === "connected";
   const title = connected ? (account.kind === "card" ? "Kort" : "Bankkonto") : "Inget konto kopplat";
   const detail = connected
@@ -116,9 +139,9 @@ export function PayoutAccountCard({ account }: { account: WalletState["account"]
   const label = connected ? "Ändra" : account.state === "pending" ? "Fortsätt" : "Lägg till";
 
   return (
-    <section className="mt-4 rounded-[1.3rem] border border-line bg-paper p-4" aria-label="Utbetalningskonto och kort">
+    <section className="mt-3 rounded-[1rem] border border-[#E3E5E4] bg-white p-4" aria-label="Utbetalningskonto och kort">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-[1rem] font-semibold tracking-wide text-muted">Utbetalningskonto &amp; kort</h3>
+        <h3 className="text-[1rem] font-semibold tracking-wide text-[#1F3D2B]">Utbetalningskonto &amp; kort</h3>
         <span
           className={
             connected
@@ -135,7 +158,7 @@ export function PayoutAccountCard({ account }: { account: WalletState["account"]
         </span>
         <div className="min-w-0 flex-1">
           <p className="font-semibold">{title}</p>
-          <p className="truncate text-[1rem] text-muted tabular-nums">{detail}</p>
+          <p className="text-[0.9375rem] leading-snug text-muted tabular-nums">{detail}</p>
         </div>
         <button
           type="button"
@@ -144,7 +167,7 @@ export function PayoutAccountCard({ account }: { account: WalletState["account"]
           className={
             connected
               ? "h-10 shrink-0 rounded-full border border-line bg-paper px-5 text-[1rem] font-semibold disabled:opacity-50"
-              : "h-10 shrink-0 rounded-full bg-brown px-5 text-[1rem] font-semibold text-paper disabled:opacity-50"
+              : "h-10 shrink-0 rounded-full bg-[#1F3D2B] px-5 text-[1rem] font-semibold text-white"
           }
         >
           {busy ? "Öppnar…" : label}
