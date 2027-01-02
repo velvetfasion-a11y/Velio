@@ -20,6 +20,13 @@ export function HelperStatus() {
 
   return (
     <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="velio-helper-status-title" className="velio-helper-status absolute inset-0 z-40">
+      <div className="px-5 pt-4">
+        <div className="flex items-center justify-between text-[0.8125rem] font-semibold text-muted">
+          <button type="button" onClick={leaveHelperEntry} className="text-[1rem] font-semibold text-brown">
+            Tillbaka
+          </button>
+        </div>
+      </div>
       <div className="velio-helper-status-center">
         <div className="velio-helper-status-mark" aria-hidden="true">
           <svg viewBox="0 0 120 120" fill="none">
