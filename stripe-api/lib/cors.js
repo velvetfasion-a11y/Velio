@@ -2,6 +2,8 @@ const ALLOWED = new Set([
   "https://velvetfasion-a11y.github.io",
   "https://velio.nu",
   "https://www.velio.nu",
+  // VELIO iOS app (Capacitor web view origin)
+  "capacitor://velio.nu",
 ]);
 
 export function applyCors(req, res) {

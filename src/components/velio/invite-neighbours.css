@@ -1,0 +1,142 @@
+.velio-invite {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 0;
+  background: #ffffff;
+  color: #1f3d2b;
+  text-align: left;
+  line-height: 1.4;
+  font-family: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 150ms ease;
+}
+.velio-invite,
+.velio-invite * {
+  box-sizing: border-box;
+  line-height: 1.4;
+}
+.velio-invite:active {
+  background: #f1f6f2;
+}
+@media (hover: hover) {
+  .velio-invite:hover {
+    background: #f1f6f2;
+  }
+}
+.velio-invite:focus-visible {
+  outline: 3px solid #1f3d2b;
+  outline-offset: -3px;
+}
+.velio-invite-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #1f3d2b;
+  color: #ffffff;
+  transition: transform 180ms ease;
+}
+.velio-invite-icon svg {
+  display: block;
+  width: 30px;
+  height: 30px;
+}
+.velio-invite:active .velio-invite-icon {
+  transform: scale(0.94);
+}
+.velio-invite-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.velio-invite-title {
+  display: block;
+  padding: 1px 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #1f3d2b;
+}
+.velio-invite-subtitle {
+  display: block;
+  padding: 1px 0;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: #426352;
+}
+.velio-invite-share {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #edf3ed;
+  color: #1f3d2b;
+}
+.velio-invite-notice {
+  position: fixed;
+  z-index: 100;
+  top: calc(var(--velio-safe-top, env(safe-area-inset-top, 0px)) + 0.75rem);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(390px, 100%);
+  padding: 0 20px;
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.velio-invite-toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: #1f3d2b;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+  box-shadow: 0 8px 24px rgb(31 61 43 / 18%);
+  animation: velio-invite-in 180ms ease-out;
+}
+.velio-invite-toast:has(.velio-invite-manual) {
+  border-radius: 20px;
+  pointer-events: auto;
+}
+.velio-invite-manual {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+}
+.velio-invite-manual input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #1f3d2b;
+  font-size: 16px;
+  line-height: 1.4;
+  outline-color: #1f3d2b;
+}
+@keyframes velio-invite-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .velio-invite, .velio-invite-icon { transition: none; }
+  .velio-invite-toast { animation: none; }
+}

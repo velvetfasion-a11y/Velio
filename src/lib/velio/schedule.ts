@@ -11,12 +11,25 @@ export type WorkSchedule = {
 
 const KEY = "velio-schedule-v1";
 
+/** Monday = 0 … Sunday = 6. Helpers start available every day until they turn a day off. */
+export const ALL_WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
+
 export const defaultSchedule = (): WorkSchedule => ({
-  days: [0, 1, 2, 3, 4],
+  // Available every day until the helper changes it.
+  days: [...ALL_WEEKDAYS],
   from: "08:00",
   to: "17:00",
   dates: {},
 });
+
+/**
+ * Older builds stored an empty week (every day off) before the helper chose anything.
+ * Onboarding cannot save zero days, and Jobbtider stores per-date overrides, so an
+ * empty days list with no date overrides is that untouched default.
+ */
+function isUntouchedEmptyDefault(days: number[], dates: Record<string, DayHours>) {
+  return days.length === 0 && Object.keys(dates).length === 0;
+}
 
 /** Local calendar day, independent of UTC. */
 export function localDateKey(date: Date) {
@@ -52,12 +65,14 @@ export function loadSchedule(): WorkSchedule {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return defaultSchedule();
     const parsed = JSON.parse(raw) as Partial<WorkSchedule>;
-    const days = Array.isArray(parsed.days) ? parsed.days.filter((day) => day >= 0 && day <= 6) : defaultSchedule().days;
+    const dates = parsed.dates && typeof parsed.dates === "object" ? parsed.dates : {};
+    const storedDays = Array.isArray(parsed.days) ? parsed.days.filter((day) => day >= 0 && day <= 6) : null;
+    const days = storedDays == null || isUntouchedEmptyDefault(storedDays, dates) ? defaultSchedule().days : storedDays;
     return {
-      days: days.length ? days : defaultSchedule().days,
+      days,
       from: typeof parsed.from === "string" ? parsed.from : "08:00",
       to: typeof parsed.to === "string" ? parsed.to : "17:00",
-      dates: parsed.dates && typeof parsed.dates === "object" ? parsed.dates : {},
+      dates,
     };
   } catch {
     return defaultSchedule();

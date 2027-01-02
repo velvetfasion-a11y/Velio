@@ -1,5 +1,5 @@
 import { accountPublic, getAccountBySession, updateAccount } from "@/lib/velio/session";
-import { listConversations, listJobs } from "@/lib/velio/sync-db";
+import { firstWordOf, listConversations, listJobs } from "@/lib/velio/sync-db";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +21,7 @@ export async function GET(request: Request) {
       conversations: conversations.map((item) => ({
         id: item.id,
         peerId: item.peer.id,
-        peerName: item.peer.name,
+        peerName: firstWordOf(item.peer.name),
         providerId: item.providerId,
         lastMessage: item.lastMessage,
         lastAt: item.lastAt,

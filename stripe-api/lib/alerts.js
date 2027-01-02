@@ -37,9 +37,31 @@ export async function upsertAlert(db, alert) {
   const ref = db.collection("alerts").doc(id);
   const snap = await ref.get();
   if (snap.exists && snap.data().status === "resolved") return;
+  const { alertMeta } = await import("./admin-details.js");
+  const meta = alertMeta(alert);
+  let creatorId = alert.creatorId || "";
+  let extra = {};
+  if (!creatorId && (meta.source === "report")) {
+    try {
+      const job = alert.jobId ? await db.collection("jobs").doc(String(alert.jobId)).get() : null;
+      const reportId = alert.reportId || (job?.exists ? job.data()?.problemReportId : "");
+      if (reportId) {
+        const report = await db.collection("reports").doc(String(reportId)).get();
+        if (report.exists) {
+          creatorId = report.data()?.reporterId || "";
+          extra.reportId = reportId;
+        }
+      }
+    } catch {}
+  }
+  if (!creatorId && alert.type === "support_waiting") creatorId = alert.userId || "";
   await ref.set(
     {
       ...alert,
+      ...extra,
+      reason: meta.reason,
+      source: meta.source,
+      creatorId,
       status: snap.exists ? snap.data().status : "open",
       createdAt: snap.exists ? snap.data().createdAt : FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),

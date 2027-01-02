@@ -2,24 +2,33 @@
 
 /*
   VELIO design tokens.
-  Brand: near-black ink, dark brown, white surfaces, gold used only for stars and status dots.
-  Canvas is warm off-white so text never sits on a fading photograph.
+  Brand (Uber/Foodora reference): pure white canvas, jet-black primary actions,
+  light-gray hairlines, blue accent for prices/badges/verified, mint for confirmed.
 */
 @theme {
-  --color-ink: #1c1410;
-  --color-brown: #4a2c1d;
+  --color-ink: #0b0b0c;
+  --color-brown: #111111;
   --color-paper: #ffffff;
-  --color-muted: #5c4e46;
-  --color-line: #e7dfd6;
-  --color-soft: #f6f3ef;
-  --color-ok: #1b7a42;
+  --color-muted: #5b6168;
+  --color-line: #eceef1;
+  --color-soft: #f3f4f6;
+  --color-ok: #15803d;
+  --color-ok-soft: #e8f8ee;
+  --color-ok-line: #bbf7d0;
+  --color-ok-inverse: #d7f5df;
+  --color-ok-pop: #4ade80;
   --color-bank: #183e4f;
-  --color-stage: #e6e0d8;
-  --color-cream: #faf8f5;
-  --color-sand: #f3eee8;
-  --color-wheat: #eadccb;
-  --color-gold: #b8955a;
-  --color-bronze: #6b5344;
+  --color-stage: #f3f4f6;
+  --color-cream: #ffffff;
+  --color-sand: #f3f4f6;
+  --color-wheat: #e5e7eb;
+  --color-gold: #0052ff;
+  /* Velio Blue accent system: primary 5.75:1 on white, white text 5.75:1 on primary. */
+  --color-accent: #0052ff;
+  --color-accent-hover: #0046e0;
+  --color-accent-soft: #edf2ff;
+  --color-accent-soft-line: #dce5ff;
+  --color-bronze: #111111;
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
@@ -164,6 +173,14 @@
   animation: velio-pulse 2s infinite;
 }
 
+.velio-you-area {
+  stroke: var(--color-ok);
+  fill: var(--color-ok);
+}
+.velio-you-marker {
+  fill: var(--color-ok);
+}
+
 .sheet-in {
   animation: sheet-up 0.38s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -175,5 +192,825 @@
   .rise-in,
   .velio-klart {
     animation: none;
+  }
+}
+
+/*
+  VELIO Business theme (Julia's reference style): pure white canvas, jet-black
+  primary actions, light-gray hairlines, blue accent, mint for confirmed/online.
+  Scoped so the customer surface is unchanged; every Tailwind token utility
+  inside .velio-biz resolves to these values.
+*/
+.velio-biz {
+  --color-ink: #111111;
+  --color-brown: #111111;
+  --color-paper: #ffffff;
+  --color-muted: #6b7280;
+  --color-line: #e5e7eb;
+  --color-soft: #f3f4f6;
+  /* Success colours inherit the shared --color-ok tokens. */
+  --color-stage: #f3f4f6;
+  --color-cream: #ffffff;
+  --color-sand: #f3f4f6;
+  --color-wheat: #e5e7eb;
+  --color-gold: #0052ff;
+  --color-bronze: #111111;
+  --font-serif: var(--font-display);
+  --biz-blue: #0052ff;
+  --color-accent: #0052ff;
+  --color-accent-hover: #0046e0;
+  --color-accent-soft: #edf2ff;
+  --color-accent-soft-line: #dce5ff;
+  --biz-mint: var(--color-ok-soft);
+  background: #ffffff;
+  color: #111111;
+}
+.velio-biz .font-serif {
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+.velio-biz .glass {
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 8px 28px rgba(17, 17, 17, 0.08);
+}
+.biz-scroll::-webkit-scrollbar { display: none; }
+.biz-scroll { scrollbar-width: none; }
+
+/* ───────────────────────── VELIO motion layer ─────────────────────────
+   Small, smooth, GPU-friendly (transform + opacity only). Respects
+   prefers-reduced-motion. */
+:root {
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes velio-fade-up {
+  from { opacity: 0; transform: translate3d(0, 14px, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes velio-scale-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes velio-sheet-up {
+  from { transform: translate3d(0, 100%, 0); }
+  to { transform: none; }
+}
+@keyframes velio-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes velio-pulse-ring {
+  0% { transform: scale(1); opacity: 0.55; }
+  80%, 100% { transform: scale(2.4); opacity: 0; }
+}
+@keyframes velio-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -4px, 0); }
+}
+@keyframes velio-nudge {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(4px); }
+}
+
+/* Tap + lift use the independent `scale` / `translate` properties so they still work on
+   elements whose entrance animation keeps its end state (fill-mode: both). */
+.velio-tap {
+  transition: scale 160ms var(--ease-pop), transform 150ms ease-out, background-color 180ms ease, color 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.velio-tap:active:not(:disabled) { scale: 0.97; }
+
+.velio-card-in {
+  animation: velio-fade-up 460ms var(--ease-spring) both;
+  animation-delay: calc(var(--stagger, 0) * 60ms);
+}
+.velio-screen-in { animation: velio-fade-up 240ms var(--ease-spring) backwards; }
+.velio-scale-in { animation: velio-scale-in 220ms var(--ease-spring) backwards; }
+.velio-pop-in { animation: velio-scale-in 260ms var(--ease-pop) backwards; }
+.velio-sheet-up { animation: velio-sheet-up 300ms var(--ease-spring) backwards; }
+.velio-backdrop-in { animation: velio-fade-in 200ms ease-out backwards; }
+.velio-float { animation: velio-float 3.2s ease-in-out infinite; animation-delay: calc(var(--stagger, 0) * 180ms); }
+
+/* Live dot with expanding halo (online status, NY badges). */
+@layer components {
+.velio-live {
+  position: relative;
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: currentColor;
+}
+}
+.velio-live::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  animation: velio-pulse-ring 1.8s var(--ease-spring) infinite;
+}
+
+/* Arrow nudge on hover/press for primary CTAs. */
+.velio-nudge-parent:hover .velio-nudge,
+.velio-nudge-parent:active .velio-nudge { animation: velio-nudge 600ms var(--ease-spring) infinite; }
+
+.velio-progress { transition: width 300ms var(--ease-spring); }
+
+@media (hover: hover) {
+  .velio-lift { transition: translate 220ms var(--ease-spring), scale 160ms var(--ease-pop), box-shadow 220ms ease; }
+  .velio-lift:hover { translate: 0 -2px; box-shadow: 0 12px 30px rgba(17, 17, 17, 0.10); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .velio-card-in,
+  .velio-screen-in,
+  .velio-scale-in,
+  .velio-pop-in,
+  .velio-sheet-up,
+  .velio-backdrop-in,
+  .velio-float,
+  .velio-live::after,
+  .velio-nudge { animation: none !important; }
+  .velio-tap:active:not(:disabled) { scale: none; }
+  .velio-cat-pin { animation: none !important; transition: none !important; }
+  .velio-tap, .velio-progress, .velio-lift { transition: none; }
+}
+
+/* Public landing vs app boot. app/page.tsx flags returning visitors before first paint. */
+#velio-boot {
+  display: none;
+}
+html[data-velio="app"] #velio-landing {
+  display: none;
+}
+html[data-velio="app"] #velio-boot {
+  display: block;
+}
+
+/* Download calls to action belong to the public web pages only: hidden inside the iOS app and the web app. */
+html[data-velio="app"] .web-only,
+html[data-velio-native] .web-only {
+  display: none !important;
+}
+
+/* Long-form public pages (privacy, terms, about). */
+.velio-prose h2 {
+  margin-top: 2.25rem;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.velio-prose p,
+.velio-prose li {
+  margin-top: 0.75rem;
+  font-size: 16px;
+  line-height: 1.7;
+  color: #33373d;
+}
+.velio-prose ul {
+  margin-top: 0.5rem;
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.velio-prose a {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.velio-prose a.velio-cta {
+  display: inline-flex;
+  margin-top: 1rem;
+  height: 3rem;
+  align-items: center;
+  border-radius: 9999px;
+  background: var(--color-ink);
+  padding: 0 1.5rem;
+  font-weight: 600;
+  color: #fff;
+  text-decoration: none;
+}
+
+/*
+  Pinch-zoom is allowed (WCAG 1.4.4). iOS Safari zooms into inputs under 16px on focus,
+  so form fields on iOS touch devices use at least 16px.
+*/
+@supports (-webkit-touch-callout: none) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
+}
+
+/*
+  Accessibility for people who are 80+ or new to phones:
+  - Every button, tab and select inside the app is at least 44 × 44 pt (Apple HIG / WCAG 2.5.5).
+  - On iPhone the app follows the text size chosen in Settings → Display & Text Size (Dynamic Type):
+    all app text and spacing is in rem, and the root size comes from the system body font (17 pt by default).
+*/
+:where(.velio-frame) :where(button, [role="button"], [role="tab"], select, summary) {
+  min-height: 44px;
+  min-width: 44px;
+}
+:where(.velio-frame) :where(.leaflet-container) :where(button, a) {
+  min-height: 0;
+  min-width: 0;
+}
+:where(.velio-frame) :where(button, a, [role="button"]) {
+  touch-action: manipulation;
+}
+@media (hover: none) and (pointer: coarse) {
+  @supports (font: -apple-system-body) {
+    html {
+      font: -apple-system-body;
+    }
+    body {
+      font-family: var(--font-sans);
+    }
+  }
+}
+
+/* Colourful circular category pins (Leaflet divIcon). */
+.velio-cat-pin-wrap { background: transparent; border: 0; }
+.velio-cat-pin {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 3px solid #ffffff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 220ms var(--ease-pop), border-color 180ms ease, box-shadow 220ms ease;
+  animation: velio-scale-in 320ms var(--ease-pop) backwards;
+}
+.velio-cat-pin:hover { transform: scale(1.08); }
+.velio-cat-pin.is-active {
+  transform: scale(1.16);
+  border-color: #111111;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+  animation: velio-pin-bounce 520ms var(--ease-pop);
+}
+.velio-own-pin { display: flex; flex-direction: column; align-items: center; }
+.velio-cat-pin.is-own {
+  border-color: #111111;
+  box-shadow: 0 0 0 3px #fff, 0 6px 16px rgba(17, 17, 17, 0.35);
+}
+.velio-own-tag {
+  margin-top: 2px;
+  border-radius: 999px;
+  background: #111111;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  padding: 1px 6px;
+}
+@keyframes velio-pin-bounce {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.26) translateY(-4px); }
+  100% { transform: scale(1.16); }
+}
+/* Clean map chrome: soft attribution, rounded zoom buttons. */
+.velio-map .leaflet-control-attribution { background: rgba(255, 255, 255, 0.8); font-size: 10px; border-radius: 8px 0 0 0; }
+.velio-map .leaflet-bar { border: 0; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12); border-radius: 14px; overflow: hidden; }
+.velio-map .leaflet-bar a { width: 36px; height: 36px; line-height: 36px; color: #111111; }
+
+/* Safe area (notch / Dynamic Island). Only the iOS app shell and an installed PWA have one: --velio-safe-top is 0 elsewhere.
+   The iOS shell also pads .max-w-phone with the same value (scripts/prepare-www.mjs); the same property is set twice, never added. */
+:root {
+  --velio-safe-top: 0px;
+}
+html[data-velio-native] {
+  --velio-safe-top: env(safe-area-inset-top, 0px);
+}
+@media (display-mode: standalone) {
+  :root {
+    --velio-safe-top: env(safe-area-inset-top, 0px);
+  }
+}
+/* The phone frame: everything in normal flow (header, screens, tab bar) starts below the notch. */
+.velio-frame {
+  padding-top: var(--velio-safe-top);
+}
+/* Full-screen sheets and screens are absolutely positioned over the frame's padding box, so they start at y=0, under the notch.
+   A transparent top border moves their content down but keeps their background (and scrim) full-bleed. It adds to any own
+   top padding instead of replacing it. */
+.velio-frame > .absolute.inset-0,
+.velio-safe-top {
+  border-top: var(--velio-safe-top) solid transparent;
+}
+/* Standalone pages (public pages, checkout return, call room): plain top padding. */
+.velio-safe-pad {
+  padding-top: var(--velio-safe-top);
+}
+
+/* Friendly error popup (VE-20): soft iOS-alert entrance. */
+.velio-error-backdrop { animation: velio-fade-in 180ms ease-out backwards; }
+.velio-error-card { animation: velio-error-pop 260ms var(--ease-spring) backwards; }
+@keyframes velio-error-pop {
+  from { opacity: 0; transform: scale(0.94) translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .velio-error-backdrop, .velio-error-card { animation: none !important; }
+}
+
+/* Utförda uppdrag bars: grow up from the baseline, staggered per bar. */
+@keyframes velio-bar-grow {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+.velio-bar-grow {
+  transform-origin: bottom;
+  animation: velio-bar-grow 520ms var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .velio-bar-grow { animation: none; }
+}
+
+/* Saldo increase: subtle pop + success highlight fading back to white. */
+@keyframes velio-saldo-pop {
+  0% { transform: scale(1); color: #ffffff; }
+  32% { transform: scale(1.06); color: var(--color-ok-pop); }
+  100% { transform: scale(1); color: #ffffff; }
+}
+.velio-saldo-pop {
+  display: inline-block;
+  transform-origin: left center;
+  will-change: transform;
+  animation: velio-saldo-pop 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .velio-saldo-pop { animation: none; }
+}
+
+/* Chat keyboard (iOS): while the thread is pinned to the visual viewport, drop the home-indicator
+   inset and the safety caption so the composer sits flush above the keyboard. */
+[data-chat-keyboard="open"] .velio-chat-safety {
+  display: none;
+}
+[data-chat-keyboard="open"] .velio-chat-composer-form {
+  padding-bottom: 0.5rem;
+}
+
+
+/* Guldram upsell: compact version of the tilted profile card cut by a diagonal gold slit. */
+.velio-gold-upsell {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  margin-top: 0.75rem;
+  overflow: hidden;
+  border: 1px solid #e3cd9c;
+  border-radius: 0.81rem;
+  background: linear-gradient(135deg, #fffefb 0%, #fffaf0 55%, #faf0d8 100%);
+  box-shadow: 0 4.8px 14.4px -8.4px rgba(117, 88, 32, 0.35);
+}
+.velio-gold-upsell-left {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  clip-path: polygon(0 0, 52.5% 0, 41.5% 100%, 0 100%);
+  background:
+    radial-gradient(ellipse at 15% 0%, rgba(255, 255, 255, 0.75), transparent 60%),
+    linear-gradient(145deg, #f8eccc 0%, #efdca9 52%, #dfc385 100%);
+}
+.velio-gold-preview,
+.velio-gold-preview-back {
+  position: absolute;
+  top: 50%;
+  left: 0.51rem;
+  width: calc(88% - 1.02rem);
+  border-radius: 0.6rem;
+}
+.velio-gold-preview-back {
+  height: calc(100% - 1.56rem);
+  background: rgba(255, 250, 235, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  transform: translateY(-50%) translate(0.09rem, -0.27rem) rotate(3deg);
+}
+.velio-gold-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: calc(100% - 1.56rem);
+  padding: 0.51rem 0.48rem;
+  border: 2px solid #c9a347;
+  background: linear-gradient(145deg, #ffffff 0%, #fffdf7 100%);
+  box-shadow: 0 0 0 1.8px rgba(255, 255, 255, 0.35), 3px 4.8px 12px rgba(105, 76, 23, 0.2);
+  transform: translateY(-50%) rotate(-5deg);
+}
+.velio-gold-preview-person {
+  display: flex;
+  align-items: center;
+  gap: 0.33rem;
+  width: 100%;
+}
+.velio-gold-preview-avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 1.95rem;
+  height: 1.95rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #111111;
+  color: #ffffff;
+  font-size: 0.75rem;
+  box-shadow: 0 0 0 1px #fffdf7, 0 0 0 2px #d4af37;
+}
+.velio-gold-preview-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #171511;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1;
+}
+.velio-gold-upsell-divider {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.velio-gold-upsell-right {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  margin-left: 43%;
+  min-height: 116px;
+  padding: 8px 7px 8px 0;
+}
+.velio-gold-upsell-right > div {
+  /* Clear the upper part of the diagonal, which leans towards the right. */
+  padding-left: calc(19% + 0.21rem);
+  padding-left: calc(9.3cqw + 0.3rem);
+}
+.velio-gold-upsell-title {
+  color: #171511;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.015em;
+  overflow-wrap: break-word;
+}
+.velio-gold-upsell-title > span {
+  display: block;
+  color: #8a641b;
+}
+.velio-gold-upsell-subtitle {
+  margin-top: 3px;
+  color: #685b43;
+  font-size: 10px;
+  line-height: 1.15;
+}
+.velio-gold-upsell-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.21rem;
+  min-height: 36px;
+  margin-left: calc(4cqw + 0.27rem);
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(145deg, #242220, #0b0b0c);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  box-shadow: 0 2.4px 6px -2.4px rgba(0, 0, 0, 0.4);
+}
+
+.velio-gold-upsell-button svg {
+  width: 13px;
+  height: 13px;
+}
+.velio-gold-preview > span:last-child {
+  gap: 2px;
+  padding: 1px 6px;
+  font-size: 10px;
+  line-height: 14px;
+}
+
+@container (max-width: 320px) {
+  .velio-gold-preview {
+    left: 0.36rem;
+    padding: 0.45rem 0.39rem;
+    gap: 0.3rem;
+  }
+  .velio-gold-preview-back {
+    left: 0.36rem;
+  }
+  .velio-gold-preview-person {
+    gap: 0.3rem;
+  }
+  .velio-gold-preview-avatar {
+    width: 1.6rem;
+    height: 1.6rem;
+  }
+  .velio-gold-preview-name {
+    max-width: 100%;
+    font-size: 14px;
+  }
+  .velio-gold-upsell-right {
+    padding-right: 0.4rem;
+  }
+  .velio-gold-upsell-title {
+    font-size: 15px;
+  }
+  .velio-gold-upsell-button {
+    gap: 0.15rem;
+    padding-inline: 0.3rem;
+    font-size: 11px;
+  }
+}
+
+/* Active Guldram: scoped to the profile or card of the person who owns it. */
+.velio-guldram {
+  --color-ok: #805a0c;
+  --color-ok-soft: #fbf1d6;
+  --color-ok-line: #dcc17f;
+  --color-ok-inverse: #fbf1d6;
+}
+.velio-guldram .velio-guldram-text {
+  color: #8a641b;
+}
+.velio-guldram .velio-guldram-verified {
+  background-color: var(--color-ok-soft);
+  color: var(--color-ok);
+}
+.velio-guldram .velio-guldram-check {
+  fill: var(--color-ok);
+  color: #ffffff;
+}
+.velio-guldram-frame {
+  display: block;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  padding: 3px;
+  background: linear-gradient(135deg, #9a6b13 0%, #f0d98f 25%, #c9a347 48%, #f6e6af 72%, #a7761b 100%);
+  box-shadow: 0 2px 7px rgba(117, 88, 32, 0.18);
+}
+.velio-guldram-frame > * {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  border: 2px solid #ffffff;
+  border-radius: inherit;
+  box-sizing: border-box;
+  object-fit: cover;
+}
+.velio-guldram-frame.velio-guldram-large {
+  padding: 4px;
+}
+.velio-guldram .velio-guldram-own-photo {
+  border: 4px solid transparent;
+  padding: 2px;
+  background:
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    linear-gradient(135deg, #9a6b13 0%, #f0d98f 25%, #c9a347 48%, #f6e6af 72%, #a7761b 100%) border-box;
+  --tw-ring-shadow: 0 0 #0000;
+  box-shadow: 0 2px 8px rgba(117, 88, 32, 0.18);
+}
+.velio-guldram-hero {
+  display: grid;
+  height: 12rem;
+  place-items: center;
+  background: linear-gradient(135deg, #fffefb 0%, #fffaf0 55%, #faf0d8 100%);
+}
+.velio-guldram-reset {
+  --color-ok: #15803d;
+  --color-ok-soft: #e8f8ee;
+  --color-ok-line: #bbf7d0;
+  --color-ok-inverse: #d7f5df;
+}
+
+/* Non-blocking confirmation between helper onboarding steps. */
+.velio-onboarding-progress {
+  transition: width 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.velio-step-check {
+  animation: velio-step-check 500ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+}
+.velio-step-check path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: velio-step-check-draw 260ms 70ms ease-out forwards;
+}
+.velio-onboarding-progress[data-check="1"] {
+  animation: velio-step-progress 480ms ease-out;
+}
+@keyframes velio-step-check {
+  0% { opacity: 0; transform: scale(0.55); }
+  30% { opacity: 1; transform: scale(1.08); }
+  48%, 72% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.9); }
+}
+@keyframes velio-step-check-draw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes velio-step-progress {
+  0%, 100% { opacity: 1; }
+  40% { opacity: 0.55; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .velio-onboarding-progress { transition: none; }
+  .velio-step-check,
+  .velio-step-check path,
+  .velio-onboarding-progress[data-check="1"] { animation: none; }
+  .velio-step-check path { stroke-dashoffset: 0; }
+}
+
+/* Truncated pills/chips: keep the ellipsis but never clip descenders (g, j, p, y, ö). */
+/* Keep VELIO centered for short labels; longer place names borrow unused space from the right. */
+.grid:has(> .velio-header-place-slot:not(:empty)) {
+  --velio-wordmark-width: 6.46875rem;
+  --velio-header-gap: 0px;
+  grid-template-columns:
+    minmax(calc((100% - var(--velio-wordmark-width) - 2 * var(--velio-header-gap)) / 2), auto)
+    auto
+    minmax(2.75rem, 1fr);
+}
+@media (max-width: 380px) {
+  .grid:has(> .velio-header-place-slot:not(:empty)) {
+    --velio-wordmark-width: 5.32422rem;
+  }
+}
+
+.grid > .velio-header-place-slot {
+  width: fit-content;
+  max-width: 11rem;
+  padding-right: 4px;
+}
+@media (max-width: 350px) {
+  .grid > .velio-header-place-slot {
+    max-width: calc(100vw - 10.5rem);
+  }
+}
+.grid:has(> .velio-header-place-slot:not(:empty)) > .velio-wordmark {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.velio-place-oneline {
+  display: block;
+  min-width: 0;
+  max-width: 11rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  word-break: normal;
+  line-height: 1.35;
+  padding-block: 2px;
+}
+
+/* Business home: town + radius need more room. Only the town may be shortened. */
+.grid > .velio-header-place-slot:has(> .velio-business-area) {
+  width: max-content;
+  max-width: min(9.5rem, calc(100vw - 32px - var(--velio-wordmark-width, 6.46875rem) - 2.75rem - 8px));
+  padding-right: 8px;
+}
+.velio-header-place-slot > .velio-business-area {
+  max-width: 100%;
+  min-width: 0;
+  flex-shrink: 1;
+}
+.velio-business-area,
+.velio-business-area *,
+.velio-business-area svg {
+  color: #1F3D2B;
+}
+.velio-business-area-label {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  line-height: 1.35;
+}
+.velio-business-area-label .velio-business-area-town {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.35;
+  padding-block: 2px;
+}
+.velio-business-area-label .velio-business-area-radius {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  line-height: 1.35;
+  padding-block: 2px;
+}
+
+.velio-clip-safe {
+  line-height: 1.35;
+  padding-block: 2px;
+  margin-block: -2px;
+}
+
+/* ───────────── VELIO signature green (Julia, 2 Jan 2027) ─────────────
+   Every solid black fill in the app — buttons, selected chips/toggles, cards,
+   panels, badges, avatars, bubbles — uses the signature green. Defined once here.
+   Black text stays dark. Semi-transparent scrims (bg-black/30 etc.) stay.
+   Apple's own buttons (Sign in with Apple, Apple Pay) keep Apple's black.
+   Includes /admin. Only the blue-accent replacement below leaves /admin as it was. */
+:root {
+  --velio-green: #1f3d2b;
+  --velio-green-pressed: #173021;
+  --velio-green-disabled: #1f3d2b;
+  --velio-green-soft: #e3f1e6;
+  --velio-green-soft-line: #c9dccf;
+  --velio-wordmark: #1f3423;
+}
+
+:root :is(
+  .bg-\[\#111111\], .bg-brown, .bg-bronze, .bg-ink,
+  .bg-\[\#0B0B0C\], .bg-\[\#1A1A1A\], .bg-\[\#000000\], .bg-black,
+  .velio-own-tag, .velio-gold-preview-avatar
+):not(.velio-keep-black) {
+  background-color: var(--velio-green);
+}
+/* Black gradient card "Skapa ett uppdrag" and the black Guldram upsell button. */
+:root :is(.from-\[\#111111\], .velio-gold-upsell-button) {
+  background-image: none;
+  background-color: var(--velio-green);
+}
+/* Pressed state for green buttons. */
+:root :is(button, a, label, [role="button"]):is(.bg-\[\#111111\], .bg-brown, .bg-bronze, .bg-ink, .bg-\[\#0B0B0C\], .bg-\[\#1A1A1A\], .bg-\[\#000000\]):not(.velio-keep-black):active {
+  background-color: var(--velio-green-pressed);
+}
+/* Black borders/rings that sit on a black fill follow the fill. */
+:root :is(.bg-\[\#111111\], .bg-brown, .bg-bronze, .bg-ink, .bg-\[\#0B0B0C\]):is(.border-\[\#111111\], .border-brown, .border-bronze, .border-ink, .border-\[\#0B0B0C\]) {
+  border-color: var(--velio-green);
+}
+
+/* Leftover blue accents become signature green (Julia dislikes blue). */
+:root:not(:has([data-velio-admin])) {
+  --color-accent: var(--velio-green);
+  --color-accent-hover: var(--velio-green-pressed);
+  --color-accent-soft: var(--velio-green-soft);
+  --color-accent-soft-line: var(--velio-green-soft-line);
+  --color-gold: var(--velio-green);
+}
+.velio-biz:not([data-velio-admin] *) {
+  --color-accent: var(--velio-green);
+  --color-accent-hover: var(--velio-green-pressed);
+  --color-accent-soft: var(--velio-green-soft);
+  --color-accent-soft-line: var(--velio-green-soft-line);
+  --color-gold: var(--velio-green);
+  --biz-blue: var(--velio-green);
+}
+:root :is(.text-\[\#0052FF\], .text-\[\#0052ff\]):not([data-velio-admin] *) { color: var(--velio-green); }
+:root :is(.bg-\[\#0052FF\], .bg-\[\#0052ff\]):not([data-velio-admin] *) { background-color: var(--velio-green); }
+:root :is(.fill-\[\#0052FF\], .fill-\[\#0052ff\]):not([data-velio-admin] *) { fill: var(--velio-green); }
+:root :is(.bg-\[\#EDF2FF\], .bg-\[\#edf2ff\]):not([data-velio-admin] *) { background-color: var(--velio-green-soft); }
+:root .border-\[\#DCE5FF\]:not([data-velio-admin] *) { border-color: var(--velio-green-soft-line); }
+:root :is(.hover\:bg-\[\#0046E0\]:hover, .active\:bg-\[\#0046E0\]:active):not([data-velio-admin] *) { background-color: var(--velio-green-pressed); }
+:root .group:hover .group-hover\:bg-\[\#C3D2FF\]:not([data-velio-admin] *) { background-color: var(--velio-green-soft-line); }
+:root :is(.focus-visible\:ring-\[\#0052FF\]):not([data-velio-admin] *):focus-visible { --tw-ring-color: var(--velio-green); }
+
+/* One shared VELIO wordmark: identical to the customer Hem wordmark. */
+.velio-wordmark,
+.velio-biz .velio-wordmark {
+  font-family: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  font-size: 1.6rem;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  padding-left: 0.2em;
+  line-height: 1;
+  color: var(--velio-wordmark);
+  text-align: center;
+}
+.velio-wordmark.velio-wordmark-on-dark,
+.velio-biz .velio-wordmark.velio-wordmark-on-dark {
+  color: #ffffff;
+}
+@media (max-width: 380px) {
+  .velio-wordmark,
+  .velio-biz .velio-wordmark {
+    font-size: 1.4rem;
+    letter-spacing: 0.16em;
+    padding-left: 0.16em;
   }
 }

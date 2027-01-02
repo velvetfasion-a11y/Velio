@@ -1,10 +1,12 @@
 "use client";
 
+import { friendlyFailure } from "@/lib/velio/error-dialog";
 import { useEffect, useState } from "react";
 import { CallActionSheet, CallOverlay, useCall } from "@/components/velio/call-screen";
 import { callEngine } from "@/lib/calls/engine";
 import { maskedCallsConfigured, requestMaskedNumber } from "@/lib/calls/masked";
 import { useVelio } from "@/lib/velio/store";
+import { safeError } from "@/lib/velio/safe-error";
 
 type Target = { peerId: string; peerName: string; chatId?: string; jobId?: string };
 
@@ -81,7 +83,7 @@ export function CallHost() {
       const number = await requestMaskedNumber({ chatId: target.chatId || meta?.id, jobId: target.jobId || meta?.jobId });
       setProxy(number);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Numret kunde inte hämtas");
+      setError(friendlyFailure(reason, safeError(reason, "Numret kunde inte hämtas"), { source: "call" }));
     }
   };
 

@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useSellerFilterMenu, sellerFilterOptions, type SellerFilter } from "@/lib/velio/seller-filter-menu";
+import { HelperAvatar } from "@/components/velio/helper-avatar";
+import { nearestQuarter, TimeButtons } from "@/components/velio/time-buttons";
 import {
   BadgeCheck,
   Calendar,
@@ -8,64 +11,32 @@ import {
   Heart,
   List,
   MapPin,
+  Shuffle,
   MessageCircle,
+  Plus,
   SlidersHorizontal,
-  Star,
 } from "lucide-react";
 import {
   areaLayout,
   filterProviders,
   isOpenAt,
-  kr,
   providerById,
-  ratingLabel,
   serviceById,
   sortLabels,
+  providerDistanceKm,
+  servesLocation,
   type Provider,
-  type ServiceId,
 } from "@/lib/velio/data";
+import { formatListingFromPrice } from "@/lib/velio/price";
 import { useVelio } from "@/lib/velio/store";
+import { excludeOwnProviders } from "@/lib/velio/helper-avatar-privacy";
 import { AppHeader } from "@/components/velio/header";
+import { FSkattBadge, FSkattFilterChip } from "@/components/velio/fskatt";
+import { useFskattUi } from "@/lib/velio/fskatt";
+import { ActiveMark, GOLD_CARD_CLASS, GoldBadge, HIRING_COMPANY_CARD_CLASS, HiringCompanyBadge, RatingOrNew, SellerBadge } from "@/components/velio/ui";
+import { activityLabel, compareProviderPriority, isDemotedByInactivity, isGoldActive, isHiringCompany, isVisibleInDiscovery, pickRandomHelper } from "@/lib/velio/activity";
 import { cn } from "@/lib/cn";
 import { CityMap } from "@/components/velio/osm-map";
-import { asset } from "@/lib/velio/asset";
-
-const intros: Record<ServiceId, string> = {
-  sak: "Larm, bevakning och trygghet – aktivera professionella utförare nära dig.",
-  el: "Installation, felsökning och belysning – boka en elektriker nära dig.",
-  stad: "Hemstäd och flyttstäd – boka en städare nära dig.",
-  trad: "Häck, plantering och skötsel – boka en trädgårdsmästare nära dig.",
-  rep: "Det som gått sönder hemma – boka en reparatör nära dig.",
-  ren: "Målning och mindre renovering – boka ett proffs nära dig.",
-  per: "Tillfällig personal till hem och event – boka nära dig.",
-  eko: "Bokföring och deklaration – boka en ekonom nära dig.",
-  ank: "Förbered hemmet inför ankomst – boka hjälp nära dig.",
-  til: "Tillsyn när du är borta – boka någon som tittar till bostaden.",
-};
-
-const heroes: Partial<Record<ServiceId, string>> = {
-  sak: asset("/velio/hero-sak.jpg"),
-  el: asset("/velio/el.jpg"),
-  stad: asset("/velio/stad.jpg"),
-  trad: asset("/velio/trad.jpg"),
-  rep: asset("/velio/rep.jpg"),
-  ren: asset("/velio/ren.jpg"),
-  per: asset("/velio/per.jpg"),
-  til: asset("/velio/til.jpg"),
-};
-
-const fallbackTags: Record<ServiceId, string[]> = {
-  el: ["Installation", "Felsökning", "Belysning"],
-  stad: ["Hemstäd", "Flyttstäd"],
-  trad: ["Skötsel", "Häck"],
-  rep: ["Reparation", "Montering"],
-  sak: ["Larm", "Bevakning"],
-  ren: ["Målning", "Renovering"],
-  per: ["Personal", "Event"],
-  eko: ["Bokföring", "Deklaration"],
-  ank: ["Ankomst", "Förberedelse"],
-  til: ["Tillsyn", "Växter"],
-};
 
 function shiftDate(offset: number) {
   const date = new Date();
@@ -79,8 +50,16 @@ function dayStamp(date: Date) {
   return `${date.getDate()} ${month}`;
 }
 
+function dateTimeChipLabel(quick: "today" | "tomorrow" | null, picked: Date | null, hour: string | null) {
+  const datePart = quick === "today" ? "Idag" : quick === "tomorrow" ? "Imorgon" : picked ? dayStamp(picked) : null;
+  if (datePart && hour) return `${datePart} · ${hour}`;
+  if (datePart) return datePart;
+  if (hour) return hour;
+  return "Datum & tid";
+}
+
 function tagsOf(person: Provider) {
-  return person.tags?.length ? person.tags : fallbackTags[person.serviceId];
+  return person.tags?.length ? person.tags : serviceById(person.serviceId)?.subcategories.map((item) => item.name) ?? [];
 }
 
 export function ServiceScreen() {
@@ -95,27 +74,74 @@ export function ServiceScreen() {
   const openProvider = useVelio((state) => state.openProvider);
   const bookings = useVelio((state) => state.bookings);
   const directory = useVelio((state) => state.directory);
+  const accountId = useVelio((state) => state.accountId);
+  const loggedIn = useVelio((state) => state.loggedIn);
   const openThread = useVelio((state) => state.openThread);
-  const go = useVelio((state) => state.go);
   const favorites = useVelio((state) => state.favorites);
   const toggleFavorite = useVelio((state) => state.toggleFavorite);
   const locationOn = useVelio((state) => state.locationOn);
   const userLocation = useVelio((state) => state.userLocation);
+  const addresses = useVelio((state) => state.addresses);
+  const activeAddressId = useVelio((state) => state.activeAddressId);
   const showToast = useVelio((state) => state.showToast);
   const service = serviceById(serviceId);
   const [menu, setMenu] = useState<"time" | "place" | "tags" | null>(null);
   const [tag, setTag] = useState<string | null>(null);
+  const [sellerFilter, setSellerFilter] = useState<SellerFilter>("all");
+  useEffect(() => {
+    useSellerFilterMenu.setState({ value: sellerFilter, set: setSellerFilter });
+  }, [sellerFilter]);
+  useEffect(() => {
+    return () => {
+      useSellerFilterMenu.setState({ value: "all", set: null });
+    };
+  }, []);
+  const [subId, setSubId] = useState<string | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [quick, setQuick] = useState<"today" | "tomorrow" | null>(null);
   const [picked, setPicked] = useState<Date | null>(null);
   const [hour, setHour] = useState<string | null>(null);
   const [custom, setCustom] = useState(false);
   const chosenDate = quick === "today" ? shiftDate(0) : quick === "tomorrow" ? shiftDate(1) : picked;
-  const people = filterProviders({ serviceId, time, sort, area, list: directory }).filter((person) =>
-    isOpenAt(person, chosenDate, hour),
+  const dateFilterOn = Boolean(quick || picked || hour);
+  const dateChipLabel = dateTimeChipLabel(quick, picked, hour);
+  const clearDateTime = () => {
+    setQuick(null);
+    setPicked(null);
+    setHour(null);
+    setCustom(false);
+    setMenu(null);
+  };
+  // Own helper profile stays out of customer browse lists, map pins and map preview cards.
+  const people = filterProviders({ serviceId, time, sort, area, list: excludeOwnProviders(directory, { accountId, loggedIn }) }).filter(
+    (person) => isVisibleInDiscovery(person) && isOpenAt(person, chosenDate, hour),
   );
-  const visible = tag ? people.filter((person) => tagsOf(person).includes(tag)) : people;
-  const ordered = visible;
+  // Real radius matching: the requester's saved address or shared location, against each helper's area.
+  const activeAddress = addresses.find((item) => item.id === activeAddressId) ?? null;
+  const origin =
+    activeAddress?.lat != null && activeAddress.lng != null
+      ? { lat: activeAddress.lat, lng: activeAddress.lng }
+      : locationOn && userLocation
+        ? { lat: userLocation.lat, lng: userLocation.lng }
+        : null;
+  const nearby = people.filter((person) => servesLocation(person, origin));
+  if (origin && sort === "best") {
+    nearby.sort((a, b) => (providerDistanceKm(a, origin) ?? 0) - (providerDistanceKm(b, origin) ?? 0));
+  }
+  const onlyFskatt = useFskattUi((state) => state.onlyFskatt);
+  const fskattNearby = onlyFskatt ? nearby.filter((person) => person.hasFSkatt) : nearby;
+  const bySeller = sellerFilter === "all" ? fskattNearby : fskattNearby.filter((person) => (sellerFilter === "company" ? person.sellerKind === "company" : person.sellerKind !== "company"));
+  const visible = tag ? bySeller.filter((person) => tagsOf(person).includes(tag)) : bySeller;
+  const ordered = [...visible].sort((a, b) => compareProviderPriority(a, b));
+  const handleRandomPick = () => {
+    const pickedHelper = pickRandomHelper(ordered);
+    if (!pickedHelper) {
+      showToast("Inga aktiva hjälpare att slumpa bland just nu.");
+      return;
+    }
+    showToast(`Slumpade fram ${pickedHelper.name}`);
+    openProvider(pickedHelper.id);
+  };
   const live = bookings.find(
     (item) => item.serviceId === serviceId && (item.status === "accepted" || item.status === "enroute" || item.status === "scheduled"),
   );
@@ -124,7 +150,9 @@ export function ServiceScreen() {
   const areas = Object.keys(areaLayout);
 
   if (!service) return null;
-  const hero = heroes[service.id] ?? asset("/velio/hero.jpg");
+  const hero = service.image;
+
+  const createJob = () => setSheet("job", { serviceId: service.id, subcategoryId: subId });
 
   const book = (id: string) => {
     useVelio.setState({ providerId: id, sheet: "book" });
@@ -139,20 +167,46 @@ export function ServiceScreen() {
           <AppHeader tone="glass" />
           <div className="px-5 pt-1 pb-6">
           <h1 className="ios-title scrim-text text-[2.35rem] text-paper">{service.name}</h1>
-          <p className="scrim-text mt-2 max-w-[18rem] text-sm leading-snug text-paper">{intros[service.id]}</p>
+          <p className="scrim-text mt-2 max-w-[18rem] text-[1rem] leading-snug text-paper">{service.intro}</p>
           </div>
         </div>
       </section>
 
-      <div className="relative px-4 pt-3">
+      <div className="px-4 pt-5 sm:px-6">
+        <div className="biz-scroll -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6">
+          {service.subcategories.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={subId === item.id}
+              onClick={() => setSubId(subId === item.id ? null : item.id)}
+              className={cn(
+                "velio-tap h-10 shrink-0 rounded-full border px-4 text-[1rem] font-semibold whitespace-nowrap transition-colors duration-200",
+                subId === item.id ? "border-[#111111] bg-[#111111] text-white shadow-[0_6px_16px_rgba(17,17,17,0.2)]" : "border-[#ECEEF1] bg-white text-[#111111]",
+              )}
+            >
+              {item.name}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          data-testid="category-create-job"
+          onClick={createJob}
+          className="velio-tap mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#111111] px-4 text-[1rem] font-bold text-white"
+        >
+          <Plus className="size-5" aria-hidden /> Skapa uppdrag
+        </button>
+      </div>
+      <div className="relative px-4 pt-4 sm:px-6">
         <div className="flex items-center gap-3">
-            <div className="flex rounded-full bg-sand p-1">
+            <div className="flex rounded-full bg-[#F3F4F6] p-1">
               <button
                 type="button"
                 onClick={() => setMapMode(false)}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold",
-                  !mapMode && "bg-paper text-ink",
+                  "velio-tap flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[1rem] font-bold text-[#6B7280] transition-colors duration-200",
+                  !mapMode && "bg-[#111111] text-white",
                 )}
               >
                 <List className="size-4" /> Lista
@@ -164,34 +218,55 @@ export function ServiceScreen() {
                   setMenu(null);
                 }}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold",
-                  mapMode && "bg-paper text-ink",
+                  "velio-tap flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[1rem] font-bold text-[#6B7280] transition-colors duration-200",
+                  mapMode && "bg-[#111111] text-white",
                 )}
               >
                 <MapPin className="size-4" /> Karta
               </button>
             </div>
-            {!mapMode ? (
-              <button type="button" onClick={() => setSheet("sort")} className="ml-auto flex items-center gap-1 text-sm font-medium text-ink">
-                {sortLabels[sort]}
-                <ChevronDown className="size-4" />
-              </button>
-            ) : null}
+            <div className="ml-auto flex min-w-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSheet("sort")}
+                  aria-label={sellerFilter === "all" ? `Sortera: ${sortLabels[sort]}` : `Sortera: ${sortLabels[sort]}. Visa: ${sellerFilterOptions.find((item) => item.id === sellerFilter)?.label}`}
+                  className="flex min-w-0 items-center gap-1 text-right text-[0.9375rem] font-medium text-ink"
+                >
+                  {sellerFilter !== "all" ? <span className="size-2 shrink-0 rounded-full bg-[#0052FF]" aria-hidden /> : null}
+                  <span className="min-w-0">
+                    <span className="block">{sortLabels[sort]}</span>
+                    {sellerFilter !== "all" ? (
+                      <span className="block text-[0.75rem] leading-tight text-[#0052FF]">Visa: {sellerFilterOptions.find((item) => item.id === sellerFilter)?.label}</span>
+                    ) : null}
+                  </span>
+                  <ChevronDown className="size-4 shrink-0" />
+                </button>
+            </div>
         </div>
-        <div className="mt-3 flex items-center gap-2">
-          <Chip icon={Calendar} label="Datum & tid" open={menu === "time"} onClick={() => setMenu(menu === "time" ? null : "time")} />
-          <Chip
-            icon={MapPin}
-            label={area ?? "Plats"}
-            open={menu === "place"}
-            onClick={() => setMenu(menu === "place" ? null : "place")}
-          />
+        <div className="mt-4 flex items-center gap-2">
+          <div className="biz-scroll flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+            <Chip
+              icon={Calendar}
+              label={dateChipLabel}
+              open={menu === "time"}
+              active={dateFilterOn}
+              onClick={() => setMenu(menu === "time" ? null : "time")}
+              className="max-w-none"
+            />
+            <Chip
+              icon={MapPin}
+              label={area ?? "Plats"}
+              open={menu === "place"}
+              onClick={() => setMenu(menu === "place" ? null : "place")}
+              className="max-w-[11.5rem]"
+            />
+          </div>
           <button
             type="button"
             onClick={() => setMenu(menu === "tags" ? null : "tags")}
             className={cn(
-              "ml-auto flex items-center gap-1.5 rounded-full border border-line bg-paper px-3.5 py-2 text-sm font-medium",
-              tag && "border-bronze text-bronze",
+              "velio-tap flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-[#ECEEF1] bg-white px-4 text-[1rem] font-semibold text-[#111111] transition-colors duration-200",
+              tag && "border-[#111111] bg-[#111111] text-white",
             )}
           >
             <SlidersHorizontal className="size-4" />
@@ -220,12 +295,8 @@ export function ServiceScreen() {
               setHour(next);
               setCustom(true);
             }}
-            onReset={() => {
-              setQuick(null);
-              setPicked(null);
-              setHour(null);
-              setCustom(false);
-            }}
+            onReset={clearDateTime}
+            onConfirm={() => setMenu(null)}
           />
         ) : null}
         {menu === "place" ? (
@@ -278,20 +349,21 @@ export function ServiceScreen() {
 
       {acceptedBy && live ? (
         <button type="button" onClick={() => openThread(acceptedBy.id)} className="mx-4 mt-3 flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 text-left shadow-sm">
-          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sand text-sm font-semibold">{acceptedBy.initials}</span>
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sand text-[1rem] font-semibold">{acceptedBy.initials}</span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold">{acceptedBy.name} har accepterat</span>
-            <span className="block truncate text-xs text-muted">{live.whenLabel}</span>
+            <span className="block truncate text-[1rem] font-semibold">{acceptedBy.name} har accepterat</span>
+            <span className="block truncate text-[0.8125rem] text-muted">{live.whenLabel}</span>
           </span>
-          <span className="flex shrink-0 items-center gap-1 rounded-full bg-brown px-3 py-1.5 text-xs font-semibold text-white">
+          <span className="flex shrink-0 items-center gap-1 rounded-full bg-brown px-3 py-1.5 text-[0.8125rem] font-semibold text-white">
             <MessageCircle className="size-3.5" /> Chatt
           </span>
         </button>
       ) : null}
 
       {mapMode ? (
-        <div className="relative mt-3 min-h-0 flex-1">
+        <div className="velio-card-in relative mt-4 min-h-[18rem] flex-1">
           <CityMap
+            fullBleed
             people={visible}
             locationOn={locationOn}
             userLocation={userLocation}
@@ -301,7 +373,7 @@ export function ServiceScreen() {
             onArea={(next) => {
               setArea(next);
               const count = visible.filter((person) => person.area === next || person.place === "Hela Stockholm").length;
-              showToast(`${count} utförare i ${next}`);
+              showToast(`${count} hjälpare i ${next}`);
             }}
             onProvider={openProvider}
             onSelect={(id) => {
@@ -309,47 +381,53 @@ export function ServiceScreen() {
               document.getElementById(`map-card-${id}`)?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
             }}
           />
-          <div className="absolute inset-x-0 bottom-20 z-10 flex gap-3 overflow-x-auto px-3 pb-1">
+          <div className="biz-scroll absolute inset-x-0 bottom-24 z-[500] flex gap-3 overflow-x-auto px-4 pb-1">
             {visible.map((person) => (
               <article
                 key={person.id}
                 id={`map-card-${person.id}`}
                 className={cn(
-                  "w-[78%] shrink-0 rounded-2xl bg-paper p-2.5 shadow-md",
-                  focusId === person.id && "ring-1 ring-ink/15",
+                  "velio-tap w-[80%] max-w-[22rem] shrink-0 rounded-[1.3rem] bg-white p-3 shadow-[0_10px_28px_rgba(0,0,0,0.18)] transition-shadow duration-200",
+                  isGoldActive(person) && "velio-guldram",
+                  focusId === person.id && "ring-2 ring-[#111111]",
                 )}
               >
                 <div className="flex gap-2.5">
                   <button type="button" onClick={() => openProvider(person.id)} className="shrink-0">
-                    {person.photo ? (
-                      <img src={person.photo} alt="" className="size-16 rounded-xl object-cover" />
-                    ) : (
-                      <span className="grid size-16 place-items-center rounded-xl bg-sand font-serif text-xl">{person.initials}</span>
-                    )}
+                    <HelperAvatar
+                      provider={person}
+                      photo={person.photo}
+                      className="size-16 rounded-xl"
+                      imgClassName="size-16 rounded-xl object-cover"
+                      fallback={<span className="grid size-16 place-items-center rounded-xl bg-sand font-serif text-xl">{person.initials}</span>}
+                    />
                   </button>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <button type="button" onClick={() => openProvider(person.id)} className="min-w-0 text-left">
-                        <span className="flex items-center gap-1 text-sm font-semibold">
+                        <span className="block truncate text-[1rem] font-semibold">{service.name}</span>
+                        <span className="mt-0.5 flex items-center gap-1.5 text-[0.8125rem] text-muted">
                           <span className="truncate">{person.name}</span>
-                          <BadgeCheck className="size-3.5 shrink-0 fill-gold text-paper" />
+                          {person.demo ? null : <BadgeCheck className="velio-guldram-check size-3.5 shrink-0 fill-gold text-paper" aria-label="Verifierad" />}
+                          {isGoldActive(person) ? <GoldBadge compact /> : null}
+                          <FSkattBadge show={person.hasFSkatt} compact />
+                          <SellerBadge sellerKind={person.sellerKind} />
                         </span>
-                        <span className="mt-0.5 flex items-center gap-1 text-[11px] text-muted">
-                          <Star className="size-3 fill-gold text-gold" />
-                          {ratingLabel(person.rating)} ({person.reviews}) · {person.etaMin} min
+                        <span className="mt-0.5 flex items-center gap-1 text-[0.8125rem] text-muted">
+                          <RatingOrNew rating={person.rating} reviews={person.reviews} />{person.etaMin > 0 ? ` · ${person.etaMin} min` : ""}
                         </span>
                       </button>
-                      <span className="shrink-0 text-xs font-semibold">fr. {kr(person.price)}</span>
+                      <span className="shrink-0 text-[0.8125rem] font-semibold whitespace-nowrap">{formatListingFromPrice(person.price, person.offers)}</span>
                     </div>
                     <div className="mt-1 flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-1 text-[11px] text-muted">
+                      <span className="flex items-center gap-1 text-[0.8125rem] text-muted">
                         <MapPin className="size-3" />
                         {person.place ?? person.area}
                       </span>
                       <button
                         type="button"
                         onClick={() => (live?.providerId === person.id ? openThread(person.id) : book(person.id))}
-                        className="rounded-full bg-bronze px-3 py-1 text-xs font-semibold text-paper"
+                        className="rounded-full bg-bronze px-3 py-1 text-[0.8125rem] font-semibold text-paper"
                       >
                         {live?.providerId === person.id ? "Chatt" : "Boka →"}
                       </button>
@@ -361,52 +439,111 @@ export function ServiceScreen() {
           </div>
         </div>
       ) : (
-        <div className="space-y-3 px-4 pt-3 pb-4">
+        <div className="space-y-4 px-4 pt-5 pb-8 sm:px-6">
+          <FSkattFilterChip />
+          {ordered.length > 0 ? (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[0.875rem] text-[#6B7280]">{ordered.length} hjälpare</p>
+              <button
+                type="button"
+                onClick={handleRandomPick}
+                className="velio-tap inline-flex h-10 items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-white px-4 text-[0.875rem] font-semibold text-[#111111] shadow-xs"
+              >
+                <Shuffle className="size-4" />
+                <span>Slumpa</span>
+              </button>
+            </div>
+          ) : null}
           {visible.length === 0 ? (
-            <div className="rounded-2xl bg-paper px-4 py-6 text-sm text-muted">
+            <div className="rounded-2xl bg-paper px-4 py-6 text-[1rem] text-muted">
               {directory.length === 0 ? (
                 <>
-                  <p className="font-semibold text-ink">Inga riktiga utförare publicerade ännu</p>
-                  <p className="mt-1 leading-relaxed">
-                    Här visas bara personer som skapat konto och publicerat sin profil. Bli utförare själv eller posta ett uppdrag.
+                  <p className="text-[1.0625rem] font-semibold text-ink">Inga hjälpare här ännu</p>
+                  <p className="mt-1 text-[1rem] leading-relaxed text-ink">
+                    Lägg upp ditt uppdrag i stället.
                   </p>
                   <button
                     type="button"
-                    onClick={() => go("profile")}
-                    className="mt-3 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-paper"
+                    onClick={createJob}
+                    className="mt-3 h-12 w-full rounded-full bg-ink px-4 text-[1rem] font-semibold text-paper"
                   >
-                    Skapa profil
+                    Lägg upp ett uppdrag
                   </button>
                 </>
               ) : (
-                <p>Ingen är ledig den dagen och tiden. Prova ett annat datum eller en annan tid.</p>
+                <div className="velio-card-in text-center">
+                  <div className="mx-auto mb-3 flex w-fit -space-x-2" aria-hidden>
+                    {["🧹", "🌿", "🛒", "🚗"].map((emoji, index) => (
+                      <span key={emoji} className="velio-float grid size-10 place-items-center rounded-full bg-soft text-lg ring-2 ring-white" style={{ ["--stagger" as string]: index }}>
+                        {emoji}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="text-[1.0625rem] font-bold text-ink">Ingen hjälpare passar ditt val just nu</p>
+                  <p className="mt-1 text-[1rem] leading-relaxed text-ink">Lägg upp ditt uppdrag så får du pris från hjälpare nära dig.</p>
+                  <button
+                    type="button"
+                    onClick={createJob}
+                    className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[1rem] font-bold text-white"
+                  >
+                    Lägg upp ett uppdrag
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearDateTime();
+                      setTag(null);
+                      setSellerFilter("all");
+                    }}
+                    className="velio-tap mt-2 h-12 w-full rounded-full border border-ink bg-white text-[1rem] font-bold text-ink"
+                  >
+                    Ta bort tid och filter
+                  </button>
+                </div>
               )}
             </div>
           ) : (
-            ordered.map((person) => (
-              <article key={person.id} className="rounded-[1.35rem] border border-line bg-paper p-3 shadow-soft">
+            ordered.map((person, index) => {
+              const gold = isGoldActive(person);
+              const company = isHiringCompany(person);
+              const activeText = activityLabel(person.lastActiveAt);
+              const recent = !isDemotedByInactivity(person);
+              return (
+              <article
+                key={person.id}
+                style={{ ["--stagger" as string]: Math.min(index, 8) }}
+                className={cn(
+                  "velio-card-in velio-lift rounded-[1.35rem] border bg-paper p-3 shadow-soft",
+                  gold ? cn(GOLD_CARD_CLASS, "velio-guldram") : company ? HIRING_COMPANY_CARD_CLASS : "border-line",
+                )}
+              >
                 <div className="flex gap-3">
                   <button type="button" onClick={() => openProvider(person.id)} className="shrink-0">
-                    {person.photo ? (
-                      <img src={person.photo} alt="" className="size-[4.75rem] rounded-2xl object-cover" />
-                    ) : (
-                      <span className="grid size-[4.75rem] place-items-center rounded-2xl bg-sand text-xl font-semibold text-brown">
-                        {person.initials}
-                      </span>
-                    )}
+                    <HelperAvatar
+                      provider={person}
+                      photo={person.photo}
+                      className="size-[4.75rem] rounded-2xl"
+                      imgClassName="size-[4.75rem] rounded-2xl object-cover"
+                      fallback={
+                        <span className="grid size-[4.75rem] place-items-center rounded-2xl bg-sand text-xl font-semibold text-brown">
+                          {person.initials}
+                        </span>
+                      }
+                    />
                   </button>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <button type="button" onClick={() => openProvider(person.id)} className="min-w-0 text-left">
-                        <span className="flex items-center gap-1 font-semibold">
+                        <span className="block truncate font-semibold">{service.name}</span>
+                        <span className="mt-0.5 flex items-center gap-1.5 text-[0.8125rem] text-muted">
                           <span className="truncate">{person.name}</span>
-                          {person.demo ? (
-                            <span className="rounded-full bg-brown px-1.5 py-0.5 text-[10px] font-semibold text-paper">Demo</span>
-                          ) : (
-                            <BadgeCheck className="size-4 shrink-0 fill-gold text-paper" aria-label="Verifierad" />
+                          {person.demo ? null : (
+                            <BadgeCheck className="velio-guldram-check size-4 shrink-0 fill-gold text-paper" aria-label="Verifierad" />
                           )}
+                          {gold ? <GoldBadge compact /> : null}
+                          <FSkattBadge show={person.hasFSkatt} compact />
+                          {company ? <HiringCompanyBadge compact /> : <SellerBadge sellerKind={person.sellerKind} />}
                         </span>
-                        <span className="mt-0.5 block truncate text-xs text-muted">{service.name}</span>
                       </button>
                       <button
                         type="button"
@@ -418,21 +555,21 @@ export function ServiceScreen() {
                     </div>
                     <div className="mt-0.5 flex items-start justify-between gap-2">
                       <button type="button" onClick={() => openProvider(person.id)} className="min-w-0 text-left">
-                        <span className="flex items-center gap-1 text-xs text-muted">
-                          <Star className="size-3.5 fill-gold text-gold" />
-                          {ratingLabel(person.rating)} ({person.reviews}) · {person.etaMin} min
+                        <span className="flex items-center gap-1 text-[0.8125rem] text-muted">
+                          <RatingOrNew rating={person.rating} reviews={person.reviews} />{person.etaMin > 0 ? ` · ${person.etaMin} min` : ""}
                         </span>
-                        <span className="mt-0.5 flex items-center gap-1 text-xs text-muted">
+                        <span className="mt-0.5 flex items-center gap-1 text-[0.8125rem] text-muted">
                           <MapPin className="size-3.5" />
                           {person.place ?? person.area}
                         </span>
+                        {activeText ? <span className="mt-1 block"><ActiveMark label={activeText} recent={recent} /></span> : null}
                       </button>
-                      <span className="shrink-0 text-sm font-semibold">fr. {kr(person.price)}</span>
+                      <span className="shrink-0 text-[1rem] font-semibold whitespace-nowrap">{formatListingFromPrice(person.price, person.offers)}</span>
                     </div>
                     <div className="mt-2 flex items-end justify-between gap-2">
                       <div className="flex min-w-0 flex-wrap gap-1">
                         {tagsOf(person).slice(0, 2).map((label) => (
-                          <span key={label} className="rounded-full bg-cream px-2.5 py-1 text-[11px] text-muted">
+                          <span key={label} className="rounded-full bg-cream px-2.5 py-1 text-[0.8125rem] text-muted">
                             {label}
                           </span>
                         ))}
@@ -440,7 +577,7 @@ export function ServiceScreen() {
                       <button
                         type="button"
                         onClick={() => (live?.providerId === person.id ? openThread(person.id) : book(person.id))}
-                        className="min-h-10 shrink-0 rounded-full bg-brown px-4 py-2 text-sm font-semibold text-white"
+                        className="min-h-10 shrink-0 rounded-full bg-brown px-4 py-2 text-[1rem] font-semibold text-white"
                       >
                         {live?.providerId === person.id ? "Chatt" : "Boka →"}
                       </button>
@@ -448,7 +585,8 @@ export function ServiceScreen() {
                   </div>
                 </div>
               </article>
-            ))
+              );
+            })
           )}
         </div>
       )}
@@ -466,6 +604,7 @@ function DateTimeCard({
   onHour,
   onCustom,
   onReset,
+  onConfirm,
 }: {
   quick: "today" | "tomorrow" | null;
   picked: Date | null;
@@ -476,6 +615,7 @@ function DateTimeCard({
   onHour: (hour: string) => void;
   onCustom: (hour: string) => void;
   onReset: () => void;
+  onConfirm: () => void;
 }) {
   const [calendar, setCalendar] = useState(false);
   const [clock, setClock] = useState(false);
@@ -493,7 +633,15 @@ function DateTimeCard({
           <Calendar className="size-4" />
           Välj datum
         </div>
-        <button type="button" onClick={onReset} className="text-sm font-medium text-muted">
+        <button
+          type="button"
+          onClick={() => {
+            setCalendar(false);
+            setClock(false);
+            onReset();
+          }}
+          className="text-[1rem] font-medium text-muted"
+        >
           Nollställ
         </button>
       </div>
@@ -507,7 +655,7 @@ function DateTimeCard({
             setClock(false);
           }}
           className={cn(
-            "flex items-center justify-center gap-1.5 rounded-2xl border px-2 py-2 text-sm font-semibold",
+            "flex items-center justify-center gap-1.5 rounded-2xl border px-2 py-2 text-[1rem] font-semibold",
             picked && !quick ? "border-bronze bg-bronze text-white" : "border-line bg-white",
           )}
         >
@@ -537,7 +685,7 @@ function DateTimeCard({
             type="button"
             onClick={() => onHour(item)}
             className={cn(
-              "rounded-2xl border py-2.5 text-sm font-medium",
+              "rounded-2xl border py-2.5 text-[1rem] font-medium",
               !custom && hour === item ? "border-bronze bg-bronze text-white" : "border-line bg-white",
             )}
           >
@@ -550,15 +698,14 @@ function DateTimeCard({
         onClick={() => {
           if (hour) {
             const [nextHour, nextMinute] = hour.split(":").map(Number);
-            const minutes = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
             setDraftHour(Math.min(22, Math.max(6, nextHour)));
-            setDraftMinute(minutes.reduce((best, value) => (Math.abs(value - nextMinute) < Math.abs(best - nextMinute) ? value : best)));
+            setDraftMinute(nearestQuarter(nextMinute));
           }
           setClock((open) => !open);
           setCalendar(false);
         }}
         className={cn(
-          "mt-3 flex w-full items-center justify-between rounded-full border px-4 py-3 text-sm font-medium",
+          "mt-3 flex w-full items-center justify-between rounded-full border px-4 py-3 text-[1rem] font-medium",
           custom ? "border-bronze bg-bronze text-white" : "border-line",
         )}
       >
@@ -567,7 +714,7 @@ function DateTimeCard({
       </button>
       {clock ? (
         <div className="mt-3">
-          <TimeWheel hour={draftHour} minute={draftMinute} onHour={setDraftHour} onMinute={setDraftMinute} />
+          <TimeButtons hour={draftHour} minute={draftMinute} onHour={setDraftHour} onMinute={setDraftMinute} minHour={6} maxHour={22} />
           <div className="mt-2 flex justify-end">
             <button
               type="button"
@@ -575,13 +722,27 @@ function DateTimeCard({
                 onCustom(`${String(draftHour).padStart(2, "0")}:${String(draftMinute).padStart(2, "0")}`);
                 setClock(false);
               }}
-              className="px-2 text-sm font-semibold text-bronze"
+              className="h-12 w-full rounded-full bg-bronze px-4 text-[1rem] font-semibold text-white"
             >
-              Klar
+              Välj den här tiden
             </button>
           </div>
         </div>
       ) : null}
+      <button
+        type="button"
+        onClick={() => {
+          if (clock) {
+            onCustom(`${String(draftHour).padStart(2, "0")}:${String(draftMinute).padStart(2, "0")}`);
+            setClock(false);
+          }
+          setCalendar(false);
+          onConfirm();
+        }}
+        className="velio-tap mt-4 h-12 w-full rounded-full bg-[#111111] text-[1rem] font-bold text-white"
+      >
+        Bekräfta
+      </button>
     </div>
   );
 }
@@ -612,17 +773,17 @@ function MonthCalendar({
         <button type="button" aria-label="Föregående månad" onClick={() => onMonth(new Date(year, monthIndex - 1, 1))} className="px-2 text-lg">
           ‹
         </button>
-        <span className="text-sm font-semibold capitalize">{title}</span>
+        <span className="text-[1rem] font-semibold capitalize">{title}</span>
         <button type="button" aria-label="Nästa månad" onClick={() => onMonth(new Date(year, monthIndex + 1, 1))} className="px-2 text-lg">
           ›
         </button>
       </div>
-      <div className="grid grid-cols-7 text-center text-[11px] text-muted">
+      <div className="grid grid-cols-7 text-center text-[0.8125rem] text-muted">
         {["M", "T", "O", "T", "F", "L", "S"].map((label, index) => (
           <span key={`${label}-${index}`} className="py-1">{label}</span>
         ))}
       </div>
-      <div className="grid grid-cols-7 text-center text-sm">
+      <div className="grid grid-cols-7 text-center text-[1rem]">
         {cells.map((day, index) => {
           if (!day) return <span key={`e-${index}`} />;
           const date = new Date(year, monthIndex, day);
@@ -648,78 +809,6 @@ function MonthCalendar({
   );
 }
 
-function TimeWheel({
-  hour,
-  minute,
-  onHour,
-  onMinute,
-}: {
-  hour: number;
-  minute: number;
-  onHour: (value: number) => void;
-  onMinute: (value: number) => void;
-}) {
-  const hours = Array.from({ length: 17 }, (_, index) => index + 6);
-  const minutes = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
-  return (
-    <div className="relative h-44 overflow-hidden rounded-2xl bg-sand">
-      <div className="pointer-events-none absolute inset-x-2 top-1/2 z-0 h-9 -translate-y-1/2 rounded-xl bg-white" />
-      <span className="pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 text-base font-semibold">:</span>
-      <div className="relative z-10 grid h-full grid-cols-2">
-        <Wheel values={hours} value={hour} onChange={onHour} />
-        <Wheel values={minutes} value={minute} onChange={onMinute} />
-      </div>
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-12 bg-gradient-to-b from-sand" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-12 bg-gradient-to-t from-sand" />
-    </div>
-  );
-}
-
-function Wheel({ values, value, onChange }: { values: number[]; value: number; onChange: (value: number) => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const fromUser = useRef(false);
-  const item = 36;
-
-  useEffect(() => {
-    const node = ref.current;
-    if (!node) return;
-    if (fromUser.current) {
-      fromUser.current = false;
-      return;
-    }
-    const index = Math.max(0, values.indexOf(value));
-    node.scrollTop = index * item;
-  }, [value, values]);
-
-  return (
-    <div
-      ref={ref}
-      onScroll={(event) => {
-        const index = Math.round(event.currentTarget.scrollTop / item);
-        const next = values[Math.min(values.length - 1, Math.max(0, index))];
-        if (next !== undefined && next !== value) {
-          fromUser.current = true;
-          onChange(next);
-        }
-      }}
-      className="h-full snap-y snap-mandatory overflow-y-auto overscroll-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-    >
-      <div className="h-[70px]" />
-      {values.map((itemValue) => (
-        <button
-          key={itemValue}
-          type="button"
-          onClick={() => onChange(itemValue)}
-          className={cn("block h-9 w-full snap-center text-center text-base", itemValue === value ? "font-semibold text-ink" : "text-muted")}
-        >
-          {String(itemValue).padStart(2, "0")}
-        </button>
-      ))}
-      <div className="h-[70px]" />
-    </div>
-  );
-}
-
 function DateChoice({ label, sub, active, onClick }: { label: string; sub: string; active: boolean; onClick: () => void }) {
   return (
     <button
@@ -730,8 +819,8 @@ function DateChoice({ label, sub, active, onClick }: { label: string; sub: strin
         active ? "border-bronze bg-bronze text-white" : "border-line bg-soft",
       )}
     >
-      <span className="block text-sm font-semibold">{label}</span>
-      <span className={cn("block text-xs", active ? "text-white/80" : "text-muted")}>{sub}</span>
+      <span className="block text-[1rem] font-semibold">{label}</span>
+      <span className={cn("block text-[0.8125rem]", active ? "text-white/80" : "text-muted")}>{sub}</span>
     </button>
   );
 }
@@ -740,25 +829,33 @@ function Chip({
   icon: Icon,
   label,
   open,
+  active = false,
   onClick,
+  className,
 }: {
   icon: typeof Calendar;
   label: string;
   open: boolean;
+  active?: boolean;
   onClick: () => void;
+  className?: string;
 }) {
+  const on = open || active;
   return (
     <button
       type="button"
       onClick={onClick}
+      aria-expanded={open}
+      aria-pressed={on}
       className={cn(
-        "flex max-w-[46%] items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-2 text-sm font-medium",
-        open && "border-ink",
+        "velio-tap flex h-10 max-w-[46%] shrink-0 items-center gap-1.5 rounded-full border border-[#ECEEF1] bg-white px-3.5 text-[1rem] font-semibold text-[#111111] transition-colors duration-200",
+        on && "border-[#111111] bg-[#111111] text-white",
+        className,
       )}
     >
       <Icon className="size-4 shrink-0" />
       <span className="truncate">{label}</span>
-      <ChevronDown className="size-4 shrink-0 text-muted" />
+      <ChevronDown className={cn("size-4 shrink-0", on ? "text-white" : "text-muted")} />
     </button>
   );
 }
@@ -772,7 +869,7 @@ function MenuItem({ label, active, onClick }: { label: string; active: boolean; 
     <button
       type="button"
       onClick={onClick}
-      className={cn("block w-full rounded-xl px-3 py-2.5 text-left text-sm", active ? "bg-sand font-semibold" : "hover:bg-cream")}
+      className={cn("block w-full rounded-xl px-3 py-2.5 text-left text-[1rem]", active ? "bg-sand font-semibold" : "hover:bg-cream")}
     >
       {label}
     </button>

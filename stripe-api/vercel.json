@@ -5,5 +5,69 @@
       "path": "/api/cron/release-payouts",
       "schedule": "15 4 * * *"
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/support/registration-map",
+      "destination": "/api/support/multi?p=registration-map"
+    },
+    {
+      "source": "/api/identity/stripe/:action",
+      "destination": "/api/identity/bankid/stripe-:action"
+    },
+    {
+      "source": "/api/support/:a/:b/:c",
+      "destination": "/api/support/multi?p=:a/:b/:c"
+    },
+    {
+      "source": "/api/support/:a/:b",
+      "destination": "/api/support/multi?p=:a/:b"
+    },
+    {
+      "source": "/api/admin/:a/:b/:c",
+      "destination": "/api/admin/multi?p=:a/:b/:c"
+    },
+    {
+      "source": "/api/admin/:a/:b",
+      "destination": "/api/admin/multi?p=:a/:b"
+    },
+    {
+      "source": "/api/client-error",
+      "destination": "/api/support/client-error"
+    },
+    {
+      "source": "/api/cron/renotify-jobs",
+      "destination": "/api/cron/release-payouts?task=renotify"
+    },
+    {
+      "source": "/api/iap/verify",
+      "destination": "/api/support/iap-verify"
+    },
+    {
+      "source": "/api/iap/apple-notifications",
+      "destination": "/api/support/iap-apple-notifications"
+    },
+    {
+      "source": "/api/iap/status",
+      "destination": "/api/support/iap-status"
+    }
+  ],
+  "schedules": {
+    "mission-reminders": {
+      "schedule": "0 * * * *",
+      "path": "/api/cron/release-payouts?task=renotify",
+      "requestMethod": "GET"
+    }
+  },
+  "headers": [
+    {
+      "source": "/api/support/registration-map",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        }
+      ]
+    }
   ]
 }
