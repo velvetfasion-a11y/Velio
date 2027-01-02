@@ -1,7 +1,7 @@
 import { sellerFilterOptions, useSellerFilterMenu } from "@/lib/velio/seller-filter-menu";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { DEMO_TIP_PICKERS } from "@/lib/velio/flags";
-import { FileText, Star, Bell, Heart, BadgeCheck, Shield, Calendar, MessageCircle, Clock, ChevronDown, ChevronRight, MapPin, Camera, Wrench, Navigation, ClipboardCheck, Car, Check, Coins, CreditCard, Send, Briefcase, Pencil, Ban, ClipboardList, Headphones, X, ShieldCheck, Receipt, UserX, type LucideIcon } from "lucide-react";
+import { FileText, Star, Bell, Heart, BadgeCheck, Shield, Calendar, MessageCircle, Clock, ChevronDown, ChevronRight, MapPin, Camera, Wrench, Navigation, ClipboardCheck, Car, Check, Coins, CreditCard, Send, Briefcase, Pencil, Ban, ClipboardList, Headphones, Loader2, X, ShieldCheck, Receipt, UserX, type LucideIcon } from "lucide-react";
 import { formatPublicName, shownName } from "@/lib/velio/person-name";
 import { ActiveMark, GoldBadge, HiringCompanyBadge } from "@/components/velio/ui";
 import { activityLabel, isDemotedByInactivity, isGoldActive, isHiringCompany } from "@/lib/velio/activity";
@@ -12,8 +12,9 @@ import { ownBusiness, useVelio, bookingStatusLabel, type Booking, type ChatCard,
 import { priceOrQuote, normalizeJobPrice, jobPriceCard, formatListingFromPrice, formatPriceWithUnit, formatServiceOfferPrice } from "@/lib/velio/price";
 import { displayMessage } from "@/lib/velio/chat-codec";
 import { currentBookingWhen } from "@/lib/velio/reschedule-detect";
-import { capturePosition, locationErrorSv, resolveCurrentLocation, type AddressHit } from "@/lib/velio/geo";
+import { capturePosition, locationErrorSv, locationFailure, resolveCurrentLocation, type AddressHit, type LocationFailure } from "@/lib/velio/geo";
 import { AddressSearch } from "@/components/velio/address-search";
+import { LocationProblem } from "@/components/velio/location-status";
 import { RecentAddressList } from "@/components/velio/recent-addresses";
 import { etaFromArea, geocodePlace, routeEta } from "@/lib/velio/route-eta";
 import { isCloudActive } from "@/lib/firebase/session";
@@ -2928,6 +2929,7 @@ export function BookSheet() {
   const [otherPicked, setOtherPicked] = useState<AddressHit | null>(null);
   const [locating, setLocating] = useState(false);
   const [locateError, setLocateError] = useState("");
+  const [locateFailure, setLocateFailure] = useState<LocationFailure | null>(null);
   useEffect(() => {
     bookDraftMemory = { providerId, note, when, place };
   }, [providerId, note, when, place]);
@@ -2946,9 +2948,16 @@ export function BookSheet() {
   const useCurrentLocation = () => {
     setLocating(true);
     setLocateError("");
+    setLocateFailure(null);
     void resolveCurrentLocation()
-      .then((current) => choose({ key: "current", label: "Nuvarande plats", line: current.label }))
-      .catch((error: unknown) => setLocateError(locationErrorSv(error)))
+      .then((current) => {
+        choose({ key: "current", label: "Nuvarande plats", line: current.label });
+        useVelio.getState().showToast(`Plats: ${current.label}`);
+      })
+      .catch((error: unknown) => {
+        setLocateError(locationErrorSv(error));
+        setLocateFailure(locationFailure(error));
+      })
       .finally(() => setLocating(false));
   };
   const discardDraft = () => {
@@ -3066,11 +3075,15 @@ export function BookSheet() {
               onClick={useCurrentLocation}
               className="flex w-full items-center gap-3 border-b border-line px-4 py-3.5 text-left text-[1rem] font-semibold disabled:opacity-60"
             >
-              <Navigation className="size-4 shrink-0 text-ink" />
+              {locating ? <Loader2 className="size-4 shrink-0 animate-spin text-ink" /> : <Navigation className="size-4 shrink-0 text-ink" />}
               <span className="flex-1">{locating ? "Hämtar din plats…" : "Använd min nuvarande plats"}</span>
               {place?.key === "current" ? <Check className="size-4 shrink-0 text-ink" /> : null}
             </button>
-            {locateError ? <p className="border-b border-line px-4 py-2 text-[0.9375rem] text-red-800">{locateError}</p> : null}
+            {locateError ? (
+              <div className="border-b border-line px-3 pb-3">
+                <LocationProblem failure={locateFailure} message={locateError} busy={locating} onRetry={useCurrentLocation} onSearch={() => setEntering(true)} />
+              </div>
+            ) : null}
             <button
               type="button"
               aria-expanded={entering}
@@ -3432,7 +3445,9 @@ export function LocationSheet() {
   const allowLocation = useVelio((state) => state.allowLocation);
   const locationBusy = useVelio((state) => state.locationBusy);
   const locationError = useVelio((state) => state.locationError);
+  const locationFailure = useVelio((state) => state.locationFailure);
   const addresses = useVelio((state) => state.addresses);
+  const searchRef = useRef<HTMLDivElement | null>(null);
   const activeAddressId = useVelio((state) => state.activeAddressId);
   const selectAddress = useVelio((state) => state.selectAddress);
   const go = useVelio((state) => state.go);
@@ -3448,6 +3463,7 @@ export function LocationSheet() {
         locationOn: true,
         locationError: null,
         activeAddressId: null,
+        placeChoice: "free",
         addressOpen: false,
         userLocation: { lat, lng, label: hit.label, accuracy: null },
       });
@@ -3463,7 +3479,24 @@ export function LocationSheet() {
   };
   return (
     <BottomSheet title="Välj plats" onClose={closeSheet}>
-      {locationError ? <p className="mb-3 text-[1rem] leading-relaxed text-red-800">{locationError}</p> : null}
+      {locationError ? (
+        <div className="mb-3">
+          <LocationProblem
+            failure={locationFailure}
+            message={locationError}
+            busy={locationBusy}
+            onRetry={() => {
+              void allowLocation().then(() => {
+                if (useVelio.getState().locationOn) useVelio.setState({ activeAddressId: null, placeChoice: "free" });
+              });
+            }}
+            onSearch={() => {
+              setTyping(true);
+              window.setTimeout(() => searchRef.current?.querySelector("input")?.focus(), 50);
+            }}
+          />
+        </div>
+      ) : null}
       <div className="overflow-hidden rounded-2xl border border-line bg-paper">
         <button
           type="button"
@@ -3475,8 +3508,9 @@ export function LocationSheet() {
           }}
           className="flex w-full items-center gap-3 border-b border-line px-4 py-3.5 text-left text-[1rem] font-semibold disabled:opacity-60"
         >
-          <Navigation className="size-4 shrink-0 text-ink" />
+          {locationBusy ? <Loader2 className="size-4 shrink-0 animate-spin text-ink" /> : <Navigation className="size-4 shrink-0 text-ink" />}
           <span className="flex-1">{locationBusy ? "Hämtar din plats…" : "Använd min nuvarande plats"}</span>
+          {!locationBusy && locationOn && !activeAddressId && userLocation ? <Check className="size-4 shrink-0 text-ink" /> : null}
         </button>
         <button
           type="button"
@@ -3489,7 +3523,7 @@ export function LocationSheet() {
           <ChevronDown className={cn("size-4 text-muted transition-transform", typing && "rotate-180")} />
         </button>
         {typing ? (
-          <div className="border-t border-line px-4 pt-3 pb-4">
+          <div ref={searchRef} className="border-t border-line px-4 pt-3 pb-4">
             <AddressSearch hideLocate placeholder="Skriv gata och ort" picked={typedHit} onPick={setTypedHit} onClear={() => setTypedHit(null)} />
             {typedHit ? (
               <button type="button" onClick={useTypedAddress} className="mt-3 h-11 w-full rounded-full bg-ink text-[1rem] font-semibold text-white">

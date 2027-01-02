@@ -837,3 +837,10 @@ html[data-velio-native] {
   .velio-onboarding-progress[data-check="1"] { animation: none; }
   .velio-step-check path { stroke-dashoffset: 0; }
 }
+
+/* Truncated pills/chips: keep the ellipsis but never clip descenders (g, j, p, y, ö). */
+.velio-clip-safe {
+  line-height: 1.35;
+  padding-block: 2px;
+  margin-block: -2px;
+}

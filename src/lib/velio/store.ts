@@ -20,7 +20,7 @@ import {
   type Slot,
   type SortKey,
 } from "@/lib/velio/data";
-import { locateAddress, locationErrorSv, resolveCurrentLocation, type UserLocation } from "@/lib/velio/geo";
+import { locateAddress, locationErrorSv, locationFailure, resolveCurrentLocation, type LocationFailure, type UserLocation } from "@/lib/velio/geo";
 import {
   createAccountRemote,
   fetchMe,
@@ -578,6 +578,13 @@ type VelioState = {
   userLocation: UserLocation | null;
   locationBusy: boolean;
   locationError: string | null;
+  /** Why the last "Använd min nuvarande plats" failed (denied / timeout / ...). Not persisted. */
+  locationFailure: LocationFailure | null;
+  /**
+   * "free" when the current place is the GPS position, a typed address or a Senaste address (activeAddressId null on purpose).
+   * "saved" when a saved Hem/Jobb/Annan address is selected. Keeps the Firestore address sync from re-selecting Hem.
+   */
+  placeChoice: "free" | "saved" | null;
   onboardFocus: "place" | null;
   notifications: boolean;
   appNotifications: AppNotification[];
@@ -880,6 +887,8 @@ export const useVelio = create<VelioState>()(
       userLocation: null,
       locationBusy: false,
       locationError: null,
+      locationFailure: null,
+      placeChoice: null,
       onboardFocus: null,
       notifications: false,
       appNotifications: seedNotifications,
@@ -1508,6 +1517,8 @@ export const useVelio = create<VelioState>()(
             userLocation,
             locationBusy: false,
             locationError: null,
+            locationFailure: null,
+            placeChoice: "free",
             addressOpen: false,
             activeAddressId: null,
           });
@@ -1515,12 +1526,12 @@ export const useVelio = create<VelioState>()(
           get().rememberAddress({ line: userLocation.label, lat: userLocation.lat, lng: userLocation.lng });
         } catch (error) {
           if (request !== locationRequest) return;
-          set({ locationBusy: false, locationError: locationErrorSv(error), addressOpen: true });
+          set({ locationBusy: false, locationError: locationErrorSv(error), locationFailure: locationFailure(error), addressOpen: true });
         }
       },
       clearLocation: () => {
         locationRequest += 1;
-        set({ locationOn: false, userLocation: null, locationError: null, locationBusy: false, addressOpen: false });
+        set({ locationOn: false, userLocation: null, locationError: null, locationFailure: null, locationBusy: false, addressOpen: false, placeChoice: null });
         get().showToast("Platsdelning avstängd");
       },
       setNotifications: (notifications) => {
@@ -1709,6 +1720,7 @@ export const useVelio = create<VelioState>()(
         };
         set({
           activeAddressId: id,
+          placeChoice: "saved",
           addressOpen: false,
           locationError: null,
           ...(item.lat != null && item.lng != null
@@ -1792,13 +1804,13 @@ export const useVelio = create<VelioState>()(
         if (!item) return;
         const apply = (lat: number, lng: number) => {
           if (!get().recentAddresses.some((recent) => recent.id === id)) return;
-          set({ locationOn: true, locationError: null, activeAddressId: null, addressOpen: false, userLocation: { lat, lng, label: item.line, accuracy: null } });
+          set({ locationOn: true, locationError: null, activeAddressId: null, placeChoice: "free", addressOpen: false, userLocation: { lat, lng, label: item.line, accuracy: null } });
         };
         get().showToast("Adressen är vald");
         if (item.lat != null && item.lng != null) {
           apply(item.lat, item.lng);
         } else {
-          set({ activeAddressId: null, addressOpen: false });
+          set({ activeAddressId: null, placeChoice: "free", addressOpen: false });
           void locateAddress(item.line).then((point) => {
             if (point) apply(point.lat, point.lng);
             else get().showToast("Hittade inte adressen på kartan");
@@ -2781,6 +2793,7 @@ export const useVelio = create<VelioState>()(
         dismissedRecentAddresses: state.dismissedRecentAddresses,
         recentAddressesOwner: state.recentAddressesOwner,
         activeAddressId: state.activeAddressId,
+        placeChoice: state.placeChoice,
         setupDraft: state.setupDraft,
         jobDraft: state.jobDraft,
         cards: state.cards,
@@ -2845,6 +2858,7 @@ export const useVelio = create<VelioState>()(
           dismissedRecentAddresses: parseDismissed(saved.dismissedRecentAddresses),
           recentAddressesOwner: typeof saved.recentAddressesOwner === "string" ? saved.recentAddressesOwner : null,
           activeAddressId: typeof saved.activeAddressId === "string" ? saved.activeAddressId : null,
+          placeChoice: saved.placeChoice === "free" || saved.placeChoice === "saved" ? saved.placeChoice : null,
           setupDraft: saved.setupDraft && typeof saved.setupDraft === "object" ? saved.setupDraft : null,
           jobDraft: saved.jobDraft && typeof saved.jobDraft === "object" ? saved.jobDraft : null,
           directory: [],

@@ -23,6 +23,7 @@ import {
   Headphones,
   HelpCircle,
   Layers,
+  Loader2,
   LogOut,
   Mail,
   MapPin,
@@ -55,7 +56,8 @@ import { liveIdentityLabel } from "@/lib/velio/identity-label";
 import { Btn, ProfilePhoto, RatingOrNew, ScreenHeader, SecurePayNote, SellerBadge } from "@/components/velio/ui";
 import { RateJobButton } from "@/components/velio/rating-prompt";
 import { asset } from "@/lib/velio/asset";
-import { locationErrorSv, resolveCurrentLocation, type AddressHit } from "@/lib/velio/geo";
+import { locationErrorSv, locationFailure, resolveCurrentLocation, type AddressHit, type LocationFailure } from "@/lib/velio/geo";
+import { LocationProblem } from "@/components/velio/location-status";
 import { AddressSearch } from "@/components/velio/address-search";
 import { RecentAddressList } from "@/components/velio/recent-addresses";
 import { JobEditSheet } from "@/components/velio/job-edit-sheet";
@@ -295,6 +297,7 @@ function AddressScreen({
   const [editing, setEditing] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
   const [locateError, setLocateError] = useState("");
+  const [locateFailure, setLocateFailure] = useState<LocationFailure | null>(null);
   const showToast = useVelio((state) => state.showToast);
   const locationOn = useVelio((state) => state.locationOn);
   const userLocation = useVelio((state) => state.userLocation);
@@ -302,9 +305,13 @@ function AddressScreen({
   const useCurrentLocation = () => {
     setLocating(true);
     setLocateError("");
+    setLocateFailure(null);
     void resolveCurrentLocation()
       .then((place) => setPicked({ id: "gps", label: place.label, detail: "Din plats just nu", lat: place.lat, lng: place.lng }))
-      .catch((error: unknown) => setLocateError(locationErrorSv(error)))
+      .catch((error: unknown) => {
+        setLocateError(locationErrorSv(error));
+        setLocateFailure(locationFailure(error));
+      })
       .finally(() => setLocating(false));
   };
   const save = () => {
@@ -329,10 +336,10 @@ function AddressScreen({
           onClick={useCurrentLocation}
           className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-line bg-paper text-[1rem] font-semibold disabled:opacity-60"
         >
-          <Navigation className="size-4" />
+          {locating ? <Loader2 className="size-4 animate-spin" /> : <Navigation className="size-4" />}
           {locating ? "Hämtar din plats…" : "Använd min nuvarande plats"}
         </button>
-        {locateError ? <p className="mt-2 text-[1rem] text-red-800">{locateError}</p> : null}
+        {locateError ? <LocationProblem failure={locateFailure} message={locateError} busy={locating} onRetry={useCurrentLocation} /> : null}
         <div className="mt-3">
           <AddressSearch hideLocate placeholder="Ange en annan adress" picked={picked} onPick={setPicked} onClear={() => setPicked(null)} />
         </div>

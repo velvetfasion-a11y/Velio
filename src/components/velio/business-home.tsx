@@ -334,10 +334,10 @@ export function BusinessHome() {
       type="button"
       aria-label={`Jobbområde: ${headerAreaLabel}`}
       onClick={() => setAreaOpen(true)}
-      className="velio-tap inline-flex h-10 max-w-[calc(100%-0.375rem)] items-center gap-1 rounded-full bg-white px-2 text-left text-[0.6875rem] leading-none font-medium text-ink shadow-[0_1px_2px_rgba(17,17,17,0.06)] ring-1 ring-[#ECEEF1]"
+      className="velio-tap inline-flex h-10 max-w-[calc(100%-0.375rem)] items-center gap-1 rounded-full bg-white px-2 py-1 text-left text-[0.6875rem] leading-[1.35] font-medium text-ink shadow-[0_1px_2px_rgba(17,17,17,0.06)] ring-1 ring-[#ECEEF1]"
     >
       <MapPin className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" />
-      <span className="truncate">{headerAreaLabel}</span>
+      <span className="velio-clip-safe truncate">{headerAreaLabel}</span>
     </button>
   ) : null;
   // Own missions belong only to Mina uppdrag.

@@ -26,14 +26,16 @@ type PhotonProps = {
 function formatPhoton(props: PhotonProps): { label: string; detail: string } | null {
   if (props.countrycode && props.countrycode !== "SE") return null;
   const street = [props.street, props.housenumber].filter(Boolean).join(" ");
-  const municipality = props.city && !/län$/i.test(props.city) ? props.city : "";
+  const place = photonTown(props);
   const local = props.locality || props.district || "";
-  const place = municipality || local;
   const line = street || props.name || place;
   if (!line) return null;
   const cityLine = [props.postcode, place].filter(Boolean).join(" ");
   const label = street && cityLine && street !== place ? `${street}, ${cityLine}` : cityLine && line !== cityLine ? `${line}, ${cityLine}` : line;
-  const detail = [props.district, props.county || props.state, "Sverige"].filter((part, index, list) => part && list.indexOf(part) === index).join(" · ");
+  const districtRaw = local && !isAdminName(local) ? cleanPlaceName(local) : "";
+  const district = districtRaw && districtRaw !== place ? districtRaw : "";
+  const county = props.county || props.state || "";
+  const detail = [district, county, "Sverige"].filter((part, index, list) => part && list.indexOf(part) === index).join(" · ");
   return { label, detail };
 }
 
@@ -111,13 +113,7 @@ export type UserLocation = {
   accuracy: number | null;
 };
 
-const PLACE_FALLBACK = "Din plats";
 
-function coordsFallback(lat: number, lng: number) {
-  return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-}
-
-/** First Swedish hit with coordinates. Used when a job or saved address has a label but no point. */
 export async function locateAddress(query: string): Promise<{ lat: number; lng: number } | null> {
   const q = query.trim();
   if (q.length < 2) return null;
@@ -129,22 +125,6 @@ export async function locateAddress(query: string): Promise<{ lat: number; lng: 
   } catch {
     return null;
   }
-}
-
-function fromBigDataCloud(data: {
-  locality?: string;
-  city?: string;
-  principalSubdivision?: string;
-  countryName?: string;
-  localityInfo?: { administrative?: { name: string; adminLevel?: number }[] };
-}): string {
-  const admins = data.localityInfo?.administrative ?? [];
-  const district =
-    admins
-      .filter((item) => (item.adminLevel ?? 0) >= 8)
-      .map((item) => item.name)
-      .find(Boolean) || "";
-  return data.locality || district || data.city || data.principalSubdivision || data.countryName || "";
 }
 
 async function fetchJson(url: string, ms = 5000): Promise<unknown | null> {
@@ -161,49 +141,138 @@ async function fetchJson(url: string, ms = 5000): Promise<unknown | null> {
   }
 }
 
-function fromPhotonReverse(data: unknown): string {
-  const features = (data as { features?: { properties?: PhotonProps }[] } | null)?.features ?? [];
-  for (const feature of features) {
-    const formatted = feature.properties ? formatPhoton(feature.properties) : null;
-    if (formatted?.label) return formatted.label;
+const PLACE_FALLBACK = "Din plats";
+
+/** "Gudmundrå District" / "Gudmundrå distrikt" / "Kramfors kommun" are administrative names, not the place people use. */
+const ADMIN_NAME = /\s+(district|distrikt)$/i;
+const COUNTY_NAME = /(län|county)$/i;
+
+/** Clean, human place name: drops " District"/" distrikt"/" kommun" and rejects county names. */
+export function cleanPlaceName(value: string | null | undefined): string {
+  const name = (value ?? "").trim().replace(ADMIN_NAME, "").replace(/\s+kommun$/i, "").trim();
+  if (!name || COUNTY_NAME.test(name) || /^sverige$|^sweden$/i.test(name)) return "";
+  return name;
+}
+
+function isAdminName(value: string | null | undefined) {
+  return ADMIN_NAME.test((value ?? "").trim());
+}
+
+/**
+ * Town/city people recognise from Photon fields.
+ * Photon puts the Swedish distrikt in `city` for some places (city "Gudmundrå District", district "Kramfors"),
+ * so an administrative city is skipped in favour of district/locality.
+ */
+export function photonTown(props: PhotonProps): string {
+  const city = props.city && !COUNTY_NAME.test(props.city) ? props.city : "";
+  if (city && !isAdminName(city)) return cleanPlaceName(city);
+  const candidates = [props.district, props.locality, city];
+  for (const candidate of candidates) {
+    if (candidate && !isAdminName(candidate)) {
+      const cleaned = cleanPlaceName(candidate);
+      if (cleaned) return cleaned;
+    }
+  }
+  for (const candidate of candidates) {
+    const cleaned = cleanPlaceName(candidate);
+    if (cleaned) return cleaned;
   }
   return "";
 }
 
-function fromNominatim(data: unknown): string {
-  const row = data as { address?: Record<string, string>; display_name?: string } | null;
-  const address = row?.address ?? {};
-  const street = [address.road || address.pedestrian || address.footway, address.house_number].filter(Boolean).join(" ");
-  const town = (address.town || address.municipality || address.city || "").replace(/ kommun$/i, "");
-  const local = address.quarter || address.suburb || address.village || address.hamlet || address.neighbourhood || "";
-  if (street && town) return `${street}, ${town}`;
-  if (local && town && local !== town) return `${local}, ${town}`;
-  if (town) return town;
-  return row?.display_name?.split(",")[0]?.trim() || "";
+type BigDataCloud = {
+  locality?: string;
+  city?: string;
+  principalSubdivision?: string;
+  countryName?: string;
+  localityInfo?: { administrative?: { name: string; adminLevel?: number }[] };
+};
+
+function fromBigDataCloud(data: BigDataCloud): string {
+  const admins = data.localityInfo?.administrative ?? [];
+  const byLevel = (level: number) => admins.filter((item) => item.adminLevel === level).map((item) => item.name).find(Boolean) || "";
+  // Level 7 = kommun ("Kramfors kommun"), level 8 = distrikt ("Gudmundrå distrikt"). Prefer the kommun town.
+  const candidates = [data.city, byLevel(7), data.locality, byLevel(8)];
+  for (const candidate of candidates) {
+    if (candidate && !isAdminName(candidate)) {
+      const cleaned = cleanPlaceName(candidate);
+      if (cleaned) return cleaned;
+    }
+  }
+  for (const candidate of candidates) {
+    const cleaned = cleanPlaceName(candidate);
+    if (cleaned) return cleaned;
+  }
+  return "";
 }
 
-/**
- * Reverse-geocode from the browser on the static site.
- * Photon and BigDataCloud allow HTTPS calls without an API key. Nominatim is the last try.
- * A missing label never throws: the caller still keeps the coordinates.
- */
-export async function reverseGeocode(lat: number, lng: number): Promise<string> {
-  const fallback = coordsFallback(lat, lng);
+type NominatimAddress = Record<string, string>;
+
+/** Town from Nominatim: town/village first, then city unless it is a "… District". */
+export function nominatimTown(address: NominatimAddress): string {
+  const order = [address.town, address.village, address.city, address.municipality, address.suburb, address.hamlet];
+  for (const candidate of order) {
+    if (candidate && !isAdminName(candidate)) {
+      const cleaned = cleanPlaceName(candidate);
+      if (cleaned) return cleaned;
+    }
+  }
+  for (const candidate of order) {
+    const cleaned = cleanPlaceName(candidate);
+    if (cleaned) return cleaned;
+  }
+  return "";
+}
+
+export type ReverseLabel = {
+  /** Street address when known, otherwise the place: "Lejonvägen, 181 32 Lidingö". */
+  label: string;
+  /** Town/city only, for job areas and chips: "Lidingö". */
+  place: string;
+};
+
+function photonReverseLabel(data: unknown): ReverseLabel | null {
+  const features = (data as { features?: { properties?: PhotonProps }[] } | null)?.features ?? [];
+  for (const feature of features) {
+    const props = feature.properties;
+    if (!props || (props.countrycode && props.countrycode !== "SE")) continue;
+    const place = photonTown(props);
+    const street = [props.street, props.housenumber].filter(Boolean).join(" ");
+    if (!place && !street) continue;
+    const cityLine = [props.postcode, place].filter(Boolean).join(" ");
+    const label = street ? [street, cityLine].filter(Boolean).join(", ") : place;
+    return { label: label || place, place: place || label };
+  }
+  return null;
+}
+
+function nominatimReverseLabel(data: unknown): ReverseLabel | null {
+  const row = data as { address?: NominatimAddress } | null;
+  if (!row?.address) return null;
+  const address = row.address;
+  const street = [address.road || address.pedestrian || address.footway, address.house_number].filter(Boolean).join(" ");
+  const place = nominatimTown(address);
+  if (!street && !place) return null;
+  const cityLine = [address.postcode, place].filter(Boolean).join(" ");
+  const label = street ? [street, cityLine].filter(Boolean).join(", ") : place;
+  return { label, place: place || label };
+}
+
+async function reverseLookup(lat: number, lng: number): Promise<ReverseLabel | null> {
   const photon = new URL("https://photon.komoot.io/reverse");
   photon.searchParams.set("lat", String(lat));
   photon.searchParams.set("lon", String(lng));
-  // Photon only accepts lang=default|de|en|fr. `sv` is HTTP 400, so lang is omitted
-  // (same as lang=default) on this reverse call and on the search URL above.
+  // Photon only accepts lang=default|de|en|fr. `sv` is HTTP 400, so lang is omitted.
   const cloud = new URL("https://api.bigdatacloud.net/data/reverse-geocode-client");
   cloud.searchParams.set("latitude", String(lat));
   cloud.searchParams.set("longitude", String(lng));
   cloud.searchParams.set("localityLanguage", "sv");
 
   const [photonData, cloudData] = await Promise.all([fetchJson(photon.toString()), fetchJson(cloud.toString())]);
-  const fromPhoton = fromPhotonReverse(photonData);
+  const fromPhoton = photonReverseLabel(photonData);
   if (fromPhoton) return fromPhoton;
-  const fromCloud = cloudData ? fromBigDataCloud(cloudData as Parameters<typeof fromBigDataCloud>[0]) : "";
-  if (fromCloud) return fromCloud;
+  const fromCloud = cloudData ? fromBigDataCloud(cloudData as BigDataCloud) : "";
+  if (fromCloud) return { label: fromCloud, place: fromCloud };
 
   const nominatim = new URL("https://nominatim.openstreetmap.org/reverse");
   nominatim.searchParams.set("lat", String(lat));
@@ -211,8 +280,44 @@ export async function reverseGeocode(lat: number, lng: number): Promise<string> 
   nominatim.searchParams.set("format", "json");
   nominatim.searchParams.set("accept-language", "sv");
   nominatim.searchParams.set("zoom", "18");
-  const named = fromNominatim(await fetchJson(nominatim.toString()));
-  return named || fallback || PLACE_FALLBACK;
+  return nominatimReverseLabel(await fetchJson(nominatim.toString()));
+}
+
+/**
+ * Reverse-geocode from the browser on the static site.
+ * Photon and BigDataCloud allow HTTPS calls without an API key. Nominatim is the last try.
+ * A missing label never throws: the caller still keeps the coordinates and gets "Din plats".
+ */
+export async function reverseGeocode(lat: number, lng: number): Promise<string> {
+  const found = await reverseLookup(lat, lng).catch(() => null);
+  return found?.label || PLACE_FALLBACK;
+}
+
+/** Town/city for a point ("Lidingö"), "" when unknown. Never throws. */
+export async function reverseGeocodePlace(lat: number, lng: number): Promise<string> {
+  const found = await reverseLookup(lat, lng).catch(() => null);
+  return cleanPlaceName(found?.place) || "";
+}
+
+export type LocationFailure = "denied" | "timeout" | "unavailable" | "unsupported";
+
+export class LocationError extends Error {
+  code: number;
+  reason: LocationFailure;
+  constructor(reason: LocationFailure) {
+    super(reason);
+    this.reason = reason;
+    this.code = reason === "denied" ? 1 : reason === "unavailable" ? 2 : reason === "timeout" ? 3 : 0;
+  }
+}
+
+export function locationFailure(error: unknown): LocationFailure {
+  const code = geoCode(error);
+  if (typeof window !== "undefined" && window.isSecureContext === false) return "unsupported";
+  if (code === 1) return "denied";
+  if (code === 2) return "unavailable";
+  if (code === 3) return "timeout";
+  return "unsupported";
 }
 
 function geoCode(error: unknown) {
@@ -224,60 +329,115 @@ function geoCode(error: unknown) {
 }
 
 export function locationErrorSv(error: unknown) {
-  const code = geoCode(error);
-  if (typeof window !== "undefined" && window.isSecureContext === false) {
+  const reason = locationFailure(error);
+  if (reason === "unsupported" && typeof window !== "undefined" && window.isSecureContext === false) {
     return "Platstjänster kräver en säker anslutning (https). Välj en adress i stället.";
   }
-  if (code === 1) {
-    return "Plats är avstängd. Slå på den i inställningarna, eller välj en adress.";
-  }
-  if (code === 2) return "Ingen plats hittades. Välj en adress.";
-  if (code === 3) return "Det tog för lång tid. Försök igen eller välj en adress.";
-  if (code === 0) return "Ingen platstjänst. Välj en adress.";
-  return "Ingen plats hittades. Försök igen.";
+  if (reason === "denied") return "Plats är avstängd. Slå på den i inställningarna, eller välj en adress.";
+  if (reason === "unavailable") return "Ingen plats hittades. Försök igen eller välj en adress.";
+  if (reason === "timeout") return "Det tog för lång tid. Försök igen eller välj en adress.";
+  return "Ingen platstjänst. Välj en adress.";
 }
 
-function requestPosition(options: PositionOptions): Promise<GeolocationPosition> {
+type NativeGeo = {
+  getCurrentPosition: (options?: PositionOptions) => Promise<GeolocationPosition>;
+};
+
+/** Capacitor Geolocation plugin, only if the native app bundles it. Otherwise the web API is used. */
+function nativeGeolocation(): NativeGeo | null {
+  if (typeof window === "undefined") return null;
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean; Plugins?: Record<string, unknown> } }).Capacitor;
+  if (!cap?.isNativePlatform?.()) return null;
+  const plugin = cap.Plugins?.Geolocation as NativeGeo | undefined;
+  return plugin && typeof plugin.getCurrentPosition === "function" ? plugin : null;
+}
+
+export function isNativeApp() {
+  if (typeof window === "undefined") return false;
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  return Boolean(cap?.isNativePlatform?.());
+}
+
+/**
+ * Reads the position with watchPosition so the time the user spends on the iOS permission prompt
+ * does not eat the GPS timeout the way getCurrentPosition's timeout can, and so a late fix still arrives.
+ * Resolves on the first fix; rejects with the GeolocationPositionError code.
+ */
+function requestPosition(options: { enableHighAccuracy: boolean; maximumAge: number; waitMs: number }): Promise<GeolocationPosition> {
+  const native = nativeGeolocation();
+  if (native) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new LocationError("timeout")), options.waitMs + 2000);
+      native
+        .getCurrentPosition({ enableHighAccuracy: options.enableHighAccuracy, maximumAge: options.maximumAge, timeout: options.waitMs })
+        .then((position) => {
+          clearTimeout(timer);
+          resolve(position);
+        })
+        .catch((error: unknown) => {
+          clearTimeout(timer);
+          reject(error);
+        });
+    });
+  }
   return new Promise((resolve, reject) => {
     if (typeof navigator === "undefined" || !navigator.geolocation || (typeof window !== "undefined" && window.isSecureContext === false)) {
-      reject(Object.assign(new Error("unsupported"), { code: 0 }));
+      reject(new LocationError("unsupported"));
       return;
     }
-    navigator.geolocation.getCurrentPosition(resolve, reject, options);
+    let watchId: number | null = null;
+    let done = false;
+    const timer = { id: undefined as ReturnType<typeof setTimeout> | undefined };
+    const finish = (ok: boolean, value: GeolocationPosition | unknown) => {
+      if (done) return;
+      done = true;
+      if (timer.id) clearTimeout(timer.id);
+      if (watchId != null) navigator.geolocation.clearWatch(watchId);
+      if (ok) resolve(value as GeolocationPosition);
+      else reject(value);
+    };
+    timer.id = setTimeout(() => finish(false, new LocationError("timeout")), options.waitMs);
+    try {
+      watchId = navigator.geolocation.watchPosition(
+        (position) => finish(true, position),
+        (error) => {
+          const code = geoCode(error);
+          // A temporary "unavailable" can be followed by a fix; only denial ends the watch early.
+          if (code === 1) finish(false, error);
+          else if (code === 2) lastUnavailable = error;
+        },
+        { enableHighAccuracy: options.enableHighAccuracy, maximumAge: options.maximumAge, timeout: options.waitMs },
+      );
+    } catch {
+      // Very old web views without watchPosition.
+      navigator.geolocation.getCurrentPosition(
+        (position) => finish(true, position),
+        (error) => finish(false, error),
+        { enableHighAccuracy: options.enableHighAccuracy, maximumAge: options.maximumAge, timeout: options.waitMs },
+      );
+    }
   });
 }
 
-async function permissionAlreadyDenied() {
-  try {
-    const permissions = navigator.permissions;
-    if (!permissions?.query) return false;
-    const status = await permissions.query({ name: "geolocation" });
-    return status.state === "denied";
-  } catch {
-    return false;
-  }
-}
+let lastUnavailable: unknown = null;
 
-/** High accuracy first. If that times out or the GPS has no fix, a coarse cached position is used. */
+/**
+ * One watch with a generous wait: the iOS permission prompt can stay open for a while, and a cached
+ * fix (maximumAge) answers instantly. If high accuracy gives nothing, one coarse try with an older cached fix.
+ */
 async function readBestPosition(waitMs: number): Promise<GeolocationPosition> {
-  if (await permissionAlreadyDenied()) {
-    throw Object.assign(new Error("denied"), { code: 1 });
-  }
-  const highTimeout = Math.min(12_000, Math.max(8_000, waitMs));
+  lastUnavailable = null;
   try {
-    return await requestPosition({
-      enableHighAccuracy: true,
-      timeout: highTimeout,
-      maximumAge: 20_000,
-    });
+    return await requestPosition({ enableHighAccuracy: true, maximumAge: 60_000, waitMs: Math.max(15_000, waitMs) });
   } catch (error) {
     const code = geoCode(error);
     if (code === 1 || code === 0) throw error;
-    return await requestPosition({
-      enableHighAccuracy: false,
-      timeout: Math.max(12_000, waitMs),
-      maximumAge: 300_000,
-    });
+  }
+  try {
+    return await requestPosition({ enableHighAccuracy: false, maximumAge: 300_000, waitMs: 8_000 });
+  } catch (error) {
+    if (geoCode(error) === 3 && lastUnavailable) throw lastUnavailable;
+    throw error;
   }
 }
 
@@ -289,7 +449,7 @@ function toPoint(position: GeolocationPosition) {
   };
 }
 
-/** Current coordinates via getCurrentPosition, with a coarse fallback when high accuracy times out. */
+/** Current coordinates, with cached and coarse fallbacks. */
 export async function capturePosition(waitMs = 15000): Promise<{ lat: number; lng: number; accuracy: number | null }> {
   return toPoint(await readBestPosition(waitMs));
 }

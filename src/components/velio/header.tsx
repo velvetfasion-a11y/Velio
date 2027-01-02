@@ -2,6 +2,18 @@ import type { ReactNode } from "react";
 import { ArrowLeft, Bell, ChevronDown, MapPin } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useVelio } from "@/lib/velio/store";
+import { cleanPlaceName } from "@/lib/velio/geo";
+
+/** Header pill: short, clean place. "Gudmundrå District" -> "Gudmundrå"; coordinates -> "Din plats". */
+function tidyPlaceLabel(label: string | null | undefined) {
+  const text = (label ?? "").trim();
+  if (!text) return "";
+  if (/^-?\d+\.\d+,\s*-?\d+\.\d+$/.test(text)) return "Din plats";
+  return text
+    .split(",")
+    .map((part) => cleanPlaceName(part) || part.trim())
+    .join(", ");
+}
 
 export function PlaceLink({ tone = "cream", compact = false }: { tone?: "cream" | "glass" | "home"; compact?: boolean }) {
   const locationOn = useVelio((state) => state.locationOn);
@@ -17,7 +29,7 @@ export function PlaceLink({ tone = "cream", compact = false }: { tone?: "cream" 
     : active
       ? active.label || street || active.line
       : locationOn
-        ? userLocation?.label || "Plats delad"
+        ? tidyPlaceLabel(userLocation?.label) || "Plats delad"
         : "Lägg till plats";
 
   const openSheet = useVelio((state) => state.sheet);
@@ -35,7 +47,7 @@ export function PlaceLink({ tone = "cream", compact = false }: { tone?: "cream" 
     return (
       <button type="button" aria-label={placeLabel} onClick={onPlaceClick} className="velio-tap vh-home-place">
         <MapPin className="vh-home-pin" strokeWidth={1.7} aria-hidden="true" />
-        <span className="truncate">{placeLabel}</span>
+        <span className="velio-clip-safe truncate">{placeLabel}</span>
         <ChevronDown className="vh-home-chevron" strokeWidth={1.8} aria-hidden="true" />
       </button>
     );
@@ -48,14 +60,14 @@ export function PlaceLink({ tone = "cream", compact = false }: { tone?: "cream" 
       onClick={onPlaceClick}
       className={cn(
         compact
-          ? "velio-tap inline-flex h-10 max-w-[calc(100%-0.375rem)] items-center gap-1 rounded-full px-1.5 text-left text-[0.6875rem] leading-none font-medium"
-          : "inline-flex min-h-11 max-w-[18rem] items-center truncate rounded-full border border-[#B8AEA4] px-3.5 text-left text-[1rem] leading-none font-medium",
+          ? "velio-tap inline-flex h-10 max-w-[calc(100%-0.375rem)] items-center gap-1 rounded-full px-1.5 py-1 text-left text-[0.6875rem] leading-[1.35] font-medium"
+          : "inline-flex min-h-11 max-w-[18rem] items-center truncate rounded-full border border-[#B8AEA4] px-3.5 py-1 text-left text-[1rem] leading-[1.35] font-medium",
         compact ? (glass ? "glass-dark text-paper" : "bg-white text-ink shadow-[0_1px_2px_rgba(17,17,17,0.06)]") : glass ? "glass-dark text-paper" : "bg-white text-ink",
         !compact && locationOn && (glass ? "text-ok-inverse" : "text-ok"),
       )}
     >
       {compact ? <MapPin className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" /> : null}
-      <span className="truncate">{placeLabel}</span>
+      <span className="velio-clip-safe truncate">{placeLabel}</span>
     </button>
   );
 }

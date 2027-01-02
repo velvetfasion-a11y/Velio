@@ -947,8 +947,11 @@ function pickedDayLabel(start: Date | null, timeWindow: TimeWindow) {
 function currentJobAddress(): AddressHit | null {
   const state = useVelio.getState();
   const active = state.addresses.find((item) => item.id === state.activeAddressId);
-  if (!active) return null;
-  return { id: active.id, label: active.line, detail: active.label, lat: active.lat, lng: active.lng };
+  if (active) return { id: active.id, label: active.line, detail: active.label, lat: active.lat, lng: active.lng };
+  // Current GPS position / typed / Senaste place chosen on Hem is the job address too.
+  const here = state.locationOn ? state.userLocation : null;
+  if (here?.label && here.label !== "Din plats") return { id: "current", label: here.label, detail: "Din plats", lat: here.lat, lng: here.lng };
+  return null;
 }
 
 function JobSheet() {
